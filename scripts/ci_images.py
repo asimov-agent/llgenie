@@ -62,6 +62,12 @@ PLATFORMS_FOR = {"agent": "linux/amd64"}
 #: It is a hash input too, so a changed lane profile moves the agent tag.
 AGENT_AGENTS = "agents"
 
+#: The checkout skill tree the bot legs preload with `hermes -s ...` (issue #3132). Unlike a lane's
+#: agents/<lane>/skills it is not copied by provision_agent_profiles.py, so the image must carry it
+#: into /repo/.hermes/skills before the post-provision registration runs. It is a hash input too:
+#: a new or changed bot contract must move the agent tag.
+AGENT_SKILLS = ".hermes/skills"
+
 #: What a registry answers when a token is authenticated but not allowed to write the package.
 #: Measured on a fork PR (PR #651, run 40339517705): GHCR refused the fork-head write with exactly
 #: the first line. Same contract as scripts/engine_image.py (issue #155): a `pull_request` run's
@@ -132,7 +138,8 @@ IMAGES: dict[str, tuple[str, tuple[str, ...]]] = {
                                               # check_agent_skills.py (issue #577); the build-time
                                               # provisioning step needs it at the same bin dir.
                                               "scripts/check_agent_skills.py",
-                                              "agents")),
+                                              "agents",
+                                              ".hermes/skills")),
 }
 
 
@@ -241,9 +248,12 @@ def context(name: str, root: Path = REPO) -> Path:
     """
     ctx = Path(tempfile.mkdtemp(prefix=f"ci-image-{name}-"))
     agents_root = root / AGENT_AGENTS
+    skills_root = root / AGENT_SKILLS
     for p in inputs(name, root):
         if name == "agent" and agents_root in p.parents:
             dst = ctx / AGENT_AGENTS / p.relative_to(agents_root)
+        elif name == "agent" and skills_root in p.parents:
+            dst = ctx / AGENT_SKILLS / p.relative_to(skills_root)
         else:
             dst = ctx / p.name
         dst.parent.mkdir(parents=True, exist_ok=True)
