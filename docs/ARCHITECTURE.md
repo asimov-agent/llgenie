@@ -634,6 +634,16 @@ not have its tip moved past the merged head with no open PR and no landing in ma
 stranded commit fails red naming its branch, sha and merged PR, and `git cherry` patch-id
 equivalence excludes squash-landed content (issue #442).
 
+That is the AFTER-the-fact detector. The BEFORE-the-push control is
+`make check-push-target BRANCH=<b>` / `.githooks/pre-push` (issue #3146): the hook
+re-reads the live PR list for every `refs/heads/*` ref and refuses a branch whose newest
+PR is merged or closed before the ref is sent, naming the PR, head and merge time;
+an API read failure also refuses. `make bot-preflight` and `make lane-preflight`
+install the hook (`make install-push-guard`). PR #3145 merged at 20:51:02Z; the
+late push of `ba8b795d` at 20:53:15Z recreated the deleted head branch and red'd
+this post-hoc guard until a re-judge — the two controls are complements, not
+substitutes, and `data/orphan-baseline.json` is unchanged.
+
 ## Supply-chain pins
 
 Every GitHub Action is pinned to a full 40-character commit SHA, with the tag kept as a

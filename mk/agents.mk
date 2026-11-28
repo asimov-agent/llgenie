@@ -50,7 +50,7 @@ verify-lane-contract: ## Verify each live llgenie lane's SOUL commits to the beh
 profile-drift: ## Fail when a tree copy is a PREFIX of the live rulebook (issue #928) — host-only: a CI runner has no live profiles, so this is the one finding that needs a caller where they exist
 	@python3 scripts/check_agent_profiles.py check --only live-longer
 
-lane-preflight: ## Run the FAST gates before a host lane pushes, printing one line per gate and a final verdict; imports FAST_GATES from issue_bot_gates.py (one list) and refuses a dirty tree so the verdict describes the would-be-pushed head (issue #1058)
+lane-preflight: install-push-guard ## Run the FAST gates before a host lane pushes, printing one line per gate and a final verdict; imports FAST_GATES from issue_bot_gates.py (one list) and refuses a dirty tree so the verdict describes the would-be-pushed head (issue #1058)
 	python3 scripts/lane_preflight.py run
 
 _agent-shell-keys-check: # (internal) the probe, run INSIDE the agent image by the public target

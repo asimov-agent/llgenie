@@ -1,0 +1,37 @@
+#!/bin/sh
+# Pre-push gate for bot lanes (issue #3146). Installed by `make install-push-guard`,
+# which bot-preflight and lane-preflight call. Git feeds one line per ref on stdin:
+#   <local-sha> <remote-sha>   (a push's stdin form) or
+#   <local-ref> <local-sha> <remote-ref> <remote-sha>  (with --porcelain)
+# We only need the remote ref name; a ref deletion (zero sha) is always allowed.
+# LLGENIE_PUSH_GUARD and LLGENIE_GH are the hermetic seams tests use.
+set -u
+
+top=$(git rev-parse --show-toplevel) || exit 1
+guard=${LLGENIE_PUSH_GUARD:-$top/scripts/push_target_guard.py}
+gh=${LLGENIE_GH:-gh}
+repo=${LLGENIE_REPO:-asimov-agent/llgenie}
+
+while read -r a b c d; do
+    [ -n "${a:-}" ] || continue
+    if [ -n "${c:-}" ]; then
+        ref=$c; local_sha=$b; remote_sha=$d
+    else
+        ref=$a; local_sha=$b; remote_sha=""
+    fi
+    case "$ref" in
+        refs/heads/*) ;;
+        *) continue ;;
+    esac
+    [ "$remote_sha" = "0000000000000000000000000000000000000000" ] && continue
+    case "$local_sha" in
+        0000000000000000000000000000000000000000) continue ;;
+    esac
+    branch=${ref#refs/heads/}
+    [ "$branch" = "main" ] && continue
+    python3 "$guard" --branch "$branch" --repo "$repo" --gh "$gh" || {
+        echo "[push-guard] push aborted for branch '$branch' (issue #3146)" >&2
+        exit 1
+    }
+done
+exit 0
