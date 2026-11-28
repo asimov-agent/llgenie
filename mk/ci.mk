@@ -9,7 +9,7 @@
 # are NOT ci-domain and stay in the top Makefile; the domain issues #2459-#2461 pick up their targets.
 
 
-ci-frozen-reaper: ## Cancel + re-run a run stuck in_progress past its threshold on an OPEN PR only (THRESHOLD=90m, DRY=1 previews; issue #1679)
+ci-frozen-reaper: ## Cancel + re-run a frozen in_progress PR run past its threshold (OPEN PR or PR no longer resolvable; THRESHOLD=90m, DRY=1 previews; issue #3142)
 	python3 scripts/ci_frozen_reaper.py run --repo $(GH_REPO) --threshold $(if $(THRESHOLD),$(THRESHOLD),90m) $(if $(DRY),--dry,)
 
 ci-security-images: ## CI job security-images: publish every scanner image whose content-hash tag GHCR is missing (the lookup is the probe; issue #744)

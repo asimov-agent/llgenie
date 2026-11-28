@@ -4,18 +4,21 @@ name: ci-frozen-reaper — cancel + re-run a run stuck in_progress past its thre
 # reactor fires only on `conclusion: failure`, and the cancelled-run healer ci-requeue was retired
 # (issue #2702). A frozen in_progress run matches no predicate, so it blocks the PR verdict until
 # a human intervenes (observed on #1671). This is the surviving time-bounded queue sweeper. It cancels + re-runs only a run whose `updated_at` is older
-# than the threshold (default 90m) on an OPEN PR, and it posts the evidence (named owner, run id, both
-# timestamps) to the PR thread BEFORE it cancels anything.
+# than the threshold (default 90m) on an OPEN PR, plus a PR-origin run whose PR is closed/merged or
+# whose head was deleted (issue #3142). For an orphan, evidence (run id, both timestamps, head and
+# "PR no longer resolvable") is posted to a durable ISSUE — the PR thread no longer exists — BEFORE
+# it cancels anything. Both paths use the run id + timestamps a human would leave behind.
 
 # Trigger surface: the every-2-hours schedule (minute 19 on six weekdays + minute 27 on Monday — the
 # only odd, collision-free, all-day non-every-hour shape, issue #275/#301; an even minute is dropped
 # by GitHub, #560) and `workflow_dispatch` — never a `pull_request` or a `push`: this workflow heals
 # runs, it does not gate a change.
 # Flow: `make ci-frozen-reaper` reads the in_progress runs, and collapses ONLY one that is both old
-# (past the grace) AND non-advancing (updated_at older than the threshold) on an OPEN PR — posting the
-# evidence comment first, then `gh run cancel` + `gh run rerun` for that one run.
+# (past the grace) AND non-advancing (updated_at older than the threshold) on an OPEN PR, or an
+# orphaned PR run with no resolvable PR — posting evidence to the PR thread (or, for an orphan, a
+# durable issue) first, then `gh run cancel` + `gh run rerun` for that one run.
 # Never: never cancels a run that is still advancing (fresh updated_at) or younger than the grace, and
-# never touches a push/schedule run (no open PR = not a PR verdict).
+# never touches a push/schedule/dispatch run (not a PR verdict, issue #3142).
 # dispatch: no inputs — the reaper takes no target: it sweeps every in_progress run. The threshold is a
 # make variable (THRESHOLD=90m), not a dispatch input.
 on:
@@ -33,7 +36,8 @@ on:
 permissions:
   contents: read
   actions: write # `gh run cancel` / `gh run rerun` are writes on the Actions API
-  pull-requests: write # the evidence comment is posted to the PR thread
+  pull-requests: write # the OPEN-PR evidence comment is posted to the PR thread
+  issues: write # an orphan's evidence is posted to a durable issue (issue #3142)
 
 # a reaper round must never be cancelled by the next one — that is the bug; a collapsed round is evidence
 concurrency:

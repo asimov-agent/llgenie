@@ -1,0 +1,1 @@
+| 2026-11-28 | Frozen reaper reclaims orphaned PR runs (closed/merged PR or deleted head) with durable issue evidence; grace/threshold unchanged (#3142) | [2026-11-28-frozen-reaper-orphan-3142.md](agent-wiki/2026-11-28-frozen-reaper-orphan-3142.md) | #3142 |
