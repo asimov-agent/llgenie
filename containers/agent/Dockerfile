@@ -197,6 +197,24 @@ RUN chmod +x /usr/local/bin/install_hermes_ci.sh \
         --root /opt/llgenie \
     && echo "[agent-image] chain OK: $(hermes config get model.default) primary, ordered fallbacks + budgets read back identical to agents/hermes-base-config.yaml"
 
+# GHSA-6v7p-g79w-8964 / issue #2832: the trivy Python analyst attributes msgpack 1.1.2
+# in the published image to pip's VENDORED copy (pip/_vendor/msgpack/__init__.py), not
+# to a uv wheel. Measured at agent:latest@sha256:1254e6caf54c…: pip 26.2.2 in both
+# bundled 3.14 toolchains vendors msgpack 1.1.2, while pip 26.3 vendors 1.2.4. The
+# `containers/test` image already upgrades pip; do the same for every interpreter
+# this image ships, and assert the patched vendored version at BUILD time. The
+# uv-managed installs are PEP-668 external, hence --break-system-packages.
+RUN set -eu; \
+    for py in "${HERMES_HOME}"/tools/python-*/bin/python3 \
+              "${HOME}"/.local/share/uv/python/cpython-*/bin/python3 \
+              /usr/local/bin/python3; do \
+        [ -x "$py" ] || continue; \
+        "$py" -m pip install --no-cache-dir --quiet --root-user-action=ignore \
+            --break-system-packages --upgrade 'pip>=26.3'; \
+        "$py" -c 'import sys, pip._vendor.msgpack as m; v = tuple(int(x) for x in m.__version__.split(".")[:3]); assert v >= (1, 2, 1), (sys.argv[1], m.__version__)' "$py"; \
+    done; \
+    echo "[agent-image] bundled pip toolchains carry msgpack >= 1.2.1 (GHSA-6v7p-g79w-8964)"
+
 # The supervisory layer (issue #238). HERMES_HOME is explicit because the plugin, its settings
 # and the run-time gate must all agree on which home is "this" home — plugins are per-home, and
 # a `container:` job never sources a login shell. The install script writes the pinned bundle
@@ -268,6 +286,30 @@ RUN chmod +x /usr/local/bin/seed_profile_hermes_env.py \
     && chmod 0644 /etc/profile.d/llgenie-hermes-profile-env.sh \
     && bash -lc 'test "${LLGENIE_HERMES_PROFILE_ENV:-}" = sourced' \
     && echo "[agent-image] profile-env hook installed: every bash -lc leg seeds profile .env from its own environment"
+
+# Guard for GHSA-6v7p-g79w-8964 / issue #2832: the primary fix above upgrades pip in
+# every bundled interpreter; this second layer refuses any leftover 1.1.2 wheel or
+# dist-info in the image's caches, so a future rebuild cannot reintroduce the package
+# through a different path (e.g. a stale uv wheel). The roots are an ARG so the shipped
+# snippet can be exercised hermetically by tests/test_agent_image_refresh.py; the
+# default names the image's real install roots.
+ARG MSGPACK_GUARD_ROOTS="/home/agent /usr/local /opt"
+ENV MSGPACK_GUARD_ROOTS=${MSGPACK_GUARD_ROOTS}
+RUN set -eu; \
+    [ -n "${MSGPACK_GUARD_ROOTS:-}" ] || { echo '[agent-image] MSGPACK_GUARD_ROOTS must not be empty' >&2; exit 1; }; \
+    hits_file="$(mktemp)"; \
+    for root in ${MSGPACK_GUARD_ROOTS}; do \
+        [ -d "$root" ] || continue; \
+        find "$root" -path '*msgpack*' \( -name '1.1.2*' -o -name 'msgpack-1.1.2*' \) -print 2>/dev/null >> "$hits_file" || true; \
+    done; \
+    if [ -s "$hits_file" ]; then \
+        printf '[agent-image] REFUSING build: GHSA-6v7p-g79w-8964 msgpack 1.1.2 present:\n' >&2; \
+        cat "$hits_file" >&2; \
+        rm -f "$hits_file"; \
+        exit 1; \
+    fi; \
+    rm -f "$hits_file"; \
+    echo "[agent-image] GHSA-6v7p-g79w-8964 guard OK: no msgpack 1.1.2 in ${MSGPACK_GUARD_ROOTS}"
 
 # The repo is checked out by the workflow (the agent edits the working tree); this is only
 # the default working dir, and `git config` is left to the workflow so the bot's identity
