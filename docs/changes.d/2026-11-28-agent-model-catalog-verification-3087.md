@@ -1,0 +1,1 @@
+| 2026-11-28 | verified agent model catalog and image profile gates on merged tree `6456f9e9`, PRIMARY unchanged and known-absent tracked to #3087; no re-pin | [2026-11-28-agent-model-catalog-verification-3087.md](agent-wiki/2026-11-28-agent-model-catalog-verification-3087.md) | #3087 |
