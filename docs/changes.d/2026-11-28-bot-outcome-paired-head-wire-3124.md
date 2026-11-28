@@ -1,0 +1,1 @@
+| 2026-11-28 | paired-head bot outcome guard ignores a bare changed wire (#3124 follow-up): `BOT_OUTCOME_CHANGED=true` with `pre == post` now fails with NO CHANGED PATH, while the measured wire still counts where no head pair exists | [2026-11-28-bot-outcome-paired-head-wire-3124.md](agent-wiki/2026-11-28-bot-outcome-paired-head-wire-3124.md) | #3124 |

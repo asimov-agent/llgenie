@@ -134,6 +134,22 @@ def test_paired_heads_still_accept_a_moved_head() -> None:
     assert r.returncode == 0, r.stderr
 
 
+# AC2: a bare CHANGED wire cannot rubber-stamp a measured pre == post no-op.
+def test_changed_wire_cannot_override_a_paired_head_noop() -> None:
+    r = run_helper("--bot", "fix-bot", "--issue", "3124",
+                   "--pre-head", "abc", "--post-head", "abc",
+                   env={"BOT_OUTCOME_CHANGED": "true"})
+    assert r.returncode != 0
+    assert "NO CHANGED PATH" in r.stderr
+
+
+# AC2: the measured wire still counts where there is no head pair to judge.
+def test_changed_wire_still_counts_without_a_head_pair() -> None:
+    r = run_helper("--bot", "rebase-bot", "--issue", "3124",
+                   env={"BOT_OUTCOME_CHANGED": "true"})
+    assert r.returncode == 0, r.stderr
+
+
 # AC4: an unrelated issue's branch is not this issue's changed path.
 def test_unrelated_issue_branch_is_not_a_changed_path() -> None:
     r = run_helper("--bot", "issue-bot", "--issue", "3124",

@@ -132,7 +132,7 @@ def verify(args: argparse.Namespace) -> int:
     if not args.no_gh:
         live_branches, live_prs = _live_signals(issue, repo)
 
-    head_moved = bool(pre and post and pre != post) or changed is True
+    head_moved = bool(pre and post and pre != post)
     explicit_branch = False
     branch_exists = False
     if branch:
@@ -154,8 +154,11 @@ def verify(args: argparse.Namespace) -> int:
         new_branch = explicit_branch and bool(head) and head not in {pre, post}
         signals = {"head_moved": head_moved, "new_branch": new_branch}
     else:
+        # BOT_OUTCOME_CHANGED is a measured diff/count only where no head pair
+        # was supplied. A paired-head repair must be judged by the heads it
+        # measured: a bare changed wire must not override pre == post (#3124).
         signals = {
-            "head_moved": head_moved,
+            "head_moved": head_moved or changed is True,
             "issue_branch_on_origin": branch_exists,
             "pr_names_issue": pr_exists,
         }
