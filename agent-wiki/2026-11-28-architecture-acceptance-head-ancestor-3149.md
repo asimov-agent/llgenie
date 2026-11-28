@@ -22,6 +22,20 @@ Proof: at baseline `0e62f7c4` the issue's substring probe prints
 `mentions_3108=False mentions_ancestor=False` and finds the stale clause; at
 the fix head the same probe over the same cell prints
 `mentions_3108=True mentions_ancestor=True`, no stale "wrong-head" claim, and
-the red/unreadable/draft-stub refusals intact. `make check-docs` is green at
-the fix head with this note, its `docs/changes.d/` fragment and the rendered
-`CHANGES.md` row.
+the red/unreadable/draft-stub refusals intact. The probe, run from a clone
+whose `origin/main` is the measured head, is:
+
+```bash
+cd "$HOME/repository/git/llgenie"
+python3 - <<'PY'
+import subprocess
+show = lambda p: subprocess.check_output(["git","show",f"origin/main:{p}"],text=True)
+doc = show("docs/ARCHITECTURE.md")
+cell = doc[doc.find("`check_pr_acceptance.py` (the issue-side gate"):][:2200]
+print("mentions_3108:", "3108" in cell)
+print("mentions_ancestor:", "ancestor" in cell.lower())
+PY
+```
+
+`make -s check-docs` rc=0 at the fix head with this note, its `docs/changes.d/`
+fragment and the rendered `CHANGES.md` row.
