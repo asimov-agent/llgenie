@@ -189,6 +189,7 @@
       "pr_reconcile_guard",
       "profile_drift_alarm",
       "provision_agent_profiles",
+      "push_target_guard",
       "queued_run_alarm",
       "trend_staleness_issue",
       "rebase_bot_sweep",
@@ -508,6 +509,11 @@
       "from": "pr_reconcile_guard",
       "to": "proc",
       "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); the reconcile guard runs gh through it like resolve_run_pr does (issue #1749)."
+    },
+    {
+      "from": "push_target_guard",
+      "to": "proc",
+      "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); the push guard reads live PR state through gh like the reconcile guard does (issue #3146)."
     },
     {
       "from": "provision_agent_profiles",

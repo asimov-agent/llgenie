@@ -7,6 +7,16 @@
 bash-check:
 	@python3 scripts/check_bash.py "$(SHELL)" $(if $(CHECK_BASH_FORCE),--force,)
 
+# Push-time refusal for dead PR vehicles (issue #3146). The hook is the boundary:
+# a raw `git push` cannot bypass the live PR-state read once it is installed.
+check-push-target: ## Refuse BRANCH=<name> when its live PR is merged/closed, before any push (issue #3146)
+	@test -n "$(BRANCH)" || { echo "Usage: make check-push-target BRANCH=<branch> [REPO=<owner/name>]"; exit 1; }
+	python3 scripts/push_target_guard.py --branch "$(BRANCH)" --repo "$(if $(REPO),$(REPO),asimov-agent/llgenie)"
+
+install-push-guard: ## Set core.hooksPath to the repo's pre-push guard in this worktree (issue #3146)
+	git config core.hooksPath "$(CURDIR)/.githooks"
+	git config --get core.hooksPath
+
 # Put ~/bin on PATH for every recipe so `llama-server` (symlinked there by
 # `make install`) resolves even in non-interactive make subprocesses — not just
 # in an interactive zsh that sourced ~/.zshrc.
