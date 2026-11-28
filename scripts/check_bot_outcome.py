@@ -133,18 +133,32 @@ def verify(args: argparse.Namespace) -> int:
         live_branches, live_prs = _live_signals(issue, repo)
 
     head_moved = bool(pre and post and pre != post) or changed is True
+    explicit_branch = False
     branch_exists = False
     if branch:
         m = ISSUE_BRANCH.match(branch)
         if m and issue.isdigit() and m.group(1) == str(int(issue)):
+            explicit_branch = True
             branch_exists = True
     branch_exists = branch_exists or bool(live_branches)
     pr_exists = bool(pr) or bool(live_prs) or any(b.strip() for b in pr_bodies)
-    signals = {
-        "head_moved": head_moved,
-        "issue_branch_on_origin": branch_exists,
-        "pr_names_issue": pr_exists,
-    }
+    if pre and post:
+        # When a run supplies both heads, it is repairing an EXISTING vehicle. An old
+        # branch or a PR that already named the issue predates this run and cannot
+        # prove it changed anything — otherwise a no-op fix-bot writes "fixed" again
+        # (issue #3124). Only a moved head, a measured diff or a newly created
+        # issue branch counts for that shape.
+        # An explicit issue branch whose HEAD differs from both measured heads
+        # is a branch this run created; a live branch or PR is not, because both
+        # predate the repair being judged.
+        new_branch = explicit_branch and bool(head) and head not in {pre, post}
+        signals = {"head_moved": head_moved, "new_branch": new_branch}
+    else:
+        signals = {
+            "head_moved": head_moved,
+            "issue_branch_on_origin": branch_exists,
+            "pr_names_issue": pr_exists,
+        }
     durable = any(signals.values()) and not vacuous
 
     result = {

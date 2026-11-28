@@ -116,6 +116,24 @@ def test_no_workflow_hardcodes_a_changed_path() -> None:
     assert not offenders, f"vacuous guard signal in: {sorted(offenders)}"
 
 
+# AC4: a pre-existing PR cannot make a no-op repair look changed. The live
+# fix-bot dispatch showed the helper accepting an old PR body as evidence while
+# PRE == POST, which let a no-op write `bot-done ... fixed` again.
+def test_paired_heads_ignore_a_preexisting_pr() -> None:
+    r = run_helper("--bot", "fix-bot", "--issue", "3124",
+                   "--pre-head", "same", "--post-head", "same",
+                   "--pr", "3126", "--branch", "agent/issue-3124-backstop")
+    assert r.returncode != 0
+    assert "NO CHANGED PATH" in r.stderr
+
+
+# The strict paired-head rule must not reject a real repair that moved the head.
+def test_paired_heads_still_accept_a_moved_head() -> None:
+    r = run_helper("--bot", "fix-bot", "--issue", "3124",
+                   "--pre-head", "old", "--post-head", "new", "--pr", "3126")
+    assert r.returncode == 0, r.stderr
+
+
 # AC4: an unrelated issue's branch is not this issue's changed path.
 def test_unrelated_issue_branch_is_not_a_changed_path() -> None:
     r = run_helper("--bot", "issue-bot", "--issue", "3124",
