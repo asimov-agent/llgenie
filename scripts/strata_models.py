@@ -9,9 +9,10 @@ download exactly those files, so it reads this copy instead of guessing from a
 quant name. The copy is made by importing setup.py at the engine's pinned commit
 (the skill's `pinned`), never edited by hand:
 
-  strata_models.py sync        [--src DIR]  clone the pinned ref (or use DIR)
-                                             -> write the json AND vendor the setup.py
-                                             it read into data/vendor/strata/ (+ manifest)
+  strata_models.py sync        [--src DIR]  clone the pinned ref (or use DIR); resolve its setup.py
+                                             at the root or under terminal/ (#3044), write the json
+                                             AND vendor the file it read into data/vendor/strata/
+                                             (+ manifest with its checkout-relative source_path)
   strata_models.py check       [--out F] [--vendor DIR]
                                              hermetic (issue #519): exit 1 when the json
                                              differs from the VENDORED pinned setup.py;
@@ -46,6 +47,32 @@ VENDOR = REPO / "data" / "vendor" / "strata"
 SKILL = REPO / "skills" / "engines" / "strata" / "SKILL.md"
 HF_URL = re.compile(r"^https?://[^/]+/(?P<repo>[^/]+/[^/]+)/resolve/(?P<rev>[0-9a-f]{40})/(?P<sub>.*)$")
 
+# Strata moved its model map out of the checkout root in v0.2.16 (issue #3044): the map is at
+# terminal/setup.py from there on. Both layouts are live in the wild — the committed pin may still
+# carry the root file while an engine bump re-clones at a newer pin — so the source is RESOLVED,
+# never assumed. The vendor flattens whichever file was read to its canonical setup.py name.
+SETUP_CANDIDATES = ("setup.py", "terminal/setup.py")
+
+
+def setup_path(src: Path) -> Path:
+    """The model-map setup.py in a Strata checkout, root first then terminal/."""
+    tried = []
+    for rel in SETUP_CANDIDATES:
+        candidate = src / rel
+        if candidate.is_file():
+            return candidate
+        tried.append(str(candidate))
+    raise SystemExit(f"[strata-models] no Strata setup.py in {src}: tried {', '.join(tried)}; "
+                     "Strata moved the model map to terminal/setup.py from v0.2.16")
+
+
+def module_roots(src: Path) -> list[Path]:
+    """Where setup.py's sibling imports live: its own directory first, checkout root as fallback."""
+    roots = [setup_path(src).parent]
+    if roots[0].resolve() != src.resolve():
+        roots.append(src)
+    return roots
+
 
 def pinned() -> tuple[str, str, str]:
     """(repo url, ref, pinned sha) of the Strata skill."""
@@ -67,26 +94,29 @@ def checkout(dest: Path) -> Path:
 def load_setup(src: Path):
     """Import Strata's setup.py as a module (it only runs main() as __main__).
 
-    Two disciplines the vendored hermetic check (#519) needs: the checkout/vendor dir goes on
-    `sys.path` so setup.py's sibling imports (`from strata_control import acquisition`) resolve
-    against THAT tree, and the previous run's `strata_control` is evicted from `sys.modules`
-    first, so a fixture tree, the live checkout and the vendor each import their own copy
-    instead of reusing whoever imported first. No bytecode is written: the vendor tree must
-    stay exactly the committed file set.
+    Two disciplines the vendored hermetic check (#519) needs: the directory holding the setup.py we
+    found goes on `sys.path` (from v0.2.16 that is `terminal/`, whose sibling imports are
+    `terminal/strata_control/*`), with the checkout root only as a fallback, and the previous
+    run's `strata_control` is evicted from `sys.modules` first, so a fixture tree, the live
+    checkout and the vendor each import their own copy instead of reusing whoever imported first.
+    No bytecode is written: the vendor tree must stay exactly the committed file set.
     """
-    spec = importlib.util.spec_from_file_location("strata_setup", src / "setup.py")
+    roots = module_roots(src)
+    spec = importlib.util.spec_from_file_location("strata_setup", setup_path(src))
     mod = importlib.util.module_from_spec(spec)
     stale = [k for k in sys.modules if k == "strata_control" or k.startswith("strata_control.")]
     for k in stale:
         del sys.modules[k]
-    sys.path.insert(0, str(src))
+    for root in reversed(roots):  # first root ends up at sys.path[0]
+        sys.path.insert(0, str(root))
     no_bc = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     try:
         spec.loader.exec_module(mod)
     finally:
         sys.dont_write_bytecode = no_bc
-        sys.path.remove(str(src))
+        for root in roots:
+            sys.path.remove(str(root))
     return mod
 
 
@@ -183,18 +213,19 @@ def _src(arg: str | None, tmp: str) -> Path:
     return Path(arg) if arg else checkout(Path(tmp) / "strata")
 
 
-def _copy_module(src: Path, vendor_dir: Path, name: str) -> bool:
-    """Copy one importable module (or package `__init__`) from a checkout into the vendor tree."""
+def _copy_module(roots: list[Path], vendor_dir: Path, name: str) -> bool:
+    """Copy one importable module (or package `__init__`) from the resolved source dirs."""
     rel = Path(name.replace(".", "/"))
-    mod_f, pkg_init = src / f"{rel}.py", src / rel / "__init__.py"
-    if mod_f.exists():
-        (vendor_dir / f"{rel}.py").parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(mod_f, vendor_dir / f"{rel}.py")
-        return True
-    if pkg_init.exists():
-        (vendor_dir / rel).mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(pkg_init, vendor_dir / rel / "__init__.py")
-        return True
+    for root in roots:
+        mod_f, pkg_init = root / f"{rel}.py", root / rel / "__init__.py"
+        if mod_f.exists():
+            (vendor_dir / f"{rel}.py").parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(mod_f, vendor_dir / f"{rel}.py")
+            return True
+        if pkg_init.exists():
+            (vendor_dir / rel).mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(pkg_init, vendor_dir / rel / "__init__.py")
+            return True
     return False
 
 
@@ -207,29 +238,33 @@ def vendor(src: Path, vendor_dir: Path) -> None:
 
     The vendor is not just `setup.py`: the pinned setup.py imports its sibling package at module
     level (`from strata_control import acquisition, tls, netpolicy, atomic` — #3722 TLS pinning),
-    so importing it needs that import surface. `sync` discovers it by importing the vendored
-    setup.py from the vendor dir alone, copying whatever module the interpreter asks for next,
+    so importing it needs that import surface. The map file itself is RESOLVED (root `setup.py` else
+    `terminal/setup.py`, #3044) and copied from wherever it was found, flattened to the vendor's
+    canonical `setup.py`; the manifest records its checkout-relative `source_path`. `sync`
+    discovers the import surface by importing the vendored setup.py from the vendor dir alone,
+    copying whatever module the interpreter asks for next from the resolved source directories,
     until the import succeeds. That keeps the vendor the MINIMAL tree that reproduces the map,
     and a stale/tampered vendor fails the check loudly rather than quietly importing from
     somewhere else.
     """
     url, ref, sha = pinned()
+    setup_p, roots = setup_path(src), module_roots(src)
     if vendor_dir.exists():
         shutil.rmtree(vendor_dir)
     vendor_dir.mkdir(parents=True)
-    shutil.copyfile(src / "setup.py", vendor_dir / "setup.py")
+    shutil.copyfile(setup_p, vendor_dir / "setup.py")
     for _ in range(200):  # a bounded convergence, not a fallback: exhaustion is a loud failure
         try:
             extract(vendor_dir)
             break
         except ModuleNotFoundError as exc:
             missing = exc.name or str(exc)
-            if not _copy_module(src, vendor_dir, missing):
+            if not _copy_module(roots, vendor_dir, missing):
                 raise SystemExit(f"[strata-models] sync cannot vendor the import surface setup.py "
-                                 f"needs: {missing!r} is not importable from {src}")
+                                 f"needs: {missing!r} is not importable from {roots}")
         except ImportError as exc:
             m = re.search(r"cannot import name '(\w+)' from '([\w.]+)'", str(exc))
-            if not m or not _copy_module(src, vendor_dir, f"{m[2]}.{m[1]}"):
+            if not m or not _copy_module(roots, vendor_dir, f"{m[2]}.{m[1]}"):
                 raise SystemExit(f"[strata-models] sync cannot vendor the import surface setup.py "
                                  f"needs: {exc}")
     else:
@@ -240,6 +275,7 @@ def vendor(src: Path, vendor_dir: Path) -> None:
     (vendor_dir / "manifest.json").write_text(json.dumps({
         "_generated_by": "make sync-strata-models (scripts/strata_models.py) - do not edit",
         "url": url, "ref": ref, "pinned": sha,
+        "source_path": setup_p.relative_to(src).as_posix(),
         "files": {f: hashlib.sha256((vendor_dir / f).read_bytes()).hexdigest() for f in files},
     }, indent=2) + "\n")
 
