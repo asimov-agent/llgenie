@@ -1,0 +1,1 @@
+| 2026-11-28 | Agent image registers checkout skills after provisioning and asserts plain profile skill resolution (#3132) | [2026-11-28-agent-image-checkout-skills-3132.md](agent-wiki/2026-11-28-agent-image-checkout-skills-3132.md) | #3132 |

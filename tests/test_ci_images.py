@@ -25,10 +25,20 @@ WF = REPO / ".github" / "workflows"
 
 
 def _copy_inputs(root: Path) -> Path:
-    for rel in ("containers/test/Dockerfile", "tools/requirements.txt", "tools/requirements-dev.txt",
-                "openspec/Dockerfile"):
+    for rel in ("containers/test/Dockerfile", "containers/agent/Dockerfile",
+                "tools/requirements.txt", "tools/requirements-dev.txt", "openspec/Dockerfile"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / rel, root / rel)
+    # Agent-image tests compute the hash/context from the registry's own input list. Mirror it
+    # here so a newly added hash input (e.g. .hermes/skills) is present in the fixture root too.
+    import ci_images as _ci
+    for rel in _ci.IMAGES["agent"][1]:
+        src, dst = REPO / rel, root / rel
+        if src.is_dir():
+            shutil.copytree(src, dst, dirs_exist_ok=True)
+        else:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
     return root
 
 
@@ -304,9 +314,59 @@ def test_publish_agent_pins_the_test_image_it_builds_from(tmp_path):
     # registry's own input list rather than a literal set: a new COPY that is not a hash input
     # (or vice versa) is exactly the drift this assertion exists to catch.
     import ci_images as _ci
+    root = _copy_inputs(tmp_path)
     ctx = next(c for c in _calls(log) if c.startswith("CTX: "))
-    expected = {"Dockerfile", *(Path(rel).name for rel in _ci.IMAGES["agent"][1])}
+    expected = {"Dockerfile"}
+    for rel in _ci.IMAGES["agent"][1]:
+        if rel == _ci.AGENT_SKILLS:
+            continue  # hidden top-level dir is not listed by the fake docker's CTX logger
+        expected.add(Path(rel).name)
     assert set(ctx[5:].split()) == expected, ctx
+
+
+def test_agent_build_context_carries_checkout_skills(tmp_path):
+    """Issue #3132: .hermes/skills must be a hashed input AND present under the COPY path."""
+    import ci_images as _ci
+    root = _copy_inputs(tmp_path)
+    ctx = _ci.context("agent", root=root)
+    try:
+        assert (ctx / ".hermes" / "skills" / "issue-triage" / "SKILL.md").is_file()
+        assert (ctx / ".hermes" / "skills" / "bot-unattended" / "SKILL.md").is_file()
+        assert any(p.name == "SKILL.md" for p in (root / ".hermes" / "skills").rglob("SKILL.md"))
+    finally:
+        shutil.rmtree(ctx, ignore_errors=True)
+
+
+def test_agent_image_registers_checkout_skills_after_provisioning():
+    """Issue #3132: the per-profile loop must run after provisioning, when config.yaml exists."""
+    root = Path(__file__).resolve().parent.parent
+    dockerfile = (root / "containers" / "agent" / "Dockerfile").read_text()
+    provision = dockerfile.index("python3 /opt/llgenie/bin/provision_agent_profiles.py")
+    register = dockerfile.index("--dir /repo/.hermes/skills; \\")
+    assert register > provision, "registration still runs before profiles exist"
+    assert "COPY .hermes /repo/.hermes" in dockerfile
+    invocation = [line for line in dockerfile.splitlines()
+                  if "hermes -p llgenie-planner skills list" in line and "echo" not in line]
+    assert len(invocation) == 1, invocation
+    assert "--source local" not in invocation[0], invocation[0]
+    assert "awk -F'│'" in dockerfile
+    assert "grep -Fqx" in dockerfile
+
+
+def test_dockerfile_skill_list_covers_every_checkout_skill_a_bot_leg_preloads():
+    """Subset, not equality: a new bot skill must be added to the build check (issue #3132)."""
+    root = Path(__file__).resolve().parent.parent
+    available = {p.name for p in (root / ".hermes" / "skills").iterdir() if p.is_dir()}
+    preloaded: set[str] = set()
+    for wf in (root / ".github" / "workflows").glob("*.yml"):
+        for match in re.finditer(r"-s\s+([A-Za-z0-9_,\-]+)", wf.read_text()):
+            preloaded.update(tok for tok in match.group(1).split(",") if tok in available)
+    dockerfile = (root / "containers" / "agent" / "Dockerfile").read_text()
+    line = next(line for line in dockerfile.splitlines() if "for skill in " in line)
+    match = re.search(r"for skill in ([^;]+); do", line)
+    assert match is not None, line
+    checked = set(match.group(1).split())
+    assert preloaded <= checked, f"workflow skills missing from build check: {sorted(preloaded - checked)}"
 
 
 def test_agent_dockerfile_has_no_latest_base_default():
@@ -332,7 +392,7 @@ def test_agent_tag_changes_when_the_test_image_tag_changes(tmp_path):
     for rel in ("containers/agent/Dockerfile", *ci_images.IMAGES["agent"][1]):
         src, dst = REPO / rel, root / rel
         if src.is_dir():
-            shutil.copytree(src, dst)
+            shutil.copytree(src, dst, dirs_exist_ok=True)
         else:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
@@ -356,7 +416,7 @@ def test_agent_tag_changes_when_a_lane_profile_changes(tmp_path):
     for rel in ("containers/agent/Dockerfile", *ci_images.IMAGES["agent"][1]):
         src, dst = REPO / rel, root / rel
         if src.is_dir():
-            shutil.copytree(src, dst)
+            shutil.copytree(src, dst, dirs_exist_ok=True)
         else:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)

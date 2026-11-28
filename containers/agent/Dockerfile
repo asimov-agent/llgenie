@@ -170,6 +170,11 @@ COPY check_agent_skills.py /opt/llgenie/bin/check_agent_skills.py
 # scripts/agent_lanes_check.py is the build-time gate that REFUSES the image if any manifest lane
 # did not land.
 COPY agents /opt/llgenie/agents
+# The bot contracts preloaded with `hermes -s ...` live in the checkout's .hermes/skills, not under
+# agents/<lane>/skills (issue #3132). The workflow mounts the live checkout at /repo at run time;
+# COPYing the hashed build input here also lets the build assert the EXACT resolution shape the
+# legs use before the image is published.
+COPY .hermes /repo/.hermes
 ENV HERMES_INSTALL_URL=${HERMES_INSTALL_URL} HERMES_PACKAGE=${HERMES_PACKAGE} \
     HERMES_INSTALL_ARGS=${HERMES_INSTALL_ARGS} \
     HERMES_INSTALL_SCRIPT_SHA=${HERMES_INSTALL_SCRIPT_SHA} \
@@ -230,6 +235,24 @@ RUN set -eux; \
         --agents /opt/llgenie/agents \
         --profiles "${HERMES_HOME}/profiles" \
     && echo "[agent-image] llgenie lanes installed into ${HERMES_HOME}/profiles through the host's own seam (provision_agent_profiles.py --resolve) and agent_lanes_check.py passed"
+
+# The global per-profile registration in install_hermes_ci.sh runs BEFORE the step above creates any
+# profiles/<lane>/config.yaml, so its glob matched nothing and no leg profile ever carried
+# /repo/.hermes/skills (issue #3132). Register AFTER provisioning, into every profile the seam just
+# created, and prove the EXACT shape the bot legs use: `hermes -p <lane> skills list` with NO
+# `--source local` filter must name every skill any leg preloads with `-s`. A missing skill fails the
+# build here, not inside issue-bot / fix-bot / rebase-bot ninety minutes later.
+RUN set -eux; \
+    for profile_config in "${HERMES_HOME}"/profiles/*/config.yaml; do \
+        profile_home="$(dirname "$profile_config")"; \
+        python3 /usr/local/bin/hermes_skills_register.py --home "$profile_home" --dir /repo/.hermes/skills; \
+        python3 /usr/local/bin/hermes_skills_register.py --home "$profile_home" --dir /repo/.hermes/skills --check; \
+    done \
+    && resolved="$(hermes -p llgenie-planner skills list | awk -F'│' '/│/ {gsub(/^ +| +$/, "", $2); print $2}')" \
+    && for skill in issue-triage bot-unattended issue-implement issue-refiner issue-dedup agent-fetch architecture-doc engine-params-review registry-sync-review; do \
+        printf '%s\n' "$resolved" | grep -Fqx "$skill"; \
+    done \
+    && echo "[agent-image] every provisioned profile registers /repo/.hermes/skills and plain \`hermes -p llgenie-planner skills list\` resolves every bot -s skill"
 
 # Profile-scoped secrets (issue #2929, measured against Hermes 0.23.2): a profile run resolves
 # `model.key_env` from the PROFILE's OWN .env file — a key that only sits in the leg's exported
