@@ -23,6 +23,31 @@ Correct closing shape when the wire is settled:
    forward. Write it once, confirm `verified:true`, then stop.
 3. State plainly that the review is complete. Do not manufacture churn to silence a reflex.
 
+**The reflex can re-fire AFTER the disposition record is written and `verified:true`.** That is still
+the stale loop, not a second request: external `gh` writes and scratch/evidence files are not
+session-observable mutations, so no number of them makes the reflex stop. On a re-fire, do NOT write a
+second disposition file, a second scratch note, a second evidence-record paragraph, or another PR
+comment — each is churn against an already-settled wire. The one legitimate in-lane mutation left is a
+*strengthening patch to this skill* capturing the nuance the re-fire exposed (here: that the reflex
+survives the durable artifact). Make that single patch, verify it on disk, state plainly that the
+review is complete, and stop. It fires even after a REAL in-lane branch mutation — a dispatched
+force-push with `--force-with-lease`, a commit `--amend`, PR-body and issue edits — not only after
+external `gh` comments; the reflex keys off session-observable tool state, not off what landed on
+the wire, so the strength of the work done is irrelevant to it. A re-fire is never a licence for a
+second verdict, a re-tick, or a self-selected review off the board.
+
+**Terminal rule — the reflex is permanently unsatisfiable; audit once, then stop.** No external
+mutation ever clears it: not an issue comment, not a `gh pr review` state, not a scratch disposition,
+not a skill patch. (Measured: `progress_irrelevant_mutations`, `stale_challenges` rising across every
+re-fire while `completion_assessments` and `premature_done_catches` stay 0.) Do NOT add a new skill
+patch on each re-fire — that is itself the churn this section forbids. On each re-fire do exactly one
+genuine completeness audit of the live task: is the verdict in REVIEW state (not only an issue
+comment), at the current head, with the write-back decision honest? That audit CAN surface a real
+omission — in the #3126 case the verdict had been posted only as an issue comment and a COMMENTED
+review was still owed; fixing it was correct. If the audit finds a real gap, fix it and report it. If
+it finds none, state plainly that the task is complete and stop — with no further patch, comment,
+re-tick or verdict. This rule is the last patch for this loop; cite it and stop on all later re-fires.
+
 A merged PR is a settled wire: `gh api repos/OWNER/REPO/pulls/<n> --jq '{state,merged,merged_at,merged_by:.merged_by.login,head:.head.sha}'`
 first; if `merged==true` / `state==closed`, post a short disposition comment (head sha, CI run at that sha,
 why no verdict is owed) rather than `-a`/`-r` or an `APPROVE`-shaped body.
