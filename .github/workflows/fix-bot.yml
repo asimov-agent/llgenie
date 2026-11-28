@@ -277,14 +277,13 @@ jobs:
       - name: Run the fix loop INSIDE the agent image (check -> repair -> re-check)
         id: loop
         if: steps.pr.outputs.branch != ''
-        continue-on-error: true
         env:
           AGENT_IMAGE: ${{ steps.agent.outputs.image }}
           PR_BODY: /repo/fix-bot-pr-body.md
           PR_HEAD: ${{ steps.livebody.outputs.head }}
           PR_BASE: ${{ steps.livebody.outputs.base }}
         run: |
-          set -o pipefail
+          set -euo pipefail
           # A body-dependent gate reading an empty/missing file is a vacuous pass, not a green
           # (issue #3123). Refuse it here, before fix-loop-image can produce a "fixed" marker.
           case "${FIX_CHECK:-}" in
@@ -299,9 +298,27 @@ jobs:
           # The bot runs in the agent image (Hermes + git + gh + docker CLI), never on the
           # runner's whatever-is-installed. make agent-image-ref prints GHCR :latest, the
           # tag publish points at the current content hash.
+          set +e
           make fix-loop-image AGENT_IMAGE="$AGENT_IMAGE" LOG=/tmp/fix-loop.log \
             PR_BODY="$PR_BODY" PR_HEAD="$PR_HEAD" PR_BASE="$PR_BASE"
-          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          rc=$?
+          set -e
+          echo "exit=$rc" >> "$GITHUB_OUTPUT"
+          exit "$rc"
+
+      - name: Refuse a green fix-bot outcome when the preflight never ran
+        if: always() && steps.pr.outputs.branch != ''
+        env:
+          LOG: /tmp/fix-loop.log
+        run: |
+          set -euo pipefail
+          # #3131: a non-executable script used to die here while the step still exited 0.
+          # The loop step now propagates its own rc; this guard is the second, independent
+          # reader so a future `continue-on-error` cannot turn that into "green, no changes".
+          if grep -q 'scripts/agent_jev_preflight.sh: Permission denied' "$LOG" 2>/dev/null; then
+            echo "::error::preflight never ran: scripts/agent_jev_preflight.sh: Permission denied (#3131)"
+            exit 2
+          fi
 
       # ------------------------------------------------------------- publish
       # The whole point of the redaction seam (issue #359): the reusable leg publishes the

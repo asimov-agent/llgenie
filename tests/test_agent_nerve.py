@@ -778,6 +778,34 @@ def test_the_key_reaches_the_container_through_make_targets():
     assert "$(RUNTIME) run" in public and "$(AGENT_IMAGE) bash -lc" in public
 
 
+def test_fix_loop_preflight_is_executable_and_invoked_directly():
+    """#3131: mode 100644 with a direct invocation makes every repair leg die before Hermes."""
+    rel = str(PREFLIGHT.relative_to(REPO))
+    # `git ls-files` cannot resolve a mounted worktree's gitdir inside the test image, so
+    # read the same fact the index records from the checkout's own filesystem metadata.
+    mode = os.stat(PREFLIGHT).st_mode
+    assert mode & 0o111, f"{PREFLIGHT} must be committed executable (100755), got {mode:o}"
+
+    mk = (REPO / "mk" / "bots.mk").read_text()
+    block = mk.split("fix-loop-image:", 1)[1].split("\n\n", 1)[0]
+    shell_line = block.split("bash -lc '", 1)[1].split("';", 1)[0]
+    assert shell_line.lstrip().startswith("scripts/agent_jev_preflight.sh && ")
+    assert "scripts/fix_loop.sh" in shell_line
+    assert "bash scripts/agent_jev_preflight.sh" not in mk  # no non-exec fallback
+
+
+def test_a_preflight_failure_cannot_be_reported_as_a_green_fix_loop():
+    """#3131: a failed preflight must fail the job, not write a green 'no changes' outcome."""
+    wf = (REPO / ".github" / "workflows" / "fix-bot.yml").read_text()
+    block = wf.split("id: loop", 1)[1].split("\n      - name:", 1)[0]
+    assert "continue-on-error: true" not in block
+    assert "set -euo pipefail" in block
+    assert 'echo "exit=$rc" >> "$GITHUB_OUTPUT"' in block
+    assert 'exit "$rc"' in block
+    assert "Permission denied" not in block  # never a body-only excuse for a red preflight
+    assert "scripts/agent_jev_preflight.sh: Permission denied" in wf.split("Refuse a green fix-bot outcome", 1)[1]
+
+
 def test_a_changed_nerve_script_moves_the_agent_image_tag():
     """The image a bot uses is the image of THIS commit: every COPYed file is a hash input."""
 
