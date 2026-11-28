@@ -572,6 +572,11 @@ host state, not a repo change, and it is what stops the next write landing in th
   Report every done+PR to `@llgenie-planner`; version behaviour under `agents/llgenie-engine-improver/`
   via issue+PR confirmed with `make sync-agent-profile PROFILE=llgenie-engine-improver CHECK=1`;
   re-read the thread for a `bot-claim:` and state the one you take before the first edit.
+  Releasing a claim needs a MACHINE-READABLE marker, not just prose: post
+  `bot_claims.done_comment('<claim>', now, 'cancelled')` (or another releasing word) and verify by
+  reading the comments back through `bot_claims.occupied()`/`released()`. A plain text
+  "claim is stale/released" comment does not clear the reader for the next lane; the `bot-done:`
+  marker does.
 - **Never build an inference-server engine image locally.** CI builds and
   publishes every engine x arch cell (`.github/workflows/engine-build.yml`);
   this host pulls and RUNS. No `make build-engine*`, no `docker build`, no

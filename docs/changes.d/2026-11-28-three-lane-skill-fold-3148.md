@@ -1,0 +1,1 @@
+| 2026-11-28 | folded three live-ahead skill files (engine-improver, pr-rebase, tester escalation relay) into agents/ at byte identity; check_agent_profiles.py rc=0 | [2026-11-28-three-lane-skill-fold-3148.md](agent-wiki/2026-11-28-three-lane-skill-fold-3148.md) | #3148 |

@@ -349,6 +349,12 @@ re-designing its logic is not this lane's call.
 - Never run `make worktree-prune` / `git worktree prune` / `git worktree remove` — owner-only; it deletes directories and cannot see uncommitted work.
 - Leave the worktree in place for the owner to inspect.
 
+## Claim-release and body-stamp lessons (2026-11-28)
+
+- A `bot-claim:` comment is live only while `bot_claims.occupied()` returns it; a holder's plain-text "not working it" does not release it — only a `bot-done:` marker does. Measured on #3127.
+- The `AGENTS:`/`BASE:` body gates require the same sha and the exact `(== origin/main at open)` annotation; update both together after a rebase, and never touch `(proven: …)` heads or acceptance boxes in that edit.
+- A rebase makes `check-pr-acceptance` proof-head violations expected; read the failing job's own log, disclose the red, and route to the reviewer's verdict write-back — never tick, edit proof heads, or weaken the gate.
+
 ## Pitfalls
 
 Every measured pitfall this lane has hit, with what each one cost, is in
