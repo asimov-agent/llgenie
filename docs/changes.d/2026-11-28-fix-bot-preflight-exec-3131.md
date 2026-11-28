@@ -1,0 +1,1 @@
+| 2026-11-28 | Fix-bot preflight is committed executable and a genuine preflight failure ends the loop non-success (#3131) | [2026-11-28-fix-bot-preflight-exec-3131.md](agent-wiki/2026-11-28-fix-bot-preflight-exec-3131.md) | #3131 |
