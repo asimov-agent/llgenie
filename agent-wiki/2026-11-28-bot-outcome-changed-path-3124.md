@@ -11,7 +11,7 @@ Branch `agent/issue-3124-bot-outcome-backstop`, cut from freshly fetched `origin
 
 ## Verification
 
-`pytest tests/test_check_bot_outcome.py -q` (11 passed), `make check-workflows`, `make openspec-validate NAME=bot-outcome-changed-path-3124`, `make -s check-docs`. The paired-head rule was found by a live fix-bot dispatch that ended green with PRE == POST while an old PR named the issue; the helper now refuses that no-op instead of writing `bot-done … fixed`.
+`pytest tests/test_check_bot_outcome.py -q` (11 passed), `make check-workflows`, `make openspec-validate NAME=bot-outcome-changed-path-3124`, `make -s check-docs`. The paired-head rule was found by a live fix-bot dispatch that ended green with PRE == POST while an old PR named the issue; the helper now refuses that no-op instead of writing `bot-done … fixed`. Live proof at head `2385a5de`: dispatch `46154276238` (job `141007358794`) ended `failure` on `[check-bot-outcome] NO CHANGED PATH — post-head equals pre-head`, and PR comment `7240641186` ended `bot-done … gave-up`, never `fixed`. CI run `46154271036`, unit job `141007458310`, ended success with `4581 passed, 13638 deselected in 1440.34s` at that head.
 
 ## Not covered
 
