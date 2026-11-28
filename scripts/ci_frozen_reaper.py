@@ -12,9 +12,12 @@ This reaper is the third, time-bounded trigger. It is deliberately SAFER than th
   * It never cancels unless the run's `updated_at` is older than a threshold (default 90m) — a run
     that is still advancing (fresh `updated_at`) is never touched, and a run younger than the
     grace (default 15m) is never touched at all.
-  * It only collapses runs that belong to an OPEN pull request — a push/schedule run is not a PR
-    verdict and is left alone.
-  * It posts the evidence (run id, both timestamps, PR, named owner) to the PR thread BEFORE it
+  * It only collapses PR-origin runs: an OPEN PR is collapsed as before; a PR run whose PR is now
+    closed/merged or whose head was deleted is ALSO collapsed (issue #3142) because it can never
+    receive a verdict. A push/schedule/dispatch run is not a PR verdict and is left alone.
+  * For an orphan the evidence is posted to a durable ISSUE (issue search by run id, else a new
+    issue), never to a PR thread that no longer exists, BEFORE the cancel.
+  * It posts the PR evidence (run id, both timestamps, PR, named owner) to the PR thread BEFORE it
     cancels anything, so the action is traceable the way a human's would be.
   * `--dry` / `DRY=1` / `plan` print the plan and touch nothing.
 
@@ -84,10 +87,19 @@ def in_progress_runs(repo: str) -> list[dict]:
     return out
 
 
-def _open_pull(repo: str, head_sha: str) -> dict | None:
-    """The first OPEN pull whose head sha is `head_sha` (a push/schedule run is not a PR verdict)."""
+#: Events that carry a PR verdict. A push/schedule/dispatch run never blocks one (issue #3142).
+PR_EVENTS = {"pull_request", "pull_request_target"}
+
+
+def _pulls_at_head(repo: str, head_sha: str) -> list[dict]:
+    """Every PR (any state) whose head is `head_sha`; a deleted head may return none at all."""
     raw = _gh("api", f"repos/{repo}/commits/{head_sha}/pulls")
-    for pr in (json.loads(raw or "{}") or []):
+    return json.loads(raw or "{}") or []
+
+
+def _open_pull(pulls: list[dict]) -> dict | None:
+    """The first OPEN pull at this head (a push/schedule run is not a PR verdict)."""
+    for pr in pulls:
         if pr.get("state") == "open":
             return pr
     return None
@@ -95,7 +107,7 @@ def _open_pull(repo: str, head_sha: str) -> dict | None:
 
 def plan(repo: str, threshold: dt.timedelta, now: dt.datetime | None = None,
          grace_minutes: float = GRACE_MINUTES) -> tuple[list[dict], list[dict]]:
-    """(runs to collapse, skipped with reason) — only old, non-advancing in_progress runs on open PRs."""
+    """(runs to collapse, skipped with reason) — old, non-advancing PR runs, including orphans."""
     now = now or _now()
     threshold_seconds = threshold.total_seconds()
     coll: list[dict] = []
@@ -116,40 +128,107 @@ def plan(repo: str, threshold: dt.timedelta, now: dt.datetime | None = None,
             skipped.append({**run, "why": "still advancing (updated_at newer than the threshold)"})
             continue
 
-        # Hidden from the repo API when there is no open PR at the head.
-        pr = None
-        try:
-            pr = _open_pull(repo, str(run.get("head_sha")))
-        except SystemExit:
-            pr = None
-        if pr is None:
-            skipped.append({**run, "why": "no open PR at this head (push/schedule run is not a PR verdict)"})
+        # A push/schedule/dispatch run is not a PR verdict, even when frozen (issue #3142).
+        event = str(run.get("event") or "")
+        if event not in PR_EVENTS:
+            skipped.append({**run, "why": f"not a PR verdict (event={event or 'unknown'})"})
             continue
 
-        owner = (pr.get("user") or {}).get("login") or (pr.get("author") or {}).get("login") or "unknown"
+        # Hidden from the repo API when there is no open PR at the head (issue #3142: a closed PR
+        # or a deleted head is an ORPHAN, not a push run — it can never receive a verdict).
+        pulls: list[dict] = []
+        try:
+            pulls = _pulls_at_head(repo, str(run.get("head_sha")))
+        except SystemExit:
+            pulls = []
+        pr = _open_pull(pulls)
+        orphan = pr is None
+        states: list[str] = []
+        why = ""
+        if orphan:
+            states = sorted({str(p.get("state") or "unknown") for p in pulls})
+            why = ("PR no longer resolvable (closed/merged PR or deleted head)"
+                   + (f" [states: {', '.join(states)}]" if states else " [no PR at head]"))
+        owner = ""
+        if pr is not None:
+            owner = (pr.get("user") or {}).get("login") or (pr.get("author") or {}).get("login") or ""
+        if not owner:
+            owner = ((run.get("actor") or {}).get("login")
+                     or (run.get("triggering_actor") or {}).get("login") or "unknown")
         coll.append({**run,
                      "stale_minutes": round(stale / 60.0, 1),
                      "age_minutes": round(age / 60.0, 1),
-                     "pr_number": pr.get("number"),
-                     "pr_url": pr.get("html_url"),
+                     "pr_number": pr.get("number") if pr else None,
+                     "pr_url": pr.get("html_url") if pr else "",
                      "owner": owner,
+                     "orphan": orphan,
+                     "pr_states": states,
+                     "why_orphan": why if orphan else "",
                      "head_sha": str(run.get("head_sha")),
                      "head_branch": str(run.get("head_branch"))})
     return coll, skipped
 
 
-def _comment(repo: str, pr_number: int, body: str, dry: bool) -> None:
+def _comment(repo: str, target: str, body: str, dry: bool) -> None:
+    """Post to a PR thread (`7`) or a durable issue (`3142`) — the target decides the endpoint."""
     if dry:
-        print(f"[frozen] DRY would comment on PR #{pr_number}: {body[:80]}...")
+        print(f"[frozen] DRY would comment on {target}: {body[:80]}...")
         return
-    _gh("api", f"repos/{repo}/issues/{pr_number}/comments", "-f", f"body={body}")
+    _gh("api", f"repos/{repo}/issues/{target}/comments", "-f", f"body={body}")
 
 
-def _cancel_and_rerun(repo: str, run_id: int, dry: bool) -> None:
+def _find_evidence_issue(repo: str, run_id: int) -> str:
+    """The existing issue already carrying this run id, else '' so `run` creates one."""
+    raw = _gh("issue", "list", "--repo", repo, "--state", "all",
+              "--search", f"{run_id} in:body", "--json", "number,state")
+    issues = json.loads(raw or "[]") or []
+    open_issues = [i for i in issues if (i.get("state") or "").lower() == "open"]
+    chosen = open_issues or issues
+    return str(chosen[0]["number"]) if chosen else ""
+
+
+def _orphan_evidence(repo: str, run: dict) -> tuple[str, str]:
+    run_url = str(run.get("html_url") or f"https://github.com/{repo}/actions/runs/{run['id']}")
+    body = (f"BOT ci-frozen-reaper — PR-origin run `{run['id']}` "
+            f"({run_url}) "
+            f"has been `in_progress` without advancing for {run['stale_minutes']}m "
+            f"(created `{run.get('created_at')}`, updated `{run.get('updated_at')}`, "
+            f"run age {run['age_minutes']}m). "
+            f"PR no longer resolvable (closed/merged PR or deleted head): {run['why_orphan']}. "
+            f"Head `{str(run.get('head_sha'))[:7]}` branch `{run.get('head_branch')}`, "
+            f"actor `@{run['owner']}`. Cancelling so it stops occupying a concurrency slot; "
+            f"evidence posted here because the PR thread no longer exists (issue #3142).")
+    title = f"[ci-frozen-reaper] orphaned frozen run {run['id']} reclaimed"
+    return title, body
+
+
+def _post_orphan_evidence(repo: str, run: dict, dry: bool) -> None:
+    title, body = _orphan_evidence(repo, run)
+    target = "" if dry else _find_evidence_issue(repo, int(run["id"]))
+    if target:
+        _comment(repo, target, body, dry)
+        return
+    if dry:
+        print(f"[frozen] DRY would open an evidence issue for run {run['id']}: {body[:80]}...")
+        return
+    _gh("issue", "create", "--repo", repo, "--title", title, "--body", body)
+
+
+def _cancel_and_rerun(repo: str, run_id: int, dry: bool, orphan: bool = False) -> None:
     if dry:
         print(f"[frozen] DRY would cancel + re-run run {run_id}")
         return
-    _gh("run", "cancel", str(run_id), "--repo", repo)
+    try:
+        _gh("run", "cancel", str(run_id), "--repo", repo)
+    except SystemExit as exc:
+        # GitHub can refuse a cancel with "completed" while the runs list still says in_progress
+        # (an orphaned run whose PR merged, issue #3142). That is an upstream retirement, not a
+        # live run: record it and never launch a rerun of a verdict that cannot exist.
+        if orphan and "Cannot cancel a workflow run that is completed" in str(exc):
+            print(f"[frozen] run {run_id} already completed upstream (cancel refused); "
+                  f"no rerun — evidence recorded (issue #3142)")
+            return
+        raise
     _gh("run", "rerun", str(run_id), "--repo", repo)
     print(f"[frozen] cancelled + re-ran run {run_id}")
 
@@ -174,8 +253,12 @@ def main(argv: list[str] | None = None) -> int:
     threshold = parse_threshold(a.threshold)
     freezing, kept = plan(a.repo, threshold)
     for run in freezing:
-        _comment(a.repo, run["pr_number"], _evidence(run), dry=a.dry or a.cmd == "plan")
-        _cancel_and_rerun(a.repo, run["id"], dry=a.dry or a.cmd == "plan")
+        if run.get("orphan"):
+            _post_orphan_evidence(a.repo, run, dry=a.dry or a.cmd == "plan")
+        else:
+            _comment(a.repo, str(run["pr_number"]), _evidence(run), dry=a.dry or a.cmd == "plan")
+        _cancel_and_rerun(a.repo, run["id"], dry=a.dry or a.cmd == "plan",
+                          orphan=bool(run.get("orphan")))
     for run in kept:
         print(f"[frozen] keep {run['id']} "
               f"{(run.get('head_branch') or '')}@{str(run.get('head_sha'))[:7]} - {run['why']}")

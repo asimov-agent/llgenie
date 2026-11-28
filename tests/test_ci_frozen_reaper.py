@@ -41,9 +41,15 @@ args = sys.argv[1:]
 with open({str(log)!r}, "a") as fh:
     fh.write(json.dumps(args) + "\\n")
 if args[:2] == ["run", "cancel"] or args[:2] == ["run", "rerun"]:
+    if args[:2] == ["run", "cancel"] and len(args) > 2 and args[2] == "777":
+        print("Cannot cancel a workflow run that is completed", file=sys.stderr); sys.exit(1)
     print(""); sys.exit(0)
 if "issues/" in args[0] and "/comments" in args[0]:
     print("{{}}"); sys.exit(0)
+if args[:2] == ["issue", "list"]:
+    print(json.dumps(json.loads((here / "issues.json").read_text()) if (here / "issues.json").exists() else [])); sys.exit(0)
+if args[:2] == ["issue", "create"]:
+    print("https://github.com/o/r/issues/77"); sys.exit(0)
 url = args[1] if len(args) > 1 else ""
 if "commits/" in url and "/pulls" in url:
     sha = url.split("commits/")[1].split("/pulls")[0]
@@ -64,9 +70,10 @@ def _calls(log: Path) -> list[list[str]]:
 
 
 def _run(num: int, sha: str, updated_minutes_ago: float, now: dt.datetime, started_minutes_ago: float,
-         branch: str = "feat/x") -> dict:
+         branch: str = "feat/x", event: str = "pull_request", actor: str = "owner") -> dict:
     return {"id": num, "name": "CI", "workflow_id": 1, "head_sha": sha, "head_branch": branch,
-            "status": "in_progress", "event": "pull_request",
+            "status": "in_progress", "event": event,
+            "actor": {"login": actor},
             "updated_at": _iso(updated_minutes_ago, now),
             "run_started_at": _iso(started_minutes_ago, now),
             "created_at": _iso(started_minutes_ago, now)}
@@ -124,16 +131,72 @@ def test_a_run_younger_than_the_grace_is_left_alone(tmp_path, monkeypatch, capsy
     assert "grace" in capsys.readouterr().out
 
 
-def test_a_run_with_no_open_pr_is_left_alone(tmp_path, monkeypatch, capsys):
-    """A push/schedule run is not a PR verdict — never collapsed (only open PRs block votes)."""
+def test_a_push_run_with_no_pr_is_left_alone(tmp_path, monkeypatch, capsys):
+    """A push/schedule run is not a PR verdict — never collapsed (issue #3142 keeps this exclusion)."""
     now = dt.datetime.now(dt.timezone.utc)
-    push = _run(444, "d" * 40, 120, now, 240, branch="main")
+    push = _run(444, "d" * 40, 120, now, 240, branch="main", event="push")
     gh, log = _fake_gh(tmp_path, [push], {"d" * 40: []})   # commit has no PR
     monkeypatch.setenv("CI_FROZEN_GH", str(gh))
 
     assert fr.main(["run"]) == 0
     assert [c for c in _calls(log) if c[:2] == ["run", "cancel"]] == []
-    assert "no open PR" in capsys.readouterr().out
+    assert "not a PR verdict (event=push)" in capsys.readouterr().out
+
+
+def test_an_orphaned_pr_run_is_collapsed_with_issue_evidence(tmp_path, monkeypatch, capsys):
+    """#3142: a frozen PR run whose head was deleted (no PR at all) must be reclaimed."""
+    now = dt.datetime.now(dt.timezone.utc)
+    orphan = _run(43096752585, "0" * 40, 240, now, 240 * 24,
+                  branch="feat/2472-semgrep-ghost-runs", actor="andyholst")
+    gh, log = _fake_gh(tmp_path, [orphan], {"0" * 40: []})
+    (tmp_path / "issues.json").write_text(json.dumps([{"number": 3142, "state": "open"}]))
+    monkeypatch.setenv("CI_FROZEN_GH", str(gh))
+
+    assert fr.main(["run", "--repo", "asimov-agent/llgenie"]) == 0
+    calls = _calls(log)
+    comments = [c for c in calls if any("/comments" in a for a in c)]
+    cancels = [c for c in calls if c[:2] == ["run", "cancel"]]
+    assert any("issues/3142/comments" in a for c in comments for a in c), calls
+    assert cancels == [["run", "cancel", "43096752585", "--repo", "asimov-agent/llgenie"]], calls
+    body = next(a for c in comments for a in c if a.startswith("body="))
+    assert "PR no longer resolvable" in body and "43096752585" in body, body
+    assert "created `" in body and "updated `" in body, body
+    assert [c for c in calls if c[:2] == ["issue", "create"]] == [], calls  # deduped onto #3142
+    # evidence must precede the cancel
+    assert next(i for i, c in enumerate(calls) if any("/comments" in a for a in c)) < next(
+        i for i, c in enumerate(calls) if c[:2] == ["run", "cancel"]), calls
+
+
+def test_an_orphan_refused_as_completed_is_recorded_not_rerun(tmp_path, monkeypatch, capsys):
+    """#3142 measured shape: runs list says in_progress, cancel API says already completed."""
+    now = dt.datetime.now(dt.timezone.utc)
+    orphan = _run(777, "7" * 40, 240, now, 240 * 24,
+                  branch="feat/2472-semgrep-ghost-runs", actor="andyholst")
+    gh, log = _fake_gh(tmp_path, [orphan], {"7" * 40: []})
+    (tmp_path / "issues.json").write_text(json.dumps([{"number": 3142, "state": "open"}]))
+    monkeypatch.setenv("CI_FROZEN_GH", str(gh))
+
+    assert fr.main(["run", "--repo", "asimov-agent/llgenie"]) == 0
+    calls = _calls(log)
+    assert [c for c in calls if c[:2] == ["run", "rerun"]] == [], calls
+    assert "already completed upstream" in capsys.readouterr().out
+    assert any("issues/3142/comments" in a for c in calls for a in c), calls
+
+
+def test_a_closed_pr_orphan_is_collapsed_with_a_new_evidence_issue(tmp_path, monkeypatch):
+    """A closed/merged PR is also unresolvable; with no matching issue, evidence opens one."""
+    now = dt.datetime.now(dt.timezone.utc)
+    orphan = _run(666, "f" * 40, 180, now, 240)
+    closed = dict(_pr(11, "andyholst"), state="closed")
+    gh, log = _fake_gh(tmp_path, [orphan], {"f" * 40: [closed]})
+    monkeypatch.setenv("CI_FROZEN_GH", str(gh))
+
+    assert fr.main(["run"]) == 0
+    calls = _calls(log)
+    created = [c for c in calls if c[:2] == ["issue", "create"]]
+    assert len(created) == 1, calls
+    assert any("PR no longer resolvable" in a for a in created[0] if "PR no longer resolvable" in a), created
+    assert [c for c in calls if c[:2] == ["run", "cancel"]] == [["run", "cancel", "666", "--repo", "asimov-agent/llgenie"]]
 
 
 def test_dry_re_collapses_nothing_but_prints_the_plan(tmp_path, monkeypatch, capsys):
@@ -149,17 +212,27 @@ def test_dry_re_collapses_nothing_but_prints_the_plan(tmp_path, monkeypatch, cap
     assert [c for c in _calls(log) if c[:2] == ["run", "cancel"]] == []
 
 
-def test_only_a_run_stale_beyond_the_threshold_is_a_candidate(tmp_path, monkeypatch):
-    """Mix: only the 120m-stale run is frozen; the 10m-stale and superseeded-advancing ones are not."""
+def test_exclusions_survive_a_mixed_frozen_orphan_sweep(tmp_path, monkeypatch):
+    """Subset, not equality: the new orphan path may add runs, but must not add advancing/young ones."""
     now = dt.datetime.now(dt.timezone.utc)
     runs = [_run(1, "1" * 40, 10, now, 180),             # stale 10m < 90m threshold: advancing
-            _run(2, "2" * 40, 180, now, 240)]            # stale 180m >= 90m: frozen
-    gh, _log = _fake_gh(tmp_path, runs, {"1" * 40: [_pr(1, "o")], "2" * 40: [_pr(2, "o")]})
+            _run(2, "2" * 40, 180, now, 240),            # stale 180m >= 90m: frozen, open PR
+            _run(3, "3" * 40, 180, now, 5),              # stale BUT younger than grace
+            _run(4, "4" * 40, 180, now, 240, event="push", branch="main"),  # not a PR verdict
+            _run(5, "5" * 40, 180, now, 240)]            # stale, no PR -> orphan
+    gh, _log = _fake_gh(
+        tmp_path, runs,
+        {"1" * 40: [_pr(1, "o")], "2" * 40: [_pr(2, "o")],
+         "3" * 40: [_pr(3, "o")], "4" * 40: [], "5" * 40: []})
     monkeypatch.setenv("CI_FROZEN_GH", str(gh))
 
     freezing, kept = fr.plan("asimov-agent/llgenie", fr.parse_threshold("90m"), now=now)
-    assert [r["id"] for r in freezing] == [2], (freezing, kept)
-    assert [r["id"] for r in kept] == [1], (freezing, kept)
+    frozen_ids = {r["id"] for r in freezing}
+    kept_ids = {r["id"] for r in kept}
+    assert {2, 5} <= frozen_ids, (frozen_ids, kept_ids)
+    assert {1, 3, 4} <= kept_ids, (frozen_ids, kept_ids)
+    assert not ({1, 3, 4} & frozen_ids), (frozen_ids, kept_ids)
+    assert next(r for r in freezing if r["id"] == 5).get("orphan") is True
 
 
 def test_the_threshold_parser_refuses_garbage():
@@ -183,7 +256,8 @@ def test_the_scheduled_reaper_wires_exactly_the_measured_target():
     assert crons == ["19 */2 * * 0,2,3,4,5,6", "27 */2 * * 1"], crons  # odd, collision-free, all-day every-2h
     assert "workflow_dispatch" in on
     assert wf["concurrency"] == {"group": "ci-frozen-reaper", "cancel-in-progress": False}
-    assert wf["permissions"] == {"contents": "read", "actions": "write", "pull-requests": "write"}
+    assert wf["permissions"] == {"contents": "read", "actions": "write",
+                                 "pull-requests": "write", "issues": "write"}
     steps = wf["jobs"]["reap"]["steps"]
     assert any("make ci-frozen-reaper" in (step.get("run") or "") for step in steps), steps
     for step in steps:

@@ -1,0 +1,7 @@
+# Frozen reaper reclaims orphaned PR runs (#3142)
+
+Run `43096752585` (`feat/2472-semgrep-ghost-runs`, head `0903784e1e`) sat `in_progress` from 2026-11-11 with `updated_at` frozen at 2026-11-12T01:04:21Z. No open PR resolves that head, so `ci-frozen-reaper` classified it as a push run and left it forever; `run-failure-reactor` fires only on `conclusion:failure`. It held a concurrency slot with no possible verdict.
+
+The reaper now applies its unchanged 90-minute grace and threshold only to PR-origin events. An open PR is collapsed as before; a PR run whose PR is closed/merged or whose head was deleted is an orphan and is also collapsed. Before cancelling an orphan it posts run id, created/updated timestamps and "PR no longer resolvable" to an existing issue found by run-id search, or opens a durable issue when none exists. Push/schedule/dispatch runs and advancing or young runs are still excluded.
+
+Proof: six new assertions fail on the old tree and eleven pass on the fixed tree; `plan` at `origin/main` reported "keep 43096752585 — no open PR", after the fix it reports an evidence issue and a cancel for that run. A branch dispatch (`46180186087`) posted durable evidence to issue #3142 (comment `7244410055`); GitHub then refused the cancel as "completed" while the run list still read `in_progress`, so the reaper records an upstream retirement and never reruns a verdict that cannot exist. Workflow permissions gain `issues: write`; no threshold changed, no gate weakened, no live run cancelled, no hand merge.
