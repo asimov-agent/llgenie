@@ -55,6 +55,26 @@ def _scan_steps() -> list[dict]:
     return list(wf["jobs"]["scan"]["steps"])
 
 
+def _outcomes(**case: str) -> dict[str, str]:
+    """Outcomes for every step-id the workflow's own `if:` expressions consult.
+
+    Steps not under test are 'success': a new gate clause must not silently red a healthy
+    run, and the expressions in the file must be well-formed against this map. A clause
+    naming a step the job never declares is a wiring defect, not a default to invent.
+    """
+    steps = _scan_steps()
+    declared = {str(s["id"]) for s in steps if s.get("id")}
+    referenced = {
+        name
+        for s in steps
+        for name in re.findall(
+            r"steps\.([A-Za-z_][A-Za-z0-9_-]*)\.outcome", str(s.get("if") or ""))
+    }
+    assert referenced <= declared, (
+        f"workflow `if:` names undeclared steps: {sorted(referenced - declared)}")
+    return {name: case.get(name, "success") for name in sorted(referenced)}
+
+
 def _condition_runs(expr: str | None, outcomes: dict[str, str], reports: bool = True) -> bool | None:
     """Evaluate a workflow step's own `if:` under an outcome map; None means 'no if:'.
 
@@ -116,8 +136,8 @@ def test_aged_pack_defers_the_recency_red_to_the_last_step(tmp_path, monkeypatch
     assert structure[0].get("continue-on-error") is True, (
         "a stale rule pack must not abort the job before its reports are filed")
 
-    reached, red = _simulate(steps, {
-        "structure": "failure", "verdict": "success", "freshness": "success"})
+    reached, red = _simulate(steps, _outcomes(
+        structure="failure", verdict="success", freshness="success"))
     for needle in _reporting_steps():
         assert any(needle in name for name in reached), (
             f"the aged pack skipped the reporting step {needle!r}: {reached}")
@@ -127,8 +147,8 @@ def test_aged_pack_defers_the_recency_red_to_the_last_step(tmp_path, monkeypatch
     assert "::error::" in str(last.get("run") or "")
     assert "recency" in str(last.get("run") or "").lower()
     assert "make semgrep-rules-refresh" in str(last.get("run") or "")
-    assert _condition_runs(last.get("if"), {
-        "structure": "success", "verdict": "success", "freshness": "success"}) is False, (
+    assert _condition_runs(last.get("if"), _outcomes(
+        structure="success", verdict="success", freshness="success")) is False, (
         "the LAST step must consult steps.structure.outcome, not just the other two")
 
 
@@ -140,7 +160,7 @@ def test_fresh_pack_leaves_the_daily_scan_green(tmp_path, monkeypatch):
     assert "rules_captured_at" not in out, out
     assert ss.RULES_BASELINE_DAYS == 30
 
-    reached, red = _simulate(_scan_steps(), {
-        "structure": "success", "verdict": "success", "freshness": "success"})
+    reached, red = _simulate(_scan_steps(), _outcomes(
+        structure="success", verdict="success", freshness="success"))
     assert any("make security-issues" in name for name in reached)
     assert red is None, f"a fresh pack must not red the run, got {red!r}"
