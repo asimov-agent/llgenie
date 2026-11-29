@@ -156,6 +156,11 @@ def test_the_three_targets_exist_and_name_real_inputs():
     # And the history scan refuses a worktree instead of reporting an unread history
     assert "if [ -f .git ]" in mk and "needs a real clone" in mk
 
+    # The stale shallow-clone rationale is gone: CI has full history (issue #3170)
+    help_line = next(l for l in mk.splitlines() if l.startswith("secret-scan-history: ##"))
+    assert "shallow" not in help_line, help_line
+    assert "fetch-depth: 0" in help_line, help_line
+
 
 # ---------------------------------------------------------------------------
 # the committable set (issue #382): ignored paths are not scanned
@@ -230,8 +235,8 @@ def test_the_wrapper_separates_a_finding_from_a_scan_that_could_not_run():
 def test_ci_runs_the_scan_and_its_self_test_on_linux():
     text = WORKFLOW.read_text()
 
-    # Then the linux job runs both …
-    for cmd in ("make secret-scan", "make secret-scan-self-test"):
+    # Then the linux job runs all three …
+    for cmd in ("make secret-scan", "make secret-scan-history", "make secret-scan-self-test"):
         assert cmd in text, f"CI never runs `{cmd}`"
         line = next(i for i, l in enumerate(text.splitlines()) if l.strip().endswith(cmd))
         block = "\n".join(text.splitlines()[max(0, line - 2):line + 4])
@@ -241,3 +246,15 @@ def test_ci_runs_the_scan_and_its_self_test_on_linux():
 
     # And the guard this scan complements is still run by ci-unit
     assert "check-secret-output" in text or "ci-unit" in text
+
+
+def test_self_test_proves_the_history_path_not_only_the_tree():
+    """The self-test must exercise `gitleaks git`, not just `gitleaks dir` (issue #3170)."""
+    src = (REPO / "scripts" / "secret_scan_self_test.py").read_text()
+
+    # The history half runs the same command shape as the make target and builds real commits.
+    assert '"git", "/repo"' in src, "the self-test never invokes the history scan"
+    assert "_git(repo, \"init\", \"-q\")" in src
+    assert "_git(repo, \"commit\", \"-qm\", \"remove value from HEAD\")" in src
+    # Both halves are asserted, so neither exit code can be stuck.
+    assert "clean.returncode != 0" in src and "caught.returncode == 0" in src
