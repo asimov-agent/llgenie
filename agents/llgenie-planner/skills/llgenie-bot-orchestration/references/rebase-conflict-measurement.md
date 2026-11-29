@@ -11,8 +11,11 @@ Measure instead:
 
 Rules that follow:
 
-- **#1015:** `main` advancing under a `MERGEABLE` head is not a rebase trigger. Rebase only
-  PRs that are genuinely conflicting at the current tip.
+- **Rebase trigger (owner directive 2026-11-29; supersedes the conflict-only clause of #1015):**
+  a `main`-based PR whose head does not contain the just-fetched `origin/main` is a rebase target,
+  including when `mergeStateStatus` is `BEHIND`; a head that already contains that sha is
+  already-clean. Drafts, `do-not-merge`, engine-chore bumps (`chore/engine-bump-*`) and stacked
+  non-main bases stay excluded, and never rebase through a live run.
 - A sweep dispatch is "measure first, rebase only if DIRTY" — never "rebase everything that
   touched a file some merge also touched".
 - Never dispatch a rebase for a branch whose red is a non-conflict defect (missing commit
