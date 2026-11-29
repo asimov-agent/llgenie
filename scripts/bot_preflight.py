@@ -49,6 +49,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from proc import bounded_env  # the ONE subprocess seam (#797); bounds inherited env (#3166)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -66,7 +67,7 @@ class PreflightError(RuntimeError):
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False)  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False, env=bounded_env())  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
 
 
 def _ok(root: Path, *args: str) -> str:

@@ -64,6 +64,7 @@ import bot_claims  # the shared claim protocol (scripts/bot_claims.py)
 import bot_preflight  # the ONE AGENTS:/BASE: stamp authority (issues #792/#845/#2050)
 import check_pr_closing  # the ONE closing-reference grammar (issue #2869: the hold guard reads an OPEN PR's claims through the same seam the closing gate reds)
 import git_identity  # the ONE source of the commit identity + the PR body's Author line (issue #840)
+from proc import bounded_env  # the ONE subprocess seam (#797); bounds inherited env (#3166)
 
 # How the cap recognises the bot's OWN PRs (issue #409). The author alone is not it:
 # `make issue-bot-open-pr` runs `gh` with the owner PAT, so the PR is authored by the PAT's
@@ -96,7 +97,7 @@ def changed(root: str = ".", git: str = "git") -> bool:
     that changed something, or like a green one.
     """
     r = subprocess.run([git, "-C", root, "status", "--porcelain", "--untracked-files=all"],  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, env=bounded_env())
     if r.returncode != 0:
         # Exit 2, the same contract `scripts/require_env.py` uses: an unreadable tree is a plumbing
         # failure, not a verdict about the implementation.
@@ -115,6 +116,8 @@ def changed(root: str = ".", git: str = "git") -> bool:
     return False
 
 
+
+
 def _gh(gh: str, args: list[str], token: "str | None" = None) -> str:
     """Run `gh` with the token that can perform THIS write (issue #430).
 
@@ -122,10 +125,7 @@ def _gh(gh: str, args: list[str], token: "str | None" = None) -> str:
     write, so the claim comment failed AFTER the PR already existed (run 39513850754). The caller
     passes `GH_TOKEN` for a comment and `PR_TOKEN` for `pr create`; `None` inherits the leg's own env.
     """
-    env = dict(os.environ)
-    if token:
-        env["GH_TOKEN"] = token
-    r = subprocess.run([gh, *args], capture_output=True, text=True, env=env)  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
+    r = subprocess.run([gh, *args], capture_output=True, text=True, env=bounded_env(token))  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
     if r.returncode != 0:
         raise SystemExit(f"[issue-implementer] {gh} {' '.join(args)} failed ({r.returncode}): {r.stderr.strip()}")
     return r.stdout
@@ -543,7 +543,7 @@ def render_pr_body(text: str, num: int, diffstat: str, record: dict) -> str:
 
 def diffstat(git: str = "git") -> str:
     """The files the pushed commit touched — read from git, never from the agent's prose."""
-    r = subprocess.run([git, "show", "--stat", "--format=", "HEAD"], capture_output=True, text=True)  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
+    r = subprocess.run([git, "show", "--stat", "--format=", "HEAD"], capture_output=True, text=True, env=bounded_env())  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
     return r.stdout if r.returncode == 0 else ""
 
 
@@ -634,7 +634,7 @@ def _issue_meta(gh: str, repo: str, ref: int) -> dict | None:
     those, and that is "not an issue to queue" — never a crash after the close already happened.
     """
     r = subprocess.run([gh, "issue", "view", str(ref), "--repo", repo, "--json", "state,labels"],  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, env=bounded_env())
     if r.returncode != 0:
         return None
     return json.loads(r.stdout or "{}")
@@ -646,7 +646,7 @@ def _pull_meta(gh: str, repo: str, ref: int) -> dict | None:
     `gh api repos/<repo>/pulls/<ref>` answers a number only when it is a PR — an issue, a typo or a
     deleted number answers non-zero, which is "not an implementing PR", never a crash.
     """
-    r = subprocess.run([gh, "api", f"repos/{repo}/pulls/{ref}"], capture_output=True, text=True)  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
+    r = subprocess.run([gh, "api", f"repos/{repo}/pulls/{ref}"], capture_output=True, text=True, env=bounded_env())  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
     if r.returncode != 0:
         return None
     try:
