@@ -55,6 +55,9 @@ STEP 4 — RED PRs OUTRANK THE BACKLOG (section B). Apply this before any other 
       tasks were working 648896aa and 520db900 while main was 78c39175. That is the treadmill.
       The sweep rebases each pull request's worktree onto the sha from STEP 1 and pushes that
       head to the pull-request branch even when check-docs or unit is still red (issue #3385).
+      The push is a plain --force-with-lease to that pull request's head repository, and the
+      rebase is not done until git ls-remote on that remote equals the rebased sha (issue #3388).
+      A structural gate failure does not withhold that push.
       A worktree left behind that sha is not done. A dirty worktree is reported and not reset.
       A red that remains is fixed by its owning lane on that same branch and pushed again (step 5),
       so the merge sweep can land the pull request once the checks are green.

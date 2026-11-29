@@ -278,11 +278,13 @@ fi
 # belongs to CI, which runs the moment the push lands; these are the checks a broken resolution
 # fails (a recipe's TAB, a dead document, a stale rename).
 echo "[rebase-bot] structural gates: $GATES"
+GATE_RED=""
 if [ -n "$DRY" ]; then
   echo "[rebase-bot] DRY: $GATES"
 elif ! bash -o pipefail -c "$GATES"; then
-  comment "The rebase bot rebased this branch onto \`main\` but the structural checks failed, so nothing was pushed. <!-- $MARKER: $TODAY -->"
-  echo "[rebase-bot] gates failed" >&2; exit 1
+  GATE_RED=1
+  comment "The rebase bot rebased this branch onto \`main\` and the structural checks failed. The red is recorded. The rebase is still force-with-lease pushed to the pull-request head remote. <!-- $MARKER: $TODAY -->"
+  echo "[rebase-bot] gates failed; recording the red and still publishing the rebase" >&2
 fi
 
 # A rebase RE-AUTHORS the HEAD commit message (it replays each commit). `git rebase` can silently
@@ -302,15 +304,18 @@ else
   }
 fi
 echo "[rebase-bot] squash-close re-check: base ${ORIGIN}/main rev HEAD body $HEAD_BRANCH (issue #1716)"
+CLOSE_RED=""
 if [ -n "$DRY" ]; then
   echo "[rebase-bot] DRY: python3 scripts/check_pr_closing.py check --base \"${ORIGIN}/main\" --head \"$HEAD_BRANCH\" --body-file CLOSE_BODY --rev HEAD --cwd ."
 elif ! CLOSE_OUT="$(python3 "${SELF_DIR}/check_pr_closing.py" check --base "${ORIGIN}/main" --head "$HEAD_BRANCH" --body-file "$CLOSE_BODY" --rev HEAD --cwd . 2>&1)"; then
   echo "$CLOSE_OUT" >&2
   # The check's own evidence names the exact #N that would be dropped; carry it to the PR so the
   # lane (and a reader) sees the close that vanished, not a mute gate failure (issue #1716).
+  # The drop is a recorded red. It does not withhold the force-with-lease push (issue #3388).
   CLOSE_EV=$(printf '%s\n' "$CLOSE_OUT" | awk '/ci:/{print}' | tr '\n' ' ' | cut -c1-600)
-  comment "The rebase would drop a squash-close: the re-authored HEAD's adjacent-close set no longer matches the live body, so this PR would redden on \`check-pr-closing\` at its new head. ${CLOSE_EV:+${CLOSE_EV} }Nothing was pushed; fix the commit message to keep the plain \`closes #N\`. <!-- $MARKER: $TODAY -->"
-  echo "[rebase-bot] squash-close re-check failed" >&2; rm -f "$CLOSE_BODY"; exit 1
+  CLOSE_RED=1
+  comment "The rebase would drop a squash-close: the re-authored HEAD's adjacent-close set no longer matches the live body, so this PR would redden on \`check-pr-closing\` at its new head. ${CLOSE_EV:+${CLOSE_EV} }The red is recorded. The rebase is still force-with-lease pushed to the pull-request head remote. <!-- $MARKER: $TODAY -->"
+  echo "[rebase-bot] squash-close re-check failed; recording the red and still publishing the rebase" >&2
 fi
 rm -f "$CLOSE_BODY"
 
@@ -364,5 +369,9 @@ else
 fi
 
 run git push --force-with-lease "$REMOTE" "HEAD:$HEAD_BRANCH"
+if [ -n "${GATE_RED:-}${CLOSE_RED:-}" ]; then
+comment "$OUTCOME. A recorded red did not withhold the force-with-lease push to the pull-request head remote. Nothing was merged. <!-- $MARKER: $TODAY -->" rebased
+else
 comment "$OUTCOME. The structural checks (\`make -n ci-unit\`, \`make lint\`, \`make check-wiring\`) and the squash-close re-check (check-pr-closing against ${ORIGIN}/main and the live body) pass on the result; CI runs the full suite on this push. Nothing was merged. <!-- $MARKER: $TODAY -->" rebased
+fi
 echo "[rebase-bot] pushed $HEAD_BRANCH to $REMOTE"

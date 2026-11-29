@@ -1487,23 +1487,38 @@ def test_the_loop_passes_the_prs_it_already_did():
     assert script.count('skip="${skip:+$skip,}$pr"') == 2, script
 
 
-# ------------------------------ the structural gate really gates the push (issue #455)
+# ------------------------------ a red structural gate still publishes the rebase (issue #3388)
 
 
-def test_the_structural_gate_fails_closed(tmp_path):
-    """A failing gate must block the push — the `;` list used to swallow it."""
+def test_a_failing_structural_gate_still_publishes_the_rebase(tmp_path):
+    """A red structural gate records the red and still force-pushes the rebased head."""
     work, remote, env = _scratch_repo(tmp_path)
+    # The stock fixture conflicts. Replace the PR branch with a clean addition so the
+    # actor reaches the gate instead of stopping in the conflict hand-off.
+    base = subprocess.run(["git", "-C", str(work), "rev-parse", "feat/conflict^"],
+                          capture_output=True, text=True, check=True).stdout.strip()
+    subprocess.run(["git", "-C", str(work), "checkout", "-q", "-B", "feat/conflict", base],
+                   check=True, env=env)
+    (work / "extra.txt").write_text("added\n")
+    subprocess.run(["git", "-C", str(work), "add", "extra.txt"], check=True, env=env)
+    subprocess.run(["git", "-C", str(work), "commit", "-qm", "add a file"], check=True, env=env)
+    subprocess.run(["git", "-C", str(work), "push", "-q", "--force", "fork", "feat/conflict"],
+                   check=True, env=env)
+    subprocess.run(["git", "-C", str(work), "checkout", "-q", "main"], check=True, env=env)
     before = subprocess.run(["git", "--git-dir", str(remote), "rev-parse", "feat/conflict"],
                             capture_output=True, text=True, check=True).stdout.strip()
 
-    # Given a rebase that applies cleanly but a structural gate that fails
     r = _run_actor(tmp_path, work, env, "true", gates="false")
 
-    # Then the run stops, and nothing is published
-    assert r.returncode != 0, r.stdout + r.stderr
+    assert r.returncode == 0, r.stdout + r.stderr
     after = subprocess.run(["git", "--git-dir", str(remote), "rev-parse", "feat/conflict"],
                            capture_output=True, text=True, check=True).stdout.strip()
-    assert before == after, "a failing gate must not publish the branch"
+    assert before != after, "a failing gate must still publish the rebased branch"
+    assert "recording the red and still publishing" in r.stderr
+    main = subprocess.run(["git", "--git-dir", str(remote), "rev-parse", "main"],
+                          capture_output=True, text=True, check=True).stdout.strip()
+    anc = subprocess.run(["git", "--git-dir", str(remote), "merge-base", "--is-ancestor", main, after])
+    assert anc.returncode == 0, "the published head must contain main"
 
 
 def test_the_default_gate_chain_and_the_pull_it_needs():
