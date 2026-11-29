@@ -1118,6 +1118,51 @@ def test_run_proof_with_an_explicit_remeasured_clause_is_clean():
     assert findings == [], [f["key"] for f in findings]
 
 
+def test_prose_live_sha_cannot_launder_a_stale_command_proof():
+    """#3265: a live sha in PROSE is not a live-head flag for a command+rc+sha proof."""
+    old = "b" * 40
+    body = _issue(ticked=[1], total=1).replace(
+        "head=abc1234 run=42191377162",
+        f"head={old} make check rc=0 {old}; rebased onto {_MEASURED} but this proof was not re-run")
+    findings = g.acceptance_verdict(
+        body, _pr("closes #1000"), 1000, rev_sha=_MEASURED,
+        ancestor_lookup=lambda c, h: c == _MEASURED)
+    assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"] for f in findings), \
+        [f["key"] for f in findings]
+
+
+def test_prose_live_sha_cannot_launder_a_green_run_at_another_head():
+    """#3265: the run's LIVE head is the evidence; a prose sha cannot replace it."""
+    old = "b" * 40
+    body = _issue(ticked=[1], total=1).replace(
+        "head=abc1234 run=42191377162",
+        f"head={old} run=42191377162 rebased onto {_MEASURED} but not re-measured")
+    findings = g.acceptance_verdict(
+        body, _pr("closes #1000"), 1000,
+        run_lookup=lambda rid: ("completed", "success", old), rev_sha=_MEASURED,
+        ancestor_lookup=lambda c, h: c == _MEASURED)
+    assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"] for f in findings), \
+        [f["key"] for f in findings]
+
+
+def test_bound_at_head_and_rc_paired_sha_still_prove_the_live_head():
+    """The #3265 tightening keeps the sanctioned #3108 bound forms green."""
+    old = "b" * 40
+    body = _issue(ticked=[1], total=1).replace(
+        "head=abc1234 run=42191377162",
+        f"head={old} run=42191377162 at head {_MEASURED}")
+    assert g.acceptance_verdict(
+        body, _pr("closes #1000"), 1000,
+        run_lookup=lambda rid: ("completed", "success", old), rev_sha=_MEASURED,
+        ancestor_lookup=lambda c, h: c == _MEASURED) == []
+
+    body = _issue(ticked=[1], total=1).replace(
+        "head=abc1234 run=42191377162", f"make check PROFILE=x rc=0 {_MEASURED}")
+    assert g.acceptance_verdict(
+        body, _pr("closes #1000"), 1000, rev_sha=_MEASURED,
+        ancestor_lookup=lambda c, h: c == _MEASURED) == []
+
+
 def test_tick_without_a_run_citing_a_head_that_moved_is_red():
     """No `run=` (a command/rc/sha tick): the pure head-token drift rule against rev_sha."""
     body = _issue(ticked=[1], total=1).replace("run=42191377162", "rc=0")
