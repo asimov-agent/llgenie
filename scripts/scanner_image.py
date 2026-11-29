@@ -56,6 +56,14 @@ SCANNERS: dict[str, dict[str, str]] = {
     # image). It joined the roster with its own Dockerfile — the exception is closed (issue #746).
     "syft": {"arg": "SYFT_VERSION", "cmd": "version"},
 }
+#: A tool pin baked into a Dockerfile for a tool OTHER than the image's own scanner (issue #3292).
+#: The grype image used to bake `ARG SYFT_VERSION` while the pipeline pinned Syft in its own image;
+#: that second pin was invisible to every gate because each Dockerfile was checked only against
+#: its OWN tool's entry. This matches any `ARG <TOOL>_VERSION=<version>` so the rule generalises.
+BAKED_TOOL_ARG = re.compile(r"^ARG\s+([A-Z][A-Z0-9_]*_VERSION)=(\S+)\s*$", re.M)
+#: The inverse of SCANNERS' `arg` pins: baked ARG name -> the scanner whose digests.json entry is
+#: authoritative. Derived, never a hand-maintained roster, so adding a scanner needs no edit here.
+ARG_AUTHORITY = {cfg["arg"]: sid for sid, cfg in SCANNERS.items()}
 #: A base image must be pinned by digest: `FROM image@sha256:<64 hex>`.
 FROM_DIGEST = re.compile(r"^FROM\s+(\S+)@sha256:([0-9a-f]{64})\s*$", re.M)
 #: The shape of `digests.json`'s `image_digest` field — the manifest digest of the published
@@ -309,13 +317,16 @@ def pin(scanner: str = "all") -> int:
 
 def check(scanner: str = "all") -> int:
     """Fail when a Dockerfile floats, digests.json disagrees with the files, the semgrep rules pack
-    is absent or its recorded sha is wrong (issue #1284), or a scanner *_VERSION is older than the
-    declared current-release baseline (issue #1284)."""
+    is absent or its recorded sha is wrong (issue #1284), a scanner *_VERSION is older than the
+    declared current-release baseline (issue #1284), or a tool pin BAKED into any scanner's
+    Dockerfile disagrees with that tool's authoritative digests.json entry (issue #3292)."""
     problems: list[str] = []
     ids = list(SCANNERS) if scanner == "all" else [scanner]
     semgrep_pack = REPO / SCANNER_DIR / "semgrep" / "rules" / "default.yml"
+    texts: dict[str, str] = {}
     for sid in ids:
         text = dockerfile(sid).read_text(encoding="utf-8")
+        texts[sid] = text
         if not FROM_DIGEST.search(text):
             problems.append(f"{sid}: base image is not pinned by digest (`FROM image@sha256:<64 hex>`)")
         for image, tag in FROM_FLOAT.findall(text):
@@ -353,6 +364,21 @@ def check(scanner: str = "all") -> int:
                 problems.append(f"{sid}: digests.json records {entry['version']!r}, older than the "
                                 f"declared current-release baseline {baseline!r} — bump the Dockerfile "
                                 "and `make scanner-digests`")
+        # Issue #3292: a scanner image may bake ANOTHER scanned tool (the grype image used to
+        # bake Syft). Check every baked `<TOOL>_VERSION` against that tool's authoritative pin —
+        # a subset over the ARGs actually present, not an equality demand on a roster. A stale or
+        # regressed baked tool is a second, unreviewed pin and must not publish green.
+        for sid in ids:
+            for arg, baked in BAKED_TOOL_ARG.findall(texts[sid]):
+                tool = ARG_AUTHORITY.get(arg)
+                if not tool:
+                    continue  # an ARG naming no scanned tool is out of this rule's scope
+                authoritative = (recorded.get(tool) or {}).get("version")
+                if authoritative and baked != authoritative:
+                    problems.append(
+                        f"{sid}: bakes `ARG {arg}={baked}` but {DIGESTS} pins {tool} at "
+                        f"{authoritative!r} — every baked tool must match its authoritative pin "
+                        "(issue #3292)")
         sem = recorded.get("semgrep")
         if sem:
             if not sem.get("rules_sha"):
