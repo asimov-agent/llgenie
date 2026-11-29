@@ -1446,6 +1446,37 @@ def check() -> int:
             problems.append(f"{_display(ENGINE_WORKFLOW)}: the `make security-scan-published` step "
                             "lost `continue-on-error: true` — a scanner hiccup must not red an "
                             "already-published cell (issue #3157)")
+    # Issue #3347: the gate asserts the published-image HANDOFF above but never its own
+    # enforcement path — the steps that produce the reports, apply the policy and red the run.
+    # Losing any one leaves the daily lane green: no tree scan writes `security-reports/*`, so the
+    # report steps guarded by `hashFiles('security-reports/*')` are skipped; no verdict means
+    # `data/security-policy.json` `fail_on` is never applied; no final raise means a gated verdict
+    # never reaches the run's exit code. SUBSET needles in the style of the published-image ones:
+    # adding an unrelated step keeps the gate green; only removing an enforcement step reds it.
+    # A command line, not merely the string: the workflow's header comment also mentions both
+    # targets, so a plain substring check would stay green after the step itself was deleted.
+    for target, why in (
+        ("make security-scan-all",
+         "the tree-scan step — nothing would write security-reports/*, so every report step "
+         "guarded by hashFiles('security-reports/*') would be skipped"),
+        ("make security-verdict",
+         "the verdict step — data/security-policy.json `fail_on` would never be applied"),
+    ):
+        if not re.search(rf"(?m)^\s+{re.escape(target)}\b", workflow):
+            problems.append(f"{_display(WORKFLOW)}: no `{target}` step — {why} (issue #3347)")
+    # The final step must BOTH capture the verdict's failure AND raise it. A captured outcome with
+    # no `exit 1` is a green run despite a gated verdict, so check inside that step's own block —
+    # an `exit 1` in an unrelated step (the guard) must not count as the raise.
+    raise_step = next((block for block in re.split(r"(?m)^      - name:", workflow)
+                       if "steps.verdict.outcome == 'failure'" in block), "")
+    if not raise_step:
+        problems.append(
+            f"{_display(WORKFLOW)}: no final step raising `steps.verdict.outcome == 'failure'` "
+            "— a gated verdict would leave the run's exit code at 0 (issue #3347)")
+    elif "exit 1" not in raise_step:
+        problems.append(
+            f"{_display(WORKFLOW)}: the final `steps.verdict.outcome == 'failure'` step lost "
+            "`exit 1` — a gated verdict would leave the run green (issue #3347)")
     if problems:
         print(f"[security-scan] {len(problems)} problem(s):")
         for item in problems:
