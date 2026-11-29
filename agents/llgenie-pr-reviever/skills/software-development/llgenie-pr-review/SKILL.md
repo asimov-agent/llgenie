@@ -37,6 +37,17 @@ The pin is `tests/fixtures/host-bot-capabilities.json` in asimov-agent/llgenie (
 
 When the reviewer CLI is authenticated as the same account that authored the PR (here the whole fleet runs as `andyholst`), `gh pr review -a`/`-r` fails with GraphQL "Can not approve your own pull request". The `-a`/`-r` merge-state cannot be set from that token — it is not a retry-able failure. Still document the verdict AT the head via `gh pr comment` (quote sha, run id, each acceptance criterion, the -a refusal and why), name which thread must carry a reviewer-scoped token, and report the finding to the inbox. Never claim APPROVE state you could not set; say exactly why it was refused.
 
+## Claim before the write-back (issue #3272)
+
+A prose `BOT · working on #…` line and a kanban task are invisible to rebase-bot's `bot-claim:`
+coexistence check. Before a trusted-verdict write-back, post the machine-readable `bot-claim:`
+marker on the PR naming the `verdict` work, its `ttl=` deadline and the run/task id
+(`python3 scripts/bot_verdict.py claim`); immediately before writing, re-measure `headRefOid` with
+`claim-check --head <full-sha>` and refuse a moved head with a head-correction note instead of
+re-pinning prose onto a commit nobody judged; release with `bot-done:` (`... done`) when the verdict
+lands or is abandoned. No claim, no write-back; a completed or expired claim frees the PR.
+`references/verdict-writeback-claim.md` carries the worked lifecycle and the three commands.
+
 ## Role artifact (2026-11-01)
 
 The artifact is the review comment: file, line, verdict, sha, and run id. Do not write the fix. `message_agent` to `llgenie-planner` with the PR number, the sha, the run id, and the verdict.
