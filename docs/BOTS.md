@@ -1178,7 +1178,7 @@ make rebase-bot-sweep     # which ONE open PR needs rebasing (BEHIND/DIRTY again
 make rebase-bot PR=<n> HEAD_BRANCH=<b> HEAD_REPO=<owner>   # rebase it (agent resolves a conflict), verify, push --force-with-lease
 make rebase-bot-abort     # abort a stopped rebase and return the tree to main (the run loops over many PRs)
 make rebase-bot-agent     # the conflict hand-off: it asks Hermes to resolve a stopped rebase (the conflict prompt arrives on STDIN) and runs INSIDE the agent image
-make rebase-sweep-record RECORD=<issue> DISPATCHED=<n> REBASED=<n> FAILED=<n> [LINES=<file>]  # the rebase lane's own sweep summary as ONE comment on the tracker (#2652, issue #2950)
+make rebase-sweep-record RECORD=<issue> DISPATCHED=<n> REBASED=<n> FAILED=<n> [LINES=<file>]  # the rebase lane's own sweep summary as ONE comment on the tracker (#2652, issue #2950); in CI it runs on the job token under rebase-bot.yml's `issues: write` grant (issue #3163)
 **Every open PR is kept on `main` by a third bot** (`rebase-bot.yml`, issue #246), because
 AGENTS.md's rule is that a branch behind `main` cannot be merged — so a stale PR blocks itself.
 It runs on a manual dispatch (its 6-hourly clock `29 */6 * * *` was removed by issue #2701; the lane is classified keep-dispatch-only by issue #2703) and drains the backlog: **every eligible PR per run**, oldest first,
