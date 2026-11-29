@@ -145,6 +145,12 @@ RUN set -eux; \
 # lane COPY below can reference it by its repo path — a flat copy would collide every profile's
 # SOUL.md onto the same basename.
 COPY install_hermes_ci.sh /usr/local/bin/install_hermes_ci.sh
+# #3161: pip is upgraded inside the SAME layer that PM published the python
+# entry, and PM's digest of that entry is re-recorded there. A later layer that
+# mutates the entry leaves PM's digest stale; nerve enable then republishes
+# python and the `.previous-` rename crosses a layer boundary ([Errno 18]).
+COPY agent_pip_guard.sh /usr/local/bin/agent_pip_guard.sh
+COPY refresh_hermes_pm_digest.py /usr/local/bin/refresh_hermes_pm_digest.py
 COPY apply_hermes_base_config.py /usr/local/bin/apply_hermes_base_config.py
 COPY apply_hermes_base_config.py /opt/llgenie/bin/apply_hermes_base_config.py
 COPY hermes_skills_register.py /usr/local/bin/hermes_skills_register.py
@@ -195,25 +201,14 @@ RUN chmod +x /usr/local/bin/install_hermes_ci.sh \
     # not inside a bot run (issue #2929).
     && python3 /usr/local/bin/apply_hermes_base_config.py --check --home /home/agent/.hermes \
         --root /opt/llgenie \
-    && echo "[agent-image] chain OK: $(hermes config get model.default) primary, ordered fallbacks + budgets read back identical to agents/hermes-base-config.yaml"
-
-# GHSA-6v7p-g79w-8964 / issue #2832: the trivy Python analyst attributes msgpack 1.1.2
-# in the published image to pip's VENDORED copy (pip/_vendor/msgpack/__init__.py), not
-# to a uv wheel. Measured at agent:latest@sha256:1254e6caf54c…: pip 26.2.2 in both
-# bundled 3.14 toolchains vendors msgpack 1.1.2, while pip 26.3 vendors 1.2.4. The
-# `containers/test` image already upgrades pip; do the same for every interpreter
-# this image ships, and assert the patched vendored version at BUILD time. The
-# uv-managed installs are PEP-668 external, hence --break-system-packages.
-RUN set -eu; \
-    for py in "${HERMES_HOME}"/tools/python-*/bin/python3 \
-              "${HOME}"/.local/share/uv/python/cpython-*/bin/python3 \
-              /usr/local/bin/python3; do \
-        [ -x "$py" ] || continue; \
-        "$py" -m pip install --no-cache-dir --quiet --root-user-action=ignore \
-            --break-system-packages --upgrade 'pip>=26.3'; \
-        "$py" -c 'import sys, pip._vendor.msgpack as m; v = tuple(int(x) for x in m.__version__.split(".")[:3]); assert v >= (1, 2, 1), (sys.argv[1], m.__version__)' "$py"; \
-    done; \
-    echo "[agent-image] bundled pip toolchains carry msgpack >= 1.2.1 (GHSA-6v7p-g79w-8964)"
+    && echo "[agent-image] chain OK: $(hermes config get model.default) primary, ordered fallbacks + budgets read back identical to agents/hermes-base-config.yaml" \
+    # GHSA-6v7p-g79w-8964 / #3161: the pip guard runs IN THIS RUN, i.e. in the
+    # same layer where install_hermes_ci.sh published PM's python entry. It
+    # upgrades every bundled toolchain and re-records PM's realized digest, so
+    # nerve enable below finds a current entry and never republishes it across
+    # a layer boundary (the [Errno 18] of run 46211673792 / job 141186591667).
+    && chmod +x /usr/local/bin/agent_pip_guard.sh /usr/local/bin/refresh_hermes_pm_digest.py \
+    && /usr/local/bin/agent_pip_guard.sh
 
 # The supervisory layer (issue #238). HERMES_HOME is explicit because the plugin, its settings
 # and the run-time gate must all agree on which home is "this" home — plugins are per-home, and

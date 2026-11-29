@@ -191,6 +191,7 @@
       "provision_agent_profiles",
       "push_target_guard",
       "queued_run_alarm",
+      "refresh_hermes_pm_digest",
       "trend_staleness_issue",
       "rebase_bot_sweep",
       "rebase_sweep_record",
