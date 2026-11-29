@@ -60,6 +60,7 @@ make install BUILD=1                      # build an image that is not published
 make test-built-engine                    # every ~/bin/llgenie-engine-* prints its engine version
 make check-engine-launchers               # CI: a launcher whose tag is not what the committed params compute FAILS
 make engine-launchers-report              # the same comparison, printed per engine (launcher tag vs expected)
+make check-engine-serving-drift           # HOST gate (not ci-unit): name each stale launcher as SERVING DRIFT <engine> <old-tag> -> <committed-tag>, probe GHCR, red on drift (issue #3172)
 make check-engine-pins-published          # CI: an engine THIS change repins must have its exact image tag published — red on a 404, green only on resolve (issue #1622)
 make check-engine-cache-namespace         # CI: the build seam's buildx registry cache refs track the content hashes the image tags carry — base `<basehash>-buildcache`, cell full-tag-suffix refs; content change ⇒ new namespace (issue #2891)
 make engine-pins-published-report         # print the engines this change repins vs the base + their published-tag set (issue #1622)
@@ -104,6 +105,17 @@ ENGINES=<engine>` as the fix; on-demand engines (litert, mlx, ollama, vllm, …)
 informational because a host may legitimately serve fewer. `CHECK_REGISTRY=1`
 additionally fails a computed tag that resolves no manifest; the default run touches no network and
 starts no container.
+
+`make check-engine-serving-drift` is the **host** half of that contract (issue #3172). The CI
+`check` step runs where there are no launchers, so a green pipeline cannot prove that a machine
+actually serving models runs the committed images. The host gate runs
+`python3 scripts/check_engine_launchers.py drift` against this host's `~/bin` and detected backend,
+always probes GHCR for each expected tag, and prints one
+`SERVING DRIFT <engine> <old-tag> -> <committed-tag>` line per stale launcher on stdout before a
+final `N stale` verdict. It exits 1 on stale, unpublished, or required-missing rows and 0 on a
+`0 stale` host. Drift is fixed by `make engine-launchers ENGINES=<engine>` (or `ENGINES=all`) —
+never by editing a pin, params, Dockerfile, or the gate. It is intentionally NOT in `ci-unit`: a
+runner with no launchers is not a host verdict.
 
 ### Publication visibility — what `check-engine-pins-published` proves (issue #1622)
 

@@ -49,6 +49,13 @@ Usage:
     python3 scripts/check_engine_launchers.py check --check-registry
     python3 scripts/check_engine_launchers.py check --arch all --check-registry
     python3 scripts/check_engine_launchers.py report           # print what it compares
+    python3 scripts/check_engine_launchers.py drift            # HOST gate: name old -> committed
+                                                              # tag per stale launcher, check GHCR,
+                                                              # exit 1 on drift (issue #3172)
+
+`drift` is the host-side serving-drift gate (`make check-engine-serving-drift`): unlike the CI
+`check` step, it is meant to be run ON a machine that has launchers installed, and it prints each
+stale launcher's exact old tag and expected committed tag to stdout so the drift is reportable.
 """
 from __future__ import annotations
 
@@ -131,11 +138,14 @@ def _host_opted_in(bindir: Path, arch: str) -> bool:
     return any(launcher_path(bindir, engine).exists() for engine in required)
 
 
-def check(bindir: Path, arch: str, check_registry: bool = False) -> int:
+def check(bindir: Path, arch: str, check_registry: bool = False, name_drift: bool = False) -> int:
     rows = expected(arch)
     if not rows:
         print(f"[launchers] no engine params for {arch}: nothing to compare")
         return 0
+    if name_drift:
+        print(f"[serving-drift] bin {bindir} arch {arch}: comparing installed launchers "
+              "with committed engine params")
     required = required_for(arch)
     opted_in = _host_opted_in(bindir, arch)
     stale, unpublished, required_missing = [], [], []
@@ -158,10 +168,14 @@ def check(bindir: Path, arch: str, check_registry: bool = False) -> int:
         have = launcher_tag(path)
         if not have:
             stale.append((engine, "", want))
+            if name_drift:
+                print(f"[serving-drift] SERVING DRIFT {engine} '' -> {want}")
             print(f"[launchers] STALE {engine}: {path} carries no IMAGE= line; expected {want}")
             continue
         if have != want:
             stale.append((engine, have, want))
+            if name_drift:
+                print(f"[serving-drift] SERVING DRIFT {engine} {have} -> {want}")
             print(f"[launchers] STALE {engine}: launcher tag {have} (pin {tag_pin(have)}) != "
                   f"expected {want} (pin {tag_pin(want)}): re-run `make engine-launchers "
                   f"ENGINES={engine}`")
@@ -180,6 +194,9 @@ def check(bindir: Path, arch: str, check_registry: bool = False) -> int:
     if check_registry:
         summary += f", {len(unpublished)} not published"
     print(summary + (f" (arch {arch})" if rows else ""))
+    if name_drift:
+        print(f"[serving-drift] {len(stale)} stale, {len(unpublished)} not published, "
+              f"{len(required_missing)} REQUIRED missing (arch {arch})")
     if stale or unpublished or required_missing:
         for engine, have, want in stale:
             hp, hh, hv = tag_parts(have)
@@ -212,7 +229,7 @@ def report(bindir: Path, arch: str) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    ap.add_argument("cmd", choices=("check", "report"), nargs="?", default="check")
+    ap.add_argument("cmd", choices=("check", "report", "drift"), nargs="?", default="check")
     ap.add_argument("--bin", default=os.environ.get("BIN") or str(Path.home() / "bin"),
                     help="the bin dir the launchers live in (default: ~/bin, or $BIN)")
     ap.add_argument("--arch", default="",
@@ -225,7 +242,10 @@ def main(argv=None) -> int:
     arches = list(ei.CI_VARIANTS) if args.arch == "all" else [args.arch or iel.detected_arch()]
     if args.cmd == "report":
         return max(report(bindir, a) for a in arches)
-    return max(check(bindir, a, args.check_registry) for a in arches)
+    # `drift` is the HOST gate (`make check-engine-serving-drift`): a host verdict that never
+    # consults GHCR cannot prove the committed tags are actually servable (issue #3172).
+    registry = args.check_registry or args.cmd == "drift"
+    return max(check(bindir, a, registry, args.cmd == "drift") for a in arches)
 
 
 if __name__ == "__main__":
