@@ -8,7 +8,8 @@ nothing (#1088-class), so an issue that merges 5/5 `- [ ]` stays honest and the 
 This gate reads the LINKED ISSUE at merge time so that a close is not silently verified against nothing.
 
 A tick is only as honest as the run behind it (issue #1858, audit #1857): a TICKED criterion must name
-reproducible evidence — a named CI run (`run=<id>`), or a reproducible command + its exit code +
+reproducible evidence — a named CI run (`run=<id>`, or its prose spellings `run <id>` / `CI run <id>` /
+`run #<id>`, issue #3253), or a reproducible command + its exit code +
 the measured tree sha (`proven: <command> rc=<n> <sha>`). A fold/sync tick that claims a hash/cmp or a
 sync-check with no run id and no rc+sha is not re-verifiable from the issue thread alone, so the gate
 reds it as `tick-unprovable` rather than trusting the text (#1784/#1819 class).
@@ -147,8 +148,19 @@ DISPATCH_FORM = (
     "the failing cell is green in a real run of the failing cell (the single-cell `engine-build` "
     "dispatch), with its own log recorded"
 )
-#: A named CI workflow run — `run=42191377162` — the strongest provable evidence (issue #1858).
-RUN_ID = re.compile(r"\brun\s*=\s*(\d+)\b")
+#: A CANONICAL run citation — `run=42191377162` — the strongest provable evidence (issue #1858).
+#: Kept separate from `RUN_ID`: the PR-body-only gate has no live lookup, so broadening detection
+#: there would let a prose-only citation pass without any judgement (#3253).
+RUN_ID_CANONICAL = re.compile(r"\brun\s*=\s*(\d+)\b", re.IGNORECASE)
+#: Every spelling of a run id inside a `(proven: …)` clause (#3253): the canonical `run=<id>`,
+#: prose `run <id>` / `CI run <id>`, and `run #<id>`. The tail is numeric and bounded to GitHub's
+#: real run-id width, so a neighbouring 40-hex sha or a bare `#<n>` issue cite cannot be mistaken
+#: for a run. `run=` remains the spelling the gate EMITS in findings.
+RUN_ID = re.compile(r"\brun\s*(?:=\s*(\d+)|(?:#\s*)?(\d{5,13}))\b", re.IGNORECASE)
+#: A job named inside a proven clause, e.g. `linux / lint job` (#3253). Its id + conclusion must be
+#: named explicitly when the cited RUN concluded red — a green job is job-level proof, not a green
+#: run.
+JOB_CLAIM = re.compile(r"\b([A-Za-z0-9][\w /.+-]{0,60}?)\s+job\b", re.IGNORECASE)
 #: The reproducible fold/sync form: a command + its exit code + the measured tree sha, e.g.
 #: `cmp live==tree <path> · agent_profile_sync --check PROFILE=x (rc 0, 4c3ac6f)`. A hash/compare
 #: with no `rc=` (or no sha) is not re-measurable from the issue thread alone (#1784/#1819 class).
@@ -190,6 +202,49 @@ def live_run_state(gh: str, repo: str, run_id: int,
                      (parts[2] if len(parts) > 2 else "").strip())
     _cache[key] = state
     return state
+
+
+def cited_run_ids(ref: str) -> list[int]:
+    """Every CI run id named in a `(proven: …)` clause, in citation order (#3253).
+
+    Canonical and prose spellings share ONE judgement path: `run=<id>`,
+    `run <id>`, `CI run <id>` and `run #<id>` all yield the same numeric id.
+    De-duplication keeps a clause that repeats one id to one live lookup; every
+    DISTINCT id is still passed through `acceptance_verdict`'s run checks.
+    """
+    ids: list[int] = []
+    for m in RUN_ID.finditer(str(ref or "")):
+        raw = m.group(1) or m.group(2)
+        if raw:
+            rid = int(raw)
+            if rid not in ids:
+                ids.append(rid)
+    return ids
+
+
+def live_run_jobs(gh: str, repo: str, run_id: int,
+                  _cache: dict[int, "list[dict] | None"] = {}) -> "list[dict] | None":
+    """The jobs of `run <run_id>` as lightweight records, or None when unreadable (#3253).
+
+    Used ONLY to name a claimed job's real id + conclusion when its parent RUN
+    concluded red: a green job is job-level evidence, never "run <id> green".
+    A failed/unparseable lookup is None, never an invented job record.
+    """
+    key = int(run_id)
+    if key in _cache:
+        return _cache[key]
+    jobs: list[dict] | None = None
+    r = proc.run_ok([gh, "api", f"repos/{repo}/actions/runs/{key}/jobs?per_page=100",
+                     "--jq", "[.jobs[]? | {id: .id, name: .name, conclusion: .conclusion}]"])
+    if r.returncode == 0:
+        try:
+            parsed = json.loads((r.stdout or "").strip() or "[]")
+            if isinstance(parsed, list):
+                jobs = [j for j in parsed if isinstance(j, dict)]
+        except (ValueError, TypeError):
+            jobs = None
+    _cache[key] = jobs
+    return jobs
 
 
 def _resolve_rev_sha(rev: str, cwd: Path) -> str:
@@ -261,15 +316,20 @@ def _requires_own_gate_verdict(criterion: str) -> bool:
     return bool(GATE_OWN.search(str(criterion or "")))
 
 
-def _is_provable_tick(text: str) -> bool:
-    """True when a ticked criterion's `(proven: …)` names a CI run or a reproducible command+rc+sha."""
+def _is_provable_tick(text: str, *, prose: bool = True) -> bool:
+    """True when a ticked criterion's `(proven: …)` names a CI run or a reproducible command+rc+sha.
+
+    `prose=True` (issue-side, #3253) accepts every run-id spelling; the body-only
+    subcommand passes `prose=False` because it has no live lookup and must not
+    let an unjudged prose citation pass the provable-tick screen.
+    """
     m = PROVEN_MARKER.search(str(text or ""))
     if not m:
         return False  # a ticked box with no evidence is exactly the #745 self-tick class
     ref = m.group(1).strip()
     if DRAFT_STUB.search(ref):
         return False  # an un-replaced draft stub is not evidence, whatever run token or sha it carries (#3075)
-    if RUN_ID.search(ref):
+    if (RUN_ID if prose else RUN_ID_CANONICAL).search(ref):
         return True  # a live named run is reproducible from the issue thread
     return bool(RC_SHA.search(ref) and GIT_SHA.search(ref))
 
@@ -376,7 +436,8 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
                        verdict: "dict | None" = None,
                        run_lookup: "Callable[[int], tuple[str, str, str] | None] | None" = None,
                        rev_sha: str = "",
-                       ancestor_lookup: "Callable[[str, str], bool] | None" = None) -> list[dict]:
+                       ancestor_lookup: "Callable[[str, str], bool] | None" = None,
+                       job_lookup: "Callable[[int], list[dict] | None] | None" = None) -> list[dict]:
     """The findings a merged PR closing `issue_body_text` carries.
 
     Three states a close can be in (issue #2187's gate half), plus a fourth for the gate's own loop:
@@ -395,7 +456,9 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
       * a criterion the PR body names out of scope under `## Not covered` with a linked work item is
         not a finding.
     Every finding names the linked `#N` (`issue`) so a multi-issue PR's states are distinguishable
-    from a single CI log. But a body whose `- [ ]` boxes live under a DIFFERENT `##` heading (the
+    from a single CI log. A run id in a tick is judged in EVERY spelling — canonical `run=<id>` and
+    prose `run <id>` / `CI run <id>` / `run #<id>` (#3253) — through the SAME live path, so dropping
+    one character cannot launder a failed run into proof. But a body whose `- [ ]` boxes live under a DIFFERENT `##` heading (the
     #1807 `## Fix (acceptance criteria)` shape) is not the same as a body with no criteria — the
     criteria are structurally invisible to the exact-match read, so the found-headings canary reds
     instead of verifying nothing.
@@ -556,7 +619,7 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
             # flags. The old rule stopped at the token — 11 ticks on closed issues cited 4 runs that
             # ended failure/cancelled (issue #2288's measured roster). Live judgement through the
             # gate's gh seam; pure callers (unit fixtures) pass no lookup and keep the old shape.
-            cited = [int(mm.group(1)) for mm in RUN_ID.finditer(ref)]
+            cited = cited_run_ids(ref)  # canonical AND prose spellings (#3253)
             if cited and run_lookup is not None:
                 run_ids = {str(r) for r in cited}
                 named = {mm.group(1) for mm in GIT_SHA.finditer(ref) if mm.group(1) not in run_ids}
@@ -580,6 +643,24 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
                         unfinished.append((rid, (status or conclusion or "unfinished").lower()))
                 if reds:
                     rid, cl, run_head = reds[0]
+                    # #3253: when the clause names a job, name its REAL id + conclusion. A green job
+                    # inside a failed run is job-level proof, never "run <id> green" — the run's LIVE
+                    # conclusion is what this tick cites, and it did not end green.
+                    job_detail = ""
+                    claim = JOB_CLAIM.search(ref)
+                    if claim and job_lookup is not None:
+                        want = re.sub(r"\s+", " ", claim.group(1)).strip().lower().rstrip(" /-+")
+                        matched = [j for j in (job_lookup(rid) or [])
+                                   if want in re.sub(r"\s+", " ", str(j.get("name") or "")).strip().lower()]
+                        if matched:
+                            job_detail = (
+                                " The clause's job-level claim is " + ", ".join(
+                                    f"`{j.get('name') or 'job'}` (job id {j.get('id')}, conclusion "
+                                    f"`{(j.get('conclusion') or 'unknown')}`)"
+                                    for j in matched[:3]
+                                ) + " — a job's green conclusion inside a failed run is job-level "
+                                  "proof, NOT a green run."
+                            )
                     out.append({
                         "key": "tick-cites-red-run",
                         "blocking": True,
@@ -590,6 +671,7 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
                             f"{' at head ' + run_head[:12] if run_head else ''}. A red run proves nothing "
                             f"(issue #2288): re-measure with a green run or a `command rc=<n> <sha>` at the "
                             f"live head, or un-tick the criterion until something green actually proves it."
+                            + job_detail
                         ),
                         "where": f"#{issue}",
                     })
@@ -749,7 +831,7 @@ def pr_body_acceptance_findings(body: str, closed: set[int]) -> list[dict]:
                 "where": "PR body",
             })
             continue
-        if not _is_provable_tick(text):
+        if not _is_provable_tick(text, prose=False):  # sole-vehicle body has no live lookup (#3253)
             out.append({
                 "key": "acceptance-body-tick-unprovable",
                 "blocking": True,
@@ -981,6 +1063,14 @@ def main(argv: list[str] | None = None) -> int:
         gh_bin = getattr(args, "gh", "") or "gh"
         return live_run_state(gh_bin, args.repo, rid, run_cache)
 
+    # #3253: job-level detail is read ONLY for a failed run whose clause names a job. The seam is
+    # lazy and cached like the run lookup; an unreadable job list simply omits the detail.
+    job_cache: dict[int, "list[dict] | None"] = {}
+
+    def _job_lookup(rid: int) -> "list[dict] | None":
+        gh_bin = getattr(args, "gh", "") or "gh"
+        return live_run_jobs(gh_bin, args.repo, rid, job_cache)
+
     if verdict:
         print(f"[check-pr-acceptance] trusted approve verdict at head {str(verdict.get('head'))[:12]} "
               f"(run {verdict.get('run')}, reviewer {verdict.get('reviewer')}) — proving criteria, "
@@ -998,7 +1088,8 @@ def main(argv: list[str] | None = None) -> int:
             })
             continue
         items.extend(acceptance_verdict(issue, body, n, verdict=verdict,
-                                        run_lookup=_run_lookup, rev_sha=rev_sha))
+                                        run_lookup=_run_lookup, rev_sha=rev_sha,
+                                        job_lookup=_job_lookup))
         # A close target that is ALREADY closed cannot be closed prematurely, so its lane probe is
         # not a control — measured #1694 (CLOSED 2026-11-04T21:09:51Z) still flagged by a
         # 2026-11-08 run (issue #2088). The acceptance half above stays: a closed issue's unticked
