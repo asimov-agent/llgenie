@@ -333,6 +333,128 @@ def test_a_grype_edit_never_moves_the_syft_tag(tmp_path, monkeypatch):
     assert si.content_hash("syft") == s0
 
 
+# --- baked tool pins must match the authoritative entry (issue #3292) -------------------------
+
+
+def test_grype_baked_syft_matches_the_authoritative_pin():
+    """The real tree: the Syft baked into the grype image is the pipeline's Syft, not a second pin."""
+
+    # Given the committed grype Dockerfile and the shared scanner inventory
+    grype = (REPO / "containers" / "scanners" / "grype" / "Dockerfile").read_text(encoding="utf-8")
+    data = json.loads((REPO / "containers" / "scanners" / "digests.json").read_text(encoding="utf-8"))
+
+    # When  the baked tool ARGs are compared with the authoritative entries
+    baked = dict(si.BAKED_TOOL_ARG.findall(grype))
+
+    # Then  grype's baked Syft and the syft entry name the same version
+    assert baked["SYFT_VERSION"] == data["syft"]["version"] == "1.57.2-r0"
+
+
+def _baked_tree(tmp_path: Path, *, syft_arg: str | None = "1.57.2-r0") -> Path:
+    """Two-scanner fixture: grype may bake a Syft pin, syft owns the authoritative entry."""
+    root = tmp_path
+    grype = (
+        "# syntax=docker/dockerfile:1\n"
+        f"FROM cgr.dev/chainguard/wolfi-base@{BASE_DIGEST}\n\n"
+        + (f"ARG SYFT_VERSION={syft_arg}\n" if syft_arg is not None else "")
+        + "ARG GRYPE_VERSION=0.122.1-r0\n"
+        'RUN apk add --no-cache "grype=${GRYPE_VERSION}"\n\n'
+        'ENTRYPOINT ["grype"]\nCMD ["version"]\n'
+    )
+    syft = (
+        "# syntax=docker/dockerfile:1\n"
+        f"FROM cgr.dev/chainguard/wolfi-base@{BASE_DIGEST}\n\n"
+        "ARG SYFT_VERSION=1.57.2-r0\n"
+        'RUN apk add --no-cache "syft=${SYFT_VERSION}"\n\n'
+        'ENTRYPOINT ["syft"]\nCMD ["version"]\n'
+    )
+    for name, text in (("grype", grype), ("syft", syft)):
+        d = root / "containers" / "scanners" / name
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "Dockerfile").write_text(text, encoding="utf-8")
+    data = {
+        sid: {
+            "version": version,
+            "tag": (si.hashlib.sha256((root / "containers" / "scanners" / sid / "Dockerfile")
+                                      .read_bytes()).hexdigest()[:12]),
+            "ref": "",
+            "dockerfile": f"containers/scanners/{sid}/Dockerfile",
+            "image_digest": "sha256:" + "ab" * 32,
+        }
+        for sid, version in (("grype", "0.122.1-r0"), ("syft", "1.57.2-r0"))
+    }
+    for sid, entry in data.items():
+        entry["ref"] = f"ghcr.io/asimov-agent/llgenie/{sid}:{entry['tag']}"
+    (root / "containers" / "scanners" / "digests.json").write_text(
+        json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return root
+
+
+def _point_gate_at(root: Path, monkeypatch):
+    monkeypatch.setattr(si, "REPO", root)
+    monkeypatch.setattr(si, "SCANNERS", {"grype": si.SCANNERS["grype"], "syft": si.SCANNERS["syft"]})
+
+
+@pytest.mark.parametrize("stale", ["1.57.1-r2", "1.57.0-r1"])
+def test_a_stale_baked_syft_reddens_the_gate(tmp_path, monkeypatch, capsys, stale):
+    """Negative control: change ONLY the baked Syft ARG; the gate reds naming both versions.
+
+    `1.57.1-r2` is the version #3292 found baked at origin/main; `1.57.0-r1` is the value the
+    pre-fix gate measurement used. Both fail against the authoritative `1.57.2-r0` pin.
+    """
+
+    # Given an otherwise-coherent tree whose only change is the baked Syft version
+    root = _baked_tree(tmp_path, syft_arg=stale)
+    _point_gate_at(root, monkeypatch)
+
+    # When  the scanner-image gate reads it
+    rc = si.check("grype")
+
+    # Then  it fails, naming the ARG, the baked version and the authoritative pin
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "SYFT_VERSION" in out
+    assert stale in out and "1.57.2-r0" in out
+
+
+def test_an_unbaked_tool_is_not_asserted(tmp_path, monkeypatch):
+    """Subset, not equality: removing the baked ARG needs no edit to the rule and stays green."""
+
+    # Given a grype image that bakes no Syft at all (the #3292 option-1 shape)
+    root = _baked_tree(tmp_path, syft_arg=None)
+    _point_gate_at(root, monkeypatch)
+
+    # When  the gate reads it
+    rc = si.check("grype")
+
+    # Then  no coherence problem is raised for an ARG that is not present
+    assert rc == 0
+
+
+def test_an_unknown_baked_arg_is_out_of_scope(tmp_path, monkeypatch):
+    """A baked ARG naming no scanned tool is not asserted by a rule about scanned tools."""
+
+    # Given a grype image baking an unrelated tool's version
+    root = _baked_tree(tmp_path, syft_arg="1.57.2-r0")
+    grype = root / "containers" / "scanners" / "grype" / "Dockerfile"
+    grype.write_text(grype.read_text(encoding="utf-8").replace(
+        "ARG GRYPE_VERSION=", "ARG SOMETHINGELSE_VERSION=9.9.9-r0\nARG GRYPE_VERSION="),
+        encoding="utf-8")
+    # the changed file is a new tag; keep the record true
+    data_path = root / "containers" / "scanners" / "digests.json"
+    data = json.loads(data_path.read_text(encoding="utf-8"))
+    data["grype"]["tag"] = si.hashlib.sha256(grype.read_bytes()).hexdigest()[:12]
+    data["grype"]["ref"] = f"ghcr.io/asimov-agent/llgenie/grype:{data['grype']['tag']}"
+    data_path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    _point_gate_at(root, monkeypatch)
+
+    # When  the gate reads it
+    rc = si.check("grype")
+
+    # Then  the unknown ARG is ignored and the tree stays green
+    assert rc == 0
+
+
 def test_an_unknown_scanner_is_refused():
     """A typo must fail loudly rather than build nothing and report success."""
 

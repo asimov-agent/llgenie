@@ -1,9 +1,9 @@
 {
   "grype": {
     "dockerfile": "containers/scanners/grype/Dockerfile",
-    "image_digest": "sha256:38b348a165abaf1386990e752764766db54e4233e5547578c868d00dd13a5de8",
-    "ref": "ghcr.io/asimov-agent/llgenie/grype:ce32a3411abe",
-    "tag": "ce32a3411abe",
+    "image_digest": "sha256:459a5727c1248d4716dc51433bb135d551302610699378d9066763e199dea872",
+    "ref": "ghcr.io/asimov-agent/llgenie/grype:075106faf4ba",
+    "tag": "075106faf4ba",
     "version": "0.122.1-r0"
   },
   "semgrep": {
