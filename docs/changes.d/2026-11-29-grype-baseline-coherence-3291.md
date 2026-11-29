@@ -1,0 +1,1 @@
+| 2026-11-29 | Align the grype structural baseline with its shipped pin and cover the whole baseline roster by subset (#3291) | [2026-11-29-grype-baseline-coherence-3291.md](agent-wiki/2026-11-29-grype-baseline-coherence-3291.md) | #3291 |
