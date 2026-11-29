@@ -26,11 +26,15 @@ Flow (driven by `make semgrep-rules-refresh`, wired into the scheduled
             `make scanner-digests` (`scripts/scanner_image.py::write`), which recomputes
             `rules_sha = sha256(file)`, stamps `rules_captured_at = today` and counts
             `rules_count = n(- id:)` -- the parity the freshness gate reads.
-5. re-pin   the workflow commits the changed pack + digests and opens the re-pin PR (only
-            when something changed). `rules_sha == sha256(rewritten default.yml)` is the
-            property the test locks.
+5. docs     write `agent-wiki/<captured>-semgrep-rules-refresh.md` + its
+            `docs/changes.d/<stem>.md` row and record the capture in
+            `containers/scanners/semgrep/refresh-attempts.json` (issue #3295). Without the
+            note + fragment the re-pin is a behavioural change `make check-docs` rejects.
+6. re-pin   the workflow commits the changed pack + digests + docs and opens the re-pin PR
+            (only when something changed). `rules_sha == sha256(rewritten default.yml)` is
+            the property the test locks.
 
-Commands: `resolve`, `fetch`, `escape`, `refresh` (resolve+fetch+escape+write), `write`.
+Commands: `resolve`, `fetch`, `escape`, `refresh` (resolve+fetch+escape+write), `docs`, `write`.
 `neutralise()` and `write()` are pure enough to test hermetically; `resolve`/`fetch`/`refresh`
 need the pinned image and network (exercised by the workflow, and by `make semgrep-rules-refresh`).
 """
@@ -39,6 +43,7 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import hashlib
+import json
 import os
 import sys
 import urllib.request
@@ -57,6 +62,9 @@ RUNTIME = _si.RUNTIME
 
 RULES_FILE = f"{SCANNER_DIR}/semgrep/rules/default.yml"
 DIGESTS = f"{SCANNER_DIR}/digests.json"
+#: Machine-readable record of every capture (issue #3295): an attempt whose pack never landed is
+#: named by `scripts/security_scan.py` before the recency floor is reached.
+SEMGREP_ATTEMPTS = f"{SCANNER_DIR}/semgrep/refresh-attempts.json"
 #: The live registry pack the pinned semgrep resolves `p/default` to (confirmed by its `--debug`).
 LIVE_URL = "https://semgrep.dev/c/p/default"
 
@@ -155,9 +163,72 @@ def refresh(url: str = LIVE_URL) -> int:
     return 0
 
 
+def docs(repo: Path = REPO, run_id: str | None = None) -> list[str]:
+    """Write the docs record for a pack already captured in digests.json (issue #3295).
+
+    Returns the repo-relative paths written. The stem is the capture date, so a second
+    capture on the same day updates the same note/row instead of leaving a stale row behind.
+    """
+    recorded = json.loads((repo / DIGESTS).read_text(encoding="utf-8"))
+    sem = recorded.get("semgrep") or {}
+    captured = str(sem.get("rules_captured_at") or "")
+    sha = str(sem.get("rules_sha") or "")
+    count = str(sem.get("rules_count") or "")
+    if not captured or not sha or not count:
+        raise SystemExit(
+            "[semgrep-rules] docs needs rules_captured_at, rules_sha and rules_count — "
+            "run `make semgrep-rules-refresh` first (issue #3295)"
+        )
+    stem = f"{captured}-semgrep-rules-refresh"
+    note_rel = f"agent-wiki/{stem}.md"
+    frag_rel = f"docs/changes.d/{stem}.md"
+    run = run_id or os.environ.get("GITHUB_RUN_ID") or "manual"
+    note_text = (
+        f"# Semgrep rule-pack refresh — {captured} (issue #3295)\n\n"
+        "`make semgrep-rules-refresh` re-resolved upstream `p/default` through the pinned "
+        "scanner image and re-pinned the committed rules pack.\n\n"
+        f"- `rules_captured_at`: {captured}\n"
+        f"- `rules_sha`: {sha}\n"
+        f"- `rules_count`: {count}\n"
+        f"- refresh run: {run}\n\n"
+        f"This note and its `docs/changes.d/{stem}.md` row are written in the same commit as "
+        "`containers/scanners/digests.json` and `containers/scanners/semgrep/rules/default.yml`, "
+        "so `make check-docs` sees the change record instead of rejecting the re-pin "
+        "(`change->note`, issue #1123). The capture is also recorded in "
+        f"`{SEMGREP_ATTEMPTS}`; `make check-security-scan` names an attempt whose pack never "
+        "landed before the recency floor is reached (issue #3295).\n\n"
+        "Refs: issue #2283 (rule freshness), issue #3295 (docs-complete re-pin). The scheduled "
+        "workflow opens/updates the re-pin PR and never merges it.\n"
+    )
+    summary = (
+        f"semgrep rule-pack refresh {captured}: re-pinned p/default "
+        f"(rules_sha {sha[:12]}, {count} rules) with its agent-wiki note, docs/changes.d row "
+        "and attempt record so the re-pin satisfies check-docs (issues #2283, #3295)"
+    )
+    frag_text = f"| {captured} | {summary} | [{stem}.md](agent-wiki/{stem}.md) | #2283, #3295 |\n"
+    note = repo / note_rel
+    frag = repo / frag_rel
+    note.parent.mkdir(parents=True, exist_ok=True)
+    frag.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text(note_text, encoding="utf-8")
+    frag.write_text(frag_text, encoding="utf-8")
+
+    attempts_path = repo / SEMGREP_ATTEMPTS
+    attempts_path.parent.mkdir(parents=True, exist_ok=True)
+    existing = (json.loads(attempts_path.read_text(encoding="utf-8"))
+                if attempts_path.is_file() else {"attempts": []})
+    attempts = [a for a in existing.get("attempts", []) if a.get("attempted_at") != captured]
+    attempts.append({"attempted_at": captured, "rules_sha": sha, "run_id": run})
+    attempts.sort(key=lambda a: a["attempted_at"])
+    attempts_path.write_text(json.dumps({"attempts": attempts}, indent=2) + "\n", encoding="utf-8")
+    print(f"[semgrep-rules] wrote {note_rel}, {frag_rel}, {SEMGREP_ATTEMPTS} "
+          f"(sha {sha[:12]}, rules {count}, run {run})")
+    return [note_rel, frag_rel, SEMGREP_ATTEMPTS]
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("command", choices=("resolve", "fetch", "escape", "refresh", "write"))
+    ap.add_argument("command", choices=("resolve", "fetch", "escape", "refresh", "docs", "write"))
     ap.add_argument("--url", default=LIVE_URL)
     ap.add_argument("--image", default=None)
     args = ap.parse_args(argv)
@@ -172,6 +243,9 @@ def main(argv: list[str]) -> int:
         return 0
     if args.command == "refresh":
         return refresh(args.url)
+    if args.command == "docs":
+        docs()
+        return 0
     if args.command == "write":
         write(sys.stdin.read())
         return 0

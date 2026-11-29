@@ -1,0 +1,1 @@
+| 2026-11-29 | semgrep rule-pack refresh 2026-11-29: re-pinned p/default (rules_sha 801eaa526c37, 1073 rules) with its agent-wiki note, docs/changes.d row and attempt record so the re-pin satisfies check-docs (issues #2283, #3295) | [2026-11-29-semgrep-rules-refresh.md](agent-wiki/2026-11-29-semgrep-rules-refresh.md) | #2283, #3295 |

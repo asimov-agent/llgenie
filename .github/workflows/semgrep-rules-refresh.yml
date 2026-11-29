@@ -111,6 +111,14 @@ jobs:
             echo "pack changed - the re-pin PR will be opened"
           fi
 
+      - name: Write the docs record for the changed pack (make semgrep-rules-refresh-docs)
+        # #3295: the re-pin changes two behavioural surfaces (digests.json + the pack). Without
+        # an agent-wiki note and its docs/changes.d row, make check-docs refuses the re-pin PR.
+        # The make target also re-renders CHANGES.md and records the capture as an attempt, so a
+        # pack that is resolved but never lands is named by check-security-scan before the floor.
+        if: steps.diff.outputs.changed
+        run: make semgrep-rules-refresh-docs
+
       - name: make secret-scan + check-security-scan on the refreshed tree
         # A raw `p/default` fetch reintroduces the pack's own credential-shaped rule bodies
         # (-----BEGIN ... PRIVATE KEY ----- headers, the Slack webhook URL); make
@@ -128,11 +136,11 @@ jobs:
           {
             echo 'Issue: the committed semgrep rules pack (containers/scanners/semgrep/rules/default.yml) reached or passed its recency floor or drifted from upstream p/default (issue #2283). The SAST surface was content-pinned with no refresh path.'
             echo ''
-            printf '%s\n' 'Fix: re-resolved upstream p/default through the pinned scanner image (semgrep --config p/default --validate), rewrote default.yml (re-applying the \x59 / \x2e / \x2f escapes so no rule body is a credential shape), and re-stamped containers/scanners/digests.json: rules_sha == sha256 of the rewritten default.yml, rules_captured_at == the refresh date, rules_count updated — via make semgrep-rules-refresh / make scanner-digests.'
+            printf '%s\n' 'Fix: re-resolved upstream p/default through the pinned scanner image (semgrep --config p/default --validate), rewrote default.yml (re-applying the \x59 / \x2e / \x2f escapes so no rule body is a credential shape), and re-stamped containers/scanners/digests.json: rules_sha == sha256 of the rewritten default.yml, rules_captured_at == the refresh date, rules_count updated — via make semgrep-rules-refresh / make scanner-digests (issue #3295). make semgrep-rules-refresh-docs additionally writes the agent-wiki note, its docs/changes.d row, the rendered CHANGES.md and containers/scanners/semgrep/refresh-attempts.json in the SAME commit, so the re-pin satisfies the change->note gate (issue #3295).'
             echo ''
             echo 'Benefit: the daily SAST scan reflects rules at most the declared-baseline age old, and the pack carries a working re-resolve path instead of a red-only floor.'
             echo ''
-            echo 'Technical: make semgrep-rules-refresh (scripts/semgrep_rules.py refresh -&gt; resolve through the pinned image + fetch + neutralise + write via scripts/scanner_image.py::write), then make secret-scan and make check-security-scan pass on the refreshed tree. A data refresh: the same scanners, the same policy (data/security-policy.json untouched), no gate weakened.'
+            echo 'Technical: make semgrep-rules-refresh (scripts/semgrep_rules.py refresh -&gt; resolve through the pinned image + fetch + neutralise + write via scripts/scanner_image.py::write), then make secret-scan and make check-security-scan pass on the refreshed tree. make semgrep-rules-refresh-docs writes the note/row/attempt record and make check-docs runs on the COMMITTED re-pin tree before the push, so the change-&gt;note gate is satisfied rather than carved. A data refresh: the same scanners, the same policy (data/security-policy.json untouched), no gate weakened.'
           } > /tmp/pr-body.md
           # The author a reviewer sees, before the diff (issue #840): the same identity the commit
           # above carries, read from the same seam that set it.
@@ -151,8 +159,26 @@ jobs:
           # readable for `git log` and `check-pr-hygiene` (issue #313 #840).
           make git-identity-apply
           git switch -C chore/semgrep-rules-refresh
-          git add containers/scanners/semgrep/rules/default.yml containers/scanners/digests.json
+          # This job checked out a clean `main`, so the only files under these paths are the
+          # ones make semgrep-rules-refresh / -docs just wrote (issue #3295). Staging the note,
+          # its index row and the rendered CHANGES.md beside the two pack files is what lets
+          # the re-pin satisfy the change->note rule instead of being rejected by check-docs.
+          git add containers/scanners/semgrep/rules/default.yml containers/scanners/digests.json \
+            containers/scanners/semgrep/refresh-attempts.json \
+            agent-wiki/ docs/changes.d/ CHANGES.md
           git commit -m "fix(rule-freshness): re-capture the semgrep rules pack from upstream p/default (issue #2283)" -m "$(sed -n '1,6p' /tmp/pr-body.md)"
+
+      - name: make check-docs on the committed re-pin tree
+        # Measure the tree that will be pushed: HEAD now differs from origin/main, so the
+        # change->note gate sees the two pack files AND the note/row generated above (#3295).
+        if: steps.diff.outputs.changed
+        run: make check-docs
+
+      - name: Push the re-pin branch
+        if: steps.diff.outputs.changed
+        env:
+          GH_TOKEN: ${{ secrets.BUMP_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
           git push --force origin chore/semgrep-rules-refresh
 
       - name: Open / update the re-pin PR

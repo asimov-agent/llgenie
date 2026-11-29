@@ -56,6 +56,14 @@ red `make secret-scan`), rewrites `default.yml`, and re-stamps `rules_sha` / `ru
 `rules_count` in `digests.json`. When the pack changed it opens the re-pin PR — whose
 `rules_sha == sha256(rewritten default.yml)` and `rules_captured_at == the refresh date`.
 
+The re-pin is **docs-complete** (issue #3295): `make semgrep-rules-refresh-docs` writes an
+`agent-wiki/<capture date>-semgrep-rules-refresh.md` note, its `docs/changes.d/` row and a
+`containers/scanners/semgrep/refresh-attempts.json` record in the SAME commit as the two pack
+files, and `make check-docs` runs on the committed re-pin tree before it is pushed. Without the
+note the `change->note` gate rejects every refresh. `make check-security-scan` also names a
+recorded capture whose pack never landed, before the 30-day floor is reached — the 2026-11-15
+run `43721534263` captured a pack that PR #2711 never merged, and main still carried 11-08 rules.
+
 ## Targets
 
 | Target | What it does |
@@ -64,6 +72,7 @@ red `make secret-scan`), rewrites `default.yml`, and re-stamps `rules_sha` / `ru
 | `make test-scanner-image SCANNER=<id>` | Build it and prove it prints the version its Dockerfile pins. |
 | `make scanner-digests` | Rewrite `containers/scanners/digests.json` from the Dockerfiles. |
 | `make semgrep-rules-refresh` | Re-resolve the committed semgrep rules pack from upstream `p/default` through the pinned scanner image, re-apply the credential-shape escapes, rewrite `default.yml`, and re-stamp `rules_sha`/`rules_captured_at`/`rules_count` (the scheduled refresh, issue #2283). |
+| `make semgrep-rules-refresh-docs` | Write the note + `docs/changes.d/` row + attempt record for the just-captured semgrep pack and re-render `CHANGES.md`; called by the refresh workflow only when the pack changed (issue #3295). |
 | `make scanner-ref SCANNER=<id>` | Print the published immutable ref. |
 | `make publish-scanner-images SCANNER=<id>` | Build linux/amd64 + linux/arm64 and push the content-hash tag (the security-images pipeline uses this per scanner). |
 | `make ci-security-images SCANNER=<id>\|all` | **The security-images pipeline command**: for each scanner image, publish its content-hash tag only when GHCR is missing it (FORCE=1 republishes); never runs on a PR. |

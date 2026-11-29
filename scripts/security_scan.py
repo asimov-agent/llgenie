@@ -50,6 +50,7 @@ except ImportError:
 REPO = Path(__file__).resolve().parent.parent
 RUNTIME = os.environ.get("RUNTIME") or "docker"
 DIGESTS = REPO / "containers" / "scanners" / "digests.json"
+REFRESH_ATTEMPTS = (REPO / "containers" / "scanners" / "semgrep" / "refresh-attempts.json")
 POLICY = REPO / "data" / "security-policy.json"
 #: The workflow this module's policy protects. `check` reads its `on:` block: a scan that a pull
 #: request or a push to `main` gates is the defect issue #738 removed, and it must not come back.
@@ -1165,6 +1166,59 @@ def _display(path: Path) -> str:
         return str(path)
 
 
+def _today() -> _dt.date:
+    """The clock seam: tests freeze it, the gate calls it once per check (issue #3295)."""
+    return _dt.date.today()
+
+
+def refresh_attempt_problems(
+    digests_path: Path = DIGESTS,
+    attempts_path: Path = REFRESH_ATTEMPTS,
+    today: _dt.date | None = None,
+) -> list[str]:
+    """Name a recorded capture whose pack never landed, before the recency floor is reached.
+
+    An attempt is unlanded when its `attempted_at` is NEWER than the committed
+    `semgrep.rules_captured_at` and its `rules_sha` differs from the committed sha. Older
+    attempts are the recency gate's job, and a tree with no record is not a finding: this is
+    an added admission check, not a new reason to red a tree written before the mechanism
+    existed (issue #3295). The assertion is a date/sha comparison, never a pinned list of
+    run ids or rule ids.
+    """
+    if not attempts_path.is_file():
+        return []
+    today = today or _today()
+    try:
+        record = json.loads(attempts_path.read_text(encoding="utf-8"))
+        attempts = record["attempts"]
+        sem = json.loads(digests_path.read_text(encoding="utf-8"))["semgrep"]
+        committed_at = _dt.date.fromisoformat(str(sem["rules_captured_at"]))
+        committed_sha = str(sem["rules_sha"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return [f"{_display(attempts_path)} is unreadable or malformed ({exc}) — a refresh "
+                "attempt record must be valid JSON with attempted_at/rules_sha/run_id "
+                "(issue #3295)"]
+    problems: list[str] = []
+    for attempt in attempts:
+        try:
+            when = _dt.date.fromisoformat(str(attempt["attempted_at"]))
+            sha = str(attempt["rules_sha"])
+        except (ValueError, KeyError, TypeError):
+            problems.append(f"{_display(attempts_path)} has an invalid attempt {attempt!r} "
+                            "(issue #3295)")
+            continue
+        age = (today - when).days
+        if when > committed_at and sha != committed_sha and age <= RULES_BASELINE_DAYS:
+            problems.append(
+                f"semgrep refresh attempt {when.isoformat()} "
+                f"(run {attempt.get('run_id', '?')}, rules_sha {sha[:12]}) resolved a pack "
+                f"that never landed: committed rules_captured_at is {committed_at.isoformat()} "
+                f"(rules_sha {committed_sha[:12]}). Re-pin it before the "
+                f"{RULES_BASELINE_DAYS}-day recency floor (issue #3295)"
+            )
+    return problems
+
+
 def check() -> int:
     """The policy, the digests and the workflow's triggers must be sane before a scan is trusted."""
     problems: list[str] = []
@@ -1250,12 +1304,15 @@ def check() -> int:
             problems.append(f"digests.json: `semgrep.rules_captured_at` {captured!r} is not an "
                             "ISO date (issue #2283)")
         else:
-            age = (_dt.date.today() - captured_dt).days
+            age = (_today() - captured_dt).days
             if age > RULES_BASELINE_DAYS:
                 problems.append(f"digests.json: `semgrep.rules_captured_at` is {captured} — the "
                                 f"committed semgrep rule pack is {age} days old, older than the "
                                 f"declared recency baseline {RULES_BASELINE_DAYS} days — re-resolve "
                                 "p/default and re-pin (issue #2283)")
+    # A capture that was resolved but never re-pinned is a distinct defect from an aged pack:
+    # name it NOW, while the recency floor has not been crossed (issue #3295).
+    problems += refresh_attempt_problems(DIGESTS, REFRESH_ATTEMPTS, _today())
     if not count:
         problems.append("digests.json: `semgrep` has no `rules_count` — the SAST rule set has no "
                         "parity target against upstream p/default (issue #2283)")

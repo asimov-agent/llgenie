@@ -141,6 +141,10 @@ scanner-ref: ## Print the published immutable ref of a scanner image (SCANNER=<i
 semgrep-rules-refresh: ## Re-resolve the semgrep rules pack from upstream p/default through the pinned scanner image and rewrite default.yml + digests.json (rules_sha/rules_captured_at/rules_count) — the refresh half of the rule-freshness floor (issue #2283 criterion 2)
 	python3 scripts/semgrep_rules.py refresh
 
+semgrep-rules-refresh-docs: ## Write the agent-wiki note + docs/changes.d row + refresh-attempt record for a re-captured semgrep pack and re-render CHANGES.md (issue #3295) — called by the refresh workflow only when the pack changed
+	python3 scripts/semgrep_rules.py docs
+	$(MAKE) changes-index
+
 publish-scanner-images: ## Build linux/amd64+arm64 and push one scanner image's content-hash tag to GHCR (SCANNER=<id>; only the security-images pipeline publishes, never main CI, issue #744)
 	python3 scripts/scanner_image.py publish "$(SCANNER)"
 
