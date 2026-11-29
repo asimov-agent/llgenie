@@ -24,12 +24,16 @@ import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 PIPELINE = REPO / ".github" / "workflows" / "pipeline.yml"
-SYNC_WORKFLOW = REPO / ".github" / "workflows" / "registry-sync.yml"
 
 import base_ref  # noqa: E402  (the base ref resolver, issue #925)
 import scripts.check_engine_pins_published as cpp  # noqa: E402  (the shared tag-identity repin diff, issue #2559)
 import scripts.install_engine_launchers as iel  # noqa: E402
 from conftest import makefiles_text  # noqa: E402  (the include-resolving Makefile reader, issue #2456)
+
+# Declared BELOW the imports so their line numbers stay put: the import-roots ratchet
+# records bare-import sites by file:line, and inserting above them would read as a
+# brand-new import root rather than the same site shifted by one line (issue #3275).
+SYNC_WORKFLOW = REPO / ".github" / "workflows" / "registry-sync.yml"
 
 # `install_engine_launchers` imports its sibling as the top-level `engine_image`;
 # patch THAT module object, or the gate keeps calling the unpatched one.
