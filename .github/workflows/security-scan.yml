@@ -10,7 +10,8 @@ name: security-scan — the daily vulnerability pipeline (Trivy + Syft + Grype +
 # 40525155122 failed a push on certifi/filelock/urllib3 pins that nothing bumped). `make
 # check-security-scan` fails if a `push:` or `pull_request:` trigger is added back.
 # Flow: guard (owner / repository bot / collaborator with write, BEFORE any secret is read) ->
-#       make check-security-scan (policy + digests + triggers sane) -> make scanner-freshness
+#       make check-security-scan (policy + digests + triggers sane; outcome CAPTURED, not raised,
+#       issue #3256) -> make scanner-freshness
 #       (pins compared against the LIVE Wolfi x86_64 index; outcome CAPTURED, not raised, issue
 #       #2709) -> make security-scan-all
 #       (Syft SBOM, then Trivy, Grype and Semgrep from their pinned images) -> make security-verdict
@@ -122,6 +123,12 @@ jobs:
           token: ${{ secrets.BUMP_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: make check-security-scan (policy + pinned scanner refs + triggers must be sane)
+        # Like the verdict and scanner-freshness gates, this one must NOT abort the job: an aged
+        # semgrep rule pack would skip every scan, tagged issue and bump PR (issue #3256). Capture
+        # the outcome here and raise it from the LAST step, after the reports exist. Direct callers
+        # (semgrep-rules-refresh.yml, the security bot) still gate on this target.
+        id: structure
+        continue-on-error: true
         run: make check-security-scan
 
       - name: make scanner-freshness (pins vs the LIVE Wolfi x86_64 index)
@@ -239,9 +246,13 @@ jobs:
         # always means "findings were filed and a PR is waiting", never "the pipeline broke before
         # it did its job". The scanner-freshness capture (issue #2709) raises here too: a pin that
         # lags the live Wolfi index past the grace window reds the lane only AFTER every scan,
-        # issue and upload above has still happened.
-        if: always() && (steps.verdict.outcome == 'failure' || steps.freshness.outcome == 'failure')
+        # issue and upload above has still happened. The structural gate does the same (issue
+        # #3256): a stale semgrep rule pack is captured above and reds here, not before the reports.
+        if: always() && (steps.verdict.outcome == 'failure' || steps.freshness.outcome == 'failure' || steps.structure.outcome == 'failure')
         run: |
+          if [ "${{ steps.structure.outcome }}" = "failure" ]; then
+            echo "::error::make check-security-scan found a stale semgrep rule pack (rule-recency floor) — refresh the committed pack with make semgrep-rules-refresh; the scans, tagged issues and bump PR above still ran (issue #3256)."
+          fi
           if [ "${{ steps.verdict.outcome }}" = "failure" ]; then
             echo "::error::security-verdict gated this run — the tagged issues were filed and the floor bump PR was regenerated before this step; see the verdict log above for the findings."
           fi
