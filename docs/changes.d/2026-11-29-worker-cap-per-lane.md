@@ -1,0 +1,1 @@
+| 2026-11-29 | the planner orchestration skill stops parking lanes on a worker cap of 5: each llgenie lane may run 10 workers (`kanban.max_in_progress_per_profile: 10`, host `kanban.max_in_progress: 130`) and dispatch is `hermes kanban dispatch` with no `--max` | [2026-11-29-worker-cap-per-lane.md](agent-wiki/2026-11-29-worker-cap-per-lane.md) | #3391 |
