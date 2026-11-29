@@ -1,0 +1,1 @@
+| 2026-11-29 | rebase-lane SKILL: version three live-only rules (changes_index subset-union proof, `.head.ref`/`.head.repo` re-read before fetch, new-head `check-pr-acceptance` red attributed only after the old-head log) into the tree so live and tree agree (issue #3320) | [note](agent-wiki/2026-11-29-rebase-skill-live-lines-3320.md) | #3320 |
