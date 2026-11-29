@@ -14,6 +14,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parent.parent
 
 #: The 30 targets issue #2676 moves (its 31 candidates minus `agent-image-ref`, whose recipe is a
@@ -100,11 +102,49 @@ def test_agents_mk_exists_and_is_included_from_the_top_file():
 
 
 def test_every_moved_target_is_declared_in_agents_mk():
+    """The #2676 roster is a floor, not a closed list (#3382).
+
+    Later agent-domain targets (e.g. `agent-rule-sync`, #3379) belong in this file
+    too. Assert the one direction that matters: every required target is declared.
+    A legitimate addition cannot red this gate; a target that disappears still
+    fails here, naming it.
+    """
     declared = _declared(REPO / "mk" / "agents.mk")
-    missing = [t for t in MOVED if t not in declared]
-    assert not missing, f"#2676 targets not declared in mk/agents.mk: {missing}"
-    extra = sorted(set(declared) - set(MOVED))
-    assert not extra, f"mk/agents.mk declares targets beyond the #2676 roster: {extra}"
+    assert set(MOVED) <= set(declared), (
+        "#2676 targets not declared in mk/agents.mk: "
+        f"{sorted(set(MOVED) - set(declared))}"
+    )
+
+
+def _synthetic_agents_mk(tmp_path: Path, *, omit=(), extra=()) -> Path:
+    """Throwaway domain file: the roster minus `omit`, plus help-bearing `extra` legs."""
+    domain = tmp_path / "mk"
+    domain.mkdir()
+    lines = []
+    for target in MOVED:
+        if target in omit:
+            continue
+        mark = "" if target in NO_HELP_ON_PURPOSE else " ## agent-domain target (#2676)"
+        lines.append(f"{target}:{mark}\n\techo {target}\n")
+    for target in extra:
+        lines.append(f"{target}: ## newly added agent-domain target\n\techo {target}\n")
+    (domain / "agents.mk").write_text("".join(lines))
+    return tmp_path
+
+
+def test_a_missing_required_target_still_fails(tmp_path: Path, monkeypatch):
+    """Negative control (#3382): dropping a required target must red the subset guard."""
+    fake = _synthetic_agents_mk(tmp_path, omit=("skill-parity",))
+    monkeypatch.setitem(globals(), "REPO", fake)
+    with pytest.raises(AssertionError, match="skill-parity"):
+        test_every_moved_target_is_declared_in_agents_mk()
+
+
+def test_a_new_help_bearing_agent_target_is_allowed(tmp_path: Path, monkeypatch):
+    """A legitimate later agent target must pass the subset guard (#3382)."""
+    fake = _synthetic_agents_mk(tmp_path, extra=("agent-rule-sync",))
+    monkeypatch.setitem(globals(), "REPO", fake)
+    test_every_moved_target_is_declared_in_agents_mk()
 
 
 def test_moved_targets_keep_their_help_lines():
