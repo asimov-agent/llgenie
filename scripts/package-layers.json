@@ -142,6 +142,7 @@
     ],
     "Bots and automation": [
       "acceptance_writeback",
+      "acceptance_writeback_reeval",
       "agent_image_profiles_check",
       "apply_hermes_base_config",
       "seed_profile_hermes_env",
