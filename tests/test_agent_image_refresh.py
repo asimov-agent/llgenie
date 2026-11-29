@@ -16,6 +16,7 @@ REPO = Path(__file__).resolve().parents[1]
 TEST_DOCKERFILE = REPO / "containers" / "test" / "Dockerfile"
 AGENT_DOCKERFILE = REPO / "containers" / "agent" / "Dockerfile"
 INSTALL_SCRIPT = REPO / "scripts" / "install_hermes_ci.sh"
+PIP_GUARD = REPO / "scripts" / "agent_pip_guard.sh"
 
 
 def test_test_image_docker_cli_is_current():
@@ -180,32 +181,41 @@ def test_agent_dockerfile_refuses_vulnerable_msgpack(tmp_path):
 
 
 def _pip_vendored_assertion(text: str) -> str:
-    """Return the shipped build-time assertion from the real Dockerfile, not a copy."""
-    lines = text.splitlines()
-    marker = next(i for i, line in enumerate(lines)
-                  if "pip's VENDORED copy" in line)
-    start = next(i for i in range(marker, len(lines)) if lines[i].startswith("RUN "))
-    block = [lines[start]]
-    while block[-1].rstrip().endswith("\\"):
-        block.append(lines[start + len(block)])
-    match = re.search(r"-c '([^']+)'", "\n".join(block))
-    assert match is not None, "the pip upgrade step must run an inline version assertion"
+    """Return the shipped build-time assertion from the real pip guard, not a copy."""
+    match = re.search(r"-c '([^']+)'", text)
+    assert match is not None, "the pip guard must run an inline version assertion"
     return match.group(1)
 
 
 def test_agent_build_asserts_patched_pip_vendored_msgpack(tmp_path):
-    """issue #2832: trivy's msgpack finding comes from pip's vendored copy in the
+    """issue #2832/#3161: trivy's msgpack finding comes from pip's vendored copy in the
     bundled Python toolchains, so the build must upgrade pip in every interpreter
-    and run an assertion that refuses 1.1.2 while accepting a fixed version."""
+    and run an assertion that refuses 1.1.2 while accepting a fixed version. The
+    upgrade now lives in the guard script that shares the PM publish RUN — pinning
+    the old inline Dockerfile spelling here would reject that correct shape."""
     text = AGENT_DOCKERFILE.read_text(encoding="utf-8")
-    assert "--upgrade 'pip>=26.3'" in text, (
-        "the agent Dockerfile must upgrade pip to a release vendoring msgpack >= 1.2.1"
+    guard = PIP_GUARD.read_text(encoding="utf-8")
+    assert "--upgrade 'pip>=26.3'" in guard, (
+        "the agent image's pip guard must upgrade pip to a release vendoring msgpack >= 1.2.1"
     )
-    for root in ('"${HERMES_HOME}"/tools/python-*/bin/python3',
-                 '"${HOME}"/.local/share/uv/python/cpython-*/bin/python3',
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines)
+                 if line.startswith("RUN ") and "install_hermes_ci.sh" in line)
+    install_run = lines[start]
+    for line in lines[start + 1:]:
+        if not line.strip() or line.startswith("RUN ") or line.startswith("#"):
+            if line.startswith("#"):
+                continue  # inline explanation inside the same shell instruction
+            break
+        install_run += "\n" + line
+    assert "/usr/local/bin/agent_pip_guard.sh" in install_run, (
+        "the pip guard must share the RUN that publishes PM's python entry (#3161)"
+    )
+    for root in ("tools/python-*/bin/python3",
+                 ".local/share/uv/python/cpython-*/bin/python3",
                  "/usr/local/bin/python3"):
-        assert root in text, f"pip upgrade must cover bundled interpreter root {root}"
-    code = _pip_vendored_assertion(text)
+        assert root in guard, f"pip upgrade must cover bundled interpreter root {root}"
+    code = _pip_vendored_assertion(guard)
     vendor = tmp_path / "pip" / "_vendor" / "msgpack"
     vendor.mkdir(parents=True)
     (tmp_path / "pip" / "__init__.py").write_text("", encoding="utf-8")
