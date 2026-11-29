@@ -38,9 +38,12 @@ The linked-issue set is derived from the PR body AND, when `--base`/`--rev` are 
 squash commit messages (issue #1815): GitHub's native close-on-merge reads the SQUASH TEXT, so a
 `(closes #N)` that lives only in the commit messages is a real close that would auto-close a
 multi-lane rollout umbrella with unticked criteria (measured 2026-11-05: #1813 `(closes #1812)`
-auto-closed #1812 at 0/5, 1/3 lanes merged). The close parse is negation-aware — `does not close #N`
-is NOT a close. When a close lives only in the squash text, the gate names it on-record
-(`squash-only-close`) and still holds the umbrella via `acceptance_verdict`.
+auto-closed #1812 at 0/5, 1/3 lanes merged). The close parse follows GitHub exactly, including
+negation: `does not close #N` IS a close, because GitHub ignored the denial when PR #3312 merged
+and auto-closed #3295 and #3268. The safe way to name an issue without closing it is
+`issue #N stays open` — no close keyword adjacent to the number (issue #3315). When a close lives
+only in the squash text, the gate names it on-record (`squash-only-close`) and still holds the
+umbrella via `acceptance_verdict`.
 """
 from __future__ import annotations
 
@@ -88,33 +91,26 @@ GATE_OWN = re.compile(
     r"|\b(?:guard|judge)\s+job\b",
     re.IGNORECASE,
 )
-#: A close keyword that a preceding negation makes NON-closing (issue #1815): "does not close #N",
-#: "won't close #N", "can't close #N", "without closing #N" are NOT closes. GitHub's native
-#: close-on-merge is keyword-naive, so our parse must be negation-aware to tell a lane that is
-#: deliberately NOT closing an umbrella from one that is — otherwise a "does not close #umbrella"
-#: would be held to the umbrella's unticked criteria as if it had closed it.
-NEGATED_CLOSE = re.compile(
-    r"\b(?:does\s+not|do\s+not|don'?t|won'?t|will\s+not|shall\s+not|cannot|can'?t|never|"
-    r"without|no\s+longer)\s+(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)",
-    re.IGNORECASE,
-)
+#: A close keyword under a negation is still a real close for GitHub (issue #3315): PR #3312's
+#: `does not close #3295, #3268 or #3175` auto-closed #3295 and #3268 on merge. The shared parse is
+#: `check_pr_closing.closing_references`, which mirrors GitHub and includes comma-list tails;
+#: `check_negated_closes` names that shape RED at PR time. Naming an issue without closing it must
+#: use `issue #N stays open` — no adjacent close keyword.
 
 
 def _closing_count(body: str) -> set[str]:
-    """The issue ids a text closes, minus any a preceding negation renders NON-closing.
+    """The issue ids a text closes, exactly as GitHub parses them (issue #3315).
 
     This is the linked-issue set BOTH for the PR body and for the joined squash commit messages.
-    `check_pr_closing.CLOSING` is GitHub's keyword-naive parse (a "closes #N" adjacency is what
-    GitHub actually acts on); `NEGATED_CLOSE` subtracts the deliberate "does not close #N" a lane
-    writes to avoid closing an umbrella when it only references it (issue #1815).
+    `check_pr_closing.closing_references` is the shared GitHub-adjacency parse: a
+    `does not close #N` adjacency IS a close, and a comma-list tail (`close #3295, #3268`) closes
+    every listed number. Negation is reported as RED by `check-pr-closing`, not subtracted here.
     """
-    closed = set(cpc.closing_references(body or ""))
-    negated = {m.group(1) for m in NEGATED_CLOSE.finditer(body or "")}
-    return closed - negated
+    return set(cpc.closing_references(body or ""))
 
 
 def linked_issue_numbers(body: str) -> list[int]:
-    """Every issue a PR body actually closes (negation-aware, de-duplicated, sorted)."""
+    """Every issue a PR body closes as GitHub parses it (de-duplicated, sorted)."""
     return sorted({int(n) for n in _closing_count(body)})
 
 

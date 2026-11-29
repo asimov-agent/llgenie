@@ -764,7 +764,8 @@ def open_implementing_pr(gh: str, repo: str, num: int, refs: list[int]) -> int |
     """The first cited number that is an OPEN pull request claiming THIS issue (issue #2869).
 
     The claim is `scripts/check_pr_closing.py`'s OWN readings — `closing_references` (keyword
-    adjacent to `#<num>`, negated closes excluded), `issue_line_claims` (`Issue: #<num>`) and
+    adjacent to `#<num>`, INCLUDING a negated `does not close #<num>` — GitHub ignores the denial
+    and would close on merge; issue #3315), `issue_line_claims` (`Issue: #<num>`) and
     `subject_claims` (a title ending `(#<num>)`) — so the lane and the closing gate cannot
     disagree about what an OPEN PR claims. A verdict that cites such a PR describes work that is
     landing, so `apply_verdict` turns that close into a hold instead of closing the issue. A cited

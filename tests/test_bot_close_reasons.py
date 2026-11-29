@@ -98,7 +98,11 @@ def test_merged_pulls_pages_until_the_pages_run_out(tmp_path):
 
 
 def test_claimed_issues_uses_the_gates_own_closing_grammar():
-    """Keyword-adjacent closes, `Issue: #N` lines and `(#N)` titles claim; negations do not."""
+    """Keyword-adjacent closes, `Issue: #N` lines and `(#N)` titles claim — negation included.
+
+    Issue #3315: GitHub ignores `does not close #N` when it auto-closes, so the merged-PR-to-issue
+    map must include it too; the PR-time guard flags that shape RED.
+    """
     pulls = [
         _pull(2863, "fix: a", "closes #2048"),
         _pull(3001, "chore: sweep (#2700)", "Refs #2700."),          # title subject claim only
@@ -107,8 +111,8 @@ def test_claimed_issues_uses_the_gates_own_closing_grammar():
         _pull(3005, "docs: bare ref", "see #3100 for context"),      # a bare #N is not a close
     ]
     claimed = bcr.claimed_issues(pulls)
-    assert sorted(claimed) == [2048, 2600, 2700, 2800], sorted(claimed)
-    assert 2900 not in claimed and 3100 not in claimed
+    assert sorted(claimed) == [2048, 2600, 2700, 2800, 2900], sorted(claimed)
+    assert 3100 not in claimed  # a bare `#N` is not a closing reference
 
 
 def test_report_rows_flag_the_not_planned_closure_a_merged_pr_contradicts(tmp_path, capsys):

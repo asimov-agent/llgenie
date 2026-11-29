@@ -12,6 +12,12 @@ the body's adjacent-close set and the commit text's adjacent-close set are the s
 that claims nothing and closes nothing passes. A `#N` that is only prose, including a remainder
 under Not covered, is not a claim.
 
+GitHub's keyword parser is NAIVE about negation and parses a comma list after the keyword: the
+body of #3312 said `It does not close #3295, #3268 or #3175` and the merge closed #3295 and #3268
+but not #3175. This gate mirrors that parse — a negated keyword adjacency is a REAL close and is
+RED at PR time (issue #3315). To name an issue without closing it, write `issue #N stays open`:
+no close keyword may sit adjacent to the number.
+
 The older half still stands (issue #1329). An `agent/*` head whose body names an issue but holds
 no adjacent closing keyword is red, and so is an `AGENTS.md` that lost the mandate. A markdown
 wrapper (`closes **#N**`) is not a close: measured on #1328, which left #1327 open.
@@ -43,8 +49,23 @@ AGENT_HEAD = re.compile(r"^agent/")
 #: A closing reference as GitHub actually parses it: keyword + whitespace + `#<n>`, with NOTHING
 #: between the keyword and the `#` but horizontal space. A `**` (markdown bold), a `:` or a comma is
 #: not a separator GitHub recognises, so `closes **#1327**` and `closes:#1327` both MISS.
-CLOSING = re.compile(
-    r"\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\s+#(\d+)(?![\w#])",
+#: A COMMA list after the first reference IS parsed by GitHub (`close #3295, #3268` closed both,
+#: measured on the #3312 merge); the `or #3175` tail was NOT. Negation is ignored by GitHub, so the
+#: same adjacency is a close even inside `does not close #N` (issue #3315).
+CLOSE_PHRASE = re.compile(
+    r"\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\s+#(\d+)((?:\s*,\s*#\d+)*)(?![\w#])",
+    re.IGNORECASE,
+)
+#: Kept as the public name other gates import; the parse is CLOSE_PHRASE's.
+CLOSING = CLOSE_PHRASE
+#: The `#N` tail of a comma-list close phrase.
+TAIL_REF = re.compile(r"#(\d+)")
+#: A close keyword with an explicit negation immediately before it. GitHub still acts on it, so
+#: this regex is the RED signal at PR time, never a reason to subtract the close (issue #3315).
+NEGATED_CLOSE_ADJACENCY = re.compile(
+    r"\b(?:(?:do|does|did|will|would|can|could|should|shall|may|might)\s+not"
+    r"|cannot|not|don'?t|doesn'?t|didn'?t|won'?t|can'?t|without|never|no\s+longer)"
+    r"\s+(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\s+#\d+(?:\s*,\s*#\d+)*(?![\w#])",
     re.IGNORECASE,
 )
 #: A bare reference `#N` anywhere — title, prose, a table cell.
@@ -60,14 +81,6 @@ RESOLVING = re.compile(
     r"\b(?:fix(?:e[sd])?|fixing|resolv(?:e|es|ed|ing)|complet(?:e|es|ed|ing)|implement(?:s|ed|ing)?|repair(?:e|es|ed|ing)?)\b[a-z ]{0,24}?#(\d+)",
     re.IGNORECASE,
 )
-#: An on-record justification that an issue is left open on purpose. First and third person, in the
-#: repo's own voice (`We do not close #1582 because ...`, `The PR does not close #9 since ...`) —
-#: a body-only note carrying `not close`/`not closed` must be honoured, not flagged (issue #1629
-#: remediation). The `not` grabs the modal before it (`do not`, `does not`, `can not`, `will not`).
-NOT_CLOSED = re.compile(
-    r"\bnot\s+(?:close|closes|closing|closed)\s+#(\d+)\s+(?:because|as|since)\b",
-    re.IGNORECASE,
-)
 #: `Issue: #N` at the start of a line. The same claim the issue cleaner reads off a merge commit.
 ISSUE_LINE = re.compile(r"(?im)^\s*Issue:\s*#(\d+)\b")
 #: A subject, or a pull-request title, that ends with `(#N)` and nothing after it but space.
@@ -76,25 +89,55 @@ SUBJECT_CLAIM = re.compile(r"\(#(\d+)\)\s*$")
 AGENTS_MANDATE = "## A PR that implements an issue closes it — the keyword must be adjacent to #N in the body"
 
 
-def closing_references(body: str) -> list[str]:
-    """The issues a text actually closes: keyword ADJACENT to `#N`.
+def _phrase_refs(match: re.Match) -> set[str]:
+    """Every `#N` in one close phrase: the first adjacency plus its comma-list tail."""
+    return set(TAIL_REF.findall(match.group(0)))
 
-    A `**`, `:` or other separator between the keyword and `#N` is not returned. A bare `#N` is not
-    a close. A NEGATED close is not a close: `We do not ``close #1582`` because ...` justifies the
-    issue open, and `closing_references` must not hand it to the an address that then cannot match
-    (issue #1629 remediation). The negation forms are `not close`, `n't close`, `cannot close`.
+
+def negated_close_references(body: str) -> set[str]:
+    """The issues a text names with a close keyword under an explicit negation.
+
+    GitHub ignores the negation when it auto-closes, so these numbers are closes too
+    (`closing_references` includes them); this set is the dedicated PR-time RED signal
+    (issue #3315).
+    """
+    return {n for m in NEGATED_CLOSE_ADJACENCY.finditer(body or "") for n in _phrase_refs(m)}
+
+
+def check_negated_closes(text: str) -> list[dict]:
+    """A negated close adjacency would really close the issue: RED at PR time (issue #3315)."""
+    out: list[dict] = []
+    for n in sorted(negated_close_references(text), key=int):
+        out.append({
+            "key": f"negated-close/{n}",
+            "title": f"ci: this PR's close keyword naming #{n} under a negation will close it on merge",
+            "evidence": (
+                f"The text says a close keyword immediately before #{n} while denying the close. "
+                "GitHub's close-on-merge parser IGNORES that denial and acts on the keyword — "
+                f"measured on PR #3312, where `close #3295, #3268` inside `does not close ...` "
+                f"auto-closed both issues. To name #{n} without closing it, say "
+                f"`issue #{n} stays open` with no close keyword adjacent to the number "
+                "(issue #3315)."
+            ),
+            "where": "pr-body and squash text",
+        })
+    return out
+
+
+def closing_references(body: str) -> list[str]:
+    """The issues a text closes as GitHub parses it: keyword ADJACENT to `#N`.
+
+    A `**`, `:` or other separator between the keyword and `#N` is not returned, and a bare `#N`
+    is not a close. A NEGATION before the keyword does NOT subtract the close: #3312 proved that
+    GitHub acts on `close #3295, #3268` even inside `does not close #3295, #3268 or #3175`, while
+    the `or #3175` tail is not a close (issue #3315). `check_negated_closes` names that shape RED.
     """
     if not body:
         return []
-    # A close keyword that sits under a negation is a justification, not an auto-close. The whole
-    # negated clause (`do not close #1582`, `does not close #N`, `cannot close #N`, `didn't close
-    # #N`) is removed so the `#N` it names cannot survive as a closing reference.
-    negated = re.compile(
-        r"\b(?:(?:do|does|did|will|would|can|could|should|shall|may|might)\s+not|cannot|not|don'?t|doesn'?t|didn'?t|won'?t|can'?t)\s+close[sd]?\s+#\d+",
-        re.IGNORECASE,
-    )
-    body = negated.sub("", body)
-    return sorted({m.group(1) for m in CLOSING.finditer(body)}, key=int)
+    refs: set[str] = set()
+    for match in CLOSE_PHRASE.finditer(body):
+        refs.update(_phrase_refs(match))
+    return sorted(refs, key=int)
 
 
 def referenced_issues(body: str) -> list[str]:
@@ -132,33 +175,34 @@ def _fmt(nums: set[str]) -> str:
 
 
 def check_completeness(text: str) -> list[dict]:
-    """A resolving reference must be closed or on-record justified-open (issue #1629).
+    """A resolving reference must be closed by an adjacent close keyword (issue #1629).
 
     A PR whose body or commit text resolvingly names an issue (`fully resolves #1582`, `the fix for
-    #9`) must grant that issue an adjacent closing keyword, or carry an explicit `does not close #N
-    because <reason>` justification. Closes of a *different* issue do not satisfy a resolving
-    reference to `#N`: that is the #1628 defect, where `closes #1617` left the fully-resolved root
-    cause #1582 orphaned-open. A bare reference (`see #9`, a `## Not covered` remainder) is not a
-    resolving reference and is not a finding.
+    #9`) must grant that issue an adjacent closing keyword. Closes of a *different* issue do not
+    satisfy a resolving reference to `#N`: that is the #1628 defect, where `closes #1617` left the
+    fully-resolved root cause #1582 orphaned-open. A bare reference (`see #9`, a `## Not covered`
+    remainder) is not a resolving reference and is not a finding.
+
+    Since #3315 a preceding negation is no longer an escape: GitHub acts on the keyword anyway, so
+    a `does not close #N` note names a real close and is reported by `check_negated_closes` instead.
     """
     closed = set(closing_references(text or ""))
-    justified = {m.group(1) for m in NOT_CLOSED.finditer(text or "")}
     out: list[dict] = []
     seen: set[str] = set()
     for n in {m.group(1) for m in RESOLVING.finditer(text or "")}:
-        if n in closed or n in justified or n in seen:
+        if n in closed or n in seen:
             continue
         seen.add(n)
         out.append({
             "key": f"close-set/{n}",
-            "title": "ci: this change fixes #%s but neither closes it nor says why it does not" % n,
+            "title": "ci: this change fixes #%s but does not close it" % n,
             "evidence": (
                 f"The text resolvingly names #{n} (\"fixes/resolves/completes/repairs/… #{n}\") but "
-                f"gives it no adjacent closing keyword and no on-record `does not close #{n} because "
-                f"<reason>` note. A change that implements an issue must close it or justify leaving "
-                f"it open: closes of another issue do not bind this one (#1628 closed #1617 but left "
-                f"the resolved root cause #1582 orphaned-OPEN). Add `closes #{n}` to the body, or an "
-                f"explicit \"does not close #{n} because …\" note."
+                f"gives it no adjacent closing keyword. A change that implements an issue must "
+                f"close it: closes of another issue do not bind this one (#1628 closed #1617 but "
+                f"left the resolved root cause #1582 orphaned-OPEN). Add `closes #{n}` to the body, "
+                f"or write `issue #{n} stays open` when this change really leaves it open "
+                "(issue #3315)."
             ),
             "where": "pr-body and squash text",
         })
@@ -177,8 +221,10 @@ def check_squash(messages: list[str], body: str | None = None, title: str = "") 
     commit_closed = set(closing_references(joined))
     out: list[dict] = []
     out.extend(check_completeness(joined))
+    out.extend(check_negated_closes(joined))
     if body is not None:
         out.extend(check_completeness(body))
+        out.extend(check_negated_closes(body))
     missing_in_commits = sorted(claimed - commit_closed, key=int)
     if missing_in_commits:
         out.append({
@@ -219,7 +265,13 @@ def check_squash(messages: list[str], body: str | None = None, title: str = "") 
             ),
             "where": "commits+pr-body",
         })
-    return out
+    deduped: list[dict] = []
+    keys: set[str] = set()
+    for item in out:
+        if item["key"] not in keys:
+            keys.add(item["key"])
+            deduped.append(item)
+    return deduped
 
 
 def _merge_base(base: str, rev: str, cwd: Path) -> str:
@@ -270,6 +322,7 @@ def check_body(body_path: Path, head: str, root: Path = REPO_ROOT) -> list[dict]
         return out
     body = body_path.read_text() if body_path.exists() else ""
     out.extend(check_completeness(body))
+    out.extend(check_negated_closes(body))
     closed = closing_references(body)
     if closed:
         return out

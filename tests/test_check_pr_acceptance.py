@@ -409,12 +409,20 @@ def test_a_bare_self_tick_with_no_proven_is_RED():
 # 1/3 lanes merged). The gate must derive the linked-issue set from BOTH texts.
 
 
-def test_linked_issue_numbers_is_negation_aware():
-    # "does not close #N" / "won't close #N" are NOT closes — a lane naming an umbrella without
-    # closing it must not be held to its unticked criteria as if it had.
-    assert g.linked_issue_numbers("closes #1\ndoes not close #1812\n") == [1]
-    assert g.linked_issue_numbers("won't close #1812\ncloses #2\n") == [2]
+def test_linked_issue_numbers_follows_github_on_negation():
+    # Issue #3315: GitHub ignored the denial in PR #3312 and auto-closed the numbers named after
+    # `does not close`. The acceptance gate must hold those issues to their unticked criteria, not
+    # treat the negation as an escape. `issue #1812 stays open` is the safe wording.
+    assert g.linked_issue_numbers("closes #1\ndoes not close #1812\n") == [1, 1812]
+    assert g.linked_issue_numbers("won't close #1812\ncloses #2\n") == [2, 1812]
+    # `closing` is NOT one of GitHub's closing keywords (close/closes/closed/fix/fixes/fixed/
+    # resolve/resolves/resolved), so `without closing #1812` never auto-closes #1812 at all.
     assert g.linked_issue_numbers("without closing #1812\ncloses #3\n") == [3]
+    # Negative control: the exact #3312 merge-body sentence closes #3295 and #3268, not #3175.
+    assert g.linked_issue_numbers(
+        "It does not close #3295, #3268 or #3175; those stay OPEN with the implement queue owning their fixes."
+    ) == [3268, 3295]
+    assert g.linked_issue_numbers("issue #1812 stays open\n") == []
 
 
 def test_linked_issue_numbers_keeps_affirmative_close():

@@ -1,0 +1,1 @@
+| 2026-11-29 | Negated `does not close #N` is treated as a real GitHub close by the guards, and affected issues are reopened with PR/sha/close-time provenance unless independently proven closed | [2026-11-29-negated-close-guard-reconcile.md](agent-wiki/2026-11-29-negated-close-guard-reconcile.md) | #3315 |
