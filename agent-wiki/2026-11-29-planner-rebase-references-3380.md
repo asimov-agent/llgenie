@@ -21,5 +21,8 @@
 
 The owner directive of 2026-11-29 supersedes the conflict-only clause of #1015 (stated in #3376 / PR #3378).
 This note records the planner-reference half of that supersession; the rebase lane's own soul and skill
-are #3376 / PR #3378. The live `llgenie-planner` profile is synced from the versioned tree with
-`make sync-agent-profile PROFILE=llgenie-planner` and byte-compared with `CHECK=1`.
+are #3376 / PR #3378. The three named files were synced tree→live by targeted copy and byte-compared
+with `cmp` (empty diff); `make sync-agent-profile PROFILE=llgenie-planner CHECK=1` no longer lists them.
+Full write-mode sync was deliberately not run: `prompts/llgenie-auto-rebase-resolve.md` is live-richer
+in this base and `verifying-pr-state.md` live carries #3378's current-rule text, so a blanket sync
+would truncate/regress both; those resolve when #3378 lands.
