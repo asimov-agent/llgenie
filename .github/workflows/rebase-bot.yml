@@ -220,6 +220,10 @@ jobs:
               why=$(printf '%s\n' "$out" | sed -n "s/^\[rebase-bot\] pass-over: #${dn} \(.*\)\$/- PR #${dn}: \1/p" | head -1)
               printf '%s\n' "${why:-- PR #${dn}: deferred to the next run}" >> "$lines_file"
             done
+            # #3316: a stale-behind readout is copied VERBATIM into the same artifact, so the
+            # board reads head/behind-by/mergeStateStatus/main sha and named next owner/event
+            # from the persisted record (#2652) without a chat thread. Read-only: no push.
+            printf '%s\n' "$out" | sed -n '/^deferred=stale-behind /p' >> "$lines_file"
             action=$(printf '%s\n' "$out" | sed -n 's/^action=//p' | tail -1)
             pr=$(printf '%s\n' "$out" | sed -n 's/^pr=//p' | tail -1)
             branch=$(printf '%s\n' "$out" | sed -n 's/^head_branch=//p' | tail -1)

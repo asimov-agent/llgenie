@@ -71,6 +71,18 @@ NEEDS = ("BEHIND", "DIRTY")
 #: fresh with `mergeable == "CONFLICTING"`, never `mergeStateStatus` alone).
 CONFLICTING = "CONFLICTING"
 
+#: A stale-but-mergeable PR is DEFERRED, never pushed: #1015 still governs the rebase, and a
+#: timed deferral must not be presented as an owning claim or a landing.
+#: The issue's threshold is five; the ten-PR audit at read time measured six qualifying PRs.
+STALE_BEHIND_MIN = 5
+#: The next owner is a NAMED lane, and the next event is a NAMED trigger. Both travel in the
+#: persisted sweep record so the board can read a timed deferral without a chat thread (#3316).
+STALE_NEXT_OWNER = "llgenie-ci-pipelines-maintainer"
+STALE_NEXT_EVENT = "next-main-move"
+#: A check-run at the live head that has not concluded owns that head: rebasing it would cancel
+#: the run that is deciding it (#3257), so a stale-behind line is not emitted for it.
+LIVE_RUN_STATUSES = ("queued", "in_progress", "waiting", "requested", "pending")
+
 #: The four outcomes of reading ONE PR's merge state, and there are exactly four (issue #801).
 #: Three would be the defect: collapsing `UNKNOWN` into "nothing to do" left #445-#447 stale with a
 #: green run behind them (issue #453), and collapsing a crashed read into "nothing to do" is what let a
@@ -96,14 +108,86 @@ def measure_behind(gh: str, repo: str, base: str, head_ref: str) -> bool | None:
     Returns `True` (behind, needs a rebase), `False` (cut from the live base tip), or `None`
     when the payload could not be read — a failed read is never "not behind" (issue #801).
     """
+    behind, _, _ = compare_detail(gh, repo, base, head_ref)
+    return behind
+
+
+def compare_detail(
+    gh: str, repo: str, base: str, head_ref: str
+) -> tuple[bool | None, int | None, str | None]:
+    """`(behind, behind_by, measured_main_sha)` from ONE compare read, all at read time (#3316).
+
+    `behind` keeps the shared `check-pr-base` definition; `behind_by` and `base_commit.sha` are
+    the two extra columns the stale-behind readout needs. An unreadable payload is `None` on
+    every axis — a failed read is never "fresh" and never a deferral line (#801).
+    """
     try:
         out = _gh(gh, ["api", f"repos/{repo}/compare/{base}...{head_ref}"])
         data = json.loads(out or "{}") or {}
-    except SystemExit:
-        return None
+    except (SystemExit, ValueError):
+        return None, None, None
     if not data or "merge_base_commit" not in data:
+        return None, None, None
+    raw = data.get("behind_by")
+    try:
+        behind_by = int(raw) if isinstance(raw, (int, str)) else None
+    except (TypeError, ValueError):
+        behind_by = None
+    main_sha = (data.get("base_commit") or {}).get("sha") or None
+    return check_pr_base.staleness_from_compare(data), behind_by, main_sha
+
+
+def live_run_count(gh: str, repo: str, head_sha: str) -> int | None:
+    """Check-runs at the LIVE head that have not concluded (#3316, #3257).
+
+    A completed-only head is the negative control: zero live runs is what makes a stale PR
+    deferrable, while an in-flight run owns the head and is reported from the next sweep. An
+    unreadable answer is `None` (never zero) so a crashed read cannot invent a deferral.
+    """
+    out = _gh(gh, ["api", f"repos/{repo}/commits/{head_sha}/check-runs?per_page=100"])
+    try:
+        runs = (json.loads(out or "{}") or {}).get("check_runs")
+    except ValueError:
         return None
-    return check_pr_base.staleness_from_compare(data)
+    if not isinstance(runs, list):
+        return None
+    return sum(1 for r in runs
+               if str((r or {}).get("status") or "").lower() in LIVE_RUN_STATUSES)
+
+
+def stale_behind_line(gh: str, repo: str, pr: dict, state: str, comments: list[dict],
+                      behind_by: int | None, main_sha: str | None, now: dt.datetime,
+                      landing: tuple[int, ...] = ()) -> str | None:
+    """One `deferred=stale-behind` readout line, or None when the PR is not unowned-and-stale.
+
+    Three negative controls keep the line honest (#3316): a fresh PR (behind_by below the
+    threshold), a PR with a live `bot-claim:` on its thread, and a PR whose landing is owned by an
+    active task (passed in by the caller from the board). A live check-run at the head is a fourth:
+    it owns the head until it concludes. The head sha comes from the PR's live `headRefOid`, never
+    from a brief written at an earlier sha. This function ONLY reads; it never pushes or claims.
+    """
+    num = pr.get("number")
+    head = pr.get("headRefOid") or ""
+    if not isinstance(num, int) or not head or not main_sha:
+        return None
+    if behind_by is None or behind_by < STALE_BEHIND_MIN:
+        return None
+    if not state or state == "UNKNOWN" or num in landing:
+        return None
+    held = bot_claims.occupant(
+        comments, "", now=now, ttl=bot_claims.PR_CLAIM_TTL,
+        is_live=lambda rid: bot_claims.run_is_live(rid, lambda args: _gh(gh, args)))
+    if held:
+        return None
+    live = live_run_count(gh, repo, head)
+    if live is None or live > 0:
+        return None
+    head_repo = ((pr.get("headRepositoryOwner") or {}).get("login") or "")
+    stamp = now.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (f"deferred=stale-behind #{num} state=OPEN head={head} behind={behind_by} "
+            f"mergeStateStatus={state} main={main_sha} live-runs={live} "
+            f"head-repo={head_repo} at={stamp} "
+            f"next-owner={STALE_NEXT_OWNER} next-event={STALE_NEXT_EVENT}")
 
 
 def outcome(state: str, crashed: bool = False, mergeable: str | None = None,
@@ -380,21 +464,77 @@ def armed_green_head(gh: str, repo: str, num: int) -> "str | None":
             f"whole matrix (issue #2101)")
 
 
+def stale_behind_readout(gh: str, repo: str, prs: list[dict], owner: str,
+                         own_fork: str | None = None, landing: tuple[int, ...] = (),
+                         skip: tuple[int, ...] = (), now=None) -> list[str]:
+    """#3316: read-only `deferred=stale-behind` lines for EVERY qualifying open PR.
+
+    The decision loop below returns at its FIRST pick, so a readout emitted from inside it can
+    only ever describe the PRs scanned before that pick. The board needs all of them measured at
+    read time, so this scans the same open-PR list in full. It reuses the same guards and the same
+    formatter as the decision loop, and it never claims, posts, pushes or feeds `outcome()`.
+    """
+    now = now or dt.datetime.now(dt.timezone.utc)
+    landing = tuple(landing or ())
+    skip_ids = set(skip or ())
+    out: list[str] = []
+    bad: list[str] = []
+    for pr in prs:
+        num = pr.get("number")
+        label = f"#{num} ({pr.get('headRefName') or 'unknown branch'})"
+        head_repo = ((pr.get("headRepositoryOwner") or {}).get("login") or "").lower()
+        if pr.get("isDraft") or (pr.get("baseRefName") or "main") != "main":
+            continue
+        if num in skip_ids or num in landing:
+            continue
+        if head_repo not in (owner, (own_fork or "").lower()):
+            continue
+        state = (pr.get("mergeStateStatus") or "").upper()
+        if state == "UNKNOWN":
+            resolved = _read_pr(bad, label, resolve_state, gh, repo, num, state, 1, 0)
+            if not isinstance(resolved, tuple):
+                continue
+            state = resolved[0]
+        comments = _read_pr(bad, label, _comments, gh, repo, num)
+        if not isinstance(comments, list):
+            continue
+        detail = _read_pr(bad, label, compare_detail, gh, repo, "main",
+                          pr.get("headRefName") or "")
+        if not isinstance(detail, tuple):
+            continue
+        if detail[0] is None and pr.get("headRefOid"):
+            # A fork's head branch does not exist in the base repo (#3285). Compare by the
+            # immutable head SHA instead: the fork case is REPORTED, never pushed to.
+            by_sha = _read_pr(bad, label, compare_detail, gh, repo, "main", pr["headRefOid"])
+            if isinstance(by_sha, tuple) and by_sha[0] is not None:
+                detail = by_sha
+        _behind, behind_by, main_sha = detail
+        line = _read_pr(bad, label, stale_behind_line, gh, repo, pr, state, comments,
+                        behind_by, main_sha, now, landing)
+        if isinstance(line, str):
+            out.append(line)
+    return out
+
+
 def sweep(gh: str, repo: str, today: str | None = None, max_per_day: int = MAX_PER_DAY,
           own_fork: str | None = None, unknown_attempts: int = UNKNOWN_ATTEMPTS,
           unknown_delay: float = UNKNOWN_DELAY_S, skip: list[int] | None = None,
-          target: int | None = None) -> dict:
-    """Pick the one PR to rebase, or explain why none is."""
+          target: int | None = None, landing: tuple[int, ...] = ()) -> dict:
+    """Pick the one PR to rebase, or explain why none is, and report stale-behind deferrals."""
     d = today or _today()
+    now = dt.datetime.now(dt.timezone.utc)
+    landing = tuple(landing or ())
+    stale: list[str] = []
     done = rebased_today(gh, repo, d)
     if len(done) >= max_per_day:
         return {"action": "cap", "pr": None, "reasons": [], "deferred": [],
                 "deferred_inflight": [], "verdict_deferred": {},
+                "deferred_stale": stale,
                 "reason": f"already rebased {len(done)}/{max_per_day} PRs today"}
     owner = repo.split("/")[0].lower()
     prs = json.loads(_gh(gh, ["pr", "list", "--repo", repo, "--state", "open", "--limit", "100",
                               "--json", "number,title,isDraft,mergeStateStatus,mergeable,headRefName,"
-                                        "headRepositoryOwner,createdAt,baseRefName"]) or "[]") or []
+                                        "headRefOid,headRepositoryOwner,createdAt,baseRefName"]) or "[]") or []
     if target is not None:
         # Aimed dispatch (#2446): `--pr <n>` restricts the decision to the named PR. Every
         # invariant below (cap, draft/base/owner reads, direct staleness measurement, claim
@@ -404,7 +544,10 @@ def sweep(gh: str, repo: str, today: str | None = None, max_per_day: int = MAX_P
         if not prs:
             return {"action": "none", "pr": None, "reasons": [], "deferred": [],
                     "deferred_inflight": [], "verdict_deferred": {},
+                    "deferred_stale": stale,
                     "reason": f"targeted PR #{target} is not open in {repo} — nothing to decide"}
+    # #3316: measure EVERY open PR for the readout BEFORE the decision loop returns at its pick.
+    stale = stale_behind_readout(gh, repo, prs, owner, own_fork, landing, tuple(skip or ()), now)
     reasons = []
     deferred: list[int] = []
     #: The subset of `deferred` whose cause is a live check run. `main()` posts a durable
@@ -451,8 +594,11 @@ def sweep(gh: str, repo: str, today: str | None = None, max_per_day: int = MAX_P
         # ⇒ fresh). Measuring even when the state already reads BEHIND is deliberate: half B of
         # #2071 needs to know whether a red PR is behind in order to take it from the fix-bot.
         # `None` (unreadable) stays `None`: a failed read is never "not behind" (#801).
-        behind = _read_pr(crashed, label, measure_behind, gh, repo, "main",
+        detail = _read_pr(crashed, label, compare_detail, gh, repo, "main",
                           pr.get("headRefName") or "")
+        if not isinstance(detail, tuple):
+            continue
+        behind, behind_by, main_sha = detail
         measured_behind = behind is True
         if not isinstance(behind, bool):
             behind = None
@@ -496,6 +642,9 @@ def sweep(gh: str, repo: str, today: str | None = None, max_per_day: int = MAX_P
                            "invalidate that verdict's premise — deferred to the next run "
                            "(#3271; re-measure the live head before push)")
             continue
+        # #3316: the readout is a separate FULL read-only scan made before this loop (see
+        # stale_behind_readout); it never feeds outcome(), claims, or pushes. #1015 still
+        # governs the decision below, and the two paths intentionally do not share state.
         held = bot_claims.occupied(comments, bot_claims.REBASER, ttl=bot_claims.PR_CLAIM_TTL,
                                    is_live=is_live)
         if held:
@@ -533,21 +682,26 @@ def sweep(gh: str, repo: str, today: str | None = None, max_per_day: int = MAX_P
             continue
         if crashed:
             break                            # a partial scan is not a decision (#801): report it
+        # #3316: the readout is a MEASUREMENT, not a decision — it is emitted even for a PR the
+        # actor may pick this run, and it never changed the pick above (#1015).
         return {"action": "rebase", "pr": num, "head_branch": pr.get("headRefName"),
                 "head_repo": head_repo or owner, "state": state, "title": pr.get("title"),
                 "behind": measured_behind,
                 "fingerprint": f"{head_repo}:{pr.get('headRefName')}",
                 "reasons": reasons, "deferred": deferred,
                 "deferred_inflight": deferred_inflight, "verdict_deferred": verdict_deferred,
+                "deferred_stale": stale,
                 "reason": f"#{num} is {state} against main"
                           + (" (measured behind main's tip)" if measured_behind else "")}
     if crashed:
         return {"action": "error", "pr": None, "reasons": reasons, "deferred": deferred,
                 "deferred_inflight": deferred_inflight, "verdict_deferred": verdict_deferred,
+                "deferred_stale": stale,
                 "crashed": crashed,
                 "reason": f"could not read {len(crashed)} PR(s), so no decision was made"}
     return {"action": "none", "pr": None, "reasons": reasons, "deferred": deferred,
             "deferred_inflight": deferred_inflight, "verdict_deferred": verdict_deferred,
+            "deferred_stale": stale,
             "reason": "no open PR needs rebasing"}
 
 
@@ -673,10 +827,14 @@ def main(argv=None) -> int:
     p.add_argument("--pr", type=int, default=None,
                    help="aim this run at ONE open PR (#2446): only that PR is evaluated; unset "
                         "keeps the board-wide sweep")
+    p.add_argument("--landing-prs", default="",
+                   help="comma-separated PR numbers with an ACTIVE landing task from the board "
+                        "(#3316): they are owned, not stale-behind, so no readout line is emitted")
     a = p.parse_args(argv)
     skip = [int(n) for n in (a.skip or "").replace(" ", "").split(",") if n]
+    landing = tuple(int(n) for n in (a.landing_prs or "").replace(" ", "").split(",") if n)
     res = sweep(a.gh, a.repo, a.today, a.max_per_day, a.own_fork,
-                a.unknown_attempts, a.unknown_delay, skip, a.pr)
+                a.unknown_attempts, a.unknown_delay, skip, a.pr, landing)
     for r in res["reasons"]:
         print(f"[rebase-bot] pass-over: {r}")
     # Structured deferral readout (#2950): the sweep already computed WHO it deferred; printing
@@ -684,6 +842,11 @@ def main(argv=None) -> int:
     # prose pass-over lines above. Decision semantics are unchanged.
     for n in res["deferred"]:
         print(f"deferred=#{n}")
+    # #3316: one self-contained `deferred=stale-behind` line per unowned stale PR. The fields are
+    # measured at READ time from the live head and the live main tip, and name the next owner and
+    # event, so the record reader needs no chat history to tell deferral from abandonment.
+    for line in res["deferred_stale"]:
+        print(line)
     # #3257: an in-flight pass-over now survives the run as a `bot-defer` record on the PR
     # itself (the tracker gets the `deferred=#` line above). Deduped per run, so the drain loop's
     # repeated decisions cannot spam the thread; it never claims or pushes through a live run.

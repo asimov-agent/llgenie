@@ -103,8 +103,28 @@ def test_sweep_prints_no_deferred_lines_when_nothing_is_deferred(tmp_path, capsy
 def test_summary_first_line_is_the_fixed_greppable_shape():
     body = rsr.summary(2, 1, ["- PR #605: has no computed merge state — deferred to the next run"])
     assert re.fullmatch(r"\[rebase-sweep \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\] "
-                        r"dispatched=2 rebased=1 deferred=1", body[0])
+                        r"dispatched=2 rebased=1 deferred=1 stale-behind=0", body[0])
     assert body[1] == "- PR #605: has no computed merge state — deferred to the next run"
+
+
+def test_record_persists_the_stale_line_verbatim_with_its_named_owner_and_event(tmp_path):
+    """#3316 AC4: the board reads owner/event from the artifact, not from a chat thread."""
+    gh, log = _fake_gh(tmp_path)
+    line = ("deferred=stale-behind #3296 state=OPEN head=" + "1" * 40 + " behind=9 "
+            "mergeStateStatus=BLOCKED main=" + "a" * 40 + " live-runs=0 head-repo=andyholst "
+            "at=2026-11-29T14:20:00Z next-owner=llgenie-ci-pipelines-maintainer "
+            "next-event=next-main-move")
+    lines = tmp_path / "lines.txt"
+    lines.write_text("- PR #605: has no computed merge state — deferred to the next run\n"
+                     + line + "\n")
+    rc = rsr.main(["--gh", str(gh), "--repo", f"{OWNER}/{NAME}", "--record", "2652",
+                   "--dispatched", "1", "--rebased", "0", "--failed", "1",
+                   "--lines-file", str(lines)])
+    assert rc == 0
+    comments = [c for c in _calls(log) if c[:2] == ["issue", "comment"]]
+    body = comments[0][comments[0].index("--body") + 1].splitlines()
+    assert "stale-behind=1" in body[0]
+    assert line in body                      # self-contained: owner + event travel with the line
 
 
 def test_quiet_pass_records_itself_with_zero_counts(tmp_path):
