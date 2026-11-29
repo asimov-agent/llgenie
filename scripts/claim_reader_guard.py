@@ -12,7 +12,9 @@ the run-liveness read is refused.
 The probe's shape is an exact pointer: `gh run view <id> --json status,conclusion` — status AND
 conclusion, and NOTHING ELSE, no `--repo`. The other run-view readers in this repo are different
 animals (they ask for `jobs`, a commit's runs, or a list) and must not be caught. So the pattern is
-`--json`, `"status,conclusion"` as the WHOLE `--json` value, with no `--repo` in the same call.
+`--json`, `"status,conclusion"` as the WHOLE `--json` value, with no `--repo` in the SAME CALL.
+The exemption is scoped to the argument list holding the probe: a `--repo` in a different call
+cannot exempt a re-implementation of the claim read (issue #3313).
 
 Commands (stdlib only):
 
@@ -33,7 +35,8 @@ from pathlib import Path
 #: not `databaseId,status,conclusion,...`) is what separates the claim reader from a CI runner.
 #: The sign is the closing quote right after `conclusion`.
 _CLAIM_PROBE = re.compile(r'"--json",\s*"status,conclusion"')
-#: A `--repo` in the same call means this is a repo-scoped CI read, not the claim probe.
+#: A `--repo` in the SAME argument list as the probe means a repo-scoped CI reader, not the claim
+#: path. A `--repo` elsewhere in the file must NOT exempt the probe (issue #3313).
 _REPO_IN_CALL = re.compile(r'"--repo"')
 
 #: Directories that are never source: VCS, build output, scratch, venvs.
@@ -51,13 +54,47 @@ ALLOWED_PREFIXES = ("scripts/bot_claims.py", "scripts/claim_reader_guard.py",
 SKIP_SUFFIXES = {".pyc", ".png", ".jpg", ".gif", ".woff", ".woff2", ".gz", ".bin"}
 
 
+def _probe_arg_list(text: str, start: int, end: int) -> str:
+    """The tightest balanced `[...]`/`(...)` span containing the probe at [start, end).
+
+    The claim probe is always a `--json`, `"status,conclusion"` pair inside the argument list
+    passed to a gh call. Scoping the `--repo` exemption to THAT span — rather than to the whole
+    file — is what stops an unrelated `--repo` in a different call from exempting a leg that
+    re-opened the liveness read (issue #3313). For a short snippet with no complete bracket
+    pair, the probe text itself is judged.
+    """
+    for i in range(start - 1, -1, -1):
+        opening = text[i]
+        if opening not in "[(":
+            continue
+        closing = "]" if opening == "[" else ")"
+        depth = 0
+        j = i
+        while j < len(text):
+            ch = text[j]
+            if ch in "[(":
+                depth += 1
+            elif ch in "])":
+                depth -= 1
+                if depth == 0:
+                    if ch == closing and j >= end:
+                        return text[i:j + 1]
+                    break
+            j += 1
+    return text[start:end]
+
+
 def is_claim_read(text: str) -> bool:
-    """Whether ONE file re-opens the run-liveness probe (a `--json status,conclusion` with no repo)."""
+    """Whether ONE file re-opens the run-liveness probe (`--json status,conclusion`, no repo).
+
+    Every probe occurrence is judged against its OWN argument list: a `--repo` in a different
+    call in the same file cannot exempt it (issue #3313).
+    """
     text = text or ""
-    if not _CLAIM_PROBE.search(text):
-        return False
-    # Any --repo in the same region means it is a repo-scoped reader, not the claim path.
-    return not _REPO_IN_CALL.search(text)
+    for match in _CLAIM_PROBE.finditer(text):
+        if not _REPO_IN_CALL.search(_probe_arg_list(text, match.start(), match.end())):
+            return True
+    return False
 
 
 def _gitignore_patterns(root: Path) -> list[str]:
