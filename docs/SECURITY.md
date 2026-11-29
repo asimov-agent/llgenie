@@ -70,9 +70,13 @@ a new workflow is invisible until someone edits the list — measured on `rebase
 `name:`, when a workflow's completion is routed nowhere, when a roster names the reactor itself (a
 self-trigger loop), or when an entry in `tests/fixtures/workflow-run-exemptions.json` has no `reason`
 or names no workflow (stale). A workflow whose red is *deliberately* a work item is exempted there
-with that reason written down — today exactly one is: `security-scan`, whose findings
+with that reason written down. The roster of record is `tests/fixtures/workflow-run-exemptions.json`:
+its `workflows` map has **35** entries at `11681f11b4b1d28a79764fdb25c8d13bf228af2e`, counted as
+`len(json.load(open('tests/fixtures/workflow-run-exemptions.json'))['workflows'])` — one entry per
+workflow whose completion no `workflow_run` consumer watches, keyed by that workflow's exact
+top-level `name:` and carrying a `reason`. One of the 35 is the `security-scan` entry, whose findings
 `make security-issues` files and `security-bot` repairs (`docs/SCANS.md`). Route B would file a
-second, head-sha-scoped issue per push to `main`, which is why the exemption exists instead of a
+second, head-sha-scoped issue per push to `main`, which is why that exemption exists instead of a
 citation in the roster.
 
 So a security change owes two things: a new or renamed security workflow passes

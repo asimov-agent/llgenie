@@ -1,0 +1,1 @@
+| 2026-11-29 | `docs/SECURITY.md` now states the measured exemption roster of 35 entries (not "exactly one"), naming `tests/fixtures/workflow-run-exemptions.json`, the counting command and the one-entry-per-unwatched-workflow predicate (#3159) | [2026-11-29-security-exemption-roster-count-3159.md](agent-wiki/2026-11-29-security-exemption-roster-count-3159.md) | #3159 |
