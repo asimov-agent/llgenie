@@ -336,22 +336,46 @@ def test_a_grype_edit_never_moves_the_syft_tag(tmp_path, monkeypatch):
 # --- baked tool pins must match the authoritative entry (issue #3292) -------------------------
 
 
-def test_grype_baked_syft_matches_the_authoritative_pin():
-    """The real tree: the Syft baked into the grype image is the pipeline's Syft, not a second pin."""
+def _baked_syft_and_authoritative(root: Path) -> tuple[str, str]:
+    """The real-tree assertion body, parameterised by tree root (issue #3302).
 
-    # Given the committed grype Dockerfile and the shared scanner inventory
-    grype = (REPO / "containers" / "scanners" / "grype" / "Dockerfile").read_text(encoding="utf-8")
-    data = json.loads((REPO / "containers" / "scanners" / "digests.json").read_text(encoding="utf-8"))
+    No version literal here: the contract is that the baked tool pin matches the authoritative
+    inventory entry, whatever number the data currently carries. Keeping this body callable on
+    any tree lets the same assertion run on the committed tree and on a coherently bumped one.
+    """
+
+    # Given the grype Dockerfile and shared scanner inventory at this root
+    grype = (root / "containers" / "scanners" / "grype" / "Dockerfile").read_text(encoding="utf-8")
+    data = json.loads((root / "containers" / "scanners" / "digests.json").read_text(encoding="utf-8"))
 
     # When  the baked tool ARGs are compared with the authoritative entries
     baked = dict(si.BAKED_TOOL_ARG.findall(grype))
 
-    # Then  grype's baked Syft and the syft entry name the same version
-    assert baked["SYFT_VERSION"] == data["syft"]["version"] == "1.57.2-r0"
+    # Then  the pair is returned for the caller to assert equal, with no frozen number
+    return baked["SYFT_VERSION"], data["syft"]["version"]
 
 
-def _baked_tree(tmp_path: Path, *, syft_arg: str | None = "1.57.2-r0") -> Path:
-    """Two-scanner fixture: grype may bake a Syft pin, syft owns the authoritative entry."""
+def test_grype_baked_syft_matches_the_authoritative_pin():
+    """The real tree: the Syft baked into the grype image is the pipeline's Syft, not a second pin."""
+
+    # Given the committed tree
+    root = REPO
+
+    # When  the real-tree assertion compares the baked ARG with the authoritative entry
+    baked_version, authoritative = _baked_syft_and_authoritative(root)
+
+    # Then  they name the same version, whatever the current pin is
+    assert baked_version == authoritative
+
+
+def _baked_tree(tmp_path: Path, *, syft_arg: str | None = "1.57.2-r0",
+                syft_version: str = "1.57.2-r0") -> Path:
+    """Two-scanner fixture: grype may bake a Syft pin, syft owns the authoritative entry.
+
+    `syft_version` moves the syft Dockerfile ARG and its inventory entry together; the content
+    hash (and therefore tag/ref) is recomputed from the bytes, so a coherent bump needs no other
+    edit. `syft_arg` stays independent so a stale-baked-ARG control can diverge from the entry.
+    """
     root = tmp_path
     grype = (
         "# syntax=docker/dockerfile:1\n"
@@ -364,7 +388,7 @@ def _baked_tree(tmp_path: Path, *, syft_arg: str | None = "1.57.2-r0") -> Path:
     syft = (
         "# syntax=docker/dockerfile:1\n"
         f"FROM cgr.dev/chainguard/wolfi-base@{BASE_DIGEST}\n\n"
-        "ARG SYFT_VERSION=1.57.2-r0\n"
+        f"ARG SYFT_VERSION={syft_version}\n"
         'RUN apk add --no-cache "syft=${SYFT_VERSION}"\n\n'
         'ENTRYPOINT ["syft"]\nCMD ["version"]\n'
     )
@@ -381,7 +405,7 @@ def _baked_tree(tmp_path: Path, *, syft_arg: str | None = "1.57.2-r0") -> Path:
             "dockerfile": f"containers/scanners/{sid}/Dockerfile",
             "image_digest": "sha256:" + "ab" * 32,
         }
-        for sid, version in (("grype", "0.122.1-r0"), ("syft", "1.57.2-r0"))
+        for sid, version in (("grype", "0.122.1-r0"), ("syft", syft_version))
     }
     for sid, entry in data.items():
         entry["ref"] = f"ghcr.io/asimov-agent/llgenie/{sid}:{entry['tag']}"
@@ -393,6 +417,29 @@ def _baked_tree(tmp_path: Path, *, syft_arg: str | None = "1.57.2-r0") -> Path:
 def _point_gate_at(root: Path, monkeypatch):
     monkeypatch.setattr(si, "REPO", root)
     monkeypatch.setattr(si, "SCANNERS", {"grype": si.SCANNERS["grype"], "syft": si.SCANNERS["syft"]})
+
+
+def test_a_coherent_bump_passes_the_real_tree_test(tmp_path, monkeypatch):
+    """Issue #3302: a future coherent Syft bump must pass without editing the test.
+
+    The pre-fix assertion froze the current pin, so moving every pin site together reddened the
+    test while the gate itself stayed green. This control keeps that shape honest: the SAME
+    assertion body and the gate both run on a tree whose version has moved coherently.
+    """
+
+    # Given a temp tree whose grype baked ARG, syft Dockerfile ARG and authoritative entry all
+    # moved to a newer version; the content hash (and tag/ref) is derived from the new bytes
+    bumped = "1.58.0-r0"
+    root = _baked_tree(tmp_path, syft_arg=bumped, syft_version=bumped)
+    _point_gate_at(root, monkeypatch)
+
+    # When  the gate and the same real-tree assertion body read that tree
+    rc = si.check("all")
+    baked_version, authoritative = _baked_syft_and_authoritative(root)
+
+    # Then  both pass with no edit to the assertion, at the new version
+    assert rc == 0
+    assert baked_version == authoritative == bumped
 
 
 @pytest.mark.parametrize("stale", ["1.57.1-r2", "1.57.0-r1"])
