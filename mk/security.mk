@@ -145,6 +145,10 @@ semgrep-rules-refresh-docs: ## Write the agent-wiki note + docs/changes.d row + 
 	python3 scripts/semgrep_rules.py docs
 	$(MAKE) changes-index
 
+semgrep-rules-refresh-attempt: ## Write one attributed semgrep refresh attempt with its disposition, independently of the re-pin PR (issue #3321). RUN_ID, RULES_SHA and DISPOSITION are required; ATTEMPTED_AT defaults to today
+	@test -n "$(RUN_ID)" && test -n "$(RULES_SHA)" && test -n "$(DISPOSITION)" || { echo 'usage: make semgrep-rules-refresh-attempt RUN_ID=... RULES_SHA=... DISPOSITION=unmerged|landed|proposed [ATTEMPTED_AT=YYYY-MM-DD]' >&2; exit 1; }
+	python3 scripts/semgrep_rules.py record --run-id "$(RUN_ID)" --sha "$(RULES_SHA)" --disposition "$(DISPOSITION)" $(if $(ATTEMPTED_AT),--at "$(ATTEMPTED_AT)") $(if $(REPO),--repo "$(REPO)")
+
 publish-scanner-images: ## Build linux/amd64+arm64 and push one scanner image's content-hash tag to GHCR (SCANNER=<id>; only the security-images pipeline publishes, never main CI, issue #744)
 	python3 scripts/scanner_image.py publish "$(SCANNER)"
 

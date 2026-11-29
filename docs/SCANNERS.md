@@ -64,6 +64,15 @@ note the `change->note` gate rejects every refresh. `make check-security-scan` a
 recorded capture whose pack never landed, before the 30-day floor is reached — the 2026-11-15
 run `43721534263` captured a pack that PR #2711 never merged, and main still carried 11-08 rules.
 
+An unlanded attempt now has its **own write path** (issue #3321): `make
+semgrep-rules-refresh-attempt RUN_ID=… RULES_SHA=… DISPOSITION=unmerged` writes the attributed row
+through the same helper as `docs()`, on a branch/PR independent of the re-pin, so a closed re-pin
+PR cannot erase it. `refresh_attempt_problems()` names that attempt with its run id and sha inside
+the 30-day floor, and `make check-security-scan` prints the name report-only (exit 0); a capture
+newer than the committed pack with no disposition still hard-reds it (issue #3295), and a landed
+row matching `rules_captured_at` / `rules_sha` is silent. No policy, allowlist or severity set
+changes.
+
 ## Targets
 
 | Target | What it does |
@@ -73,6 +82,7 @@ run `43721534263` captured a pack that PR #2711 never merged, and main still car
 | `make scanner-digests` | Rewrite `containers/scanners/digests.json` from the Dockerfiles. |
 | `make semgrep-rules-refresh` | Re-resolve the committed semgrep rules pack from upstream `p/default` through the pinned scanner image, re-apply the credential-shape escapes, rewrite `default.yml`, and re-stamp `rules_sha`/`rules_captured_at`/`rules_count` (the scheduled refresh, issue #2283). |
 | `make semgrep-rules-refresh-docs` | Write the note + `docs/changes.d/` row + attempt record for the just-captured semgrep pack and re-render `CHANGES.md`; called by the refresh workflow only when the pack changed (issue #3295). |
+| `make semgrep-rules-refresh-attempt RUN_ID=… RULES_SHA=… DISPOSITION=unmerged\|landed\|proposed [ATTEMPTED_AT=YYYY-MM-DD]` | Write one attributed semgrep refresh attempt on its own path, independent of the re-pin PR (issue #3321); optional `REPO=` targets another checkout. |
 | `make scanner-ref SCANNER=<id>` | Print the published immutable ref. |
 | `make publish-scanner-images SCANNER=<id>` | Build linux/amd64 + linux/arm64 and push the content-hash tag (the security-images pipeline uses this per scanner). |
 | `make ci-security-images SCANNER=<id>\|all` | **The security-images pipeline command**: for each scanner image, publish its content-hash tag only when GHCR is missing it (FORCE=1 republishes); never runs on a PR. |

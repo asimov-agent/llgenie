@@ -30,11 +30,16 @@ Flow (driven by `make semgrep-rules-refresh`, wired into the scheduled
             `docs/changes.d/<stem>.md` row and record the capture in
             `containers/scanners/semgrep/refresh-attempts.json` (issue #3295). Without the
             note + fragment the re-pin is a behavioural change `make check-docs` rejects.
-6. re-pin   the workflow commits the changed pack + digests + docs and opens the re-pin PR
+6. record   write ONLY `containers/scanners/semgrep/refresh-attempts.json` with the run id, sha,
+            date and an explicit disposition (issue #3321). This path lands independently of the
+            re-pin PR, so a capture whose re-pin was closed unmerged is still attributable on
+            `main`; `refresh_attempt_problems()` names its run id and sha.
+7. re-pin   the workflow commits the changed pack + digests + docs and opens the re-pin PR
             (only when something changed). `rules_sha == sha256(rewritten default.yml)` is
             the property the test locks.
 
-Commands: `resolve`, `fetch`, `escape`, `refresh` (resolve+fetch+escape+write), `docs`, `write`.
+Commands: `resolve`, `fetch`, `escape`, `refresh` (resolve+fetch+escape+write), `docs`, `record`,
+`write`.
 `neutralise()` and `write()` are pure enough to test hermetically; `resolve`/`fetch`/`refresh`
 need the pinned image and network (exercised by the workflow, and by `make semgrep-rules-refresh`).
 """
@@ -63,8 +68,13 @@ RUNTIME = _si.RUNTIME
 RULES_FILE = f"{SCANNER_DIR}/semgrep/rules/default.yml"
 DIGESTS = f"{SCANNER_DIR}/digests.json"
 #: Machine-readable record of every capture (issue #3295): an attempt whose pack never landed is
-#: named by `scripts/security_scan.py` before the recency floor is reached.
+#: named by `scripts/security_scan.py` before the recency floor is reached. Since issue #3321 this
+#: file has a writer that lands INDEPENDENTLY of the re-pin PR (the `record` command), so a capture
+#: whose re-pin was closed unmerged is still attributable on `main`.
 SEMGREP_ATTEMPTS = f"{SCANNER_DIR}/semgrep/refresh-attempts.json"
+#: The dispositions a writer may stamp. `unmerged` is the honest state at capture time: the re-pin
+#: has not landed. A landing re-pin's `docs()` rewrites the same (date, sha) row to `landed`.
+DISPOSITIONS = ("unmerged", "landed", "proposed")
 #: The live registry pack the pinned semgrep resolves `p/default` to (confirmed by its `--debug`).
 LIVE_URL = "https://semgrep.dev/c/p/default"
 
@@ -163,6 +173,45 @@ def refresh(url: str = LIVE_URL) -> int:
     return 0
 
 
+def record_attempt(
+    repo: Path = REPO,
+    *,
+    rules_sha: str,
+    run_id: str,
+    attempted_at: str | None = None,
+    disposition: str = "unmerged",
+) -> str:
+    """Write ONE refresh attempt with an explicit disposition (issue #3321).
+
+    This is the write path that can land independently of the re-pin PR: the workflow records the
+    resolved capture on its own branch/PR even when the pack did not change or the re-pin is later
+    closed. An existing row for the same `(attempted_at, rules_sha)` is UPDATED in place, so the
+    landing re-pin can turn an `unmerged` row into `landed` without leaving two claims about one
+    capture. Returns the repo-relative path written.
+    """
+    if disposition not in DISPOSITIONS:
+        raise SystemExit(f"[semgrep-rules] disposition {disposition!r} is not one of "
+                         f"{', '.join(DISPOSITIONS)} (issue #3321)")
+    sha = str(rules_sha or "").strip()
+    run = str(run_id or "").strip()
+    when = str(attempted_at or _dt.date.today().isoformat()).strip()
+    if not sha or not run:
+        raise SystemExit("[semgrep-rules] record needs --sha and --run-id — an attempt without "
+                         "an attributed run is not evidence (issue #3321)")
+    path = repo / SEMGREP_ATTEMPTS
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"attempts": []}
+    attempts = [a for a in existing.get("attempts", [])
+                if not (a.get("attempted_at") == when and a.get("rules_sha") == sha)]
+    attempts.append({"attempted_at": when, "rules_sha": sha, "run_id": run,
+                     "disposition": disposition})
+    attempts.sort(key=lambda a: (str(a.get("attempted_at") or ""), str(a.get("rules_sha") or "")))
+    path.write_text(json.dumps({"attempts": attempts}, indent=2) + "\n", encoding="utf-8")
+    print(f"[semgrep-rules] recorded {SEMGREP_ATTEMPTS}: {when} run {run} sha {sha[:12]} "
+          f"disposition {disposition}")
+    return SEMGREP_ATTEMPTS
+
+
 def docs(repo: Path = REPO, run_id: str | None = None) -> list[str]:
     """Write the docs record for a pack already captured in digests.json (issue #3295).
 
@@ -213,24 +262,24 @@ def docs(repo: Path = REPO, run_id: str | None = None) -> list[str]:
     note.write_text(note_text, encoding="utf-8")
     frag.write_text(frag_text, encoding="utf-8")
 
-    attempts_path = repo / SEMGREP_ATTEMPTS
-    attempts_path.parent.mkdir(parents=True, exist_ok=True)
-    existing = (json.loads(attempts_path.read_text(encoding="utf-8"))
-                if attempts_path.is_file() else {"attempts": []})
-    attempts = [a for a in existing.get("attempts", []) if a.get("attempted_at") != captured]
-    attempts.append({"attempted_at": captured, "rules_sha": sha, "run_id": run})
-    attempts.sort(key=lambda a: a["attempted_at"])
-    attempts_path.write_text(json.dumps({"attempts": attempts}, indent=2) + "\n", encoding="utf-8")
-    print(f"[semgrep-rules] wrote {note_rel}, {frag_rel}, {SEMGREP_ATTEMPTS} "
-          f"(sha {sha[:12]}, rules {count}, run {run})")
+    # One write path for both lanes (issue #3321): the independent `record` command and this
+    # landing re-pin call the same writer, so every row has a run id and a disposition.
+    record_attempt(repo, rules_sha=sha, run_id=run, attempted_at=captured, disposition="landed")
+    print(f"[semgrep-rules] wrote {note_rel}, {frag_rel} (sha {sha[:12]}, rules {count}, run {run})")
     return [note_rel, frag_rel, SEMGREP_ATTEMPTS]
 
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("command", choices=("resolve", "fetch", "escape", "refresh", "docs", "write"))
+    ap.add_argument("command", choices=("resolve", "fetch", "escape", "refresh", "docs", "record",
+                                        "write"))
     ap.add_argument("--url", default=LIVE_URL)
     ap.add_argument("--image", default=None)
+    ap.add_argument("--run-id", default="")
+    ap.add_argument("--sha", default="")
+    ap.add_argument("--at", default="")
+    ap.add_argument("--disposition", default="unmerged")
+    ap.add_argument("--repo", default=None)
     args = ap.parse_args(argv)
     if args.command == "resolve":
         resolve(args.image)
@@ -245,6 +294,11 @@ def main(argv: list[str]) -> int:
         return refresh(args.url)
     if args.command == "docs":
         docs()
+        return 0
+    if args.command == "record":
+        repo = Path(args.repo) if args.repo else REPO
+        record_attempt(repo, rules_sha=args.sha, run_id=args.run_id,
+                       attempted_at=args.at or None, disposition=args.disposition)
         return 0
     if args.command == "write":
         write(sys.stdin.read())

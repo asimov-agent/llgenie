@@ -198,3 +198,41 @@ jobs:
             gh pr create --base main --head chore/semgrep-rules-refresh --title "security(rule-freshness): re-capture the semgrep rules pack from upstream p/default (issue #2283)" --body-file /tmp/pr-body.md
           fi
 
+      - name: Record the attempt through its own branch/PR (make semgrep-rules-refresh-attempt)
+        # #3321: this step has NO `changed?` guard. A resolved pack whose re-pin closes unmerged
+        # must still leave an attributed record on main; it lands through a SEPARATE branch/PR, so
+        # the attempt is never hostage to the re-pin PR. Nothing here pushes to main or touches the
+        # re-pin branch above.
+        env:
+          GH_TOKEN: ${{ secrets.BUMP_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          sha="$(python3 -c 'import json;print(json.load(open("containers/scanners/digests.json"))["semgrep"]["rules_sha"])')"
+          attempted="$(date -u +%F)"
+          attempt_wt="${RUNNER_TEMP}/semgrep-attempt-record"
+          git worktree add -B chore/semgrep-refresh-attempt-record "$attempt_wt" origin/main
+          make semgrep-rules-refresh-attempt REPO="$attempt_wt" RUN_ID="$GITHUB_RUN_ID" RULES_SHA="$sha" DISPOSITION=unmerged ATTEMPTED_AT="$attempted"
+          {
+            echo 'Issue: a resolved semgrep rules capture whose re-pin PR was closed unmerged left no attributable record on main (issue #3321).'
+            echo ''
+            echo "Fix: make semgrep-rules-refresh-attempt records the run id ${GITHUB_RUN_ID}, rules_sha ${sha} and date ${attempted} with disposition unmerged in containers/scanners/semgrep/refresh-attempts.json. The write path is independent of the re-pin PR, and scripts/security_scan.py::refresh_attempt_problems names the run and sha in make check-security-scan (report-only)."
+            echo ''
+            echo 'Benefit: a closed re-pin remains visible as evidence instead of being erased by a later landing.'
+            echo ''
+            echo 'Technical: the attempt record is the only file on this branch; no allowlist, severity set, require_fix or fail_on entry changes. make bot-stamp-body stamps AGENTS:/BASE: before the PR is opened.'
+          } > /tmp/attempt-body.md
+          make -C "$attempt_wt" bot-stamp-body BODY=/tmp/attempt-body.md BASE=main REFS=origin/main
+          make -C "$attempt_wt" git-identity-apply
+          git -C "$attempt_wt" add containers/scanners/semgrep/refresh-attempts.json
+          if git -C "$attempt_wt" diff --cached --quiet; then
+            echo "attempt record already present for ${sha} - nothing to land"
+          else
+            git -C "$attempt_wt" commit -m "fix(rule-freshness): record an unlanded semgrep refresh attempt with its run id and sha (issue #3321)" -m "$(sed -n '1,6p' /tmp/attempt-body.md)"
+            git -C "$attempt_wt" push --force origin chore/semgrep-refresh-attempt-record
+            if [ "$(gh pr view chore/semgrep-refresh-attempt-record --json state -q .state 2>/dev/null || echo NONE)" = OPEN ]; then
+              gh pr edit chore/semgrep-refresh-attempt-record --title "security(rule-freshness): record an unlanded semgrep refresh attempt (issue #3321)"
+              make -C "$attempt_wt" bot-body-write PR="$(gh pr view chore/semgrep-refresh-attempt-record --json number -q .number)" REPO="${{ github.repository }}" NEW=/tmp/attempt-body.md
+            else
+              gh pr create --base main --head chore/semgrep-refresh-attempt-record --title "security(rule-freshness): record an unlanded semgrep refresh attempt (issue #3321)" --body-file /tmp/attempt-body.md
+            fi
+          fi
+

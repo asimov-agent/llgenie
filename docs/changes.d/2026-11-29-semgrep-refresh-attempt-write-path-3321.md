@@ -1,0 +1,1 @@
+| 2026-11-29 | Gave an unlanded semgrep refresh attempt its own attributed write path and report-only run/sha surfacing, without changing the freshness or scan policy | [2026-11-29-semgrep-refresh-attempt-write-path-3321.md](agent-wiki/2026-11-29-semgrep-refresh-attempt-write-path-3321.md) | #3321 |

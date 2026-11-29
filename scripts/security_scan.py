@@ -1171,22 +1171,20 @@ def _today() -> _dt.date:
     return _dt.date.today()
 
 
-def refresh_attempt_problems(
-    digests_path: Path = DIGESTS,
-    attempts_path: Path = REFRESH_ATTEMPTS,
-    today: _dt.date | None = None,
-) -> list[str]:
-    """Name a recorded capture whose pack never landed, before the recency floor is reached.
+def _unlanded_findings(
+    digests_path: Path,
+    attempts_path: Path,
+    today: _dt.date | None,
+) -> tuple[list[str], list[str]]:
+    """Split the attempt record into report-only advisories and hard #3295 problems.
 
-    An attempt is unlanded when its `attempted_at` is NEWER than the committed
-    `semgrep.rules_captured_at` and its `rules_sha` differs from the committed sha. Older
-    attempts are the recency gate's job, and a tree with no record is not a finding: this is
-    an added admission check, not a new reason to red a tree written before the mechanism
-    existed (issue #3295). The assertion is a date/sha comparison, never a pinned list of
-    run ids or rule ids.
+    The hard half keeps the original rule exactly: an attempt newer than the committed capture,
+    with a different sha, still reds `check()` while it is inside the recency floor. The advisory
+    half (issue #3321) names an attempt whose own record says the re-pin was never merged, even if a
+    later capture landed — a landed pack elsewhere is not evidence that THIS attempt landed.
     """
     if not attempts_path.is_file():
-        return []
+        return [], []
     today = today or _today()
     try:
         record = json.loads(attempts_path.read_text(encoding="utf-8"))
@@ -1195,28 +1193,75 @@ def refresh_attempt_problems(
         committed_at = _dt.date.fromisoformat(str(sem["rules_captured_at"]))
         committed_sha = str(sem["rules_sha"])
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return [f"{_display(attempts_path)} is unreadable or malformed ({exc}) — a refresh "
-                "attempt record must be valid JSON with attempted_at/rules_sha/run_id "
-                "(issue #3295)"]
-    problems: list[str] = []
+        return [], [f"{_display(attempts_path)} is unreadable or malformed ({exc}) — a refresh "
+                    "attempt record must be valid JSON with attempted_at/rules_sha/run_id "
+                    "(issue #3295)"]
+    advisory: list[str] = []
+    hard: list[str] = []
     for attempt in attempts:
         try:
             when = _dt.date.fromisoformat(str(attempt["attempted_at"]))
             sha = str(attempt["rules_sha"])
         except (ValueError, KeyError, TypeError):
-            problems.append(f"{_display(attempts_path)} has an invalid attempt {attempt!r} "
-                            "(issue #3295)")
+            hard.append(f"{_display(attempts_path)} has an invalid attempt {attempt!r} "
+                        "(issue #3295)")
             continue
         age = (today - when).days
-        if when > committed_at and sha != committed_sha and age <= RULES_BASELINE_DAYS:
-            problems.append(
+        disposition = str(attempt.get("disposition") or "")
+        run = str(attempt.get("run_id") or "?")
+        if disposition == "unmerged" and 0 <= age <= RULES_BASELINE_DAYS:
+            advisory.append(
+                f"semgrep refresh attempt {when.isoformat()} (run {run}, rules_sha {sha[:12]}, "
+                f"disposition unmerged) resolved a pack whose re-pin was closed unmerged: its run "
+                f"and sha are recorded independently of the re-pin PR, and this advisory is "
+                f"report-only inside the {RULES_BASELINE_DAYS}-day floor (issue #3321)"
+            )
+        elif (not disposition and when > committed_at and sha != committed_sha
+              and age <= RULES_BASELINE_DAYS):
+            hard.append(
                 f"semgrep refresh attempt {when.isoformat()} "
-                f"(run {attempt.get('run_id', '?')}, rules_sha {sha[:12]}) resolved a pack "
+                f"(run {run}, rules_sha {sha[:12]}) resolved a pack "
                 f"that never landed: committed rules_captured_at is {committed_at.isoformat()} "
                 f"(rules_sha {committed_sha[:12]}). Re-pin it before the "
                 f"{RULES_BASELINE_DAYS}-day recency floor (issue #3295)"
             )
-    return problems
+    return advisory, hard
+
+
+def refresh_attempt_problems(
+    digests_path: Path = DIGESTS,
+    attempts_path: Path = REFRESH_ATTEMPTS,
+    today: _dt.date | None = None,
+) -> list[str]:
+    """Name a recorded capture whose pack never landed, before the recency floor is reached.
+
+    An attempt is unlanded when its `attempted_at` is NEWER than the committed
+    `semgrep.rules_captured_at` and its `rules_sha` differs from the committed sha (issue #3295),
+    or when its own record says its re-pin was closed unmerged (issue #3321). Older attempts are
+    the recency gate's job, and a tree with no record is not a finding: this is an added admission
+    check, not a new reason to red a tree written before the mechanism existed. The assertion is
+    a date/sha/disposition comparison, never a pinned list of run ids or rule ids.
+    """
+    advisory, hard = _unlanded_findings(digests_path, attempts_path, today)
+    return advisory + hard
+
+
+def unmerged_attempt_notes(
+    digests_path: Path = DIGESTS,
+    attempts_path: Path = REFRESH_ATTEMPTS,
+    today: _dt.date | None = None,
+) -> list[str]:
+    """Report-only names of explicitly unmerged attempts (issue #3321)."""
+    return _unlanded_findings(digests_path, attempts_path, today)[0]
+
+
+def hard_refresh_attempt_problems(
+    digests_path: Path = DIGESTS,
+    attempts_path: Path = REFRESH_ATTEMPTS,
+    today: _dt.date | None = None,
+) -> list[str]:
+    """The unchanged #3295 hard red: an unlanded attempt newer than the committed capture."""
+    return _unlanded_findings(digests_path, attempts_path, today)[1]
 
 
 def check() -> int:
@@ -1311,8 +1356,12 @@ def check() -> int:
                                 f"declared recency baseline {RULES_BASELINE_DAYS} days — re-resolve "
                                 "p/default and re-pin (issue #2283)")
     # A capture that was resolved but never re-pinned is a distinct defect from an aged pack:
-    # name it NOW, while the recency floor has not been crossed (issue #3295).
-    problems += refresh_attempt_problems(DIGESTS, REFRESH_ATTEMPTS, _today())
+    # name it NOW, while the recency floor has not been crossed (issue #3295). The hard half of
+    # that rule is unchanged; an attempt with an explicit `unmerged` disposition is REPORTED, not
+    # gated (issue #3321) — a re-pin PR closed unmerged is evidence, not a second red gate.
+    problems += hard_refresh_attempt_problems(DIGESTS, REFRESH_ATTEMPTS, _today())
+    for note in unmerged_attempt_notes(DIGESTS, REFRESH_ATTEMPTS, _today()):
+        print(f"[security-scan] report-only: {note}")
     if not count:
         problems.append("digests.json: `semgrep` has no `rules_count` — the SAST rule set has no "
                         "parity target against upstream p/default (issue #2283)")
