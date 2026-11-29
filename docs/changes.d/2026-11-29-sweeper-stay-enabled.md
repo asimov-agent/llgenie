@@ -1,0 +1,1 @@
+| 2026-11-29 | The host drift gate fails when auto-approve-merge or auto-rebase-resolve is paused, and make cron-sweepers-resume turns those two jobs back on | [2026-11-29-sweeper-stay-enabled.md](agent-wiki/2026-11-29-sweeper-stay-enabled.md) | #3372 |

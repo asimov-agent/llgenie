@@ -92,6 +92,7 @@
       "check_task_shape",
       "check_tick_prompt",
       "check_cron_drift",
+      "cron_sweeper_resume",
       "check_ci_discipline",
       "check_gh_json_fields",
       "check_wiring",

@@ -120,6 +120,21 @@ def test_gate_exits_2_when_live_job_missing(tmp_path):
     assert "not found" in r.stdout
 
 
+def test_gate_reds_when_a_sweeper_is_paused(tmp_path):
+    prompts = {"llgenie-auto-approve-merge.md": "## approve\nrun the merge recheck\n",
+               "llgenie-auto-rebase-resolve.md": "## rebase\nmeasure behind, dispatch conflicts\n"}
+    root = _mkroot(tmp_path, prompts)
+    lf = tmp_path / "jobs.json"
+    live = _live_file(prompts)
+    live["jobs"][1]["enabled"] = False
+    live["jobs"][1]["state"] = "paused"
+    lf.write_text(json.dumps(live))
+    r = _run(lf, root)
+    assert r.returncode == 1, r.stdout
+    assert "PAUSED 71c5192ebdba" in r.stdout, r.stdout
+    assert "OK db0a3e1a3d7c" in r.stdout
+
+
 def test_script_has_no_absolute_home(tmp_path):
     """$HOME only, never a literal /home/<user>, per standing rule (owner 2026-11-08)."""
     import scripts.check_cron_drift as g  # noqa: PLC0415

@@ -41,7 +41,7 @@ tester-fold-live: ## Enumerate a described live host-agent lane's files against 
 profile-drift-alarm: ## The SCHEDULED caller for #928: run on a host with live profiles, file ONE issue on drift (exit 2 = could not compare, 3 = drift)
 	@python3 scripts/profile_drift_alarm.py --file-issue
 
-check-cron-drift: ## Fail when a live planner cron prompt diverges from its versioned copy under agents/llgenie-planner/prompts/; checks EVERY CRON_JOBS row — auto-approve-merge db0a3e1a3d7c, auto-rebase-resolve 71c5192ebdba, fleet-sync-tick 79ab6036c411 (3 jobs at #3453; third added by #3363), never a hand-kept allowlist (issue #2359, #3361, #3363) — host-only: a CI runner has no live jobs.json; exit 0 all identical, 1 any drift, 2 a read/missing failure (LIVE=; ROOT=), HOST-ONLY
+check-cron-drift: ## Fail when a live planner cron prompt diverges from its versioned copy under agents/llgenie-planner/prompts/, or when a checked sweeper is paused; checks EVERY CRON_JOBS row — auto-approve-merge db0a3e1a3d7c, auto-rebase-resolve 71c5192ebdba, fleet-sync-tick 79ab6036c411 (3 jobs at #3453; third added by #3363), never a hand-kept allowlist (issue #2359, #3361, #3363, #3372) — host-only: a CI runner has no live jobs.json; exit 0 all identical and enabled, 1 drift or paused, 2 a read/missing failure (LIVE=; ROOT=), HOST-ONLY
 	@python3 scripts/check_cron_drift.py $(if $(LIVE),--live "$(LIVE)",) $(if $(ROOT),--root "$(ROOT)",)
 
 acceptance-head-flag: ## Dry-run: classify proven shas in BODY against HEAD and re-tick a stale sha only when the recorded command exits with the recorded rc (issue #3374). APPLY=1 rewrites BODY. Does not commit, push, or edit a pull request.
@@ -54,6 +54,8 @@ acceptance-head-flag-install: ## Copy scripts/acceptance_head_flag.py onto the h
 	  echo "installed $$d/acceptance_head_flag.py"; \
 	done
 	@sha256sum scripts/acceptance_head_flag.py $(HOME)/.hermes/scripts/acceptance_head_flag.py $(HOME)/.hermes/profiles/llgenie-planner/scripts/acceptance_head_flag.py | awk '{print $$1}' | sort | uniq -c
+cron-sweepers-resume: ## Resume llgenie-auto-approve-merge (db0a3e1a3d7c) and llgenie-auto-rebase-resolve (71c5192ebdba) when the live planner cron has them paused (issue #3372). Prints ALREADY-ENABLED when both are scheduled. Host-only. Does not resume any other job.
+	@python3 scripts/cron_sweeper_resume.py $(if $(LIVE),--live "$(LIVE)",)
 
 verify-lane-contract: ## Verify each live llgenie lane's SOUL commits to the behavioural contract (report line, never-merge, bookend, versioned-edit, own duty, communication + materialised skills) — host-only: a CI runner has no live ~/.hermes profiles; prints `N/13 lanes pass` and names FAIL lanes + the missing element (issue #2260)
 	@python3 scripts/verify_lane_contract.py

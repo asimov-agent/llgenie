@@ -17,9 +17,9 @@ own dedicated gate (check-tick-prompt, #2136) and its own committed file under
 agents/llgenie-planner/prompts/. Extending this table is the intended way to admit a
 future recurring prompt — one row per live job, never a hand-kept allowlist.
 
-Exit: 0 every checked prompt identical; 1 any prompt differs (names both byte counts
-and the file to apply); 2 the live file or a job is missing, or a read failed
-(never a silent "no change").
+Exit: 0 every checked prompt identical and neither sweeper paused; 1 any prompt
+differs, or a checked job has enabled false or state paused; 2 the live file
+or a job is missing, or a read failed (never a silent "no change").
 """
 from __future__ import annotations
 
@@ -62,6 +62,7 @@ def check_job(jobs: list[dict], job_id: str, versioned: Path) -> bool:
         sys.exit(2)
 
     live_prompt = job.get("prompt", "")
+    paused = job.get("enabled") is False or str(job.get("state") or "") == "paused"
     if not versioned.exists():
         print(f"[check-cron-drift] versioned copy missing: {versioned}")
         sys.exit(2)
@@ -72,15 +73,18 @@ def check_job(jobs: list[dict], job_id: str, versioned: Path) -> bool:
     # versioned read so the two compare on content, not file-vs-json framing.
     versioned_norm = versioned_text[:-1] if versioned_text.endswith("\n") else versioned_text
 
-    if live_prompt == versioned_norm:
+    prompt_ok = live_prompt == versioned_norm
+    if prompt_ok:
         print(f"[check-cron-drift] OK {job_id}: live prompt == versioned ({len(versioned_norm)} b)")
-        return True
-
-    print(f"[check-cron-drift] DRIFT {job_id}: LIVE prompt ({len(live_prompt)} b) != versioned copy "
-          f"{versioned.name} ({len(versioned_text)} b)")
-    print("  the running job diverged from the reviewed procedure -- apply the versioned file")
-    print("  to the live jobs.json (planner's act) or the review has not landed")
-    return False
+    else:
+        print(f"[check-cron-drift] DRIFT {job_id}: LIVE prompt ({len(live_prompt)} b) != versioned copy "
+              f"{versioned.name} ({len(versioned_text)} b)")
+        print("  the running job diverged from the reviewed procedure -- apply the versioned file")
+        print("  to the live jobs.json (planner's act) or the review has not landed")
+    if paused:
+        print(f"[check-cron-drift] PAUSED {job_id}: enabled={job.get('enabled')!r} state={job.get('state')!r}")
+        print("  resume with: hermes -p llgenie-planner cron resume " + job_id)
+    return prompt_ok and not paused
 
 
 def main() -> int:
