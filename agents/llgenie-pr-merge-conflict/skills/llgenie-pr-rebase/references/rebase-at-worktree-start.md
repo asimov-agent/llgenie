@@ -13,8 +13,10 @@ stale-base drift here (the #1878→#1877 shape).
 
 **Constraints, all load-bearing:**
 - Never rebase or force-push a **MERGED** branch — its ref on `main` is read-only (#1696).
-- Never rebase **through a live run** at the head — wait for it (`cancel-in-progress` makes an
-  authorised push destructive).
+- A main-based pull request that is behind is rebased and pushed even when a check run is in
+  progress at the old head (owner 2026-11-29). The push may cancel that run; that cost is accepted.
+  The next sweep pushes again when the head still does not contain the sha fetched in that sweep.
+  Do not cancel a run by hand to clear a queue.
 - Never disturb a **shared** worktree owned by the progressive sweep — use a fresh worktree.
 - The rebase is on **your own branch only**, force-pushed/pushed with
   plain `--force-with-lease` after a fresh fetch (#1960: a rebased head does NOT contain the old remote tip, so the stricter includes-guarded lease would rightly refuse it), preserving commit authors (#840),
