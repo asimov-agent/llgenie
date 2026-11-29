@@ -327,6 +327,7 @@ def sweep(gh: str, repo: str, today: str | None = None, max_per_day: int = MAX_P
     done = rebased_today(gh, repo, d)
     if len(done) >= max_per_day:
         return {"action": "cap", "pr": None, "reasons": [], "deferred": [],
+                "deferred_inflight": [],
                 "reason": f"already rebased {len(done)}/{max_per_day} PRs today"}
     owner = repo.split("/")[0].lower()
     prs = json.loads(_gh(gh, ["pr", "list", "--repo", repo, "--state", "open", "--limit", "100",
@@ -340,9 +341,13 @@ def sweep(gh: str, repo: str, today: str | None = None, max_per_day: int = MAX_P
         prs = [p for p in prs if p.get("number") == target]
         if not prs:
             return {"action": "none", "pr": None, "reasons": [], "deferred": [],
+                    "deferred_inflight": [],
                     "reason": f"targeted PR #{target} is not open in {repo} — nothing to decide"}
     reasons = []
     deferred: list[int] = []
+    #: The subset of `deferred` whose cause is a live check run. `main()` posts a durable
+    #: `bot-defer` record on these PRs; UNKNOWN deferrals keep their old reader-only shape.
+    deferred_inflight: list[int] = []
     crashed: list[str] = []
     for pr in sorted(prs, key=lambda p: p.get("createdAt") or ""):
         num = pr.get("number")
@@ -429,7 +434,16 @@ def sweep(gh: str, repo: str, today: str | None = None, max_per_day: int = MAX_P
             continue
         running, red = checks
         if running:
-            reasons.append(f"#{num} has checks in flight; rebasing now would cancel that run")
+            # Issue #3257: a pass-over is a DEFERRAL, not a silent skip. Name the PR in
+            # `deferred` so `main()` prints `deferred=#<n>` and the workflow's tracker line
+            # survives, and mark the PR itself with a durable next-attempt record. Never push
+            # through the run that is deciding this head; the next sweep re-measures the live
+            # branch before it decides anything.
+            deferred.append(num)
+            deferred_inflight.append(num)
+            reasons.append(f"#{num} has checks in flight; rebasing now would cancel that run "
+                           "— deferred to the next run (re-measure the live head before push, "
+                           "#3257)")
             continue
         if red and state == "BEHIND" and not measured_behind:
             reasons.append(f"#{num} is red and only behind: the fix-bot owns that, a rebase is not "
@@ -447,13 +461,15 @@ def sweep(gh: str, repo: str, today: str | None = None, max_per_day: int = MAX_P
                 "behind": measured_behind,
                 "fingerprint": f"{head_repo}:{pr.get('headRefName')}",
                 "reasons": reasons, "deferred": deferred,
+                "deferred_inflight": deferred_inflight,
                 "reason": f"#{num} is {state} against main"
                           + (" (measured behind main's tip)" if measured_behind else "")}
     if crashed:
         return {"action": "error", "pr": None, "reasons": reasons, "deferred": deferred,
-                "crashed": crashed,
+                "deferred_inflight": deferred_inflight, "crashed": crashed,
                 "reason": f"could not read {len(crashed)} PR(s), so no decision was made"}
     return {"action": "none", "pr": None, "reasons": reasons, "deferred": deferred,
+            "deferred_inflight": deferred_inflight,
             "reason": "no open PR needs rebasing"}
 
 
@@ -485,6 +501,40 @@ def surface_crashes(gh: str, repo: str, crashed: list[str], post=_gh) -> list[in
     return seen
 
 
+def surface_deferrals(gh: str, repo: str, nums: list[int], run_id: int | str | None = None,
+                      now: dt.datetime | None = None) -> list[int]:
+    """Put the durable next-attempt marker on each PR deferred for live checks (#3257).
+
+    A tracker line is a record for the board; the PR thread is where a reader of that PR looks.
+    The marker is `bot-defer`, NOT `bot-claim`: this runner is not pushing, so it must not hold
+    the PR against other bots. One marker per run per PR (deduped by `run=`), so the drain loop's
+    repeated decisions do not spam the thread. An unreadable comment list is reported and never
+    turns into a pushed rebase.
+    """
+    posted: list[int] = []
+    for num in nums:
+        try:
+            raw = _gh(gh, ["pr", "view", str(num), "--repo", repo, "--json", "comments"])
+            comments = (json.loads(raw or "{}") or {}).get("comments") or []
+        except (SystemExit, ValueError):
+            print(f"[rebase-bot] could not read #{num}'s comments; no deferral marker posted")
+            continue
+        bodies = "\n".join(c.get("body") or "" for c in comments)
+        if run_id and any(
+                (m.group("bot") or "").lower() == bot_claims.REBASER.lower()
+                and int(m.group("run") or 0) == int(run_id)
+                for m in bot_claims.DEFER_RE.finditer(bodies)):
+            continue
+        body = bot_claims.defer_comment(
+            bot_claims.REBASER, now or dt.datetime.now(dt.timezone.utc), "rebase",
+            f"checks are in flight on #{num}", run_id)
+        ok = _gh(gh, ["pr", "comment", str(num), "--repo", repo, "--body", body])
+        posted.append(num)
+        print(f"[rebase-bot] marked #{num} deferred on its own thread"
+              f"{'' if ok else ' — the comment did not post'}")
+    return posted
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="rebase_bot_sweep")
     p.add_argument("--gh", default="gh")
@@ -513,6 +563,15 @@ def main(argv=None) -> int:
     # prose pass-over lines above. Decision semantics are unchanged.
     for n in res["deferred"]:
         print(f"deferred=#{n}")
+    # #3257: an in-flight pass-over now survives the run as a `bot-defer` record on the PR
+    # itself (the tracker gets the `deferred=#` line above). Deduped per run, so the drain loop's
+    # repeated decisions cannot spam the thread; it never claims or pushes through a live run.
+    if res.get("deferred_inflight"):
+        marked = surface_deferrals(a.gh, a.repo, res["deferred_inflight"],
+                                  run_id=os.environ.get("GITHUB_RUN_ID"))
+        if marked:
+            print("[rebase-bot] deferred on the PR thread: "
+                  + ", ".join(f"#{n}" for n in marked))
     print(f"[rebase-bot] {res['reason']}")
     if res["action"] == "rebase":
         # CLAIM it here, in the decision step, BEFORE the actor force-pushes this branch

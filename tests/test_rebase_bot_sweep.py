@@ -674,6 +674,7 @@ def test_it_does_not_rebase_while_the_pr_has_checks_in_flight(tmp_path):
     res = rb.sweep(str(gh), f"{OWNER}/{NAME}", today="2026-10-14", own_fork="andyholst")
     assert res["pr"] == 2, res
     assert any("checks in flight" in r for r in res["reasons"])
+    assert res["deferred"] == [1] and res["deferred_inflight"] == [1], res
 
 
 def _stamp(minutes_ago: int) -> str:
@@ -884,6 +885,90 @@ def test_checks_in_flight_still_skip_a_pr_that_is_behind(tmp_path):
     res = rb.sweep(str(gh), f"{OWNER}/{NAME}", today="2026-10-14", own_fork="andyholst")
     assert res["action"] == "none", res
     assert any("checks in flight" in r for r in res["reasons"]), res["reasons"]
+    assert res["deferred"] == [53] and res["deferred_inflight"] == [53], res
+
+
+# --- #3257: an in-flight pass-over is a DEFERRAL with a name and a durable follow-up ----------
+
+
+def test_an_inflight_deferral_is_named_marked_and_reselected_when_checks_settle(
+        tmp_path, capsys, monkeypatch):
+    """The exact #3257 shape: IN_PROGRESS → `deferred=#` + PR marker; green → selected.
+
+    The second decision re-measures the live branch (the `compare` call in the fake-gh log), so
+    no push is ever decided from the stale state that was passed over.
+    """
+    monkeypatch.setenv("GITHUB_RUN_ID", "46224590787")
+    gh, log = _fake_gh(tmp_path, {
+        "search": [],
+        "prs": [_pr(3251, "BEHIND", created="2026-11-29T04:20:00Z")],
+        "checks_by_pr": {"3251": ["IN_PROGRESS"]},
+        "behind_by_branch": {"feat/3251": {"behind": True}},
+    })
+    rc = rb.main(["--gh", str(gh), "--repo", f"{OWNER}/{NAME}", "--today", "2026-10-14",
+                  "--own-fork", "andyholst", "--unknown-delay", "0"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "deferred=#3251" in out.splitlines()
+    assert any("[rebase-bot] pass-over: #3251 has checks in flight" in line
+               and "deferred to the next run" in line for line in out.splitlines()), out
+
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    comments = [c for c in calls if c[:2] == ["pr", "comment"] and c[2] == "3251"]
+    assert len(comments) == 1, calls
+    body = comments[0][comments[0].index("--body") + 1]
+    assert "<!-- bot-defer: rebase-bot " in body and "run=46224590787" in body
+    assert "re-measures the live head" in body
+    # The deferral marker is NOT a claim: it must not hold the PR against another bot.
+    comment = {"body": body, "createdAt": _stamp(1), "author": {"login": "github-actions[bot]"}}
+    assert rb.bot_claims.occupied([comment], "fix-bot", is_live=lambda _rid: True) is None
+
+    # When the checks settle, the NEXT decision takes it — and measures the live head again.
+    (tmp_path / "checks.json").write_text(json.dumps({"3251": ["SUCCESS"]}))
+    res = rb.sweep(str(gh), f"{OWNER}/{NAME}", today="2026-10-14", own_fork="andyholst")
+    assert res["action"] == "rebase" and res["pr"] == 3251, res
+    assert res["deferred"] == [] and res["deferred_inflight"] == [], res
+    compares = [c for c in [json.loads(l) for l in log.read_text().splitlines()]
+                if c[:1] == ["api"] and "compare/main...feat/3251" in c[1]]
+    assert len(compares) >= 2, compares
+
+
+def test_a_deferral_marker_is_not_reposted_by_the_same_run(tmp_path, capsys, monkeypatch):
+    """One marker per run per PR: the drain loop re-asks, but does not spam the thread."""
+    monkeypatch.setenv("GITHUB_RUN_ID", "46224590787")
+    marker = rb.bot_claims.defer_comment(rb.bot_claims.REBASER,
+                                         dt.datetime(2026, 11, 29, 4, 40, tzinfo=dt.timezone.utc),
+                                         "rebase", "checks are in flight on #3251", "46224590787")
+    gh, log = _fake_gh(tmp_path, {
+        "search": [], "prs": [_pr(3251, "BEHIND")],
+        "checks_by_pr": {"3251": ["IN_PROGRESS"]},
+        "comments_by_pr": {"3251": [{"body": marker, "createdAt": _stamp(1),
+                                     "author": {"login": "github-actions[bot]"}}]},
+    })
+    rc = rb.main(["--gh", str(gh), "--repo", f"{OWNER}/{NAME}", "--today", "2026-10-14",
+                  "--own-fork", "andyholst"])
+    assert rc == 0 and "deferred=#3251" in capsys.readouterr().out.splitlines()
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    assert not [c for c in calls if c[:2] == ["pr", "comment"]], calls
+
+
+def test_a_fresh_pr_is_never_deferred(tmp_path, capsys, monkeypatch):
+    """Negative control: only the check-in-flight PR gets a deferral line and a marker."""
+    monkeypatch.setenv("GITHUB_RUN_ID", "46224590787")
+    gh, log = _fake_gh(tmp_path, {
+        "search": [],
+        "prs": [_pr(70, "CLEAN", created="2026-11-28T00:00:00Z"),
+                _pr(71, "BEHIND", created="2026-11-29T00:00:00Z")],
+        "checks_by_pr": {"71": ["IN_PROGRESS"]},
+    })
+    rc = rb.main(["--gh", str(gh), "--repo", f"{OWNER}/{NAME}", "--today", "2026-10-14",
+                  "--own-fork", "andyholst"])
+    out = capsys.readouterr().out
+    assert rc == 0 and "deferred=#70" not in out
+    assert "deferred=#71" in out.splitlines()
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    marked = [c[2] for c in calls if c[:2] == ["pr", "comment"]]
+    assert marked == ["71"], calls
 
 
 def test_a_behind_pr_whose_only_red_is_the_staleness_gate_is_taken_not_deferred(tmp_path):

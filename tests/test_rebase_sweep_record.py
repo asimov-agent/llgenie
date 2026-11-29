@@ -199,9 +199,21 @@ def test_rebase_bot_lane_records_its_sweep_on_2652():
     assert "make rebase-sweep-record" in record["run"]
     assert "steps.drain.outputs.picked" in record["run"]
     assert "rebase-sweep-lines.txt" in record["run"]
-    # a crashed decision (no drain outputs) is never recorded as zeros
-    assert record["if"] == "steps.drain.outputs.rebased != ''"
+    # a failed drain STILL records every collected line (#3257); only a crashed decision
+    # (no outputs at all) is silent, and it says why instead of inventing zeros
+    assert record["if"] == "always()"
+    assert 'if [ -z "${{ steps.drain.outputs.rebased }}" ]' in record["run"]
+    assert "a crashed decision is not recorded as zeros" in record["run"]
     assert record["env"]["GH_TOKEN"] == "${{ github.token }}"
+
+
+def test_a_failed_drain_still_records_every_inflight_deferral_line():
+    """run 46224590787 picked 6 and rebased 1 — those five failures still get their lines."""
+    lines = ["- PR #3188: has checks in flight; deferred to the next run",
+             "- PR #3180: has checks in flight; deferred to the next run"]
+    body = rsr.summary(6, 1, lines)
+    assert "dispatched=6" in body[0] and "rebased=1" in body[0] and "deferred=2" in body[0]
+    assert all(line in body for line in lines)
 
 
 def test_rebase_sweep_record_target_is_wired():

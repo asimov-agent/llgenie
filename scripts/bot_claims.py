@@ -118,6 +118,32 @@ def claim_comment(bot: str, work: str, when: dt.datetime, ttl: dt.timedelta | No
             f"{_say(window)}.")
 
 
+#: A DEFERRED subject is not a claim: the runner is NOT pushing, so another bot must not be
+#: locked out by the marker. It is a durable "next attempt" record on the subject itself
+#: (issue #3257), distinct from `bot-claim` so no `occupied()` reader mistakes it for work in
+#: progress. `run=` lets the writer dedupe its own per-run markers.
+DEFER_RE = re.compile(
+    r"<!-- bot-defer: (?P<bot>[a-z][a-z0-9-]*) (?P<at>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) "
+    r"(?P<work>[a-z][a-z0-9-]*)(?: run=(?P<run>\d+))? -->")
+
+
+def defer_comment(bot: str, when: dt.datetime, work: str, reason: str,
+                  run_id: int | str | None = None) -> str:
+    """Post a durable deferral record on the subject, NOT a claim.
+
+    The reason and the retry promise are in the prose a reader sees; the marker is deliberately a
+    different shape from `bot-claim`, because a postponed rebase holds nothing (issue #3257).
+    """
+    marker = f"<!-- bot-defer: {bot} {_stamp(when)} {work}"
+    if run_id:
+        marker += f" run={int(run_id)}"
+    marker += " -->"
+    return (marker + "\n"
+            f"`{bot}` deferred {work}: {reason}.\n"
+            "No push through a live check run; the next sweep re-measures the live head before "
+            "it retries.")
+
+
 def claims(comments: list[dict] | None) -> list[dict]:
     """Every claim in the thread, oldest first. An unparseable marker is ignored, never fatal."""
     out: list[dict] = []
