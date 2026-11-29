@@ -60,6 +60,12 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  # issue #3163: the record step posts an ISSUE comment on #2652 with the job token
+  # (GH_TOKEN: ${{ github.token }}). Without this grant `gh issue comment` dies with
+  # `Resource not accessible by integration (addComment)` and a clean no-op sweep reddens
+  # main (run 46211597019, job 141186358864, head 11681f11). This is the job GITHUB_TOKEN's
+  # scope — distinct from the owner PAT decision tracked in #2954.
+  issues: write
 
 # concurrency: stacking is intended — it force-pushes PR branches, and two runs racing the same branch is a
 # rewritten head nobody asked for; a queued second run re-reads the board when it starts (issue #917).
