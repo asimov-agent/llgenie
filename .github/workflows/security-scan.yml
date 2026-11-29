@@ -14,9 +14,13 @@ name: security-scan — the daily vulnerability pipeline (Trivy + Syft + Grype +
 #       issue #3256) -> make scanner-freshness
 #       (pins compared against the LIVE Wolfi x86_64 index; outcome CAPTURED, not raised, issue
 #       #2709) -> make security-scan-all
-#       (Syft SBOM, then Trivy, Grype and Semgrep from their pinned images) -> make security-verdict
-#       EVENT=<event> (the policy decides whether that event may gate; its outcome is CAPTURED, not
-#       raised) -> make security-issues (one tagged issue per finding) -> make security-bumps (the
+#       (Syft SBOM, then Trivy, Grype and Semgrep from their pinned images) -> make security-scan-images
+#       (the allow-listed published images, by digest) -> make security-published-reports (fold the
+#       publish lane's per-cell scan artifacts into these reports, issue #3157) -> make
+#       security-scan-coverage (every published engine x variant is judged — SUBSET, captured) ->
+#       make security-verdict EVENT=<event> (the policy decides whether that event may gate; its
+#       outcome is CAPTURED, not raised) -> make security-issues (one tagged issue per finding,
+#       including published images outside the allow-list, tagged ref@digest #3036) -> make security-bumps (the
 #       floor the scanner demands, regenerated into ONE bump PR that closes the issues it fixes) ->
 #       upload SARIF + the CycloneDX SBOM -> the LAST step turns a gated verdict into the run's red.
 #       Order is the contract: a gated verdict must still file its issues and open its PR, so the
@@ -46,6 +50,7 @@ on:
 
 permissions:
   contents: read
+  actions: read       # download the publish lane's per-cell scan artifacts (issue #3157)
 
 # concurrency: stacking is intended — it writes the day's security reports, and two runs would overwrite each other's verdict files (issue #917).
 concurrency:
@@ -111,6 +116,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write          # the `fix/security-floors` bump branch (#738)
+      actions: read            # the publish lane's per-cell scan artifacts (issue #3157)
       packages: read
       pull-requests: write     # the one bump PR (#738)
       issues: write            # tagged vulnerability issues (#716)
@@ -160,6 +166,30 @@ jobs:
         # the registry digest. The image-*.json reports join the tree reports below: the verdict
         # step applies one policy, and security-issues files image findings named by ref@digest.
         run: make security-scan-images
+
+      - name: make security-published-reports (fold the publish-time engine-image reports into this run — issue #3157)
+        # The engine-build lane scans EVERY published cell at its pushed digest but the scan is
+        # `continue-on-error: true` there, so its reports must travel as named artifacts or they die
+        # with the log. This step finds the most recent successful publish runs with `gh`, downloads
+        # every `published-scan-*` artifact and folds them into security-reports/ through the same
+        # digest-tagged attribution path (#3036). No re-scan of 29 images: the evidence already
+        # exists and is judged by the verdict/issues steps below under one policy.
+        id: published_reports
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PUBLISHED_STAGING: ${{ runner.temp }}/published-engine-scans
+        run: make security-published-reports STAGING="$PUBLISHED_STAGING" REPO="$REPO"
+
+      - name: make security-scan-coverage (every published engine x variant reaches the verdict — issue #3157)
+        # SUBSET assertion: published (engine_image.matrix(ci=True), DISABLED already excluded) <=
+        # allow-list scans + this run's folded publish artifacts. An added engine needs no test edit;
+        # a removed or unuploaded cell reds this step. Captured like the verdict so the issues below
+        # still file; the LAST step turns a real gap into the run's exit code — never a silent skip.
+        id: coverage
+        continue-on-error: true
+        run: make security-scan-coverage
 
       - name: make security-scan-fixture (loud known-vulnerable image proof, report-only — issue #2706)
         # The fixture image (containers/scanned-images.json `fixture`) is deliberately vulnerable:
@@ -248,7 +278,10 @@ jobs:
         # lags the live Wolfi index past the grace window reds the lane only AFTER every scan,
         # issue and upload above has still happened. The structural gate does the same (issue
         # #3256): a stale semgrep rule pack is captured above and reds here, not before the reports.
-        if: always() && (steps.verdict.outcome == 'failure' || steps.freshness.outcome == 'failure' || steps.structure.outcome == 'failure')
+        # A published-image coverage gap (issue #3157) raises here too: a published cell whose scan
+        # never reached this run is an unmeasured artifact, not a clean result — but the findings
+        # that DID arrive are still filed above.
+        if: always() && (steps.verdict.outcome == 'failure' || steps.freshness.outcome == 'failure' || steps.structure.outcome == 'failure' || steps.coverage.outcome == 'failure' || steps.published_reports.outcome == 'failure')
         run: |
           if [ "${{ steps.structure.outcome }}" = "failure" ]; then
             echo "::error::make check-security-scan found a stale semgrep rule pack (rule-recency floor) — refresh the committed pack with make semgrep-rules-refresh; the scans, tagged issues and bump PR above still ran (issue #3256)."
@@ -258,5 +291,11 @@ jobs:
           fi
           if [ "${{ steps.freshness.outcome }}" = "failure" ]; then
             echo "::error::scanner-freshness found a scanner pin lagging the newest build the live Wolfi index publishes, past the grace window (issue #2709) — bump the scanner Dockerfile ARG and run make scanner-digests; the scans above still ran and their issues still filed."
+          fi
+          if [ "${{ steps.coverage.outcome }}" = "failure" ]; then
+            echo "::error::published-image coverage gap (issue #3157) — a published engine x variant has no report in this run; see the coverage log above for the exact cells. No scan was skipped: upload the publish-time reports and consume them here."
+          fi
+          if [ "${{ steps.published_reports.outcome }}" = "failure" ]; then
+            echo "::error::the daily lane could not fold the publish-time engine-image reports (issue #3157) — findings from published images were not judged; see that step's log for the run it failed on."
           fi
           exit 1

@@ -611,6 +611,18 @@ step is a make target, so the workflow, a developer and CI run the same command:
   `alpine:3.15.1`: a fixture producing no findings is a broken proof and exits non-zero.
   `findings()` reads the `image-*` reports through the same normalisers, every finding tagged
   with the exact `ref@digest` it was seen in.
+- `make security-published-reports STAGING=<dir> [REPO=owner/name]` — the read half of the
+  publish-time handoff (issue #3157): it finds the most recent successful `engine-build.yml` runs
+  with `gh`, downloads each `published-scan-*` artifact into `STAGING`, and folds their reports
+  into `security-reports/`. Each artifact carries a `published-scan-<engine>-<variant>.meta.json`
+  with the exact `ref@sha256` measured at publish time (#3036); the fold deduplicates per cell and
+  refuses undigested metas. The reports then go through the same `security-verdict` policy and
+  `security-issues` filing path as everything else in that dir.
+- `make security-scan-coverage` — the published-image coverage gate (issue #3157): asserts every
+  `(engine, variant)` from `engine_image.matrix(ci=True)` (DISABLED already excluded) is covered by
+  the allow-list or a folded publish artifact. It is a SUBSET assertion, so adding an engine needs
+  no test edit; a cell whose scan never reached the lane is named and reds it. No scan is skipped
+  or weakened to make the number green.
 - `make security-verdict EVENT=<event> [ENFORCE=pr]` — applies the policy. `fail_on` is
   `critical` + `high`, `require_fix` is true (an advisory with no fixed version is recorded,
   never blocking), and `enforce_events` names the only events that may gate (`schedule`,

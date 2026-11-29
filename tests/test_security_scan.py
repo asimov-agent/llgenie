@@ -1680,6 +1680,16 @@ def test_the_committed_allow_list_and_both_lane_wirings_exist():
     assert "make security-scan-fixture" in security_lane
     assert "make security-scan-published" in engine_lane
 
+    # And   BOTH halves of the publish handoff are wired, and the scan itself was not weakened
+    #       (issue #3157): a cell uploads its reports, the daily lane folds them and asserts
+    #       coverage, and the publish scan still continues on error rather than reding a cell.
+    assert "published-scan-" in engine_lane
+    assert "make security-published-reports" in security_lane
+    assert "make security-scan-coverage" in security_lane
+    published_scan_step = next((block for block in re.split(r"(?m)^      - name:", engine_lane)
+                                if "make security-scan-published" in block), "")
+    assert "continue-on-error: true" in published_scan_step
+
     # And   every engine entry resolves through the pinned params to a registry ref
     for entry in manifest["images"]:
         if entry.get("engine"):
@@ -1733,3 +1743,121 @@ def test_the_fixture_proves_the_image_scan_path_end_to_end(tmp_path, monkeypatch
 
     # Then  the finding proves the path and the step passes
     assert rc == 0
+
+
+# --- published-image scan coverage (issue #3157) -----------------------------------------------
+# A published engine image whose scan never reaches the tracker is an UNMEASURED artifact. These
+# tests hold the two load-bearing properties: the assertion is a SUBSET (adding an engine needs no
+# test edit), and a NEGATIVE CONTROL proves the pre-fix class of gap is actually caught.
+
+
+def test_published_coverage_is_a_subset_with_a_negative_control(tmp_path, monkeypatch):
+    """A published cell with no report reds the gate; covering it passes; an EXTRA scanned cell
+    never reds it (issue #3157). No exact-count equality to edit when an engine is added."""
+    dig = "ab" * 32
+    monkeypatch.setattr(ss, "published_cells",
+                        lambda: [("llama.cpp", "cuda"), ("vllm", "cpu"), ("sglang", "cpu")])
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    manifest = {"images": [
+        {"name": "agent", "ref": "ghcr.io/asimov-agent/llgenie/agent:latest"},
+        {"name": "llama-cpp-cuda", "engine": "llama.cpp", "variant": "cuda"},
+    ]}
+
+    # Given the pre-fix shape: one of three published cells reaches the verdict
+    cov = ss.coverage(reports=reports, manifest=manifest)
+    assert cov["missing"] == [("sglang", "cpu"), ("vllm", "cpu")]
+
+    # When a publish artifact for one missing cell is folded in
+    (reports / "published-scan-vllm-cpu.meta.json").write_text(json.dumps({
+        "engine": "vllm", "variant": "cpu",
+        "ref": f"ghcr.io/asimov-agent/llgenie/vllm:pin-cpu@sha256:{dig}",
+        "run_id": "42", "scanned_at": "2026-11-29",
+    }), encoding="utf-8")
+
+    # Then the gate STILL catches the remaining gap — the negative control for issue #3157
+    cov = ss.coverage(reports=reports, manifest=manifest)
+    assert cov["missing"] == [("sglang", "cpu")]
+
+    # And  it passes only once every published cell is covered; an extra scanned cell is harmless
+    for engine, run_id in (("sglang", "43"), ("brand-new-engine", "44")):
+        (reports / f"published-scan-{engine.replace('.', '-')}-cpu.meta.json").write_text(
+            json.dumps({"engine": engine, "variant": "cpu",
+                        "ref": f"ghcr.io/asimov-agent/llgenie/{engine}:pin-cpu@sha256:{dig}",
+                        "run_id": run_id, "scanned_at": "2026-11-29"}), encoding="utf-8")
+    cov = ss.coverage(reports=reports, manifest=manifest)
+    assert cov["missing"] == []
+    assert ("brand-new-engine", "cpu") in cov["scanned"]
+
+
+def test_an_unattributed_publish_report_never_covers_a_cell(tmp_path):
+    """A meta without an exact ref@digest is a broken handoff, never a covered cell: filing it
+    would attribute a runtime image finding to a checkout dependency (issue #3036)."""
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "published-scan-vllm-cpu.meta.json").write_text(json.dumps({
+        "engine": "vllm", "variant": "cpu", "ref": "ghcr.io/asimov-agent/llgenie/vllm:latest",
+    }), encoding="utf-8")
+    with pytest.raises(SystemExit, match="3036"):
+        ss.scanned_cells(reports=reports, manifest={"images": []})
+
+
+def test_published_cells_are_read_from_the_live_matrix(tmp_path, monkeypatch):
+    """The published set is `engine_image.matrix(ci=True)` — no hand-written roster to drift, and
+    DISABLED cells are already excluded by that call (issue #3157)."""
+    from scripts import engine_image
+
+    cells = ss.published_cells()
+    expected = {(str(c["engine"]), str(c["variant"])) for c in engine_image.matrix(ci=True)}
+    assert cells
+    assert set(cells) == expected
+    assert all((engine, variant) not in expected for (engine, variant) in engine_image.DISABLED)
+
+
+def test_a_published_scan_writes_the_cell_key_and_digest_ref(tmp_path, monkeypatch):
+    """The publish cell writes the key the artifact/coverage path reads, with the exact
+    ref@sha256 it scanned — the #3036 attribution contract survives the handoff (#3157)."""
+    dig = "sha256:" + "cd" * 32
+    reports = tmp_path / "reports"
+    monkeypatch.setattr(ss, "REPORTS", reports)
+    monkeypatch.setattr(ss, "_resolve_engine_ref",
+                        lambda engine, variant: f"ghcr.io/asimov-agent/llgenie/{engine}:pin-{variant}")
+    monkeypatch.setattr(ss, "registry_manifest_digests", lambda ref: {"index": dig})
+    monkeypatch.setattr(ss, "_run", lambda *args, **kwargs: 0)
+    monkeypatch.delenv("GITHUB_RUN_ID", raising=False)
+
+    assert ss.scan_published_image("llama.cpp-prism", "cuda") == 0
+    meta = json.loads((reports / "published-scan-llama-cpp-prism-cuda.meta.json").read_text())
+    assert meta["engine"] == "llama.cpp-prism"
+    assert meta["variant"] == "cuda"
+    assert meta["ref"] == f"ghcr.io/asimov-agent/llgenie/llama.cpp-prism:pin-cuda@{dig}"
+    assert meta["run_id"] == ""
+
+
+def test_collect_published_reports_dedupes_by_cell_and_refuses_undigested_metas(tmp_path):
+    """Two publish runs for one cell fold into one report set, newest wins, and an unattributed
+    meta is refused — never a silent skip to green the coverage number (issues #3157, #3036)."""
+    dig = "ef" * 32
+    staging = tmp_path / "staging"
+    for run_id in ("1", "2"):
+        source = staging / f"run-{run_id}"
+        source.mkdir(parents=True)
+        (source / "published-scan-vllm-cpu.meta.json").write_text(json.dumps({
+            "engine": "vllm", "variant": "cpu",
+            "ref": f"ghcr.io/asimov-agent/llgenie/vllm:pin-cpu@sha256:{dig}",
+            "run_id": run_id, "scanned_at": "2026-11-29",
+        }), encoding="utf-8")
+        (source / "image-vllm-cpu.trivy.json").write_text(json.dumps({"run": run_id}), encoding="utf-8")
+
+    reports = tmp_path / "reports"
+    assert ss.collect_published_reports(staging, reports=reports) == 0
+    assert json.loads((reports / "published-scan-vllm-cpu.meta.json").read_text())["run_id"] == "2"
+    assert json.loads((reports / "image-vllm-cpu.trivy.json").read_text())["run"] == "2"
+
+    bad = staging / "run-3"
+    bad.mkdir()
+    (bad / "published-scan-bad-cpu.meta.json").write_text(json.dumps({
+        "engine": "bad", "variant": "cpu", "ref": "ghcr.io/asimov-agent/llgenie/bad:latest",
+    }), encoding="utf-8")
+    with pytest.raises(SystemExit, match="3036"):
+        ss.collect_published_reports(staging, reports=tmp_path / "reports-bad")
