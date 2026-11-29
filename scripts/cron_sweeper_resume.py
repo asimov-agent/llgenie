@@ -17,9 +17,10 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from pathlib import Path
+
+from proc import run_live  # the ONE subprocess policy seam (issue #797)
 
 SWEEPERS: tuple[str, ...] = ("db0a3e1a3d7c", "71c5192ebdba")
 
@@ -55,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     rc = 0
     for job_id in pending:
-        proc = subprocess.run(
+        proc = run_live(
             [args.hermes, "-p", "llgenie-planner", "cron", "resume", job_id],
             text=True,
         )
