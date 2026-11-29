@@ -1,0 +1,1 @@
+| 2026-11-29 | check-security-scan now asserts its own tree-scan, verdict and final-raise steps with negative-control coverage (#3347) | [2026-11-29-security-scan-enforcement-path-3347.md](agent-wiki/2026-11-29-security-scan-enforcement-path-3347.md) | #3347 |
