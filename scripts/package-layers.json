@@ -283,6 +283,16 @@
       "reason": "issue #2869: the close-reason read maps merged PRs onto issues through the ONE closing grammar the closing gate holds PR bodies to (closing_references/issue_line_claims/subject_claims), so the report and the gate cannot disagree about which issue a merged PR closes"
     },
     {
+      "from": "bot_claims",
+      "to": "proc",
+      "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); the claims reader bounds the environment inherited by every gh write so one oversized value cannot E2BIG the write chain (issue #3166)."
+    },
+    {
+      "from": "bot_preflight",
+      "to": "proc",
+      "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); the stamp gate bounds the environment inherited by its git writes so one oversized value cannot E2BIG the write chain (issue #3166)."
+    },
+    {
       "from": "bot_preflight",
       "to": "check_pr_hygiene",
       "reason": "the pre-flight runs the PR-body SYNC/agents-line findings from the hygiene gate itself, so the two cannot disagree (issue #1724/#1796)."
@@ -496,6 +506,11 @@
       "from": "issue_implementer",
       "to": "git_identity",
       "reason": "git_identity is the ONE source of the commit identity + the PR body's Author line (issue #840)."
+    },
+    {
+      "from": "issue_implementer",
+      "to": "proc",
+      "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); the implementer's gh writes bound the environment they inherit so one leaked value cannot E2BIG the PR chain (issue #3166)."
     },
     {
       "from": "lane_preflight",

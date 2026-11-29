@@ -45,7 +45,7 @@ def _fake_gh(tmp_path: Path, deny=()) -> Path:
 import json, os, sys
 args = sys.argv[1:]
 with open({str(log)!r}, "a") as fh:
-    fh.write(json.dumps({{"argv": args, "token": os.environ.get("GH_TOKEN")}}) + "\\n")
+    fh.write(json.dumps({{"argv": args, "token": os.environ.get("GH_TOKEN"), "leaked": len(os.environ.get("LLGENIE_TEST_LEAK", ""))}}) + "\\n")
 deny = {list(deny)!r}
 for prefix in deny:
     if args[:len(prefix)] == prefix:
@@ -109,6 +109,29 @@ def test_a_denied_comment_costs_no_pr(monkeypatch, tmp_path):
     assert "addComment" in str(failed.value), failed.value
     kinds = [c["argv"][:2] for c in _calls(tmp_path / "gh.log")]
     assert ["pr", "create"] not in kinds, kinds
+
+
+def test_an_inherited_oversized_env_cannot_break_a_gh_write(monkeypatch, tmp_path):
+    """A value leaked into the pytest process must not E2BIG the real gh spawn (issue #3166).
+
+    The whole point is that the oversized value lives in the PARENT process, exactly as a
+    leaked fixture/secret would during `make test-unit`: `open_pr()` must still perform all
+    three writes, and the child must not see the leaked value at all.
+    """
+    monkeypatch.setenv("GH_TOKEN", JOB_TOKEN)
+    monkeypatch.setenv("PR_TOKEN", PAT_TOKEN)
+    monkeypatch.setenv("LLGENIE_TEST_LEAK", "x" * (256 * 1024))
+    gh = _fake_gh(tmp_path)
+
+    url = ii.open_pr(str(gh), "acme/llgenie", 11, "agent/issue-11-s", "Fix",
+                     str(_body_file(tmp_path)))
+
+    calls = _calls(tmp_path / "gh.log")
+    assert url.endswith("/pull/99"), url
+    assert [c["argv"][:2] for c in calls] == [["issue", "comment"], ["pr", "create"],
+                                              ["issue", "comment"]], calls
+    assert [c["token"] for c in calls] == [JOB_TOKEN, PAT_TOKEN, JOB_TOKEN], calls
+    assert all(c["leaked"] == 0 for c in calls), calls
 
 
 def test_without_a_pat_the_legs_own_token_opens_the_pr(monkeypatch, tmp_path):

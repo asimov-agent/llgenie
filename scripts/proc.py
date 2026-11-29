@@ -25,8 +25,40 @@ module (or to a line carrying `# proc-allow: <reason>`); see `scripts/check_proc
 """
 from __future__ import annotations
 
+import os
 import subprocess
 from typing import Any, Sequence
+
+
+# A single inherited env item beyond the kernel's per-string ceiling (MAX_ARG_STRLEN, 128 KiB on
+# Linux) makes `execve` fail E2BIG however small argv is. Long-lived bot processes (e.g. pytest
+# running the whole unit suite) can accumulate an oversized value from an earlier stage; if every
+# subprocess inherits `dict(os.environ)` that one value kills ALL later writes (the #2395 class
+# recurred as #3166, run 46211627486). Bound the env at the shared subprocess seam instead: small
+# variables — tokens, proxy settings, fixture knobs — are preserved verbatim, only oversized ones
+# are dropped, and an over-large aggregate is shed largest-value-first.
+_ENV_VALUE_LIMIT = 32 * 1024
+_ENV_TOTAL_LIMIT = 256 * 1024
+
+
+def bounded_env(token: str | None = None) -> dict[str, str]:
+    """Return an inherited env that cannot E2BIG `execve` (issue #3166).
+
+    Optional `token` is applied as `GH_TOKEN` last, preserving the per-write token contract of the
+    gh helpers that used to hand-roll `dict(os.environ); env["GH_TOKEN"] = token`.
+    """
+    env = {key: value for key, value in os.environ.items()
+           if len(value.encode()) <= _ENV_VALUE_LIMIT}
+    total = sum(len(k.encode()) + len(v.encode()) + 2 for k, v in env.items())
+    if total > _ENV_TOTAL_LIMIT:
+        for key, value in sorted(env.items(), key=lambda item: len(item[1]), reverse=True):
+            if total <= _ENV_TOTAL_LIMIT:
+                break
+            total -= len(key.encode()) + len(value.encode()) + 2
+            del env[key]
+    if token:
+        env["GH_TOKEN"] = token
+    return env
 
 
 class ProcError(RuntimeError):

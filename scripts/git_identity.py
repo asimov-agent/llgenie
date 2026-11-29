@@ -56,6 +56,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from proc import bounded_env  # the ONE subprocess seam (#797); bounds inherited env (#3166)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 try:  # imported as a module (`scripts.git_identity`), which is how the tests read it
@@ -84,7 +85,7 @@ def allowed_note() -> str:
 def _git(args: list[str], cwd: Path) -> tuple[int, str]:
     """Run git and return `(returncode, stdout)`. A failure is a return code, never an exception: a
     repository with no identity at all must produce a FINDING, not a traceback."""
-    proc = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True)  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
+    proc = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True, env=bounded_env())  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
     return proc.returncode, proc.stdout.strip()
 
 
@@ -161,7 +162,7 @@ def apply(cwd: Path = REPO_ROOT) -> None:
     name, email = identity()
     for key, value in (("user.name", name), ("user.email", email)):
         proc = subprocess.run(["git", "config", key, value], cwd=str(cwd),  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, env=bounded_env())
         if proc.returncode != 0:
             raise SystemExit(f"[git-identity] `git config {key}` failed in {cwd}: "
                              f"{proc.stderr.strip()}")

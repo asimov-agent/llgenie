@@ -34,6 +34,7 @@ import datetime as dt
 import json
 import re
 import subprocess
+from proc import bounded_env  # the ONE subprocess seam (#797); bounds inherited env (#3166)
 
 #: How long a claim holds when the marker does not say. Longer than the longest bot run (the agent
 #: jobs are budgeted for an hour), short enough that a crashed run does not block the backlog a day.
@@ -166,7 +167,7 @@ def claims(comments: list[dict] | None) -> list[dict]:
 #: byte-identical copies the legs once kept (issue #799), so the claim path has ONE definition.
 def _gh(args: list[str]) -> str:
     """One `gh` call, its stdout. Raises with the real stderr when gh fails."""
-    r = subprocess.run(["gh", *args], capture_output=True, text=True)  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
+    r = subprocess.run(["gh", *args], capture_output=True, text=True, env=bounded_env())  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
     if r.returncode != 0:
         raise RuntimeError(f"gh {' '.join(args)} failed: {r.stderr.strip()}")
     return r.stdout
