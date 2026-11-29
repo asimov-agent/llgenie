@@ -361,3 +361,120 @@ def test_same_pin_different_params_is_reported_as_params_drift(tmp_path, capsys)
     assert "other params (same pin)" in combined, combined
     assert drifted in combined and row["tag"] in combined
 
+
+# ------------------------------- host serving-drift gate (issue #3172)
+def test_drift_names_the_exact_old_and_committed_tags_on_stdout(tmp_path, capsys):
+    """The host gate must make drift reportable: old tag -> exact committed tag, not just pins."""
+
+    # Given a host launcher on an older tag than the committed params compute
+    row = _an_engine()
+    old = f"llgenie/{row['engine']}:{'0ldp1n00'}-{'deadbeef'}-{row['variant']}"
+    _write_launcher(tmp_path / "bin", row["engine"], old)
+
+    # When  the host gate names drift (registry off: this test is hermetic)
+    code = cel.check(tmp_path / "bin", ARCH, check_registry=False, name_drift=True)
+    out = capsys.readouterr().out
+
+    # Then  stdout carries the exact old -> new pair and a non-zero verdict
+    assert code == 1
+    assert f"SERVING DRIFT {row['engine']} {old} -> {row['tag']}" in out, out
+    assert "[serving-drift] 1 stale" in out, out
+
+
+def test_drift_a_clean_host_prints_zero_stale(tmp_path, capsys):
+    """A refreshed host gets an explicit clean verdict, not silence."""
+
+    # Given every installed launcher carries the tag the writer computes
+    row = _an_engine()
+    _write_launcher(tmp_path / "bin", row["engine"], row["tag"])
+
+    # When  the host gate runs
+    code = cel.check(tmp_path / "bin", ARCH, check_registry=False, name_drift=True)
+    out = capsys.readouterr().out
+
+    # Then  it is green and says 0 stale
+    assert code == 0
+    assert "0 stale" in out and "SERVING DRIFT" not in out, out
+
+
+def test_drift_subcommand_probes_the_registry_by_default(tmp_path, monkeypatch, capsys):
+    """A host verdict that never checks GHCR cannot prove the exact tags are servable."""
+
+    # Given a current launcher and a docker whose manifest lookup misses
+    row = _an_engine()
+    bin_ = tmp_path / "bin"
+    _write_launcher(bin_, row["engine"], row["tag"])
+    marker = tmp_path / "docker-ran"
+    monkeypatch.setenv("PATH", _stub_docker(tmp_path / "fakebin", marker, 1) + ":" + os.environ["PATH"])
+    monkeypatch.setattr(ei, "REGISTRY", "ghcr.io/example/llgenie", raising=False)
+    monkeypatch.setattr(ei, "RUNTIME", "docker", raising=False)
+
+    # When  `drift` runs WITHOUT --check-registry (the make target does not pass it)
+    code = cel.main(["drift", "--bin", str(bin_), "--arch", ARCH])
+    out = capsys.readouterr().out
+
+    # Then  it still consulted GHCR, named the unpublished tag, and failed
+    assert code == 1, out
+    assert marker.exists(), "the host gate never consulted the registry"
+    assert "NOT PUBLISHED" in out and row["tag"] in out
+
+
+def test_sabotage_then_restore_proves_the_gate_changes_verdict(tmp_path, monkeypatch, capsys):
+    """#3172 negative control: reintroduce ONE stale launcher, see RED, restore, see GREEN.
+
+    A gate that prints `SERVING DRIFT` in a unit fixture but cannot flip a host verdict is unproven.
+    This test writes a clean launcher, swaps only its IMAGE= default to an older pin, and restores
+    the ORIGINAL BYTES — the same red/green pair the host proof performs on ~/bin, hermetically.
+    """
+
+    # Given a clean launcher and a registry whose manifests resolve
+    row = _an_engine()
+    binned = tmp_path / "bin"
+    path = _write_launcher(binned, row["engine"], row["tag"])
+    original = path.read_bytes()
+    monkeypatch.setenv("PATH", _stub_docker(tmp_path / "fakebin", tmp_path / "docker-ran", 0)
+                       + ":" + os.environ["PATH"])
+    monkeypatch.setattr(ei, "REGISTRY", "ghcr.io/example/llgenie", raising=False)
+    monkeypatch.setattr(ei, "RUNTIME", "docker", raising=False)
+    argv = ["drift", "--bin", str(binned), "--arch", ARCH]
+
+    # When  the host gate runs on the clean host
+    green = cel.main(argv)
+    capsys.readouterr()
+
+    # Then  it is green with an explicit 0-stale verdict
+    assert green == 0
+
+    # When  ONE launcher is sabotaged back to an older pin (only its IMAGE= default changes)
+    old = f"llgenie/{row['engine']}:{'0ldp1n00'}-{'deadbeef'}-{row['variant']}"
+    path.write_bytes(original.replace(row["tag"].encode(), old.encode()))
+    assert path.read_bytes() != original and f"IMAGE=\"${{LLGENIE_IMAGE:-{old}}}\"" in path.read_text()
+    red = cel.main(argv)
+    red_out = capsys.readouterr().out
+
+    # Then  the same gate REDS and names the exact sabotaged old -> committed pair
+    assert red == 1
+    assert f"SERVING DRIFT {row['engine']} {old} -> {row['tag']}" in red_out, red_out
+
+    # When  the original launcher bytes are restored
+    path.write_bytes(original)
+    restored = cel.main(argv)
+    restored_out = capsys.readouterr().out
+
+    # Then  the gate GREENS again, proving the verdict followed the launcher, not a fixture quirk
+    assert path.read_bytes() == original
+    assert restored == 0, restored_out
+    assert "0 stale" in restored_out and "SERVING DRIFT" not in restored_out
+
+
+def test_the_host_gate_is_a_make_target_but_not_a_ci_step():
+    """#3172: the host gate lives in the Makefile and stays out of ci-unit (CI has no launchers)."""
+    engines_mk = (REPO / "mk/engines.mk").read_text()
+    makefile = (REPO / "Makefile").read_text()
+    ci_unit = (REPO / "scripts/ci_unit.py").read_text()
+    assert "check-engine-serving-drift: ## HOST gate" in engines_mk
+    assert "check_engine_launchers.py drift" in engines_mk
+    assert "check-engine-serving-drift" in makefile.split(".PHONY:", 1)[1]
+    assert "check-engine-serving-drift" not in ci_unit, "a launcherless runner cannot judge a host"
+    assert "make check-engine-launchers" in ci_unit, "the CI gate itself must stay in ci-unit"
+
