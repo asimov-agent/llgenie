@@ -154,3 +154,115 @@ def test_check_passes_when_every_pin_is_present_in_the_sbom(tmp_path, monkeypatc
     with redirect_stdout(buf):
         rc = ep.check()
     assert rc == 0
+
+
+def _empty_declarations(tmp_path: Path) -> Path:
+    """A declaration file with no exceptions — a fixture tree must not borrow real ones."""
+    path = tmp_path / "pin_exceptions.json"
+    path.write_text(json.dumps({"schema": 1, "exceptions": []}), encoding="utf-8")
+    return path
+
+
+def _check_output(monkeypatch, params: Path, reports: Path, declarations: Path) -> tuple[int, str]:
+    import io
+    from contextlib import redirect_stdout
+
+    monkeypatch.setattr(ep, "PARAMS", params)
+    monkeypatch.setattr(ep, "REPORTS", reports)
+    monkeypatch.setattr(ep, "DECLARATIONS", declarations)
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = ep.check()
+    return rc, buf.getvalue()
+
+
+def test_every_committed_install_line_is_classified(tmp_path, monkeypatch):
+    """# Given the committed engine params at the fixing head.
+    # When engine_pins.check() classifies every pip/uv install line.
+    # Then all lines fall inside the exact-pin inventory or the tracked declaration subset,
+    # and the OK line names the classified/total count (no 6-of-21 silent green)."""
+    lines = ep.installer_lines()
+    assert len(lines) >= 21, f"expected the full committed installer set, got {len(lines)}"
+    declared, err = ep.load_declarations()
+    assert err == "", err
+    inv = {(r["source"], r["variant"], r["pin"]) for r in ep.inventory()}
+    for item in lines:
+        key = ((item["source"], item["variant"], item["pin"]) if item["pin"]
+               else (item["source"], item["variant"], item["line"]))
+        assert key in inv or key in declared, f"unclassified committed line: {item}"
+    rc, out = _check_output(monkeypatch, REPO / "containers" / "engines" / "params",
+                            tmp_path / "never", ep.DECLARATIONS)
+    assert rc == 0, out
+    assert f"{len(lines)}/{len(lines)} install line(s) classified" in out, out
+
+
+def test_unlisted_install_line_reds_the_gate_with_cell_and_line(tmp_path, monkeypatch):
+    """# Given a params cell with one new install line that is neither inventoried nor declared.
+    # When the real check() runs on that fixture tree.
+    # Then it exits 1 naming that params file, variant and exact line."""
+    line = "uv pip install --system --break-system-packages newly-unlisted-package"
+    params = _params(tmp_path, [line]).parent
+    rc, out = _check_output(monkeypatch, params, tmp_path / "never",
+                            _empty_declarations(tmp_path))
+    assert rc == 1, out
+    assert "unclassified engine install line" in out, out
+    assert f"engine.json/cpu: {line}" in out, out
+
+
+def test_removing_an_exact_pin_reds_the_gate(tmp_path, monkeypatch):
+    """# Given a params cell whose exact == pin is later removed by an engine edit.
+    # When check() runs before and after that removal.
+    # Then the pinned tree is green and the unpinned tree reds, naming the cell and line."""
+    params = _params(tmp_path, ["uv pip install --system torch==2.5.0"])
+    declarations = _empty_declarations(tmp_path)
+    reports = tmp_path / "never"
+    rc, out = _check_output(monkeypatch, params.parent, reports, declarations)
+    assert rc == 0, out
+
+    bare = "uv pip install --system torch"
+    params.write_text(json.dumps({
+        "engine": "Fixture", "variants": {"cpu": {"install": [bare], "env": {}}},
+    }), encoding="utf-8")
+    rc, out = _check_output(monkeypatch, params.parent, reports, declarations)
+    assert rc == 1, out
+    assert f"engine.json/cpu: {bare}" in out, out
+
+
+def test_subset_accepts_new_pin_or_declaration(tmp_path, monkeypatch):
+    """# Given a fixture tree where one line gains an exact pin and another gains a declaration.
+    # When check() asserts coverage.
+    # Then containment is green — a new pin or a new exception never needs a test edit."""
+    pinned = "uv pip install --system torch==2.5.0"
+    declared_line = "uv pip install --system wheel"
+    params = _params(tmp_path, [pinned, declared_line]).parent
+    declarations = tmp_path / "pin_exceptions.json"
+    # Fixture paths are absolute; key the declaration to the same source shape the gate reads.
+    declarations.write_text(json.dumps({"schema": 1, "exceptions": [{
+        "source": str(params / "engine.json"), "variant": "cpu", "line": declared_line,
+        "reason": "Bare wheel resolved at image build time; explicitly out of SBOM scope.",
+        "owner": "fixture/cpu image",
+    }]}), encoding="utf-8")
+    rc, out = _check_output(monkeypatch, params, tmp_path / "never", declarations)
+    assert rc == 0, out
+    assert "2/2 install line(s) classified (1 exact pin(s) + 1 declared exception(s))" in out, out
+
+
+def test_declarations_are_tracked_and_name_the_unpinned_lines(tmp_path, monkeypatch):
+    """# Given the tracked declaration file under containers/engines/.
+    # When the gate loads it and the committed tree is classified.
+    # Then it is in git (not a gitignored report), covers every unpinned line with a reason
+    # and owner, and explicitly scopes setuptools / wheel / setuptools-scm out of the SBOM."""
+    import subprocess
+
+    rel = "containers/engines/pin_exceptions.json"
+    tracked = subprocess.run(["git", "ls-files", "--error-unmatch", rel], cwd=REPO,
+                             capture_output=True, text=True, check=False)
+    assert tracked.returncode == 0, f"{rel} is not tracked: {tracked.stderr.strip()}"
+    declared, err = ep.load_declarations()
+    assert err == "", err
+    assert len(declared) >= 15, f"expected the 15 declared lines, got {len(declared)}"
+    unpinned = {(i["source"], i["variant"], i["line"]) for i in ep.installer_lines() if not i["pin"]}
+    assert unpinned <= declared, f"undeclared unpinned lines: {unpinned - declared}"
+    raw = (REPO / rel).read_text(encoding="utf-8")
+    for package in ("setuptools", "wheel", "setuptools-scm"):
+        assert package in raw, f"{package} has no explicit out-of-SBOM declaration"

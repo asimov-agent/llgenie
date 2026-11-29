@@ -16,8 +16,10 @@ pin then reports with the same verdict/issue path as a `tools/` finding.
 Commands (driven by make, never by hand):
 
     inventory    write security-reports/engine-pins/requirements.txt + manifest.json   make engine-pins
-    check        fail when no pins are inventoried, or an engine install pin is dropped,
-                 or (when the SBOM exists) an inventoried pin is absent from sbom.cdx.json
+    check        fail when an engine install line is unclassified (neither an exact
+                 `==` pin in the inventory nor a tracked declaration), when no pins
+                 are inventoried, when an engine install pin is dropped, or (when the
+                 SBOM exists) an inventoried pin is absent from sbom.cdx.json
                                                                             make check-security-scan
 """
 from __future__ import annotations
@@ -40,6 +42,8 @@ from scripts.proc import run_ok  # noqa: E402
 
 PARAMS = REPO / "containers" / "engines" / "params"
 REPORTS = REPO / "security-reports"
+#: Git-tracked declarations for install lines that cannot carry an exact == pin (#3268).
+DECLARATIONS = REPO / "containers" / "engines" / "pin_exceptions.json"
 #: A pip/uv install of a pinned package: `name==version` where name is a sane distribution token.
 PIN = re.compile(r"(?P<pin>(?<![\w-])[A-Za-z0-9_.-]+==[A-Za-z0-9_.\-*]+)")
 #: Every `--index-url <url>` a cell pins its install to.
@@ -114,6 +118,67 @@ def inventory() -> list[dict]:
     return rows
 
 
+def _source(path: Path) -> str:
+    try:
+        return str(path.relative_to(REPO))
+    except ValueError:
+        return str(path)
+
+
+def installer_lines() -> list[dict]:
+    """Every pip/uv installer line in params, pinned or not (issue #3268).
+
+    The same `_EBUILD_SKIP` / `_INSTALLER` filters as `inventory_params` — plus the
+    uncovered lines: ranges, bare wheels, `-r requirements`, local source builds.
+    """
+    out: list[dict] = []
+    if not PARAMS.is_dir():
+        return out
+    for path in sorted(PARAMS.glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for variant_id, variant in (data.get("variants") or {}).items():
+            if not isinstance(variant, dict):
+                continue
+            for line in variant.get("install") or []:
+                if not isinstance(line, str) or any(k in line for k in _EBUILD_SKIP):
+                    continue
+                if not _INSTALLER.search(line):
+                    continue
+                m = PIN.search(line)
+                out.append({"source": _source(path), "variant": variant_id,
+                            "line": line, "pin": m.group("pin") if m else ""})
+    return out
+
+
+def load_declarations(path: Path | None = None) -> tuple[set[tuple[str, str, str]], str]:
+    """(source, variant, line) keys declared out of the exact-pin inventory, or an error.
+
+    A missing/unreadable/malformed declaration file is a gate failure, never an empty
+    allowlist that would silently pass. Stale declarations are harmless under a subset
+    check; duplicates are rejected because they hide two different reasons/owners.
+    """
+    path = path or DECLARATIONS
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return set(), f"cannot read declaration file {path}: {exc}"
+    rows = doc.get("exceptions") if isinstance(doc, dict) else None
+    if not isinstance(rows, list):
+        return set(), f"{path} has no 'exceptions' list"
+    keys: set[tuple[str, str, str]] = set()
+    required = ("source", "variant", "line", "reason", "owner")
+    for row in rows:
+        if not isinstance(row, dict) or any(
+            not isinstance(row.get(field), str) or not row[field].strip() for field in required
+        ):
+            return set(), (f"{path} has a declaration missing one of "
+                           "'source'/'variant'/'line'/'reason'/'owner'")
+        keys.add((row["source"], row["variant"], row["line"]))
+    if len(keys) != len(rows):
+        return set(), f"{path} has duplicate declarations"
+    return keys, ""
+
+
 def write_inventory(reports: Path = REPORTS) -> int:
     """Write the requirements-shaped artifact and the sha-bound manifest."""
     rows = inventory()
@@ -133,13 +198,38 @@ def write_inventory(reports: Path = REPORTS) -> int:
 
 
 def check() -> int:
-    """Fail when the scan's engine-pin coverage is silent or dropped, and (when the SBOM exists)
-    when an inventoried pin is absent from it — so the engine runtime deps cannot be a blind spot."""
+    """Fail when any engine install line is unclassified, when no pins are inventoried,
+    when an engine install pin is dropped, or (when the SBOM exists) when an inventoried
+    pin is absent from it.
+
+    Coverage assertion (issue #3268), a subset and never list equality:
+        installer_lines ⊆ (inventoried exact pins ∪ tracked declarations)
+    """
     problems: list[str] = []
     rows = inventory()
     if not rows:
         problems.append("no engine install-string pins inventoried — the engine runtime deps are "
                         "a scan blind spot; a params install line carries no `name==version` pin")
+    lines = installer_lines()
+    declared, decl_error = load_declarations()
+    if decl_error:
+        problems.append(decl_error)
+    inv_keys = {(r["source"], r["variant"], r["pin"]) for r in rows}
+    classified = 0
+    declared_used = 0
+    for item in lines:
+        key = ((item["source"], item["variant"], item["pin"]) if item["pin"]
+               else (item["source"], item["variant"], item["line"]))
+        if key in inv_keys:
+            classified += 1
+        elif key in declared:
+            classified += 1
+            declared_used += 1
+        else:
+            problems.append(
+                f"unclassified engine install line {item['source']}/{item['variant']}: "
+                f"{item['line']} — add an exact == pin or declare this cell, line, "
+                f"reason and owning image in {_source(DECLARATIONS)}")
     # The SBOM is the artifact trivy/grype match: when it exists, every inventoried package must be in it.
     sbom = REPORTS / "sbom.cdx.json"
     if sbom.is_file():
@@ -176,7 +266,9 @@ def check() -> int:
         for p in problems:
             print(f"  - {p}")
         return 1
-    print(f"[engine-pins] OK: {len(rows)} engine pin(s) inventoried and (where scanned) in the SBOM")
+    print(f"[engine-pins] OK: {len(rows)} engine pin(s) inventoried and (where scanned) in the SBOM; "
+          f"{classified}/{len(lines)} install line(s) classified "
+          f"({len(lines) - declared_used} exact pin(s) + {declared_used} declared exception(s))")
     return 0
 
 
