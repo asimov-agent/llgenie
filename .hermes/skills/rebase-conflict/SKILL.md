@@ -24,10 +24,20 @@ received names the conflicted files. Resolve them; the caller continues the reba
 ## Output
 
 - The conflicted files **resolved and staged** (`git add`), with no conflict markers anywhere.
+- If `/repo` is not writable, publish each resolved file as
+  `.rebase-resolution/<repo-relative-path>` (create that directory), leave the tree unmerged and
+  name the paths you published in your final message. The caller verifies and installs them.
 - Then stop. `git rebase --continue` is the caller's step, and so is the push.
 
 ## Rules
 
+- **The checkout is writable for this leg only.** The caller grants the image's runtime uid write
+  access before the leg and takes it back afterwards; do not `sudo`, `setpriv`, `chown` or remount
+  to write files, and do not ask for a root image (issue #3258).
+- **A published copy must be a full file, not a diff.** No conflict markers; for `CHANGES.md` it
+  must equal `python3 scripts/changes_index.py render` byte for byte. The caller refuses anything
+  else, and a still-unmerged path with no artifact is a genuine abort — not an instruction to
+  guess.
 - **Preserve BOTH sides' intent.** A token-level union that drops one side's change is wrong even
   when it compiles and the suite passes.
 - **Never weaken, delete or xfail a test to make the rebase apply.** If the two sides genuinely

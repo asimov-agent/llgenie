@@ -464,7 +464,7 @@ ends non-success instead of reporting a fix.
 | `make queued-alarm` | Report jobs stuck in `queued` far too long (a runner that never picks them up, issue #254); COMMENT=1 delivers the report, DRY=1 previews it |
 | `make rebase-bot` | Rebase ONE PR onto main (agent-resolved conflicts), verify the structure, then push --force-with-lease to the PR's head remote. Never merges. Needs PR=/HEAD_BRANCH= [HEAD_REPO=] [DRY=1] |
 | `make rebase-bot-abort` | Abort a stopped rebase and return the tree to main, so the next decision in the same run starts clean (issue #462) |
-| `make rebase-bot-agent` | Ask Hermes to resolve a stopped rebase (the conflict prompt arrives on STDIN); runs INSIDE the agent image; the transcript is REDACTED before it prints (issue #359) |
+| `make rebase-bot-agent` | Ask Hermes to resolve a stopped rebase (the conflict prompt arrives on STDIN); runs INSIDE the agent image; the transcript is REDACTED before it prints (issue #359). The caller grants/restores checkout ownership around this leg (issue #3258) |
 | `make rebase-bot-sweep` | Which ONE open PR needs rebasing (BEHIND/DIRTY against main): prints action/pr/head_* and the reason for every pass-over (TARGET_PR=<n> aims the decision at that PR only, #2446) |
 | `make reclaim-tmp-worktrees` | Host: reclaim /tmp worktree and probe-tree debris that is provably safe to delete — a tree is removed only when it is clean AND its HEAD is an ancestor of origin/main AND idle >= MIN_IDLE_MIN (issue #2141); DRY=1 by default and deletes/pins NOTHING (DRY=0 to act), FORCE=1 drops the on-main + idle tests but NEVER the dirty refusal and pins every novel head as refs/reclaimed/<name> before forced removal; SCAN_ROOT=/REPO=/MIN_IDLE_MIN=/BASE=/FORCE= override; root-owned leftovers are reported with the `sudo rm -rf <path>` remedy, never retried |
 | `make registry-change-report` | Print what the working-tree vendored registry changed vs HEAD (models, engines, contract keys, derived tables) |
@@ -576,7 +576,7 @@ own bot may do.
 | `issue-implement` | `make implement-issue` | the change + `pr-body.md` |
 | `architecture-doc` | `make architecture-bot-doc` | rewrite `docs/ARCHITECTURE.md` |
 | `agent-fetch` | `make agent-fetch` | one masked URL fetch → `$OUT` |
-| `rebase-conflict` | `make rebase-bot-agent` | resolve a stopped rebase |
+| `rebase-conflict` | `make rebase-bot-agent` | resolve a stopped rebase (caller grants/restores checkout ownership) |
 | `pr-fix` | `make fix-loop-image` | repair a red PR check |
 
 **A leg's command must not carry a literal comma (issue #641).** `rebase-bot-agent` is the one leg
@@ -587,6 +587,21 @@ arguments on commas in the **unexpanded** text: `-s rebase-conflict,bot-unattend
 (every conflicted PR stayed `DIRTY`; run 40212644476, #602/#605). The skills now come from
 `$(REBASE_BOT_SKILLS)`, and `tests/test_agent_legs_quoting.py` expands **every** scrubbed leg with
 `make -n` and fails on an odd number of single quotes or a `-s` list that lost its second skill.
+
+**The conflict leg's checkout is writable for that leg only (issue #3258).** Run
+`46224590787` (job `141226696557`, head `e8912bb8`) ended `failed=5` because the image's
+`uid=999(agent)` could not create `/repo/.git/index.lock` in a `1001:1001` checkout: every
+resolution was computed, then discarded when `rebase --continue` reported `CHANGES.md: needs
+merge`. `scripts/rebase_bot.sh` now calls `make rebase-bot-agent-ownership MODE=agent` before the
+leg and `MODE=host` after it on **both** exit paths; the short-lived chown container runs as uid 0
+because the agent image's uid 999 cannot chown a runner-owned checkout, while the agent leg itself
+stays non-root.
+If the agent still cannot stage, it publishes `.rebase-resolution/<repo-relative-path>`; the
+caller installs only a marker-free artifact (and, for `CHANGES.md`, one byte-identical to
+`python3 scripts/changes_index.py render`) before continuing. A failure comment names the
+unmerged path, git's error and the first `Permission denied` line of the redacted transcript;
+the ownership legs use their own redacted log pair and the caller snapshots the conflict log
+before the restore leg runs, so that line cannot be overwritten before it is quoted.
 
 Each skill has three sections: `## Inputs` (the files the host prepared), `## Output` (the ONE file
 the leg may write — the deterministic step after the agent does every GitHub write) and `## Rules`

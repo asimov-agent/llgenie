@@ -369,7 +369,7 @@ def _scratch_repo(tmp_path: Path):
 
 
 def _run_actor(tmp_path, work, env, agent_cmd, dry="", gates="true", pr_state="open/false",
-               pr_view_fail=0, retry_sleep="0"):
+               pr_view_fail=0, retry_sleep="0", own_cmd="true"):
     # A deterministic `gh` (empty body, comments swallowed) is first on PATH: the actor now runs
     # the squash-close re-check (issue #1716), which reads the LIVE PR body via `gh api pull/42`,
     # and the dead-vehicle re-read (issue #1733), which reads `gh pr view --json state,mergedAt`
@@ -431,7 +431,8 @@ sys.exit(0)
         cwd=str(work), env={**env, "PATH": f"{ghbin}:{os.environ.get('PATH', '')}",
                             "PR": "42", "HEAD_BRANCH": "feat/conflict",
                             "HEAD_REPO": "andyholst", "REPO": f"{OWNER}/{NAME}",
-                            "AGENT_CMD": agent_cmd, "GATES": gates, "DRY": dry,
+                            "AGENT_CMD": agent_cmd, "OWN_CMD": own_cmd,
+                            "GATES": gates, "DRY": dry,
                             "RETRY_SLEEP": retry_sleep},
         capture_output=True, text=True, timeout=180)
 
@@ -457,6 +458,101 @@ def test_a_conflict_is_handed_to_the_agent_and_the_result_is_pushed_to_the_fork(
     # message in the log is expected and is why this checks the COMMAND, not the word)
     assert "git merge" not in r.stdout.lower()
     assert "--no-ff" not in r.stdout and "merge --" not in r.stdout
+
+
+# ---------------------------------------------------------- issue #3258: writable conflict leg
+def test_a_published_resolution_is_verified_installed_and_pushed(tmp_path):
+    """The agent may publish a verified copy instead of staging it; the caller installs it."""
+    work, remote, env = _scratch_repo(tmp_path)
+    agent = tmp_path / "agent.sh"
+    agent.write_text('#!/usr/bin/env bash\nset -e\ncat >/dev/null\n'
+                     'mkdir -p .rebase-resolution\n'
+                     'printf "from main\\nfrom the PR\\n" > .rebase-resolution/shared.txt\n')
+    agent.chmod(0o755)
+
+    r = _run_actor(tmp_path, work, env, str(agent))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "from main\nfrom the PR" in (work / "shared.txt").read_text()
+    pushed = subprocess.run(["git", "--git-dir", str(remote), "show", "feat/conflict:shared.txt"],
+                            capture_output=True, text=True, check=True).stdout
+    assert "from main" in pushed and "from the PR" in pushed
+    assert not (work / ".rebase-resolution").exists(), "the handoff channel was left behind"
+
+
+def test_an_artifact_with_conflict_markers_is_refused_and_nothing_is_pushed(tmp_path):
+    """A full file whose markers survived is not a resolution: fail closed (issue #3258)."""
+    work, remote, env = _scratch_repo(tmp_path)
+    before = subprocess.run(["git", "--git-dir", str(remote), "rev-parse", "feat/conflict"],
+                            capture_output=True, text=True, check=True).stdout.strip()
+    agent = tmp_path / "agent.sh"
+    agent.write_text('#!/usr/bin/env bash\nset -e\ncat >/dev/null\n'
+                     'mkdir -p .rebase-resolution\n'
+                     'printf "<<<<<<< HEAD\\nfrom main\\n=======\\nfrom the PR\\n'
+                     '>>>>>>> feat/conflict\\n" > .rebase-resolution/shared.txt\n')
+    agent.chmod(0o755)
+
+    r = _run_actor(tmp_path, work, env, str(agent))
+    assert r.returncode != 0
+    assert "refusing .rebase-resolution/shared.txt: conflict markers remain" in r.stderr
+    after = subprocess.run(["git", "--git-dir", str(remote), "rev-parse", "feat/conflict"],
+                           capture_output=True, text=True, check=True).stdout.strip()
+    assert before == after, "an unverified artifact was pushed"
+    assert not (work / ".git" / "rebase-merge").exists()
+    assert "shared.txt" in (tmp_path / "ghbin" / "comments.log").read_text()
+
+
+def test_a_failure_comment_names_the_file_and_the_eacces_line(tmp_path):
+    """'did not complete' is not a cause: name the file, git's error and the EACCES (issue #3258)."""
+    work, _remote, env = _scratch_repo(tmp_path)
+    (work / "hermes-run.scrubbed.log").write_text(
+        "[scrub-log] hermes-run.log: 37 line(s), 0 redaction(s)\n"
+        "Permission denied: /repo/.hermes-tmp.a172708edf71\n")
+    r = _run_actor(tmp_path, work, env, "true")
+    assert r.returncode != 0
+    body = (tmp_path / "ghbin" / "comments.log").read_text()
+    assert "shared.txt" in body
+    assert "Permission denied: /repo/.hermes-tmp.a172708edf71" in body
+    assert "needs merge" in body
+
+
+def test_a_restore_leg_cannot_erase_the_failure_cause(tmp_path):
+    """MODE=host rewrites hermes-run.scrubbed.log; the agent's cause must survive it (#3258)."""
+    work, _remote, env = _scratch_repo(tmp_path)
+    (work / "hermes-run.scrubbed.log").write_text(
+        "Permission denied: /repo/.git/index.lock\n")
+    restore = tmp_path / "restore.sh"
+    restore.write_text('#!/usr/bin/env bash\n'
+                       'if [ "$1" = MODE=host ]; then printf "restore ok\\n" > hermes-run.scrubbed.log; fi\n')
+    restore.chmod(0o755)
+    r = _run_actor(tmp_path, work, env, "true", own_cmd=str(restore))
+    assert r.returncode != 0
+    body = (tmp_path / "ghbin" / "comments.log").read_text()
+    assert "/repo/.git/index.lock" in body, body
+
+
+def test_the_ownership_seam_runs_before_and_after_a_failing_leg(tmp_path):
+    """The caller restores the checkout even when the agent leg fails (issue #3258)."""
+    work, _remote, env = _scratch_repo(tmp_path)
+    r = _run_actor(tmp_path, work, env, "false", own_cmd="printf '[ownership] %s\\n'")
+    assert r.returncode != 0
+    assert "[ownership] MODE=agent" in r.stdout
+    assert "[ownership] MODE=host" in r.stdout
+    assert r.stdout.index("[ownership] MODE=agent") < r.stdout.index("[ownership] MODE=host")
+
+
+def test_the_conflict_leg_wiring_grants_and_restores_checkout_ownership():
+    actor = (REPO / "scripts" / "rebase_bot.sh").read_text()
+    bots = (REPO / "mk" / "bots.mk").read_text()
+    skill = (REPO / ".hermes" / "skills" / "rebase-conflict" / "SKILL.md").read_text()
+    assert 'OWN_CMD="${OWN_CMD:-make -f $MK_SNAPSHOT rebase-bot-agent-ownership}"' in actor
+    assert 'bash -o pipefail -c "$OWN_CMD MODE=agent"' in actor
+    assert 'bash -o pipefail -c "$OWN_CMD MODE=host"' in actor
+    assert 'cp -f "$HERMES_LOG_SCRUBBED" "$CONFLICT_LOG"' in actor
+    assert 'HERMES_LOG="$OWN_LOG" HERMES_LOG_SCRUBBED="$OWN_SCRUBBED"' in actor
+    assert "rebase-bot-agent-ownership:" in bots
+    assert "--entrypoint chown" in bots and "agent $$uid:$$gid" in bots
+    assert '-u 0:0 -v "$(OWNERSHIP_DIR):/repo" --entrypoint chown' in bots
+    assert ".rebase-resolution/<repo-relative-path>" in skill
 
 
 def test_the_actor_uses_the_lease_never_a_plain_force(tmp_path):

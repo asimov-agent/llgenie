@@ -25,7 +25,22 @@ verify-bot-outcome: ## Shared bot-outcome backstop (#3124): fail a success/fixed
 check-tick-prompt: ## Fail when the live orchestrator cron prompt diverges from the versioned copy under agents/llgenie-planner/prompts/llgenie-orchestrator-tick.md (issue #2159) — host-only: a CI runner has no live jobs.json; exit 0 identical, 1 diverged, 2 a read/missing failure (LIVE=; VERSIONED=), HOST-ONLY
 	@python3 scripts/check_tick_prompt.py $(if $(LIVE),--live "$(LIVE)",) $(if $(VERSIONED),--versioned "$(VERSIONED)",)
 
-rebase-bot-agent: ## Ask Hermes to resolve a stopped rebase (the conflict prompt arrives on STDIN); runs INSIDE the agent image; the transcript is REDACTED before it prints (issue #359)
+rebase-bot-agent-ownership: ## Give the rebase conflict leg write access to the checkout (MODE=agent: the image runtime uid/gid; MODE=host the invoking uid/gid). The chown container runs as uid 0 because uid 999 cannot chown a runner-owned checkout; the agent leg itself stays non-root. scripts/rebase_bot.sh calls this on BOTH sides of the agent leg so a uid-999 leg can stage in a uid-1001 checkout and the caller can still continue the rebase (issue #3258)
+	@python3 scripts/require_env.py NOUS_API_KEY
+	python3 scripts/ci_images.py ensure agent
+	$(call scrubbed_run,if [ "$(MODE)" = "agent" ]; then \
+	  uid=$$($(RUNTIME) run --rm --entrypoint id $(AGENT_IMAGE) -u); \
+	  gid=$$($(RUNTIME) run --rm --entrypoint id $(AGENT_IMAGE) -g); \
+	  test -n "$$uid" && test -n "$$gid" || { echo "[rebase-bot] could not resolve the agent image runtime uid/gid" >&2; exit 1; }; \
+	  echo "[rebase-bot] ownership: checkout -> agent $$uid:$$gid"; \
+	else \
+	  uid=$$(id -u); gid=$$(id -g); \
+	  echo "[rebase-bot] ownership: checkout -> invoking $$uid:$$gid"; \
+	fi; \
+	$(RUNTIME) run --rm -u 0:0 -v "$(OWNERSHIP_DIR):/repo" --entrypoint chown \
+	  $(AGENT_SHELL_FORWARD) $(AGENT_BOT_MARKER) $(AGENT_IMAGE) -R $$uid:$$gid /repo)
+
+rebase-bot-agent: ## Ask Hermes to resolve a stopped rebase (the conflict prompt arrives on STDIN); runs INSIDE the agent image; the transcript is REDACTED before it prints (issue #359). The caller grants/restores checkout ownership around this leg (issue #3258)
 	@python3 scripts/require_env.py NOUS_API_KEY
 	python3 scripts/ci_images.py ensure agent
 	$(call scrubbed_run,$(RUNTIME) run --rm -i --init -v "$(CURDIR):/repo" -w /repo \
