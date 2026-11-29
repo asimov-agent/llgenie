@@ -6,7 +6,10 @@ upgrade, the apt upgrade of inherited debs, and the Hermes install args that
 keep the unused browser/computer-use toolchains out of the published image.
 """
 
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -130,4 +133,88 @@ def test_agent_dockerfile_never_spells_user_root():
         "the root-privilege stage must use the numeric `USER 0` form"
     )
     assert not re.match(r"^USER\s+root\b", lines[-1]), "the last USER must be non-root"
+
+
+def _msgpack_guard_snippet(text: str) -> str:
+    """Return the shipped guard RUN block from the real Dockerfile, not a copy of it."""
+    lines = text.splitlines()
+    arg = next(i for i, line in enumerate(lines)
+               if line.startswith("ARG MSGPACK_GUARD_ROOTS="))
+    start = next(i for i in range(arg, len(lines)) if lines[i].startswith("RUN "))
+    block = [lines[start][4:]]  # drop Docker's `RUN ` keyword; keep the shipped shell
+    while block[-1].rstrip().endswith("\\"):
+        block.append(lines[start + len(block)])
+    return "\n".join(block)
+
+
+def test_agent_dockerfile_refuses_vulnerable_msgpack(tmp_path):
+    """issue #2832 / GHSA-6v7p-g79w-8964: the build guard shipped in the real Dockerfile
+    must refuse a 1.1.2 artifact and accept a patched one — execute that exact snippet."""
+    text = AGENT_DOCKERFILE.read_text(encoding="utf-8")
+    assert re.search(r'^ARG MSGPACK_GUARD_ROOTS="[^"]+"$', text, re.M), \
+        "the agent Dockerfile must expose configurable roots for the msgpack guard"
+    assert re.search(r"^ENV MSGPACK_GUARD_ROOTS=\$\{MSGPACK_GUARD_ROOTS\}$", text, re.M), \
+        "the guard roots must reach the build step"
+    guard = _msgpack_guard_snippet(text)
+    assert guard.startswith("set -eu;"), guard
+    assert "GHSA-6v7p-g79w-8964" in guard
+
+    wheel = tmp_path / "uv" / "wheels-v7" / "pypi" / "msgpack"
+    wheel.mkdir(parents=True)
+    env = {**os.environ, "MSGPACK_GUARD_ROOTS": str(tmp_path)}
+
+    bad = wheel / "1.1.2-abc.msgpack"
+    bad.write_text("vulnerable", encoding="utf-8")
+    refused = subprocess.run(["bash", "-c", guard], env=env, capture_output=True, text=True)
+    assert refused.returncode != 0, refused.stdout
+    assert "GHSA-6v7p-g79w-8964" in refused.stderr, refused.stderr
+    assert str(bad) in refused.stderr, refused.stderr
+
+    bad.unlink()
+    good = wheel / "1.2.3-abc.msgpack"
+    good.write_text("patched", encoding="utf-8")
+    passed = subprocess.run(["bash", "-c", guard], env=env, capture_output=True, text=True)
+    assert passed.returncode == 0, passed.stderr
+    assert passed.stderr == "", passed.stderr
+    assert "guard OK" in passed.stdout, passed.stdout
+
+
+def _pip_vendored_assertion(text: str) -> str:
+    """Return the shipped build-time assertion from the real Dockerfile, not a copy."""
+    lines = text.splitlines()
+    marker = next(i for i, line in enumerate(lines)
+                  if "pip's VENDORED copy" in line)
+    start = next(i for i in range(marker, len(lines)) if lines[i].startswith("RUN "))
+    block = [lines[start]]
+    while block[-1].rstrip().endswith("\\"):
+        block.append(lines[start + len(block)])
+    match = re.search(r"-c '([^']+)'", "\n".join(block))
+    assert match is not None, "the pip upgrade step must run an inline version assertion"
+    return match.group(1)
+
+
+def test_agent_build_asserts_patched_pip_vendored_msgpack(tmp_path):
+    """issue #2832: trivy's msgpack finding comes from pip's vendored copy in the
+    bundled Python toolchains, so the build must upgrade pip in every interpreter
+    and run an assertion that refuses 1.1.2 while accepting a fixed version."""
+    text = AGENT_DOCKERFILE.read_text(encoding="utf-8")
+    assert "--upgrade 'pip>=26.3'" in text, (
+        "the agent Dockerfile must upgrade pip to a release vendoring msgpack >= 1.2.1"
+    )
+    for root in ('"${HERMES_HOME}"/tools/python-*/bin/python3',
+                 '"${HOME}"/.local/share/uv/python/cpython-*/bin/python3',
+                 "/usr/local/bin/python3"):
+        assert root in text, f"pip upgrade must cover bundled interpreter root {root}"
+    code = _pip_vendored_assertion(text)
+    vendor = tmp_path / "pip" / "_vendor" / "msgpack"
+    vendor.mkdir(parents=True)
+    (tmp_path / "pip" / "__init__.py").write_text("", encoding="utf-8")
+    (tmp_path / "pip" / "_vendor" / "__init__.py").write_text("", encoding="utf-8")
+    version_file = vendor / "__init__.py"
+    env = {**os.environ, "PYTHONPATH": str(tmp_path), "PYTHONDONTWRITEBYTECODE": "1"}
+    for value, should_pass in (("1.1.2", False), ("1.2.1", True), ("1.2.4", True)):
+        version_file.write_text(f'__version__ = "{value}"\n', encoding="utf-8")
+        result = subprocess.run([sys.executable, "-c", code, "fixture"],
+                                env=env, capture_output=True, text=True)
+        assert (result.returncode == 0) is should_pass, (value, result.stdout, result.stderr)
 
