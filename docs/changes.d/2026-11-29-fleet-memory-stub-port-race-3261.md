@@ -1,0 +1,1 @@
+| 2026-11-29 | The fleet-memory test stub publishes its bound port atomically and the reader waits for a parseable value, so a `linux/unit` run can no longer fail on `int('')` between file creation and write (#3261) | [2026-11-29-fleet-memory-stub-port-race-3261.md](agent-wiki/2026-11-29-fleet-memory-stub-port-race-3261.md) | #3261 |

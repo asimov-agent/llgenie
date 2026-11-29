@@ -58,7 +58,7 @@ GOOD_LOG_LINE = ("2026-11-17 10:00:00 INFO hindsight.api: Connection verified: "
                  "@ https://inference-api.nousresearch.com/v1")
 
 _STUB = '''
-import http.server, json, sys
+import http.server, json, os, sys, tempfile
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         payload = json.dumps({"status": "healthy"}).encode()
@@ -70,7 +70,14 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H)
-open(sys.argv[2], "w").write(str(srv.server_address[1]))
+# Publish atomically: the sentinel must never exist without its complete value.
+# A bare open(path,"w") creates an empty file before write(), which the reader
+# could observe (measured ValueError: int('') on PR #3169's linux/unit job).
+fd, staged = tempfile.mkstemp(dir=os.path.dirname(sys.argv[2]) or ".",
+                              prefix="hindsight-port-")
+with os.fdopen(fd, "w") as f:
+    f.write(str(srv.server_address[1]))
+os.replace(staged, sys.argv[2])
 srv.serve_forever()
 '''
 
@@ -92,6 +99,27 @@ def _unbound_port() -> int:
     raise RuntimeError("no provably-unbound port found in 5 picks")
 
 
+def _wait_for_port(port_file: Path, proc: subprocess.Popen) -> int:
+    """Wait for a *parseable* port, not merely an existing sentinel file.
+
+    The stub publishes atomically now, but the reader must not depend on that:
+    an empty file is "not reported yet", never int('').  A crashed stub is a
+    loud failure, not a timeout that hides the cause.
+    """
+    deadline = time.time() + 15
+    while True:
+        # Read before the liveness check: a stub that has just published its port
+        # and exited still reported it, and the sentinel is unique per launch.
+        if port_file.exists():
+            value = port_file.read_text().strip()
+            if value:
+                return int(value)
+        if time.time() > deadline or proc.poll() is not None:
+            proc.terminate()
+            raise RuntimeError("stub hindsight daemon never reported its bound port")
+        time.sleep(0.05)
+
+
 def _launch_stub(tmp_path: Path, daemon_env: dict[str, str]) -> tuple[subprocess.Popen, int]:
     """A REAL socket-serving stub whose cmdline names `hindsight`, with real environ.
 
@@ -109,12 +137,7 @@ def _launch_stub(tmp_path: Path, daemon_env: dict[str, str]) -> tuple[subprocess
     proc = subprocess.Popen([sys.executable, str(stub), "0", str(port_file)], env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     deadline = time.time() + 15
-    while not port_file.exists():
-        if time.time() > deadline or proc.poll() is not None:
-            proc.terminate()
-            raise RuntimeError("stub hindsight daemon never reported its bound port")
-        time.sleep(0.05)
-    port = int(port_file.read_text().strip())
+    port = _wait_for_port(port_file, proc)
     deadline = time.time() + 15
     while not mb.daemon_serving(port):
         if time.time() > deadline or proc.poll() is not None:
@@ -185,6 +208,66 @@ def _check_argv(wired: dict, port: int) -> list[str]:
 
 def _profile_config(wired: dict, profile: str) -> Path:
     return wired["home"] / "profiles" / profile / "hindsight" / "config.json"
+
+
+def test_stub_publishes_port_atomically(tmp_path):
+    """The sentinel never exists without its complete, parseable port value."""
+
+    # Given a real stub launched with port 0 and a fresh sentinel path
+    proc, port = _launch_stub(tmp_path, {})
+
+    # When the sentinel is published by the stub
+    try:
+        sentinels = list(tmp_path.glob("stub_port_*"))
+        assert len(sentinels) == 1, sentinels
+        published = sentinels[0]
+
+        # Then the file exists with the exact bound port, parseable first read
+        assert published.read_text().strip() == str(port)
+        assert port > 0
+        assert proc.poll() is None
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
+def test_wait_for_port_ignores_empty_file(tmp_path):
+    """An empty-but-existing sentinel is 'not yet reported', not int('')."""
+
+    # Given a sentinel that exists empty and is filled by a real child process
+    port_file = tmp_path / "stub_port_delayed"
+    port_file.write_text("")
+    child = subprocess.Popen(
+        [sys.executable, "-c",
+         "import sys,time; time.sleep(0.3); open(sys.argv[1],'w').write('41234')",
+         str(port_file)])
+
+    # When the reader waits for the port
+    try:
+        value = _wait_for_port(port_file, child)
+
+        # Then it returns the value written after the delay, not a ValueError
+        assert value == 41234
+    finally:
+        child.terminate()
+        child.wait(timeout=10)
+
+
+def test_wait_for_port_dead_stub_fails_loudly(tmp_path):
+    """A stub that dies without reporting fails with a named RuntimeError."""
+
+    # Given a stub process that exits before writing any port
+    port_file = tmp_path / "stub_port_never"
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+
+    # When the reader waits for the port
+    try:
+        with pytest.raises(RuntimeError, match="never reported its bound port"):
+            _wait_for_port(port_file, child)
+    finally:
+        if child.poll() is None:
+            child.terminate()
+        child.wait(timeout=10)
 
 
 # ---------------------------------------------------------------------------
