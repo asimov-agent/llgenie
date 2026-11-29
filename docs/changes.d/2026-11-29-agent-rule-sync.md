@@ -1,0 +1,1 @@
+| 2026-11-29 | Each llgenie profile AGENTS.md is copied from the repository and a SOUL.md copy that would drop a live line is refused | [2026-11-29-agent-rule-sync.md](agent-wiki/2026-11-29-agent-rule-sync.md) | #3377 |

@@ -379,6 +379,7 @@ ends non-success instead of reporting a fix.
 | `make agent-fetch` | Fetch one URL with the masked Firecrawl key and write its text to OUT=path (URL= required; runs INSIDE the agent image) |
 | `make agent-jev-preflight` | Prove the JEV engine is active in the agent image; every bot workflow runs it with NERVE_REQUIRE=1, so a job whose engine is off does not start. NERVE_GATE_SKIP_PROVIDER=1 skips the live provider call; the report is REDACTED before it prints (issue #359) |
 | `make agent-profiles-report` | Print every host-agent profile with its SOUL.md size, its skills and its standing rules, then every finding (issue #791) |
+| `make agent-rule-sync` | Dry-run: compare each llgenie profile AGENTS.md with the repository file and each SOUL.md with agents/<profile>/SOUL.md (issue #3377). APPLY=1 copies AGENTS.md and a soul that would not drop a live line. Does not touch skills and does not pass --force. |
 | `make agent-shell-keys-check` | Prove every credential a container receives is visible in the AGENT's shell (Hermes strips provider keys from its terminal tool, issue #358); AGENT_SHELL_CHECK_KEYS= narrows it to the keys this job has; the report is REDACTED before it prints (issue #359) |
 | `make all-pipelines-sweep` | CI: umbrella sweep — enumerate the tree's workflows, dispatch + await every dispatchable one (except itself), report every disabled one and the `N ok · M failed · K disabled` summary (issue #1102; REPO= owner/repo, REF= the branch to dispatch at) |
 | `make architecture-bot-doc` | Rewrite the architecture doc with Hermes INSIDE the agent image from the brief (DOC=; the doc is the ONLY writable file); the transcript is REDACTED (issue #449) |
@@ -698,6 +699,7 @@ make check-cron-drift                                                # host-only
 make cron-sweepers-resume                                            # host-only: resume db0a3e1a3d7c and 71c5192ebdba when the live planner cron has them paused (#3372)
 make acceptance-head-flag BODY=<file> HEAD=<sha>                      # dry-run: re-tick a stale proven sha only when its command still exits with the recorded rc (#3374); APPLY=1 rewrites the file and does not commit or push
 make acceptance-head-flag-install                                     # host-only: copy scripts/acceptance_head_flag.py onto ~/.hermes/scripts and the planner scripts dir (#3374)
+make agent-rule-sync                                                  # dry-run: compare each llgenie profile AGENTS.md and SOUL.md with the tree (#3377); APPLY=1 copies them and refuses a soul that would drop a live line
 make check-ci-discipline                                             # CI (ci-unit): the schedule allow-list (both directions), the tests-only main pipeline, the Hermes agent-lane allow-list, and the durable AGENTS.md CI-discipline section are intact (#2701)
 make check-gh-json-fields                                            # CI (ci-unit): every `gh … --json` field name in scripts/ and the workflow shell lanes resolves against the allowlists captured live from the real CLI (#515)
 make ci-discipline-report                                            # what the discipline gate reads: every scheduled lane + its allow-list entry, every agent-lane user, the findings (never reds) (#2701)
@@ -708,6 +710,7 @@ make check-skill-code-parity                                          # CI (ci-u
 ```
 
 `make acceptance-head-flag` rewrites a stale `(proven: …)` sha in a local body file only when that command exits with the recorded rc (issue #3374). `make acceptance-head-flag-install` copies `scripts/acceptance_head_flag.py` onto the host script paths. Neither target commits, pushes, or edits a pull request.
+`make agent-rule-sync` compares each llgenie profile's `AGENTS.md` with the repository file and each `SOUL.md` with `agents/<profile>/SOUL.md` (issue #3377). `APPLY=1` writes those two files. A soul copy that would drop a live line is refused. Skill files are left alone.
 
 `make sync-agent-profile` (`scripts/agent_profile_sync.py`, stdlib only) writes each file the tree
 carries into the profile's home and **reads every one back**, the write-then-verify shape

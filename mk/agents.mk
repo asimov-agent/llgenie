@@ -41,6 +41,9 @@ tester-fold-live: ## Enumerate a described live host-agent lane's files against 
 profile-drift-alarm: ## The SCHEDULED caller for #928: run on a host with live profiles, file ONE issue on drift (exit 2 = could not compare, 3 = drift)
 	@python3 scripts/profile_drift_alarm.py --file-issue
 
+agent-rule-sync: ## Dry-run: compare each llgenie profile AGENTS.md with the repository file and each SOUL.md with agents/<profile>/SOUL.md (issue #3377). APPLY=1 copies AGENTS.md and a soul that would not drop a live line. Does not touch skills and does not pass --force.
+	@python3 scripts/agent_rule_sync.py $(if $(filter 1,$(APPLY)),--apply,) $(if $(ROOT),--root "$(ROOT)",) $(if $(DEST),--dest "$(DEST)",)
+
 check-cron-drift: ## Fail when a live planner cron prompt diverges from its versioned copy under agents/llgenie-planner/prompts/, or when a checked sweeper is paused; checks EVERY CRON_JOBS row — auto-approve-merge db0a3e1a3d7c, auto-rebase-resolve 71c5192ebdba, fleet-sync-tick 79ab6036c411 (3 jobs at #3453; third added by #3363), never a hand-kept allowlist (issue #2359, #3361, #3363, #3372) — host-only: a CI runner has no live jobs.json; exit 0 all identical and enabled, 1 drift or paused, 2 a read/missing failure (LIVE=; ROOT=), HOST-ONLY
 	@python3 scripts/check_cron_drift.py $(if $(LIVE),--live "$(LIVE)",) $(if $(ROOT),--root "$(ROOT)",)
 

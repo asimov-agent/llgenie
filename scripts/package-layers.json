@@ -150,6 +150,7 @@
       "seed_profile_hermes_env",
       "agent_model_pin",
       "agent_profile_sync",
+      "agent_rule_sync",
       "agent_shell_keys_check",
       "architecture_bot",
       "arm_auto_merge",
