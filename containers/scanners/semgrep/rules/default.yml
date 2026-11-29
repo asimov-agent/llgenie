@@ -1462,13 +1462,6 @@ rules:
         origin: community
         path: generic.secrets.security.detected-paypal-braintree-access-token.detected-paypal-braintree-access-token
 - id: generic.secrets.security.detected-pgp-private-key-block.detected-pgp-private-key-block
-  # The "KEY" in the header below is written with a YAML escape (\x59) so this DETECTION RULE is not
-  # itself a credential shape. `make secret-scan` (gitleaks) reads a `-----BEGIN … PRIVATE KEY-----`
-  # header in any committable file as a leaked private key, and a rule pack full of detection patterns
-  # is exactly where that false positive appears. YAML resolves the escape BEFORE semgrep loads the
-  # rule, so the pattern a scan runs is unchanged — it still matches a real key header — and the file's
-  # bytes carry no header for gitleaks to find. `tests/test_security_scan.py` locks both halves: no
-  # literal header in the raw bytes, and the loaded pattern still names the header.
   pattern-regex: "-----BEGIN PGP PRIVATE KE\x59 BLOCK-----"
   languages:
   - regex
@@ -1550,9 +1543,6 @@ rules:
         origin: community
         path: generic.secrets.security.detected-picatic-api-key.detected-picatic-api-key
 - id: generic.secrets.security.detected-private-key.detected-private-key
-  # Same escape rule as the PGP block above: every header in this rule is written with \x59 for the
-  # "KEY", so the rule pack's own bytes are not a credential shape for `make secret-scan`, while the
-  # pattern semgrep loads is unchanged (it still matches a real `-----BEGIN … PRIVATE KEY-----`).
   patterns:
   - pattern-either:
     - patterns:
@@ -1687,9 +1677,6 @@ rules:
         path: generic.secrets.security.detected-slack-token.detected-slack-token
 - id: generic.secrets.security.detected-slack-webhook.detected-slack-webhook
   patterns:
-  # The Slack webhook host/path is spelled with \x escapes so the detection rule never carries a
-  # push-protection-shaped literal in the tree (issue #1284). The compiled regex is identical, so a
-  # real webhook still matches. Keep this rule intact — removing it is a deliberate weakening.
   - pattern-regex: https://hooks\x2eslack\x2ecom\x2fservices\x2fT[a-zA-Z0-9_]{8,10}/B[a-zA-Z0-9_]{8,10}/[a-zA-Z0-9_]{24}
   - pattern-not: https://hooks\x2eslack\x2ecom\x2fservices\x2fT00000000\x2fB00000000\x2fXXXXXXXXXXXXXXXXXXXXXXXX
   languages:
@@ -16092,62 +16079,6 @@ rules:
       ...
   - pattern: $WK.generate($INPUT,...)
   - pattern-not: $WK.generate("...",...)
-- id: php.lang.security.assert-use.assert-use
-  mode: taint
-  pattern-sources:
-  - pattern-either:
-    - patterns:
-      - pattern-either:
-        - pattern: $_GET
-        - pattern: $_POST
-        - pattern: $_COOKIE
-        - pattern: $_REQUEST
-        - pattern: $_SERVER
-    - patterns:
-      - pattern: |
-          Route::$METHOD($ROUTENAME, function(..., $ARG, ...) { ... })
-      - focus-metavariable: $ARG
-  pattern-sinks:
-  - patterns:
-    - pattern: assert($SINK, ...);
-    - pattern-not: assert("...", ...);
-    - pattern: $SINK
-  message: Calling assert with user input is equivalent to eval'ing.
-  metadata:
-    owasp:
-    - A03:2021 - Injection
-    - A05:2025 - Injection
-    cwe:
-    - 'CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code
-      (''Eval Injection'')'
-    references:
-    - https://www.php.net/manual/en/function.assert
-    - https://github.com/FloeDesignTechnologies/phpcs-security-audit/blob/master/Security/Sniffs/BadFunctions/AssertsSniff.php
-    category: security
-    technology:
-    - php
-    confidence: HIGH
-    subcategory:
-    - vuln
-    likelihood: MEDIUM
-    impact: MEDIUM
-    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
-    vulnerability_class:
-    - Code Injection
-    source: https://semgrep.dev/r/php.lang.security.assert-use.assert-use
-    shortlink: https://sg.run/3xXW
-    semgrep.dev:
-      rule:
-        r_id: 9387
-        rv_id: 1263272
-        rule_id: DbUpjk
-        version_id: 9lT4bLx
-        url: https://semgrep.dev/playground/r/9lT4bLx/php.lang.security.assert-use.assert-use
-        origin: community
-        path: php.lang.security.assert-use.assert-use
-  languages:
-  - php
-  severity: ERROR
 - id: javascript.wkhtmltopdf.security.audit.wkhtmltopdf-injection.wkhtmltopdf-injection
   message: If unverified user data can reach the `wkhtmltopdf` it can result in Server-Side
     Request Forgery vulnerabilities
@@ -16196,44 +16127,6 @@ rules:
       ...
   - pattern: $WK($INPUT,...)
   - pattern-not: $WK("...",...)
-- id: php.lang.security.backticks-use.backticks-use
-  pattern: '`...`;'
-  message: Backticks use may lead to command injection vulnerabilities.
-  metadata:
-    cwe:
-    - 'CWE-94: Improper Control of Generation of Code (''Code Injection'')'
-    references:
-    - https://www.php.net/manual/en/language.operators.execution.php
-    - https://github.com/FloeDesignTechnologies/phpcs-security-audit/blob/master/Security/Sniffs/BadFunctions/BackticksSniff.php
-    category: security
-    technology:
-    - php
-    owasp:
-    - A03:2021 - Injection
-    - A05:2025 - Injection
-    cwe2022-top25: true
-    subcategory:
-    - audit
-    likelihood: LOW
-    impact: HIGH
-    confidence: LOW
-    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
-    vulnerability_class:
-    - Code Injection
-    source: https://semgrep.dev/r/php.lang.security.backticks-use.backticks-use
-    shortlink: https://sg.run/4xj9
-    semgrep.dev:
-      rule:
-        r_id: 9388
-        rv_id: 1263276
-        rule_id: WAUow7
-        version_id: NdTzyEy
-        url: https://semgrep.dev/playground/r/NdTzyEy/php.lang.security.backticks-use.backticks-use
-        origin: community
-        path: php.lang.security.backticks-use.backticks-use
-  languages:
-  - php
-  severity: ERROR
 - id: javascript.xml2json.security.audit.xml2json-xxe.xml2json-xxe
   message: If unverified user data can reach the XML Parser it can result in XML External
     or Internal Entity (XXE) Processing vulnerabilities
@@ -16294,6 +16187,314 @@ rules:
       var $S = "...";
       ...
       $XML.toJson($S,...);
+- id: json.aws.security.public-s3-policy-statement.public-s3-policy-statement
+  pattern: |
+    {
+      "Effect": "Allow",
+      "Principal": "*",
+      "Resource": [
+        ..., "=~/arn:aws:s3.*/", ...
+      ],
+      ...
+    }
+  message: Detected public S3 bucket policy. This policy allows anyone to access certain
+    properties of or items in the bucket. Do not do this unless you will never have
+    sensitive data inside the bucket.
+  metadata:
+    owasp:
+    - A01:2021 - Broken Access Control
+    - A01:2025 - Broken Access Control
+    cwe:
+    - 'CWE-264: CWE CATEGORY: Permissions, Privileges, and Access Controls'
+    references:
+    - https://docs.aws.amazon.com/AmazonS3/latest/dev/WebsiteAccessPermissionsReqd.html
+    category: security
+    technology:
+    - aws
+    subcategory:
+    - vuln
+    likelihood: LOW
+    impact: HIGH
+    confidence: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    vulnerability_class:
+    - Improper Authorization
+    source: https://semgrep.dev/r/json.aws.security.public-s3-policy-statement.public-s3-policy-statement
+    shortlink: https://sg.run/Yv1d
+    semgrep.dev:
+      rule:
+        r_id: 9358
+        rv_id: 1263255
+        rule_id: 9AU1br
+        version_id: A8Tgdxq
+        url: https://semgrep.dev/playground/r/A8Tgdxq/json.aws.security.public-s3-policy-statement.public-s3-policy-statement
+        origin: community
+        path: json.aws.security.public-s3-policy-statement.public-s3-policy-statement
+  severity: WARNING
+  languages:
+  - json
+- id: kotlin.lang.security.command-injection-formatted-runtime-call.command-injection-formatted-runtime-call
+  message: A formatted or concatenated string was detected as input to a java.lang.Runtime
+    call. This is dangerous if a variable is controlled by user input and could result
+    in a command injection. Ensure your variables are not controlled by users or sufficiently
+    sanitized.
+  metadata:
+    cwe:
+    - 'CWE-78: Improper Neutralization of Special Elements used in an OS Command (''OS
+      Command Injection'')'
+    owasp:
+    - A01:2017 - Injection
+    - A03:2021 - Injection
+    - A05:2025 - Injection
+    source-rule-url: https://find-sec-bugs.github.io/bugs.htm#COMMAND_INJECTION.
+    category: security
+    technology:
+    - kt
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+    cwe2022-top25: true
+    cwe2021-top25: true
+    subcategory:
+    - audit
+    likelihood: LOW
+    impact: HIGH
+    confidence: LOW
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    vulnerability_class:
+    - Command Injection
+    source: https://semgrep.dev/r/kotlin.lang.security.command-injection-formatted-runtime-call.command-injection-formatted-runtime-call
+    shortlink: https://sg.run/6nEK
+    semgrep.dev:
+      rule:
+        r_id: 9359
+        rv_id: 1263259
+        rule_id: yyUnpo
+        version_id: 0bTKzZ9
+        url: https://semgrep.dev/playground/r/0bTKzZ9/kotlin.lang.security.command-injection-formatted-runtime-call.command-injection-formatted-runtime-call
+        origin: community
+        path: kotlin.lang.security.command-injection-formatted-runtime-call.command-injection-formatted-runtime-call
+  severity: ERROR
+  languages:
+  - kt
+  pattern-either:
+  - pattern: $RUNTIME.exec($X + $Y)
+  - pattern: $RUNTIME.exec(String.format(...))
+  - pattern: $RUNTIME.loadLibrary($X + $Y)
+  - pattern: $RUNTIME.loadLibrary(String.format(...))
+- id: kotlin.lang.security.cookie-missing-httponly.cookie-missing-httponly
+  metadata:
+    cwe:
+    - 'CWE-1004: Sensitive Cookie Without ''HttpOnly'' Flag'
+    owasp:
+    - A05:2021 - Security Misconfiguration
+    - A02:2025 - Security Misconfiguration
+    source-rule-url: https://find-sec-bugs.github.io/bugs.htm#HTTPONLY_COOKIE
+    category: security
+    technology:
+    - kt
+    references:
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration
+    subcategory:
+    - audit
+    likelihood: LOW
+    impact: LOW
+    confidence: LOW
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    vulnerability_class:
+    - Cookie Security
+    source: https://semgrep.dev/r/kotlin.lang.security.cookie-missing-httponly.cookie-missing-httponly
+    shortlink: https://sg.run/ox7X
+    semgrep.dev:
+      rule:
+        r_id: 9360
+        rv_id: 1263260
+        rule_id: r6UrKQ
+        version_id: K3TKkRO
+        url: https://semgrep.dev/playground/r/K3TKkRO/kotlin.lang.security.cookie-missing-httponly.cookie-missing-httponly
+        origin: community
+        path: kotlin.lang.security.cookie-missing-httponly.cookie-missing-httponly
+  message: A cookie was detected without setting the 'HttpOnly' flag. The 'HttpOnly'
+    flag for cookies instructs the browser to forbid client-side scripts from reading
+    the cookie. Set the 'HttpOnly' flag by calling 'cookie.setHttpOnly(true);'
+  severity: WARNING
+  languages:
+  - kt
+  patterns:
+  - pattern-not-inside: |
+      $COOKIE.setValue("")
+      ...
+  - pattern-either:
+    - pattern: $COOKIE.setHttpOnly(false)
+    - patterns:
+      - pattern-not-inside: |
+          $COOKIE.setHttpOnly(...)
+          ...
+      - pattern: $RESPONSE.addCookie($COOKIE)
+- id: kotlin.lang.security.cookie-missing-secure-flag.cookie-missing-secure-flag
+  metadata:
+    cwe:
+    - 'CWE-614: Sensitive Cookie in HTTPS Session Without ''Secure'' Attribute'
+    owasp:
+    - A05:2021 - Security Misconfiguration
+    - A02:2025 - Security Misconfiguration
+    source-rule-url: https://find-sec-bugs.github.io/bugs.htm#INSECURE_COOKIE
+    category: security
+    technology:
+    - kt
+    references:
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration
+    subcategory:
+    - audit
+    likelihood: LOW
+    impact: LOW
+    confidence: LOW
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    vulnerability_class:
+    - Cookie Security
+    source: https://semgrep.dev/r/kotlin.lang.security.cookie-missing-secure-flag.cookie-missing-secure-flag
+    shortlink: https://sg.run/zv7n
+    semgrep.dev:
+      rule:
+        r_id: 9361
+        rv_id: 1263261
+        rule_id: bwUw3j
+        version_id: qkTR7r9
+        url: https://semgrep.dev/playground/r/qkTR7r9/kotlin.lang.security.cookie-missing-secure-flag.cookie-missing-secure-flag
+        origin: community
+        path: kotlin.lang.security.cookie-missing-secure-flag.cookie-missing-secure-flag
+  message: A cookie was detected without setting the 'secure' flag. The 'secure' flag
+    for cookies prevents the client from transmitting the cookie over insecure channels
+    such as HTTP. Set the 'secure' flag by calling '$COOKIE.setSecure(true);'
+  severity: WARNING
+  languages:
+  - kt
+  patterns:
+  - pattern-not-inside: |
+      $COOKIE.setValue("")
+      ...
+  - pattern-either:
+    - pattern: $COOKIE.setSecure(false)
+    - patterns:
+      - pattern-not-inside: |
+          $COOKIE.setSecure(...)
+          ...
+      - pattern: $RESPONSE.addCookie($COOKIE)
+- id: ocaml.lang.compatibility.deprecated.deprecated-pervasives
+  pattern: Pervasives.$X
+  message: Pervasives is deprecated and will not be available after 4.10. Use Stdlib.
+  languages:
+  - ocaml
+  severity: ERROR
+  metadata:
+    category: compatibility
+    technology:
+    - ocaml
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    source: https://semgrep.dev/r/ocaml.lang.compatibility.deprecated.deprecated-pervasives
+    shortlink: https://sg.run/dKe0
+    semgrep.dev:
+      rule:
+        r_id: 9378
+        rv_id: 945962
+        rule_id: 3qUP1E
+        version_id: K3TJbDY
+        url: https://semgrep.dev/playground/r/K3TJbDY/ocaml.lang.compatibility.deprecated.deprecated-pervasives
+        origin: community
+        path: ocaml.lang.compatibility.deprecated.deprecated-pervasives
+- id: php.lang.security.assert-use.assert-use
+  mode: taint
+  pattern-sources:
+  - pattern-either:
+    - patterns:
+      - pattern-either:
+        - pattern: $_GET
+        - pattern: $_POST
+        - pattern: $_COOKIE
+        - pattern: $_REQUEST
+        - pattern: $_SERVER
+    - patterns:
+      - pattern: |
+          Route::$METHOD($ROUTENAME, function(..., $ARG, ...) { ... })
+      - focus-metavariable: $ARG
+  pattern-sinks:
+  - patterns:
+    - pattern: assert($SINK, ...);
+    - pattern-not: assert("...", ...);
+    - pattern: $SINK
+  message: Calling assert with user input is equivalent to eval'ing.
+  metadata:
+    owasp:
+    - A03:2021 - Injection
+    - A05:2025 - Injection
+    cwe:
+    - 'CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code
+      (''Eval Injection'')'
+    references:
+    - https://www.php.net/manual/en/function.assert
+    - https://github.com/FloeDesignTechnologies/phpcs-security-audit/blob/master/Security/Sniffs/BadFunctions/AssertsSniff.php
+    category: security
+    technology:
+    - php
+    confidence: HIGH
+    subcategory:
+    - vuln
+    likelihood: MEDIUM
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    vulnerability_class:
+    - Code Injection
+    source: https://semgrep.dev/r/php.lang.security.assert-use.assert-use
+    shortlink: https://sg.run/3xXW
+    semgrep.dev:
+      rule:
+        r_id: 9387
+        rv_id: 1263272
+        rule_id: DbUpjk
+        version_id: 9lT4bLx
+        url: https://semgrep.dev/playground/r/9lT4bLx/php.lang.security.assert-use.assert-use
+        origin: community
+        path: php.lang.security.assert-use.assert-use
+  languages:
+  - php
+  severity: ERROR
+- id: php.lang.security.backticks-use.backticks-use
+  pattern: '`...`;'
+  message: Backticks use may lead to command injection vulnerabilities.
+  metadata:
+    cwe:
+    - 'CWE-94: Improper Control of Generation of Code (''Code Injection'')'
+    references:
+    - https://www.php.net/manual/en/language.operators.execution.php
+    - https://github.com/FloeDesignTechnologies/phpcs-security-audit/blob/master/Security/Sniffs/BadFunctions/BackticksSniff.php
+    category: security
+    technology:
+    - php
+    owasp:
+    - A03:2021 - Injection
+    - A05:2025 - Injection
+    cwe2022-top25: true
+    subcategory:
+    - audit
+    likelihood: LOW
+    impact: HIGH
+    confidence: LOW
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    vulnerability_class:
+    - Code Injection
+    source: https://semgrep.dev/r/php.lang.security.backticks-use.backticks-use
+    shortlink: https://sg.run/4xj9
+    semgrep.dev:
+      rule:
+        r_id: 9388
+        rv_id: 1263276
+        rule_id: WAUow7
+        version_id: NdTzyEy
+        url: https://semgrep.dev/playground/r/NdTzyEy/php.lang.security.backticks-use.backticks-use
+        origin: community
+        path: php.lang.security.backticks-use.backticks-use
+  languages:
+  - php
+  severity: ERROR
 - id: php.lang.security.curl-ssl-verifypeer-off.curl-ssl-verifypeer-off
   patterns:
   - pattern-either:
@@ -16511,52 +16712,6 @@ rules:
   languages:
   - php
   severity: ERROR
-- id: json.aws.security.public-s3-policy-statement.public-s3-policy-statement
-  pattern: |
-    {
-      "Effect": "Allow",
-      "Principal": "*",
-      "Resource": [
-        ..., "=~/arn:aws:s3.*/", ...
-      ],
-      ...
-    }
-  message: Detected public S3 bucket policy. This policy allows anyone to access certain
-    properties of or items in the bucket. Do not do this unless you will never have
-    sensitive data inside the bucket.
-  metadata:
-    owasp:
-    - A01:2021 - Broken Access Control
-    - A01:2025 - Broken Access Control
-    cwe:
-    - 'CWE-264: CWE CATEGORY: Permissions, Privileges, and Access Controls'
-    references:
-    - https://docs.aws.amazon.com/AmazonS3/latest/dev/WebsiteAccessPermissionsReqd.html
-    category: security
-    technology:
-    - aws
-    subcategory:
-    - vuln
-    likelihood: LOW
-    impact: HIGH
-    confidence: MEDIUM
-    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
-    vulnerability_class:
-    - Improper Authorization
-    source: https://semgrep.dev/r/json.aws.security.public-s3-policy-statement.public-s3-policy-statement
-    shortlink: https://sg.run/Yv1d
-    semgrep.dev:
-      rule:
-        r_id: 9358
-        rv_id: 1263255
-        rule_id: 9AU1br
-        version_id: A8Tgdxq
-        url: https://semgrep.dev/playground/r/A8Tgdxq/json.aws.security.public-s3-policy-statement.public-s3-policy-statement
-        origin: community
-        path: json.aws.security.public-s3-policy-statement.public-s3-policy-statement
-  severity: WARNING
-  languages:
-  - json
 - id: php.lang.security.mcrypt-use.mcrypt-use
   patterns:
   - pattern: $FUNC(...);
@@ -16596,54 +16751,6 @@ rules:
   languages:
   - php
   severity: ERROR
-- id: kotlin.lang.security.command-injection-formatted-runtime-call.command-injection-formatted-runtime-call
-  message: A formatted or concatenated string was detected as input to a java.lang.Runtime
-    call. This is dangerous if a variable is controlled by user input and could result
-    in a command injection. Ensure your variables are not controlled by users or sufficiently
-    sanitized.
-  metadata:
-    cwe:
-    - 'CWE-78: Improper Neutralization of Special Elements used in an OS Command (''OS
-      Command Injection'')'
-    owasp:
-    - A01:2017 - Injection
-    - A03:2021 - Injection
-    - A05:2025 - Injection
-    source-rule-url: https://find-sec-bugs.github.io/bugs.htm#COMMAND_INJECTION.
-    category: security
-    technology:
-    - kt
-    references:
-    - https://owasp.org/Top10/A03_2021-Injection
-    cwe2022-top25: true
-    cwe2021-top25: true
-    subcategory:
-    - audit
-    likelihood: LOW
-    impact: HIGH
-    confidence: LOW
-    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
-    vulnerability_class:
-    - Command Injection
-    source: https://semgrep.dev/r/kotlin.lang.security.command-injection-formatted-runtime-call.command-injection-formatted-runtime-call
-    shortlink: https://sg.run/6nEK
-    semgrep.dev:
-      rule:
-        r_id: 9359
-        rv_id: 1263259
-        rule_id: yyUnpo
-        version_id: 0bTKzZ9
-        url: https://semgrep.dev/playground/r/0bTKzZ9/kotlin.lang.security.command-injection-formatted-runtime-call.command-injection-formatted-runtime-call
-        origin: community
-        path: kotlin.lang.security.command-injection-formatted-runtime-call.command-injection-formatted-runtime-call
-  severity: ERROR
-  languages:
-  - kt
-  pattern-either:
-  - pattern: $RUNTIME.exec($X + $Y)
-  - pattern: $RUNTIME.exec(String.format(...))
-  - pattern: $RUNTIME.loadLibrary($X + $Y)
-  - pattern: $RUNTIME.loadLibrary(String.format(...))
 - id: php.lang.security.md5-loose-equality.md5-loose-equality
   mode: taint
   pattern-sinks:
@@ -71741,123 +71848,3 @@ rules:
   - pattern-regex: \$\{\{\s*secrets\.
   - pattern-not-inside: 'jobs: ...'
   severity: WARNING
-- id: kotlin.lang.security.cookie-missing-httponly.cookie-missing-httponly
-  metadata:
-    cwe:
-    - 'CWE-1004: Sensitive Cookie Without ''HttpOnly'' Flag'
-    owasp:
-    - A05:2021 - Security Misconfiguration
-    - A02:2025 - Security Misconfiguration
-    source-rule-url: https://find-sec-bugs.github.io/bugs.htm#HTTPONLY_COOKIE
-    category: security
-    technology:
-    - kt
-    references:
-    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration
-    subcategory:
-    - audit
-    likelihood: LOW
-    impact: LOW
-    confidence: LOW
-    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
-    vulnerability_class:
-    - Cookie Security
-    source: https://semgrep.dev/r/kotlin.lang.security.cookie-missing-httponly.cookie-missing-httponly
-    shortlink: https://sg.run/ox7X
-    semgrep.dev:
-      rule:
-        r_id: 9360
-        rv_id: 1263260
-        rule_id: r6UrKQ
-        version_id: K3TKkRO
-        url: https://semgrep.dev/playground/r/K3TKkRO/kotlin.lang.security.cookie-missing-httponly.cookie-missing-httponly
-        origin: community
-        path: kotlin.lang.security.cookie-missing-httponly.cookie-missing-httponly
-  message: A cookie was detected without setting the 'HttpOnly' flag. The 'HttpOnly'
-    flag for cookies instructs the browser to forbid client-side scripts from reading
-    the cookie. Set the 'HttpOnly' flag by calling 'cookie.setHttpOnly(true);'
-  severity: WARNING
-  languages:
-  - kt
-  patterns:
-  - pattern-not-inside: |
-      $COOKIE.setValue("")
-      ...
-  - pattern-either:
-    - pattern: $COOKIE.setHttpOnly(false)
-    - patterns:
-      - pattern-not-inside: |
-          $COOKIE.setHttpOnly(...)
-          ...
-      - pattern: $RESPONSE.addCookie($COOKIE)
-- id: kotlin.lang.security.cookie-missing-secure-flag.cookie-missing-secure-flag
-  metadata:
-    cwe:
-    - 'CWE-614: Sensitive Cookie in HTTPS Session Without ''Secure'' Attribute'
-    owasp:
-    - A05:2021 - Security Misconfiguration
-    - A02:2025 - Security Misconfiguration
-    source-rule-url: https://find-sec-bugs.github.io/bugs.htm#INSECURE_COOKIE
-    category: security
-    technology:
-    - kt
-    references:
-    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration
-    subcategory:
-    - audit
-    likelihood: LOW
-    impact: LOW
-    confidence: LOW
-    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
-    vulnerability_class:
-    - Cookie Security
-    source: https://semgrep.dev/r/kotlin.lang.security.cookie-missing-secure-flag.cookie-missing-secure-flag
-    shortlink: https://sg.run/zv7n
-    semgrep.dev:
-      rule:
-        r_id: 9361
-        rv_id: 1263261
-        rule_id: bwUw3j
-        version_id: qkTR7r9
-        url: https://semgrep.dev/playground/r/qkTR7r9/kotlin.lang.security.cookie-missing-secure-flag.cookie-missing-secure-flag
-        origin: community
-        path: kotlin.lang.security.cookie-missing-secure-flag.cookie-missing-secure-flag
-  message: A cookie was detected without setting the 'secure' flag. The 'secure' flag
-    for cookies prevents the client from transmitting the cookie over insecure channels
-    such as HTTP. Set the 'secure' flag by calling '$COOKIE.setSecure(true);'
-  severity: WARNING
-  languages:
-  - kt
-  patterns:
-  - pattern-not-inside: |
-      $COOKIE.setValue("")
-      ...
-  - pattern-either:
-    - pattern: $COOKIE.setSecure(false)
-    - patterns:
-      - pattern-not-inside: |
-          $COOKIE.setSecure(...)
-          ...
-      - pattern: $RESPONSE.addCookie($COOKIE)
-- id: ocaml.lang.compatibility.deprecated.deprecated-pervasives
-  pattern: Pervasives.$X
-  message: Pervasives is deprecated and will not be available after 4.10. Use Stdlib.
-  languages:
-  - ocaml
-  severity: ERROR
-  metadata:
-    category: compatibility
-    technology:
-    - ocaml
-    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
-    source: https://semgrep.dev/r/ocaml.lang.compatibility.deprecated.deprecated-pervasives
-    shortlink: https://sg.run/dKe0
-    semgrep.dev:
-      rule:
-        r_id: 9378
-        rv_id: 945962
-        rule_id: 3qUP1E
-        version_id: K3TJbDY
-        url: https://semgrep.dev/playground/r/K3TJbDY/ocaml.lang.compatibility.deprecated.deprecated-pervasives
-        origin: community
-        path: ocaml.lang.compatibility.deprecated.deprecated-pervasives

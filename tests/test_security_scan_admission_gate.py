@@ -37,6 +37,10 @@ def _check_at(tmp_path, monkeypatch, captured: str, today: _dt.date) -> tuple[in
     fake = tmp_path / "digests.json"
     fake.write_text(json.dumps(recorded, indent=2) + "\n", encoding="utf-8")
     monkeypatch.setattr(ss, "DIGESTS", fake)
+    # #3295: the refresh-attempt record is a sibling of the digests file; isolate it too,
+    # otherwise a doctored 2026-11-08 pack inherits the real repo's recorded 2026-11-15
+    # capture and the unlanded-attempt gate rightly reds a case meant to be fresh.
+    monkeypatch.setattr(ss, "REFRESH_ATTEMPTS", tmp_path / "refresh-attempts.json")
 
     class FrozenDate(_dt.date):
         @classmethod

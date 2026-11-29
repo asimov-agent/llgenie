@@ -1,0 +1,10 @@
+{
+  "attempts": [
+    {"attempted_at": "2026-11-15", "rules_sha": "38d0935ccd57d19884d307859433939cefc9492ac71d0ddeed863e289bf04312", "run_id": "43721534263"},
+    {
+      "attempted_at": "2026-11-29",
+      "rules_sha": "801eaa526c37df1586d8336267542823956fac7805e5ed287e33637c4f72ef9c",
+      "run_id": "manual"
+    }
+  ]
+}
