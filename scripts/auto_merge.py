@@ -339,6 +339,73 @@ def _workflow_file(gh: str, repo: str, row: dict, cache: dict) -> str:
     return cache[run_id]
 
 
+def deciding_run(gh: str, repo: str, head_sha: str, run_id: str = "") -> str:
+    """The id of a concluded-green run that measured `head_sha`, or "" when none can be cited.
+
+    Issue #3174: `.github/workflows/auto-merge.yml` is a `workflow_run` job on `main`, so its
+    `GITHUB_RUN_ID` names the APPROVING job's own run at the base commit — never the CI run that
+    judged the PR head. Only an id forwarded from the triggering CI completion (`DECIDING_RUN_ID`)
+    or a concluded-success run resolved at this head may be called the deciding run. An id that
+    fails verification is not cited at all: no run claim is better than a false one.
+    """
+    head = (head_sha or "").strip().lower()
+    if not head:
+        return ""
+    given = (run_id or os.environ.get("DECIDING_RUN_ID") or "").strip()
+    if given:
+        try:
+            out = _gh(gh, ["api", f"repos/{repo}/actions/runs/{given}",
+                           "--jq", "{head_sha: .head_sha, status: .status, "
+                                   "conclusion: .conclusion, event: .event}"])
+            info = json.loads(out or "{}")
+        except (SystemExit, json.JSONDecodeError) as exc:
+            print(f"[auto-merge] cannot verify deciding run {given} at {head[:8]}: {exc}",
+                  file=sys.stderr)
+            return ""
+        if not isinstance(info, dict):
+            return ""
+        why = ""
+        if str(info.get("head_sha") or "").strip().lower() != head:
+            why = f"it measured {str(info.get('head_sha') or 'none')[:12]}, not {head[:8]}"
+        elif str(info.get("status") or "").lower() != "completed":
+            why = f"its status is {info.get('status') or 'none'}"
+        elif str(info.get("conclusion") or "").lower() != "success":
+            why = f"it concluded {info.get('conclusion') or 'none'}"
+        if why:
+            print(f"[auto-merge] refusing to cite run {given} as the deciding run: {why} (#3174)",
+                  file=sys.stderr)
+            return ""
+        return given
+    # No forwarded id (scheduled recheck / local invocation): resolve the newest concluded-success
+    # pull_request run at this head, as #2035 does for a bot verdict's run= slot. Never invent one.
+    try:
+        out = _gh(gh, ["api",
+                       f"repos/{repo}/actions/runs?head_sha={head}&event=pull_request&per_page=100",
+                       "--jq", "[.workflow_runs[] | {id: .id, head_sha: .head_sha, "
+                               "status: .status, conclusion: .conclusion}]"])
+        runs = json.loads(out or "[]")
+    except (SystemExit, json.JSONDecodeError) as exc:
+        print(f"[auto-merge] cannot resolve a deciding run at {head[:8]}: {exc}", file=sys.stderr)
+        return ""
+    if not isinstance(runs, list):
+        return ""
+    for row in runs:
+        row = row if isinstance(row, dict) else {}
+        ident = str(row.get("id") or "").strip()
+        if (ident.isdigit()
+                and str(row.get("head_sha") or "").strip().lower() == head
+                and str(row.get("status") or "").lower() == "completed"
+                and str(row.get("conclusion") or "").lower() == "success"):
+            return ident
+    return ""
+
+
+def _run_actor(ident: str) -> str:
+    """How a citable record names a verified deciding run — or says honestly that there is none."""
+    return (f"run `{ident}`" if ident else
+            "a local invocation or scheduled recheck with no single deciding CI run (issue #3174)")
+
+
 def no_concluded_green(gh: str, repo: str, sha: str) -> "str | None":
     """A reason when the head has NO concluded green Actions run at it, else None.
 
@@ -518,25 +585,27 @@ def token_login(gh: str, token: str = "") -> str:
 
 
 def approve(gh: str, repo: str, pr: int, head_sha: str, token: str = "") -> str:
-    """Approve a green review-blocked PR, naming the run id and head sha it judged (issue #1619).
+    """Approve a green review-blocked PR, naming the run id and head sha it judged (#1619, #3174).
 
     The #1273 standard: a citable verdict names the run id AND the head sha it judged, so a reader or
     auditor can re-fetch the evidence from the review body alone. Before #1619 the approval body was
-    generic text (\"the run is green…\"), which a board-sweep showed left 5 merged PRs without a re-fetchable
-    verdict (#1210/#1247/#1259/#1294/#1555). The body now interpolates both fields, mirroring the rule-14
-    merge announcement: `head_sha` is the tree being approved, `GITHUB_RUN_ID` the CI run deciding it.
+    generic text; #3174 found the filled-in id was the auto-merge job's OWN run at the BASE, so the
+    id now comes only from `deciding_run()` — a green run verified at the tree being approved.
     """
     if not (head_sha or "").strip():
         print(f"[auto-merge] PR #{pr}: NOT approving — no head sha was supplied, so the review could not "
               f"say which tree was judged (a citable approval needs a head sha, #1619)", file=sys.stderr)
         return ""
-    run_id = os.environ.get("GITHUB_RUN_ID")
-    actor = f"run `{run_id}`" if run_id else "a local invocation (`make auto-merge`, no `GITHUB_RUN_ID`)"
+    run = deciding_run(gh, repo, head_sha)
+    actor = _run_actor(run)
+    proof = ("the deciding run concluded green at that tree and the only thing missing was a "
+             "required review, so this approval carries a citable verdict (run id + head sha, "
+             "#1273/#1619)." if run else
+             "no single deciding CI run could be verified at that tree, so this record cites no "
+             "run id rather than the approving job's own run (issue #3174).")
     body = (f"Approved by the repo's `auto-merge` job (issue #491): the tree I judged is "
-            f"`{(head_sha or '')[:40]}`, decided by {actor} — the run is green and the only thing missing "
-            "was a required review, so this approval carries a citable verdict (run id + head sha, "
-            "#1273/#1619). It merges immediately if the state becomes CLEAN; `do-not-merge` holds a PR "
-            "at any time.")
+            f"`{(head_sha or '')[:40]}`, decided by {actor} — {proof} It merges immediately if the "
+            "state becomes CLEAN; `do-not-merge` holds a PR at any time.")
     return _gh(gh, ["pr", "review", str(pr), "--repo", repo, "--approve", "--body", body], token=token)
 
 
@@ -657,11 +726,10 @@ def announce_merge(gh: str, repo: str, pr: int, head_sha: str, admin: bool = Fal
         return
     if any(marker in body for body in pr_comments(gh, repo, pr)):
         return
-    # "unknown" would be a value the merger invented: the docs advertise `make auto-merge` as a local
-    # invocation, which has no `GITHUB_RUN_ID`, and a comment claiming a run that does not exist is the same
-    # defect as a merge with no comment at all. Say which kind of run it was instead.
-    run_id = os.environ.get("GITHUB_RUN_ID")
-    actor = f"run `{run_id}`" if run_id else "a local invocation (`make auto-merge`, no `GITHUB_RUN_ID`)"
+    # #3174: `GITHUB_RUN_ID` in this workflow is the APPROVING job's own run at the BASE, not the
+    # green CI run that judged the head. Cite only a run verified at this head (or none at all).
+    run = deciding_run(gh, repo, head_sha)
+    actor = _run_actor(run)
     how = "green CI run + `mergeStateStatus: CLEAN`"
     if admin:
         how += ", merged with `--admin` because the required review cannot be self-approved"

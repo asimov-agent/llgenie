@@ -64,7 +64,8 @@ def _fake_gh(tmp_path: Path, pr: dict, issues: dict | None = None, token_login: 
              checks=None, jobs=None, merged=None, runs=None, runs_rc: int = 0,
              runs_after=None, runs_then: int = 1,
              merge_err: str | None = None, merged_after_merge_refusal: bool = False,
-             commit_messages: list | None = None, wfs: dict | None = None):
+             commit_messages: list | None = None, wfs: dict | None = None,
+             run_details: dict | None = None):
     """A `gh` answering `pr view` / `pr review` / `pr merge` / `issue view` / `api user` / permission.
 
     It records every argv (the assertion surface) and flips the PR's state through marker files, so a test
@@ -107,6 +108,9 @@ JOBS = json.loads({json.dumps(jobs or {})!r})
 # answers with an empty path: the red it belongs to is then unresolvable, which the merger reads as
 # "cannot be superseded" — so existing fixtures keep their exact old deferral behaviour.
 WFS = json.loads({json.dumps(wfs or {})!r})
+# #3174: a SINGLE run read that asks for head_sha/conclusion is the verdict-provenance check —
+# it answers the run's own head and conclusion, not the check-run workflow file used above.
+RUN_DETAILS = json.loads({json.dumps(run_details or {})!r})
 MERGED = json.loads({json.dumps(merged or [])!r})
 RUNS = json.loads({json.dumps(runs_default if runs is None else runs)!r})
 RUNS_RC = {runs_rc!r}
@@ -129,7 +133,13 @@ if len(args) >= 2 and args[0] == "api" and "/collaborators/" in args[1] and args
 if len(args) >= 2 and args[0] == "api" and "check-runs" in args[1]:
     sha = args[1].split("/commits/")[1].split("/")[0].split("?")[0] if "/commits/" in args[1] else ""
     print(json.dumps(CHECKS.get(sha, []) if isinstance(CHECKS, dict) else CHECKS)); sys.exit(0)
-if len(args) >= 2 and args[0] == "api" and args[1].startswith("repos/") and "/actions/runs/" in args[1] \\
+if len(args) >= 2 and args[0] == "api" and "/actions/runs/" in args[1] \
+        and args[1].split("/actions/runs/")[-1].isdigit() \
+        and any("head_sha" in a for a in args):
+    # #3174: the verdict-provenance read returns the cited run's OWN head and conclusion,
+    # so a run at the base cannot masquerade as the run that judged the PR head.
+    print(json.dumps(RUN_DETAILS.get(args[1].split("/actions/runs/")[-1], {{}}))); sys.exit(0)
+if len(args) >= 2 and args[0] == "api" and args[1].startswith("repos/") and "/actions/runs/" in args[1] \
         and args[1].split("/actions/runs/")[-1].isdigit():
     # #2885: the single-run read answers the workflow FILE for a check-run row (see WFS above).
     print(json.dumps(WFS.get(args[1].split("/actions/runs/")[-1], {{"name": "unknown", "path": ""}}))); sys.exit(0)
@@ -1957,9 +1967,15 @@ def test_a_merge_announces_the_run_the_sha_and_the_decision_on_the_pr(tmp_path, 
     than a silent one).
     """
 
-    # Given a green, CLEAN PR and a run id in the environment
-    monkeypatch.setenv("GITHUB_RUN_ID", "40835541562")
-    gh = _fake_gh(tmp_path, _state(), {"482": "CLOSED"})
+    # Given a green, CLEAN PR, a forwarded deciding run at that head, and the approving
+    # workflow's own run id in the environment (the pre-#3174 shape)
+    run_id = "40835541562"
+    own_run = "99999999999"
+    monkeypatch.setenv("DECIDING_RUN_ID", run_id)
+    monkeypatch.setenv("GITHUB_RUN_ID", own_run)
+    details = {run_id: {"head_sha": HEAD, "status": "completed", "conclusion": "success"},
+               own_run: {"head_sha": "a" * 40, "status": "completed", "conclusion": "success"}}
+    gh = _fake_gh(tmp_path, _state(), {"482": "CLOSED"}, run_details=details)
 
     # When  the merge runs
     rc = am.run(str(gh), "o/r", 482, HEAD)
@@ -1970,11 +1986,44 @@ def test_a_merge_announces_the_run_the_sha_and_the_decision_on_the_pr(tmp_path, 
     assert rc == 0, rc
     assert len(bodies) == 1, bodies
     body = bodies[0]
-    for needle in ("Merged by `auto-merge`", "40835541562", HEAD, "CLEAN", "rule 14"):
+    for needle in ("Merged by `auto-merge`", run_id, HEAD, "CLEAN", "rule 14"):
         assert needle in body, (needle, body)
+    assert own_run not in body, body
     merge_at = [i for i, c in enumerate(calls) if c[:2] == ["pr", "merge"]]
     comment_at = [i for i, c in enumerate(calls) if c[:2] == ["pr", "comment"]]
     assert merge_at and comment_at and comment_at[0] > merge_at[0], calls
+
+
+def test_the_announcement_never_cites_a_run_at_another_head(tmp_path, monkeypatch):
+    """#3174 negative control: the durable merge line cannot cite the approving job's base run."""
+    monkeypatch.setenv("GITHUB_RUN_ID", "99999999999")
+    monkeypatch.setenv("DECIDING_RUN_ID", "40835541562")
+    details = {"40835541562": {"head_sha": "c" * 40, "status": "completed", "conclusion": "success"},
+               "99999999999": {"head_sha": "a" * 40, "status": "completed", "conclusion": "success"}}
+    gh = _fake_gh(tmp_path, _state(), {"482": "CLOSED"}, run_details=details)
+
+    rc = am.run(str(gh), "o/r", 482, HEAD)
+
+    bodies = _announcements(tmp_path)
+    assert rc == 0, rc
+    assert len(bodies) == 1, bodies
+    assert not re.search(r"\b\d{11,}\b", bodies[0]), bodies[0]
+    assert "no single deciding CI run" in bodies[0], bodies[0]
+
+
+def test_the_recheck_announcement_resolves_a_green_run_at_the_judged_head(tmp_path, monkeypatch):
+    """No forwarded id: the recheck resolves a concluded-success run at the head, never invents one."""
+    monkeypatch.delenv("DECIDING_RUN_ID", raising=False)
+    monkeypatch.delenv("GITHUB_RUN_ID", raising=False)
+    run_id = "41536326944"
+    runs = [{"id": int(run_id), "head_sha": HEAD, "status": "completed", "conclusion": "success"}]
+    gh = _fake_gh(tmp_path, _state(), runs=runs)
+
+    am.announce_merge(str(gh), "o/r", 482, HEAD)
+
+    bodies = _announcements(tmp_path)
+    assert len(bodies) == 1, bodies
+    assert run_id in bodies[0] and HEAD in bodies[0], bodies[0]
 
 
 def test_a_refused_merge_announces_nothing(tmp_path):
@@ -2651,6 +2700,20 @@ def test_the_red_gate_is_a_make_target_and_the_approver_token_stays(tmp_path):
     assert "secrets.APPROVER_TOKEN" not in MERGE_WF
 
 
+def test_the_deciding_run_is_forwarded_and_the_job_run_is_never_cited(tmp_path):
+    """#3174: the seam is wired from the event, and no citable surface reads GITHUB_RUN_ID."""
+    # Given the workflow, the make target and the merger source
+    source = (REPO / "scripts" / "auto_merge.py").read_text()
+
+    # Then  the CI run id reaches the script and the approving job's own id never does
+    assert "DECIDING_RUN_ID: ${{ github.event.workflow_run.id }}" in MERGE_WF
+    assert "DECIDING_RUN_ID=\"$DECIDING_RUN_ID\"" in MERGE_WF
+    assert 'DECIDING_RUN_ID="$(DECIDING_RUN_ID)" python3 scripts/auto_merge.py auto-merge' in MAKEFILE
+    assert 'os.environ.get("GITHUB_RUN_ID")' not in source
+    assert 'os.environ["GITHUB_RUN_ID"]' not in source
+    assert "def deciding_run(" in source
+
+
 def test_the_auto_merge_approval_is_a_citable_verdict_run_id_and_head_sha(tmp_path, monkeypatch):
     r"""The APPROVED review body names the run id and head sha it judged (#1619, #1273).
 
@@ -2659,11 +2722,18 @@ def test_the_auto_merge_approval_is_a_citable_verdict_run_id_and_head_sha(tmp_pa
     `\b\d{11,}\b` for the run id, `\b[0-9a-f]{7,40}\b` for the head sha.
     """
 
-    # Given a review-blocked green PR, run by a CI run whose id the job can see
+    # Given a review-blocked green PR whose deciding CI run is forwarded, and the approving
+    # workflow's OWN run id in GITHUB_RUN_ID (the pre-#3174 shape, at the base head)
     import re
     run_id = "41536326942"
-    monkeypatch.setenv("GITHUB_RUN_ID", run_id)
-    gh = _fake_gh(tmp_path, _review_blocked(), {"491": "CLOSED"})
+    own_run = "99999999999"
+    monkeypatch.setenv("DECIDING_RUN_ID", run_id)
+    monkeypatch.setenv("GITHUB_RUN_ID", own_run)
+    details = {run_id: {"head_sha": HEAD, "status": "completed", "conclusion": "success",
+                        "event": "pull_request"},
+               own_run: {"head_sha": "a" * 40, "status": "completed", "conclusion": "success",
+                         "event": "workflow_run"}}
+    gh = _fake_gh(tmp_path, _review_blocked(), {"491": "CLOSED"}, run_details=details)
 
     # When  the job approves it
     rc = am.run(str(gh), "asimov-agent/llgenie", 482, HEAD, approve_when_review_required=True)
@@ -2675,8 +2745,55 @@ def test_the_auto_merge_approval_is_a_citable_verdict_run_id_and_head_sha(tmp_pa
     body = review[0][review[0].index("--body") + 1]
     assert re.search(r"\b\d{11,}\b", body), f"no run id in approval body: {body!r}"
     assert re.search(r"\b[0-9a-f]{7,40}\b", body), f"no head sha in approval body: {body!r}"
-    assert run_id in body, f"the run id is not the one that ran: {body!r}"
+    assert run_id in body, f"the cited run is not the deciding green run: {body!r}"
+    assert own_run not in body, f"the approving workflow's own base run was cited: {body!r}"
     assert HEAD in body, f"the head sha is not the one judged: {body!r}"
+
+
+def test_the_approval_never_cites_a_run_that_judged_another_head(tmp_path, monkeypatch):
+    """#3174 negative control: a run at the base head is not evidence for the PR head.
+
+    The pre-fix body cited `GITHUB_RUN_ID` — the auto-merge job's own run at the base commit.
+    With a forwarded deciding run that measured a DIFFERENT head, the only honest record is one
+    that names no run at all; a citable verdict must be re-fetchable at the judged tree.
+    """
+
+    # Given an approving workflow at the base and a forwarded run that measured a different tree
+    monkeypatch.setenv("GITHUB_RUN_ID", "99999999999")
+    monkeypatch.setenv("DECIDING_RUN_ID", "41536326943")
+    details = {"41536326943": {"head_sha": "b" * 40, "status": "completed",
+                               "conclusion": "success"},
+               "99999999999": {"head_sha": "a" * 40, "status": "completed",
+                               "conclusion": "success"}}
+    gh = _fake_gh(tmp_path, _review_blocked(), {"491": "CLOSED"}, run_details=details)
+
+    # When  the job approves it
+    rc = am.run(str(gh), "asimov-agent/llgenie", 482, HEAD, approve_when_review_required=True)
+
+    # Then  no run id is cited: both available runs judged a different tree
+    review = [c for c in _calls(tmp_path / "gh.log") if c[:2] == ["pr", "review"]]
+    assert rc == 0, rc
+    assert review, "the approval itself must still be posted"
+    body = review[0][review[0].index("--body") + 1]
+    assert not re.search(r"\b\d{11,}\b", body), f"a run at another head was cited: {body!r}"
+    assert "no single deciding CI run" in body, body
+
+
+def test_the_approval_never_cites_a_non_green_run(tmp_path, monkeypatch):
+    """#3174: `conclusion != success` is not a verdict, even at the right head."""
+    monkeypatch.setenv("GITHUB_RUN_ID", "99999999999")
+    monkeypatch.setenv("DECIDING_RUN_ID", "41536326945")
+    details = {"41536326945": {"head_sha": HEAD, "status": "completed", "conclusion": "failure"}}
+    gh = _fake_gh(tmp_path, _review_blocked(), {"491": "CLOSED"}, run_details=details)
+
+    rc = am.run(str(gh), "asimov-agent/llgenie", 482, HEAD, approve_when_review_required=True)
+
+    review = [c for c in _calls(tmp_path / "gh.log") if c[:2] == ["pr", "review"]]
+    assert rc == 0, rc
+    assert review
+    body = review[0][review[0].index("--body") + 1]
+    assert "41536326945" not in body and "99999999999" not in body, body
+    assert "no single deciding CI run" in body, body
 
 
 def test_the_auto_merge_approval_refuses_to_post_without_a_head_sha(tmp_path, monkeypatch):
