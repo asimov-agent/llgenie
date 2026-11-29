@@ -31,6 +31,8 @@ from conftest import ci_unit_expanded, makefiles_text  # noqa: E402  (include-re
 import os  # noqa: E402
 import re  # noqa: E402
 import subprocess  # noqa: E402
+from contextlib import redirect_stdout  # noqa: E402
+from io import StringIO  # noqa: E402
 
 CI = REPO / ".github" / "workflows" / "ci.yml"
 
@@ -470,3 +472,111 @@ def test_a_body_that_dropped_the_fallback_log_line_loses_visibility(tmp_path):
     out, calls = _run_step(planted, "", "workflow_dispatch", tmp_path)
     assert "BASE=origin/main" in _scope_call(calls), calls
     assert "No github.base_ref" not in out, out
+
+
+# ---- one published verdict per gate (issue #3354) -----------------------------
+
+SCOPE_YML = REPO / ".github" / "workflows" / "scope.yml"
+
+
+def _yaml_gates(text):
+    """The `make check-*` steps scope.yml actually runs, derived from the FILE, never hand-kept."""
+    return set(re.findall(r"^\s+- name: make (check-[a-z0-9-]+)", text, re.M))
+
+
+def _published_gates(text):
+    """The gate= lines the publish step writes into its results file."""
+    return set(re.findall(r"printf '([a-z0-9-]+)=%s", text))
+
+
+def _assert_every_gate_is_published(text):
+    missing = _yaml_gates(text) - _published_gates(text)
+    assert not missing, "gates with NO per-gate verdict: " + ", ".join(sorted(missing))
+
+
+def test_every_scope_gate_publishes_its_own_named_verdict():
+    """The workflow's gates, the known tuple and the publish step agree, as SUBSETS."""
+    text = SCOPE_YML.read_text(encoding="utf-8")
+    gates = _yaml_gates(text)
+    assert gates, "no gates derived from scope.yml"
+    assert gates <= set(cs.SCOPE_GATES), gates - set(cs.SCOPE_GATES)
+    _assert_every_gate_is_published(text)
+
+
+def test_a_gate_whose_publication_was_removed_is_named_by_the_guard():
+    """Negative control, executed: drop one printf line and the shape guard REDS naming the gate."""
+    text = SCOPE_YML.read_text(encoding="utf-8")
+    planted = "\n".join(line for line in text.splitlines()
+                        if "printf 'check-pr-openspec-change=%s" not in line)
+    assert planted != text, "the planted variant did not remove the publication"
+    _assert_every_gate_is_published(text)  # the real tree is green
+    with pytest.raises(AssertionError, match="check-pr-openspec-change"):
+        _assert_every_gate_is_published(planted)
+
+
+def test_acceptance_and_openspec_failures_publish_distinct_named_verdicts():
+    results = {gate: "success" for gate in cs.SCOPE_GATES}
+    results["check-pr-acceptance"] = "failure"
+    results["check-pr-openspec-change"] = "failure"
+    payloads = cs.gate_verdict_payloads(results, "46266055487", "abc123def456")
+    by_name = {p["name"]: p for p in payloads}
+    assert {f"scope/{g}" for g in cs.SCOPE_GATES} <= set(by_name)
+    assert by_name["scope/check-pr-acceptance"]["conclusion"] == "failure"
+    assert by_name["scope/check-pr-openspec-change"]["conclusion"] == "failure"
+    assert by_name["scope/check-pr-closing"]["conclusion"] == "success"
+    for name in ("scope/check-pr-acceptance", "scope/check-pr-openspec-change"):
+        summary = by_name[name]["output"]["summary"]
+        assert "run: 46266055487" in summary, summary
+        assert "head: abc123def456" in summary, summary
+        assert f"gate: {name.split('/', 1)[1]}" in summary, summary
+
+
+def test_one_failing_does_not_publish_the_other_gate_as_failing():
+    results = {gate: "success" for gate in cs.SCOPE_GATES}
+    results["check-pr-acceptance"] = "failure"
+    by_name = {p["name"]: p["conclusion"]
+               for p in cs.gate_verdict_payloads(results, "46266055487", "abc123def456")}
+    assert by_name["scope/check-pr-acceptance"] == "failure"
+    assert by_name["scope/check-pr-openspec-change"] == "success"
+
+
+def test_swapped_verdict_labels_red_naming_the_swapped_gate(monkeypatch):
+    """Negative control, executed: swap the failure label and the guard names the gate it lost."""
+    results = {"check-pr-acceptance": "failure", "check-pr-openspec-change": "success"}
+    good = {p["name"]: p["conclusion"] for p in cs.gate_verdict_payloads(results, "1", "abc")}
+    assert good["scope/check-pr-acceptance"] == "failure"
+    monkeypatch.setitem(cs.GATE_CONCLUSIONS, "failure", "success")
+    swapped = {p["name"]: p["conclusion"] for p in cs.gate_verdict_payloads(results, "1", "abc")}
+    with pytest.raises(AssertionError, match="check-pr-acceptance"):
+        assert swapped == good
+
+
+def test_a_step_that_never_ran_publishes_skipped_not_success():
+    payload = cs.gate_check_run_payload("check-pr-closing", "skipped", "1", "abc")
+    assert payload["name"] == "scope/check-pr-closing"
+    assert payload["conclusion"] == "skipped"
+    assert cs.gate_conclusion("cancelled") == "skipped"
+    assert cs.gate_conclusion("unknown") == "skipped"
+
+
+def test_a_failed_gate_still_fails_the_job_after_publication(monkeypatch):
+    """The publication never softens a gate: exit 1 on a failure, 0 when every gate passed."""
+    calls = []
+
+    class _Done:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    monkeypatch.setattr(cs.subprocess, "run",
+                        lambda *a, **kw: (calls.append(kw), _Done())[1])
+    out = StringIO()
+    with redirect_stdout(out):
+        rc = cs.publish_gate_verdicts({"check-pr-acceptance": "failure"}, "1", "abc", "o/r")
+    assert rc == 1, out.getvalue()
+    assert "gate verdict: FAILED" in out.getvalue()
+    assert "check-pr-acceptance" in out.getvalue()
+    assert len(calls) == len(cs.SCOPE_GATES)
+    with redirect_stdout(out):
+        rc = cs.publish_gate_verdicts({"check-pr-acceptance": "success"}, "1", "abc", "o/r")
+    assert rc == 0, out.getvalue()

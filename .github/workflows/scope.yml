@@ -7,6 +7,14 @@ name: ci-scope — selects the CI stages a diff needs, and runs the docs gates a
 # where the docs gates still run.
 # Flow: classify the diff (scripts/ci_scope.py) -> the docs-class gates -> the decision printed in the log.
 # Never: publishes an image, reads a repository secret, or runs on a push (`ci.yml` owns those).
+#
+# ONE VERDICT PER GATE (issue #3354): every `make check-*` step below runs with
+# `continue-on-error: true` so its outcome can be captured, and the last step publishes one
+# `scope/<gate>` check-run per gate beside the aggregate `scope` row the ruleset requires. The gate
+# commands, their order and their blocking semantics are UNCHANGED: that last step exits non-zero
+# when any gate failed, so `scope` still reports the overall result. Without this publication a
+# board-wide reader sees one `scope=FAILURE` and cannot tell which of ten gates failed (measured on
+# 19 red PRs at b6b404309: 15 acceptance, 2 closing, 1 acceptance-body, 1 openspec).
 
 # dispatch: no inputs — dispatch re-classifies the current tree against `main`; the selected set is a
 # function of the diff, so no input can change it (issue #824).
@@ -87,6 +95,12 @@ jobs:
     needs: [guard]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Job-level elevation only: the per-gate check-runs are posted here, not in `guard`. All three
+    # scopes are repeated because a job-level block REPLACES the top-level one (issue #3354).
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -110,12 +124,20 @@ jobs:
       - name: make ci-lint (linefeed / editorconfig — the markdown gate)
         run: make ci-lint
       - name: make check-docs
+        id: gate_docs
+        continue-on-error: true
         run: make check-docs
       - name: make check-wiring
+        id: gate_wiring
+        continue-on-error: true
         run: make check-wiring
       - name: make check-issue-bodies
+        id: gate_issue_bodies
+        continue-on-error: true
         run: make check-issue-bodies
       - name: make check-pr-closing (a claimed issue needs the same adjacent close in the squash text and the body — issues #1329, #1417)
+        id: gate_pr_closing
+        continue-on-error: true
         env:
           # Docs-only pull requests skip the linux unit job. This step is the one that still reads
           # the squash range. The body is read LIVE from the PR record below (gh api, issue #1589),
@@ -138,6 +160,8 @@ jobs:
           if [ -n "$PR_BODY" ]; then printf '%s\n' "$PR_BODY" > /tmp/pr-body.md; export PR_BODY=/tmp/pr-body.md; fi
           make check-pr-closing
       - name: make check-pr-acceptance-form (a bot PR's body carries its own ## Acceptance criteria - [ ] checklist — the universal form rule, issue #1796)
+        id: gate_acceptance_form
+        continue-on-error: true
         env:
           # Docs-only bot PRs skip linux/unit, so this step — beside check-pr-acceptance — is where
           # they are held to the #1796 form rule. Same live-body read (issue #1589), so a body-only
@@ -163,6 +187,8 @@ jobs:
             echo "[check-pr-acceptance-form] no PR body on this run (a push to main): nothing to validate"
           fi
       - name: make check-pr-acceptance (a merged PR must close an issue whose own acceptance criteria are checked — issues #1792/#745, and the squash-text close GitHub's native close reads is held too — issue #1815)
+        id: gate_acceptance
+        continue-on-error: true
         env:
           # Docs-only bot PRs skip linux/unit, so this step — beside check-pr-closing — is where
           # they are held to the #1792 acceptance check. Same live-body read (issue #1589); the
@@ -187,6 +213,8 @@ jobs:
             echo "[check-pr-acceptance] no PR body on this run (a push to main): nothing to validate"
           fi
       - name: make check-pr-acceptance-body (a PR whose OWN acceptance checklist is the SOLE vehicle — an engine-bump PR that closes no issue — is held to it; an unticked box at its head is RED, issue #2352)
+        id: gate_acceptance_body
+        continue-on-error: true
         env:
           # Docs-only bot PRs skip linux/unit, so this step — beside check-pr-acceptance — is where
           # they are held to the #2352 body-gate. Same live-body read (issue #1589); only fires when
@@ -210,6 +238,8 @@ jobs:
             echo "[check-pr-acceptance-body] no PR body on this run (a push to main): nothing to validate"
           fi
       - name: make check-pr-agents-line (the #792 AGENTS-preflight: a bot PR's body cites an AGENTS:/BASE: rulebook reachable from both head and base)
+        id: gate_agents_line
+        continue-on-error: true
         env:
           # Docs-only bot PRs skip linux/unit, so this step — beside check-pr-closing — is where
           # they are held to the #792 AGENTS preflight. Same live-body read as check-pr-closing
@@ -233,6 +263,8 @@ jobs:
             echo "[check-pr-agents-line] no PR body on this run (a push to main): nothing to validate"
           fi
       - name: make check-pr-sync-line (the #1724 profile-propagation preflight: a profile-editing bot PR reports its live re-sync in a SYNC: line)
+        id: gate_sync_line
+        continue-on-error: true
         env:
           # Docs-only bot PRs skip linux/unit, so this step — beside check-pr-closing/check-pr-agents-line —
           # is where they are held to the #1724 propagation preflight. Same live-body read (issue #1589),
@@ -255,6 +287,8 @@ jobs:
             echo "[check-pr-sync-line] no PR body on this run (a push to main): nothing to validate"
           fi
       - name: make check-pr-openspec-change (the #1807 OpenSpec-presence preflight: an implementing bot PR adds or names its own OpenSpec change)
+        id: gate_openspec_change
+        continue-on-error: true
         env:
           # Docs+product bot PRs run here defensively; same live-body read (issue #1589), so a
           # body-only fix clears on rerun; a push to main has no PR number and nothing to validate.
@@ -285,6 +319,44 @@ jobs:
         run: make openspec-image
       - name: make ci-openspec (validate every active change, no unchecked task)
         run: make ci-openspec
+      - name: publish one check-run verdict per gate (issue #3354)
+        # The ONLY new behaviour: ten named verdicts beside the unchanged aggregate `scope` row.
+        # `continue-on-error` outcomes are re-asserted here, so a gate that failed still fails the
+        # job; a gate that never ran is published as skipped, never as a green it did not prove.
+        # Posting is through make, never an inline script, and is best-effort on a fork's read-only
+        # token (the gate verdict is enforced by this step's exit status either way).
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS_FILE: ${{ runner.temp }}/scope-gate-results.txt
+          RUN_ID: ${{ github.run_id }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO: ${{ github.repository }}
+          GATE_DOCS: ${{ steps.gate_docs.outcome }}
+          GATE_WIRING: ${{ steps.gate_wiring.outcome }}
+          GATE_ISSUE_BODIES: ${{ steps.gate_issue_bodies.outcome }}
+          GATE_PR_CLOSING: ${{ steps.gate_pr_closing.outcome }}
+          GATE_ACCEPTANCE_FORM: ${{ steps.gate_acceptance_form.outcome }}
+          GATE_ACCEPTANCE: ${{ steps.gate_acceptance.outcome }}
+          GATE_ACCEPTANCE_BODY: ${{ steps.gate_acceptance_body.outcome }}
+          GATE_AGENTS_LINE: ${{ steps.gate_agents_line.outcome }}
+          GATE_SYNC_LINE: ${{ steps.gate_sync_line.outcome }}
+          GATE_OPENSPEC_CHANGE: ${{ steps.gate_openspec_change.outcome }}
+        run: |
+          {
+            printf 'check-docs=%s\n' "$GATE_DOCS"
+            printf 'check-wiring=%s\n' "$GATE_WIRING"
+            printf 'check-issue-bodies=%s\n' "$GATE_ISSUE_BODIES"
+            printf 'check-pr-closing=%s\n' "$GATE_PR_CLOSING"
+            printf 'check-pr-acceptance-form=%s\n' "$GATE_ACCEPTANCE_FORM"
+            printf 'check-pr-acceptance=%s\n' "$GATE_ACCEPTANCE"
+            printf 'check-pr-acceptance-body=%s\n' "$GATE_ACCEPTANCE_BODY"
+            printf 'check-pr-agents-line=%s\n' "$GATE_AGENTS_LINE"
+            printf 'check-pr-sync-line=%s\n' "$GATE_SYNC_LINE"
+            printf 'check-pr-openspec-change=%s\n' "$GATE_OPENSPEC_CHANGE"
+          } > "$RESULTS_FILE"
+          make publish-scope-gates RESULTS="$RESULTS_FILE" RUN_ID="$RUN_ID" HEAD_SHA="$HEAD_SHA" RUN_URL="$RUN_URL" REPO="$REPO"
       - name: Prune orphaned test containers
         if: always()
         run: make test-clean

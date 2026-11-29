@@ -512,6 +512,129 @@ def check_run_payload(verdict: str, head_sha: str, lines: list[str],
     }
 
 
+# --- one published verdict per scope gate (issue #3354) ------------------------
+#
+# scope.yml runs all of its gates as SEQUENTIAL STEPS of ONE `scope` job, so GitHub publishes ONE
+# check-run and only the first failing gate is visible in the rollup. A board-wide reader then has to
+# open every job log to learn which of four different gates actually failed (measured on 19 red PRs
+# at b6b404309: 15 acceptance, 2 closing, 1 acceptance-body, 1 openspec). These helpers publish a
+# DISTINCT check-run per gate — read from `gh pr view <n> --json statusCheckRollup` — while the
+# aggregate `scope` row the ruleset requires stays untouched. No gate is removed or weakened: a
+# step's outcome is captured with `continue-on-error: true` and re-asserted as a failing check-run
+# here, and the job still fails when any gate failed.
+
+#: The gates scope.yml runs, in workflow order. The publish step's result lines mirror this tuple;
+#: tests/test_ci_scope.py derives them from scope.yml so a gate added to the workflow without a
+#: verdict line reds the suite instead of silently joining the invisible ones.
+SCOPE_GATES: tuple[str, ...] = (
+    "check-docs",
+    "check-wiring",
+    "check-issue-bodies",
+    "check-pr-closing",
+    "check-pr-acceptance-form",
+    "check-pr-acceptance",
+    "check-pr-acceptance-body",
+    "check-pr-agents-line",
+    "check-pr-sync-line",
+    "check-pr-openspec-change",
+)
+
+#: A step's GitHub outcome -> the conclusion its check-run publishes. A gate that never ran is
+#: reported as `skipped`, never as a green the gate did not prove.
+GATE_CONCLUSIONS: dict[str, str] = {
+    "success": "success",
+    "failure": "failure",
+    "skipped": "skipped",
+    "cancelled": "skipped",
+    "": "skipped",
+}
+
+
+def gate_conclusion(outcome: str) -> str:
+    """The published conclusion for one step outcome (the mapping is data, not an inline `if:`)."""
+    return GATE_CONCLUSIONS.get(str(outcome).strip().lower(), "skipped")
+
+
+def gate_check_run_payload(gate: str, outcome: str, run_id: str, head_sha: str,
+                           run_url: str = "") -> dict:
+    """The `POST /repos/{owner}/{repo}/check-runs` body for ONE scope gate.
+
+    The check name carries the gate, the output carries the gate, run id and head sha — the three
+    things a reader needs to route a red without opening the job log. `details_url` points back at
+    the scope run so the verdict's workflow attribution stays resolvable (#2116).
+    """
+    conclusion = gate_conclusion(outcome)
+    return {
+        "name": f"scope/{gate}",
+        "head_sha": head_sha,
+        "status": "completed",
+        "conclusion": conclusion,
+        "details_url": run_url or f"https://github.com/actions/actions/runs/{run_id}",
+        "output": {
+            "title": f"scope/{gate}: {conclusion}"[:255],
+            "summary": "\n".join([
+                f"gate: {gate}",
+                f"outcome: {outcome or 'skipped'}",
+                f"run: {run_id}",
+                f"head: {head_sha}",
+                "published beside the aggregate `scope` check-run by scope.yml (issue #3354)",
+            ])[:65000],
+        },
+    }
+
+
+def parse_gate_results(text: str) -> dict[str, str]:
+    """Parse the publish step's `gate=outcome` lines into a dict; blank/comment lines are ignored."""
+    results: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        gate, sep, outcome = line.partition("=")
+        if sep and gate.strip():
+            results[gate.strip()] = outcome.strip()
+    return results
+
+
+def gate_verdict_payloads(results: dict[str, str], run_id: str, head_sha: str,
+                          run_url: str = "") -> list[dict]:
+    """One payload per known gate, plus any gate the workflow added but this tuple has not caught
+    up with yet — an extension is published, never dropped (a SUBSET contract, never equality)."""
+    gates = list(SCOPE_GATES) + sorted(set(results) - set(SCOPE_GATES))
+    return [gate_check_run_payload(g, results.get(g, "skipped"), run_id, head_sha, run_url)
+            for g in gates]
+
+
+def publish_gate_verdicts(results: dict[str, str], run_id: str, head_sha: str,
+                          repo: str, run_url: str = "") -> int:
+    """Post every per-gate check-run, then re-assert the job's blocking verdict.
+
+    Posting is best-effort: a fork PR's read-only GITHUB_TOKEN cannot write check-runs, and that
+    token limit must never be mistaken for a gate passing. The RETURN status is the gate verdict —
+    1 when any gate failed, 0 otherwise — so the `scope` row keeps blocking exactly as before.
+    """
+    payloads = gate_verdict_payloads(results, run_id, head_sha, run_url)
+    for payload in payloads:
+        name = str(payload["name"])
+        conclusion = str(payload["conclusion"])
+        result = subprocess.run(  # proc-allow: post one per-gate check-run via gh api (issue #3354)
+            ["gh", "api", f"repos/{repo}/check-runs", "--method", "POST", "--input", "-"],
+            input=json.dumps(payload), capture_output=True, text=True,
+        )
+        if result.returncode == 0:
+            print(f"{TAG} published {name}: {conclusion} (run {run_id}, {head_sha})")
+        else:
+            detail = (result.stderr or result.stdout or "").strip().splitlines()
+            print(f"{TAG} NOTE: could not publish {name} ({conclusion}) — "
+                  f"{detail[-1] if detail else 'gh api failed'}; gate verdict still enforced")
+    failed = [g for g, outcome in results.items() if gate_conclusion(outcome) == "failure"]
+    if failed:
+        print(f"{TAG} gate verdict: FAILED — " + ", ".join(sorted(failed)))
+        return 1
+    print(f"{TAG} gate verdict: OK — {len(payloads)} gates published")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Select CI stages from a pull request's changed paths (#824).")
     parser.add_argument("--base", default=None, help="the PR base ref, e.g. origin/main (diffs <base>...HEAD)")
@@ -525,7 +648,29 @@ def main(argv: list[str] | None = None) -> int:
                         help="write the DECISION this run will be held to as JSON (issue #1111); "
                              "default: $SCOPE_DECISION, unset = do not write one")
     parser.add_argument("--cwd", default=None, help="the repository to diff (default: the current directory)")
+    parser.add_argument("--publish-gates", action="store_true",
+                        help="publish one check-run verdict per scope gate (issue #3354); "
+                             "read gate=outcome lines from --results-file")
+    parser.add_argument("--results-file", default=None, help="the gate=outcome lines --publish-gates reads")
+    parser.add_argument("--run-id", default=None, help="the scope run id named in each verdict")
+    parser.add_argument("--head-sha", default=None, help="the head sha each per-gate check-run attaches to")
+    parser.add_argument("--run-url", default="", help="details_url for each per-gate check-run")
+    parser.add_argument("--repo", default=None, help="owner/repo whose check-runs are posted")
     args = parser.parse_args(argv)
+
+    if args.publish_gates:
+        missing = [flag for flag, value in (
+            ("--results-file", args.results_file), ("--run-id", args.run_id),
+            ("--head-sha", args.head_sha), ("--repo", args.repo)) if not value]
+        if missing:
+            print(f"{TAG} FAILED: --publish-gates needs " + ", ".join(missing), file=sys.stderr)
+            return 2
+        try:
+            results = parse_gate_results(Path(args.results_file).read_text(encoding="utf-8"))
+        except OSError as exc:
+            print(f"{TAG} FAILED: cannot read {args.results_file}: {exc}", file=sys.stderr)
+            return 2
+        return publish_gate_verdicts(results, args.run_id, args.head_sha, args.repo, args.run_url)
 
     try:
         if args.paths is not None:

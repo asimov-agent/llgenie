@@ -7,8 +7,8 @@
     },
     "scope.yml": {
       "judged": false,
-      "reason": "the classifier is a separate run: its guard publishes the ci-scope-decision artifact the judged CI run is held to, so a red here is precisely the run whose decision is missing. Its jobs are not rows of the CI decision table, so the verdict names its red check-run instead of adopting them.",
-      "date": "2026-11-08",
+      "reason": "the classifier is a separate run: its guard publishes the ci-scope-decision artifact the judged CI run is held to, so a red here is precisely the run whose decision is missing. Its jobs are not rows of the CI decision table, so the verdict names its red check-run instead of adopting them. Since issue #3354 it ALSO publishes one named `scope/<gate>` check-run per gate (with the gate, run id and head sha in each verdict) beside the aggregate `scope` row; those per-gate verdicts are the readable signal for a gate red, and the unjudged-red rule still names this workflow's own red check-run.",
+      "date": "2026-11-29",
       "issue": 2116
     },
     "holds.yml": {
