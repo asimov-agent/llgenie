@@ -139,23 +139,27 @@ def test_completeness__closes_both_is_GREEN():
     assert cpc.check_completeness(body) == []
 
 
-def test_completeness__names_X_with_on_record_does_not_close_reason_is_GREEN():
+def test_completeness__negated_close_no_longer_justifies_keeping_X_open():
+    # Issue #3315: GitHub ignored the denial in PR #3312, so a `does not close #N` note must NOT be
+    # treated as a justification that keeps the issue open. It is a real close and a PR-time RED.
     body = (
         "closes #1617. We do not close #1582 because its measuring band is a separate "
         "capacity decision tracked by #1818, not fixed here."
     )
     assert cpc.check_completeness(body) == []
+    assert {f["key"] for f in cpc.check_negated_closes(body)} == {"negated-close/1582"}
+    assert cpc.closing_references(body) == ["1582", "1617"]
 
 
-def test_completeness__first_person_justification_is_honoured():
-    # The repo's own voice is first person: "We do not close #1582 because ...". A body-only note
-    # in that form must keep the issue green, not be flagged (issue #1629 remediation — the guard
-    # used to accept only third-person "does not close").
+def test_completeness__first_person_negated_close_is_RED():
+    # The repo's own voice is first person: "We do not close #1582 because ...". It used to keep the
+    # issue green; since #3315 it is a GitHub-real close and must be named RED, not honoured.
     body = (
         "We do not close #1582 because the tracked root-cause issue was already routed "
         "NOT_PLANNED on 2026-11-03 after #1628's fix."
     )
     assert cpc.check_completeness(body) == []
+    assert {f["key"] for f in cpc.check_negated_closes(body)} == {"negated-close/1582"}
 
 
 def test_completeness__narrative_close_of_an_already_closed_issue_is_green():
@@ -169,11 +173,28 @@ def test_completeness__narrative_close_of_an_already_closed_issue_is_green():
     assert all(f["key"] != "close-set/1617" for f in finding), finding
 
 
-def test_closing_references_drop_a_negated_close():
-    # "We do not close #1582 because ..." is NOT a closing reference — it justifies leaving the
-    # issue open. The squash/body mismatch check reads these, so a negated close must not leak in.
-    assert cpc.closing_references("We do not close #1582 because it is out of scope.") == []
-    assert cpc.closing_references("closes #1629. We do not close #1582 because it stays.") == ["1629"]
+def test_closing_references_keep_a_negated_close():
+    # GitHub ignores the denial: PR #3312 said `does not close #3295, #3268 or #3175` and the merge
+    # closed #3295 and #3268 but left #3175 OPEN. The shared parse must mirror that exactly.
+    assert cpc.closing_references("It does not close #3295, #3268 or #3175; those stay OPEN.") == [
+        "3268", "3295",
+    ]
+    assert cpc.closing_references("closes #1629. We do not close #1582 because it stays.") == [
+        "1582", "1629",
+    ]
+    assert cpc.negated_close_references("It does not close #3295, #3268 or #3175") == {"3295", "3268"}
+
+
+def test_negated_close_keyword_is_RED_at_PR_time():
+    # Negative control: the exact PR #3312 sentence must be a PR-time finding for BOTH auto-closed
+    # numbers, never a green justification (issue #3315).
+    body = "It does not close #3295, #3268 or #3175; those stay OPEN with the implement queue owning their fixes."
+    findings = cpc.check_squash([], body)
+    keys = {f["key"] for f in findings}
+    assert "negated-close/3295" in keys, findings
+    assert "negated-close/3268" in keys, findings
+    assert "negated-close/3175" not in keys, findings
+    assert all("stays open" in f["evidence"] for f in findings if f["key"].startswith("negated-close/"))
 
 
 def test_completeness__bare_reference_is_not_a_finding():

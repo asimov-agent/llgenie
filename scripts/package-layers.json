@@ -80,6 +80,7 @@
       "check_pr_authors",
       "check_pr_base",
       "check_pr_closing",
+      "negated_close_reconcile",
       "check_pr_hygiene",
       "check_proc_gate",
       "check_python",

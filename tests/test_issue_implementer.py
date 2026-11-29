@@ -924,8 +924,12 @@ def test_a_close_citing_an_open_pr_that_claims_another_issue_still_closes(tmp_pa
     assert [c for c in calls if c[:2] == ["issue", "close"] and "2048" in c], calls
 
 
-def test_a_negated_reference_in_an_open_pr_does_not_hold(tmp_path):
-    """`does not close #N because` is a justification, not a claim — the gate's own hatch (issue #1629)."""
+def test_a_negated_reference_in_an_open_pr_holds(tmp_path):
+    """`does not close #N` is a real claim since #3315 — GitHub would act on the keyword.
+
+    The safe wording for a PR that only disclaims an issue is `issue #N stays open`, with no close
+    keyword adjacent to the number.
+    """
     gh, log = _fake_gh(tmp_path, {"pulls": {
         "2870": {"state": "open", "title": "chore: scope note",
                  "body": "This PR does not close #2048 because the fix is deferred to its own issue.\n"},
@@ -933,7 +937,7 @@ def test_a_negated_reference_in_an_open_pr_does_not_hold(tmp_path):
     ii.apply_verdict(str(gh), f"{OWNER}/{REPO_NAME}", 2048,
                      "TRIAGE: close\nEVIDENCE: #2870 names it only to disclaim it\nREASON: superseded\n")
     calls = _calls(log)
-    assert [c for c in calls if c[:2] == ["issue", "close"] and "2048" in c], calls
+    assert not [c for c in calls if c[:2] == ["issue", "close"] and "2048" in c], calls
 
 
 # ---- the claim protocol on the implementer's side (scripts/bot_claims.py) ----
