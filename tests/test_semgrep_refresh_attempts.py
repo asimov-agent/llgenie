@@ -121,9 +121,69 @@ def test_docs_command_writes_note_fragment_and_attempt_record(tmp_path):
     assert LANDED_SHA[:12] in fragment.read_text(encoding="utf-8")
     attempts = json.loads(record.read_text(encoding="utf-8"))["attempts"]
     assert attempts == [{"attempted_at": "2026-11-29", "rules_sha": LANDED_SHA,
-                         "run_id": "43721534263"}]
+                         "run_id": "43721534263", "disposition": "landed"}]
 
     again = sr.docs(repo=repo, run_id="43721534263")
     assert again == written
     attempts = json.loads(record.read_text(encoding="utf-8"))["attempts"]
     assert len(attempts) == 1
+
+
+def test_independent_write_path_replays_the_unmerged_attempt(tmp_path):
+    """#3321: the writer lands an unmerged attempt WITHOUT a re-pin, and the real reader names it.
+
+    This is the deterministic replay of run 43721534263 / sha 38d0935c...: no hand-edited JSON,
+    the same `record_attempt()` the independent make target calls produces the row, then the real
+    `refresh_attempt_problems()` surfaces it even though a later pack has landed.
+    """
+    repo = tmp_path / "repo"
+    (repo / "containers" / "scanners" / "semgrep").mkdir(parents=True)
+    (repo / sr.DIGESTS).write_text(ss.DIGESTS.read_text(encoding="utf-8"), encoding="utf-8")
+
+    written = sr.record_attempt(repo, rules_sha=DISCARDED_SHA, run_id="43721534263",
+                                attempted_at="2026-11-15", disposition="unmerged")
+    assert written == sr.SEMGREP_ATTEMPTS
+    path = repo / sr.SEMGREP_ATTEMPTS
+    row = json.loads(path.read_text(encoding="utf-8"))["attempts"]
+    assert row == [{"attempted_at": "2026-11-15", "rules_sha": DISCARDED_SHA,
+                    "run_id": "43721534263", "disposition": "unmerged"}]
+
+    problems = ss.refresh_attempt_problems(repo / sr.DIGESTS, path,
+                                           _dt.date(2026, 11, 29))
+    assert problems, "the unlanded attempt must be named, not masked by the later landing"
+    assert "43721534263" in problems[0] and "38d0935c" in problems[0], problems
+    assert "unmerged" in problems[0], problems
+
+
+def test_landed_attempt_matches_the_capture_and_is_silent(tmp_path):
+    """The landed 2026-11-29 / 801eaa526c... row matches the committed capture and yields []."""
+    (tmp_path / "landed").mkdir()
+    digests_path, attempts_path = _fixtures(
+        tmp_path / "landed", captured="2026-11-29", sha=LANDED_SHA,
+        attempts=[{"attempted_at": "2026-11-29", "rules_sha": LANDED_SHA,
+                   "run_id": "manual", "disposition": "landed"}],
+    )
+    today = _dt.date(2026, 11, 29)
+    assert ss.refresh_attempt_problems(digests_path, attempts_path, today) == []
+    assert ss.unmerged_attempt_notes(digests_path, attempts_path, today) == []
+
+
+def test_unmerged_attempt_is_report_only_not_a_second_gate(tmp_path, monkeypatch):
+    """#3321: check-security-scan prints the run/sha and still exits 0 for an unmerged attempt."""
+    digests_path, attempts_path = _fixtures(
+        tmp_path, captured="2026-11-29", sha=LANDED_SHA,
+        attempts=[{"attempted_at": "2026-11-15", "rules_sha": DISCARDED_SHA,
+                   "run_id": "43721534263", "disposition": "unmerged"}],
+    )
+    monkeypatch.setattr(ss, "DIGESTS", digests_path)
+    monkeypatch.setattr(ss, "REFRESH_ATTEMPTS", attempts_path)
+    monkeypatch.setattr(ss, "_today", lambda: _dt.date(2026, 11, 29))
+
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = ss.check()
+    out = buf.getvalue()
+    assert rc == 0, out
+    assert "43721534263" in out and "38d0935c" in out, out
+    assert "report-only" in out, out
+    assert "never landed" not in out, out
