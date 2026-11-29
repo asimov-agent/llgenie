@@ -341,6 +341,67 @@ def test_a_stale_exemption_is_a_violation(tmp_path: Path):
     assert "workflow-run-exemption-stale" in keys
 
 
+def test_every_workflow_name_is_the_one_github_parses():
+    """The guard's `name:` must equal GitHub's parsed name, or a roster key cannot match (#3160).
+
+    GitHub reads a bare ` #...` in a top-level scalar as a comment, so a name ending in an issue
+    reference is truncated in the API. The old line regex kept the suffix: 2 of 37 workflows
+    disagreed and a fixture key carrying GitHub's own name was reported stale.
+    """
+
+    # Given the name a YAML parser reads from every shipped workflow
+    parsed: dict[str, str] = {}
+    for path in cw.workflow_files(REPO):
+        parsed[str(yaml.safe_load(path.read_text(encoding="utf-8"))["name"])] = path.name
+
+    # When the guard reads those names
+    names = cw.workflow_names(REPO)
+
+    # Then the two agree file by file — derived from the tree, never a hand-kept list
+    assert names == parsed
+
+
+def test_a_bare_hash_comment_and_a_quoted_hash_are_read_as_github_reads_them(tmp_path: Path):
+    """GitHub strips a bare ` #comment` and keeps a quoted `#`; the guard must do both (#3160)."""
+
+    # Given one workflow with a bare issue reference and one with it quoted
+    root = _tree(
+        tmp_path,
+        bare=WORKFLOW_OK.replace("a-bot — does one thing", "a-bot — waits (issue #1633)"),
+        quoted=WORKFLOW_OK.replace("a-bot — does one thing", '"a-bot — waits (issue #1633)"'),
+    )
+
+    # When the guard reads their names
+    names = cw.workflow_names(root)
+
+    # Then the bare name is truncated and the quoted name keeps its '#'
+    assert names == {
+        "a-bot — waits (issue": "bare.yml",
+        "a-bot — waits (issue #1633)": "quoted.yml",
+    }
+
+
+def test_a_pre_fix_full_string_exemption_is_stale_but_the_parsed_name_is_accepted(tmp_path: Path):
+    """Accepting GitHub's parsed name must not make the guard accept the old raw spelling (#3160)."""
+
+    # Given a tree whose bare-`#` workflow is exempted under the pre-fix full string
+    root = _tree(tmp_path, a_bot=_reactor_workflow("watched — a bot"),
+                 watched=WORKFLOW_OK.replace("a-bot — does one thing", "watched — a bot"),
+                 bare=WORKFLOW_OK.replace("a-bot — does one thing", "a-bot — waits (issue #1633)"))
+    full = "a-bot — waits (issue #1633)"
+    parsed = "a-bot — waits (issue"
+    _exempt(root, "a-bot — reacts to a run", "watched — a bot", full)
+
+    # When the gate reads it, then the same key is corrected to GitHub's parsed name
+    stale = cw.findings(root)
+    _exempt(root, "a-bot — reacts to a run", "watched — a bot", parsed)
+    corrected = cw.findings(root)
+
+    # Then the full string is stale, the parsed name is accepted, and nothing else reddens
+    assert "workflow-run-exemption-stale" in [f["key"].split("/")[0] for f in stale]
+    assert corrected == [], cw.render(corrected)
+
+
 def test_a_workflow_may_not_watch_its_own_completion(tmp_path: Path):
     """A self-reference re-fires on its own completion — a loop, not a route."""
 

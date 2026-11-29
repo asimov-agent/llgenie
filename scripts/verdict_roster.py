@@ -67,6 +67,9 @@ POSTER_TRIGGERS = ("pull_request", "pull_request_target")
 ON_KEY = re.compile(r"^[\"']?on[\"']?:(?P<rest>.*)$")
 #: A top-level `name:` value, quoted or bare — the string GitHub matches `workflow_run.workflows` on.
 NAME_KEY = re.compile(r"^name:\s*(?P<value>.+?)\s*$", re.M)
+#: A YAML plain scalar ends at a `#` preceded by whitespace; that suffix is a COMMENT, not part of
+#: the value. GitHub parses it away before it matches a `workflow_run.workflows` name (#3160).
+PLAIN_COMMENT = re.compile(r"\s+#.*$")
 #: An `on.workflow_run:` trigger, at any indentation (never a `run:` block's script text).
 WORKFLOW_RUN_KEY = re.compile(r"^(?P<indent>[ \t]*)workflow_run:\s*(?P<rest>.*)$")
 #: The `workflows:` list a `workflow_run` trigger carries — the JUDGED roster.
@@ -74,11 +77,19 @@ WORKFLOWS_KEY = re.compile(r"^(?P<indent>[ \t]*)workflows:\s*(?P<rest>.*)$")
 
 
 def unquote(value: str) -> str:
-    """A YAML scalar's value: GitHub matches the DECODED string, so quotes never count."""
+    """Decode a YAML scalar as GitHub does: unquote, else drop a bare ` #comment` (#3160).
+
+    GitHub matches `workflow_run.workflows` against a workflow's top-level `name:` AFTER parsing
+    it as YAML. A `#` preceded by whitespace ends a plain scalar (the rest is a comment); a `#`
+    inside quotes is literal. The old reader kept the whole raw line, so `... (rule 16, #873)` was
+    read as a name GitHub never reports and a fixture key carrying GitHub's own name was red as
+    stale. One decoder is shared by `workflow_names`, `poster_workflows` and the roster reader so
+    the guard and GitHub cannot disagree about what a name is.
+    """
     value = value.strip()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-        return value[1:-1]
-    return value
+        return value[1:-1]                       # quoted: '#' is literal, no comment to strip
+    return PLAIN_COMMENT.sub("", value).strip()  # bare: GitHub ends the scalar at ' #'
 
 
 def indented_block(lines: list[str], start: int, indent: int) -> list[str]:

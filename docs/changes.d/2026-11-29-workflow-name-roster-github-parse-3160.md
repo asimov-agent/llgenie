@@ -1,0 +1,1 @@
+| 2026-11-29 | The workflow-name guard reads a top-level `name:` as GitHub parses it — a bare ` #...` is a comment, a quoted `#` stays literal — so all 37 names now match GitHub's API and a correct exemption key is no longer reddened as stale (#3160) | [2026-11-29-workflow-name-roster-github-parse-3160.md](agent-wiki/2026-11-29-workflow-name-roster-github-parse-3160.md) | #3160 |
