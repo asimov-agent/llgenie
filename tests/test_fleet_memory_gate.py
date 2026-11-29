@@ -77,9 +77,14 @@ fd, staged = tempfile.mkstemp(dir=os.path.dirname(sys.argv[2]) or ".",
                               prefix="hindsight-port-")
 with os.fdopen(fd, "w") as f:
     f.write(str(srv.server_address[1]))
+    f.flush()
+    os.fsync(f.fileno())
 os.replace(staged, sys.argv[2])
 srv.serve_forever()
 '''
+
+#: Bounded wait for the stub's atomic port publication (seconds).
+_PORT_PUBLISH_TIMEOUT = 15.0
 
 
 def _free_port() -> int:
@@ -127,7 +132,15 @@ def _launch_stub(tmp_path: Path, daemon_env: dict[str, str]) -> tuple[subprocess
     A probe-then-relaunch port pick races: on a busy host a daemon (`/usr/bin/herdr`)
     squatted the released port before the stub bound it, and the gate dutifully read
     the stranger's pid instead of the stub's (measured host flake, 2026-11-17). The
-    handshake removes the window entirely: the port is held by the stub from birth.
+    handshake removes that window: the port is held by the stub from birth and
+    published atomically (temp file + os.replace), and this parent polls for a
+    NON-EMPTY, integer port before converting it.
+
+    Measured flake 2026-11-29 (run 46318582362 / job 141527453230): the old parent
+    tested only `port_file.exists()` and then called `int(read_text().strip())`;
+    `open(..., "w")` creates the file before the write lands, so `int('')` raised a
+    bare `ValueError`. The bounded poll below retries empty/partial content until
+    the deadline and raises a NAMED RuntimeError instead of a conversion accident.
     """
     stub = tmp_path / "hindsight_stub.py"
     stub.write_text(_STUB)
@@ -136,7 +149,27 @@ def _launch_stub(tmp_path: Path, daemon_env: dict[str, str]) -> tuple[subprocess
     env.update(daemon_env)
     proc = subprocess.Popen([sys.executable, str(stub), "0", str(port_file)], env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    deadline = time.time() + 15
+    deadline = time.time() + _PORT_PUBLISH_TIMEOUT
+    port = None
+    while time.time() < deadline and proc.poll() is None:
+        if port_file.exists():
+            try:
+                raw = port_file.read_text().strip()
+            except OSError:
+                raw = ""
+            if raw:
+                try:
+                    port = int(raw)
+                    break
+                except ValueError:
+                    pass  # transient/partial publication; retry until the deadline
+        time.sleep(0.05)
+    if port is None:
+        proc.terminate()
+        state = "no port file" if not port_file.exists() else "empty or invalid port file"
+        raise RuntimeError(
+            f"stub hindsight daemon never published a valid bound port ({state})"
+        )
     port = _wait_for_port(port_file, proc)
     deadline = time.time() + 15
     while not mb.daemon_serving(port):
