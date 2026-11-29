@@ -12,7 +12,7 @@ A peer lane hands you a bulk finding: "these N PRs are all stale against `main`;
    ```
    A PR whose parent already equals current `main` is current regardless of what the reporter says. Re-cutting it churns a correct branch and re-queues its matrix for nothing.
 3. **Grep the head's TREE for the claimed-missing gate, not the message's count.** `git show <head>:<file> | grep -c <target>`. A gate that landed on `main` before the handoff's cut is inherited by any head already rebased onto that main — even when the reporter swears their head shows `0`. Root-cause with `git log --oneline -S <gate> origin/main` to see whether the gate predates the cut; if it does, the "main advanced and added X after our cut" claim is false.
-4. **Only the genuinely-stale subset gets re-cut.** Re-cut each stale head onto current `main` as a single commit, author preserved, same branch, force-with-lease against the live wire sha, one push then freeze; gates + merge-tree before the push. Report the head sha per PR.
+4. **Only the genuinely-stale subset gets re-cut.** Re-cut each stale head onto current `main`, author preserved, same branch, and force-with-lease push that head to the pull request's own remote even when a gate is still red (issue #3388). The rebase is not done until `git ls-remote` on that remote equals the new head. A conflict still stops that one push. Report the head sha per PR.
 
 ## The result is a partition, not a failure
 
@@ -23,9 +23,9 @@ Answering "2 of the 3 were already on current `main` (here are their heads); onl
 On a fork head, read the wire immediately before the push and use that exact sha in the explicit lease:
 ```bash
 W=$(git ls-remote https://github.com/<fork>/llgenie.git refs/heads/<branch> | awk '{print $1}')
-git push --force-with-lease=refs/heads/<branch>:$W --force-if-includes https://github.com/<fork>/llgenie.git HEAD:refs/heads/<branch>
+git push --force-with-lease=refs/heads/<branch>:$W https://github.com/<fork>/llgenie.git HEAD:refs/heads/<branch>
 ```
-The explicit form works when the leased sha is the freshly-read live wire head; the earlier rejection came from leasing a tracking-ref value that had gone stale between fetch and push, not from the form itself. If it is still rejected, fall back to plain `git push --force-with-lease <fork> <branch>`. Read back with `git ls-remote <fork> refs/heads/<branch>`.
+The explicit form works when the leased sha is the freshly-read live wire head. A rebased head does not contain the old remote tip, so do not add `--force-if-includes`. If the push is rejected, re-fetch the wire sha and lease that. Read back with `git ls-remote <fork> refs/heads/<branch>`.
 
 ## Foreign `bot-claim:` comments on a handed-off PR
 
