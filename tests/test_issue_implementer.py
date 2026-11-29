@@ -58,6 +58,8 @@ def _fake_gh(tmp_path: Path, opts: dict | None = None):
     tmp_path.mkdir(parents=True, exist_ok=True)
     log = tmp_path / "gh.log"
     prs = opts.get("prs", [])
+    #: the UTC day the fake's PRs were opened; override to measure a different cap window.
+    pr_date = opts.get("pr_date", "2026-10-14T09:00:00Z")
     labeled = opts.get("labeled", [])
     ready = opts.get("ready", [])
     view = opts.get("view", {"number": 11, "title": f"Fix the thing #{11}", "body": "body"})
@@ -88,12 +90,13 @@ ISSUES = {json.dumps(issues)}
 BRANCHES = {json.dumps(branches)}
 PULLS = {json.dumps(pulls)}
 PR_URL = {json.dumps(pr_url)}
+PR_DATE = {json.dumps(pr_date)}
 with open({str(log)!r}, "a") as fh:
     fh.write(json.dumps(args) + "\\n")
 if args[:2] == ["pr", "list"]:
     print(json.dumps([{{"number": n, "headRefName": f"agent/issue-{{n}}-fix",
                         "author": {{"login": "asimov-agent"}},
-                        "createdAt": "2026-10-14T09:00:00Z"}} for n in PRS]))
+                        "createdAt": PR_DATE}} for n in PRS]))
 elif args[:2] == ["search", "prs"]:
     print(json.dumps([{{"number": n}} for n in PRS]))
 elif args[0] == "api" and "/git/refs/heads/" in args[1]:
@@ -289,9 +292,12 @@ def test_forced_dispatch_refuses_an_issue_that_already_carries_its_lane_branch(t
     })
     r = ii.dispatch(str(gh), f"{OWNER}/{REPO_NAME}", ii.BOT_AUTHOR,
                     today="2026-10-14", out_path=tmp_path / "issue.md", force_issue=11)
-    assert r["action"] == "none" and r.get("reason") == "branch-exists"
-    assert r.get("skipped") == [11]
-    assert "refusing it" in capsys.readouterr().out
+    # #3303: the branch is a LIVE VEHICLE, so the skip is a green verdict, not action=none.
+    assert r["action"] == "skipped-forced" and r.get("reason") == "live-vehicle"
+    assert r.get("skipped") == [11] and r["vehicle"] == "branch=agent/issue-11-fix-the-thing"
+    out = capsys.readouterr().out
+    assert out.count("skip-reason=live-vehicle") == 1 and "::error::" not in out
+    assert "refusing it" not in out
     assert not [c for c in _calls(log) if c[:2] == ["issue", "comment"]], \
         "the refusal happens before any claim is written"
     assert not (tmp_path / "issue.md").exists()
@@ -381,13 +387,15 @@ def test_force_issue_that_is_closed_does_not_dispatch(tmp_path):
 
 
 def test_forced_issue_at_the_cap_fails_loudly_naming_issue_and_cap(tmp_path, capsys):
-    """Issue #3116 contract (b): at 3/3 a forced call must NOT return action=cap/issue=None
-    with a green run. It exits nonzero with an error naming BOTH the forced issue and the cap,
+    """Issue #3116 contract (b), kept by #3303: at 3/3 a forced call with NO live vehicle
+    must NOT return action=cap/issue=None with a green run. It exits nonzero with one
+    machine-readable `refusal-reason=cap` line naming BOTH the issue and the bounded cap,
     and creates no vehicle; the automatic branch's `action=cap` (separate test) is unchanged."""
     gh, log = _fake_gh(tmp_path, {
         "prs": [1, 2, 3],
         "labeled": [{"number": 11, "title": "Fix the thing", "createdAt": "2026-10-14T00:00:00Z"}],
-        "view": {"number": 99, "title": "The forced issue", "body": "state=open", "state": "OPEN"}})
+        "view": {"number": 99, "title": "The forced issue", "body": "state=open", "state": "OPEN",
+                 "comments": []}})
     with pytest.raises(SystemExit) as exc:
         ii.dispatch(str(gh), f"{OWNER}/{REPO_NAME}", ii.BOT_AUTHOR,
                     today="2026-10-14", out_path=tmp_path / "issue.md", force_issue=99)
@@ -395,11 +403,69 @@ def test_forced_issue_at_the_cap_fails_loudly_naming_issue_and_cap(tmp_path, cap
     out = capsys.readouterr().out
     assert "::error::forced issue #99 was NOT dispatched" in out
     assert "daily cap is reached (3/3)" in out
-    # Loud failure, no silent green and no vehicle: no issue read, no claim, no issue.md.
-    assert not [c for c in _calls(log) if c[:2] in (["issue", "view"], ["issue", "list"],
-                                                   ["issue", "comment"], ["pr", "create"])]
+    assert "refusal-reason=cap issue=99 cap=3/3 matched=3 window=utc-day" in out
+    assert out.count("refusal-reason=cap") == 1
+    # Loud failure, no silent green and no vehicle: the thread is READ to check for a live
+    # claim, but nothing is claimed, commented or written.
+    assert not [c for c in _calls(log) if c[:2] in (["issue", "list"], ["issue", "comment"],
+                                                     ["pr", "create"])]
     assert not (tmp_path / "issue.md").exists()
     assert not hasattr(ii, "forced_cap_bypass")
+
+
+def test_cap_state_is_bounded_and_never_prints_raw_over_cap(tmp_path):
+    """#3303: 22 matches against a cap of 3 reports 3/3, with the raw 22 inspectable."""
+    state = ii.cap_state(22, "2026-11-29")
+    assert state == {"limit": 3, "matched": 22, "reported": 3,
+                     "window": "utc-day", "date": "2026-11-29"}
+    line = ii.cap_line(state)
+    assert line == ("cap-state=limit=3 matched=22 reported=3 "
+                    "window=utc-day date=2026-11-29")
+    assert "22/3" not in line
+
+    gh, _log = _fake_gh(tmp_path, {"prs": list(range(1, 23)),
+                                   "pr_date": "2026-11-29T09:00:00Z"})
+    assert ii.count(str(gh), f"{OWNER}/{REPO_NAME}", ii.BOT_AUTHOR,
+                    today="2026-11-29") == 22
+
+
+def test_forced_issue_with_a_live_claim_at_the_cap_skips_green(tmp_path, capsys):
+    """#3303 negative control: #3302's live claim (no pushed branch) must NOT red main.
+
+    At 22/3 the pre-fix dispatcher raised SystemExit here (run 46259434168). The fixed
+    dispatcher reads the claim first and returns a green `skipped-forced` verdict with ONE
+    machine-readable reason line. Remove that branch and this test fails."""
+    claim = ("BOT llgenie-security · working on #3302 · branch "
+             "agent/issue-3302-scanner-pin-test · since 11:55Z · blocked on none")
+    gh, log = _fake_gh(tmp_path, {
+        "prs": list(range(1, 23)),
+        "pr_date": "2026-11-29T09:00:00Z",
+        "view": {"number": 3302, "title": "scanner pin test", "body": "body", "state": "OPEN",
+                 "comments": [{"author": "asimov-agent", "body": claim}]}})
+    r = ii.dispatch(str(gh), f"{OWNER}/{REPO_NAME}", ii.BOT_AUTHOR,
+                    today="2026-11-29", out_path=tmp_path / "issue.md", force_issue=3302)
+    assert r["action"] == "skipped-forced" and r["issue"] is None
+    assert r["reason"] == "live-vehicle"
+    assert r["vehicle"] == "claim-branch=agent/issue-3302-scanner-pin-test"
+    assert r["skipped"] == [3302]
+    out = capsys.readouterr().out
+    assert out.count("skip-reason=live-vehicle") == 1
+    assert "skip-reason=live-vehicle issue=3302" in out
+    assert "::error::" not in out and "22/3" not in out
+    assert "cap=3/3 matched=22" in out
+    assert not [c for c in _calls(log) if c[:2] in (["issue", "comment"], ["pr", "create"])]
+    assert not (tmp_path / "issue.md").exists()
+
+
+def test_a_stale_fleet_claim_is_not_a_live_vehicle(tmp_path):
+    """A claim older than the shared TTL cannot park an issue forever (#292, #3303)."""
+    claim = "BOT llgenie-security · working on #3302 · branch agent/issue-3302-old · since 01:00Z"
+    assert ii._fresh_fleet_claim(
+        [{"body": claim, "createdAt": "2026-10-01T01:00:00Z"}], 3302) is None
+    assert ii._fresh_fleet_claim(
+        [{"body": "BOT x · working on #3302 · branch none · since 11:00Z"}], 3302) is None
+    assert ii._fresh_fleet_claim(
+        [{"body": "BOT x · working on #3303 · branch agent/issue-3303-other"}], 3302) is None
 
 
 def test_forced_issue_carrying_blocked_label_is_refused_before_a_vehicle(tmp_path, capsys):

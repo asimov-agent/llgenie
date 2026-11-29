@@ -65,7 +65,8 @@ def _fake_make(tmp_path: Path, rc: int) -> Path:
 
 
 def run_step(run: str, tmp_path: Path, rc: int = 7,
-             make_body: str | None = None) -> subprocess.CompletedProcess:
+             make_body: str | None = None,
+             force_issue: str = "") -> subprocess.CompletedProcess:
     """Run a step's `run:` text the way the runner does: bash, with the command on PATH faked.
 
     `make_body` replaces the fake's whole body, for the direction where the decision must SUCCEED.
@@ -86,7 +87,7 @@ def run_step(run: str, tmp_path: Path, rc: int = 7,
         "GITHUB_ACTIONS": "true",
         "REPO": "asimov-agent/llgenie",
         "GH_TOKEN": "not-a-real-token",
-        "FORCE_ISSUE": "",
+        "FORCE_ISSUE": force_issue,
         "ISSUE": "1",
         "BRANCH": "bot/branch",
     }
@@ -185,3 +186,34 @@ def test_a_decision_that_succeeds_leaves_the_step_green():
 
         # Then the step concludes success
         assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_a_forced_live_vehicle_skip_is_green_and_the_old_shape_reds():
+    """#3303 negative control at the workflow boundary: run 46259434168 must not recur.
+
+    The dispatcher now answers `action=skipped-forced` when an explicit owner dispatch has a
+    live vehicle; the step publishes a green verdict. The pre-fix answer for the same
+    FORCE_ISSUE was `action=cap`, which the step correctly reddened — keep that loud path.
+    Deleting either branch of the step makes this test fail.
+    """
+    run = next(run for wf, _, run in decision_steps() if wf == "issue-bot.yml")
+    skip = ("echo 'cap-state=limit=3 matched=22 reported=3 window=utc-day date=2026-11-29'\n"
+            "echo 'skip-reason=live-vehicle issue=3302 "
+            "vehicle=claim-branch=agent/issue-3302-scanner-pin-test cap=3/3 matched=22'\n"
+            "echo 'action=skipped-forced'\nexit 0\n")
+    with tempfile.TemporaryDirectory() as td:
+        # When the dispatcher reports a forced issue WITH a live vehicle at the cap
+        r = run_step(run, Path(td), rc=0, make_body=skip, force_issue="3302")
+        # Then the run stays green with one machine-readable skip verdict
+        assert r.returncode == 0, r.stdout + r.stderr
+        out = (Path(td) / "github-output.txt").read_text()
+        assert "verdict=skipped-forced" in out and "dispatch=false" in out
+        assert "::error::" not in r.stdout + r.stderr
+
+    with tempfile.TemporaryDirectory() as td:
+        # When the OLD shape is replayed — same forced issue, action=cap, no vehicle check
+        r_old = run_step(run, Path(td), rc=0,
+                         make_body='echo "action=cap"\nexit 0\n', force_issue="3302")
+        # Then the loud-fail path still refuses the green run (#3116)
+        assert r_old.returncode != 0, r_old.stdout + r_old.stderr
+        assert "forced issue #3302 was dropped by the daily cap" in r_old.stdout + r_old.stderr

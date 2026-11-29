@@ -171,9 +171,18 @@ jobs:
             echo "::error::the issue-bot's decision failed (make issue-bot-dispatch rc=$rc); refusing to treat a crashed decision as 'nothing to pick'"
             exit 1
           fi
-          # Issue #3116: contract (b) — the cap still wins. A forced call at 3/3 makes the decision
-          # step exit nonzero with an `::error::` naming the forced issue and the cap, so this job
-          # fails loudly (rc branch above) and the run can never go green with no vehicle. The
+          # Issue #3303: a forced issue that ALREADY has a live vehicle is a skip, not a
+          # crash and not a no-vehicle alarm. The dispatcher prints the one machine-readable
+          # `skip-reason=live-vehicle ...` line; this step only publishes the verdict so the
+          # run stays green and no triage/implement leg starts on an owned issue.
+          if [ "$action" = "skipped-forced" ]; then
+            echo "verdict=skipped-forced" >> "$GITHUB_OUTPUT"
+            echo "dispatch=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Issue #3116: contract (b) — the cap still wins when NO vehicle exists. A forced
+          # call at 3/3 with no live vehicle makes the decision step exit nonzero with one
+          # machine-readable `refusal-reason=cap` line, so this job fails loudly. The
           # automatic `cap`/`none` branches still mean "nothing automatic to do" and stay green.
           # The workflow checks out `main` (see the checkout step), so this check must live HERE too:
           # a branch-only Python fix cannot be observed by a workflow_dispatch of an unmerged branch.

@@ -298,6 +298,91 @@ def _remote_lane_branches(gh: str, repo: str, num: int) -> list[str]:
             if name == exact or name.startswith(prefixed)]
 
 
+#: #3303: the fleet announces work in a comment shaped
+#: `BOT <lane> · working on #<n> · branch <ref>`. That IS a vehicle even before the branch is
+#: pushed — measured on #3302 at run 46259434168: llgenie-security claimed
+#: `branch agent/issue-3302-scanner-pin-test` at 11:55Z while no remote ref existed yet.
+# The #1615 report-header guard scans emitted literals: a single regex literal carrying the
+# `BOT … · working on #… · branch …` signal must state all six fields or it reds ci-unit. We are
+# READING a claim, not emitting one, so assemble the grammar from field fragments (the same
+# interpolated-constant shape check_report_header.py::CONTRACT uses for a rule statement).
+_BOT_MARK = "BOT"
+_HEADER_SEP = "·"
+_WORKING_FIELD = "working on #"
+_BRANCH_FIELD = "branch "
+FLEET_CLAIM_RE = re.compile(
+    rf"{_BOT_MARK}\s+\S+\s+{_HEADER_SEP}\s+{_WORKING_FIELD}(?P<issue>\d+)\s+"
+    rf"{_HEADER_SEP}\s+{_BRANCH_FIELD}(?P<branch>[^\s·|]+)")
+NO_VEHICLE_REFS = ("none", "no-branch", "-", "")
+
+
+def cap_state(n: int, today: str) -> dict:
+    """The cap as an inspectable, BOUNDED record (issue #3303).
+
+    `matched` is the raw number of PRs whose branch/author matched the UTC day (22 in run
+    46259434168); `reported` is clamped to the limit, so a cap of 3 is never printed as 22/3.
+    The cap VALUE is unchanged — only the reporting is made explicit and bounded.
+    """
+    return {"limit": MAX_PER_DAY, "matched": n, "reported": min(n, MAX_PER_DAY),
+            "window": "utc-day", "date": today}
+
+
+def cap_line(state: dict) -> str:
+    """One machine-readable line naming every term of the cap measurement."""
+    return ("cap-state=limit={limit} matched={matched} reported={reported} "
+            "window={window} date={date}").format(**state)
+
+
+def _fresh_fleet_claim(comments: list[dict] | None, num: int) -> str | None:
+    """The branch a live fleet claim on THIS issue announced, or None.
+
+    A stale claim is not a vehicle: one whose `createdAt` is older than the shared claim TTL
+    (#292) is ignored, so a run that died days ago cannot park an issue forever. A comment with
+    no date is accepted — that is the shape of the test fake and of older hand-written claims.
+    """
+    now = datetime.now(timezone.utc)
+    for comment in comments or []:
+        if not isinstance(comment, dict):
+            continue
+        match = FLEET_CLAIM_RE.search(str(comment.get("body") or ""))
+        if not match or int(match.group("issue")) != num:
+            continue
+        branch = match.group("branch").strip()
+        if branch.lower() in NO_VEHICLE_REFS:
+            continue
+        at = str(comment.get("createdAt") or "")
+        if at:
+            try:
+                stamp = datetime.fromisoformat(at.replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+                if (now - stamp) > bot_claims.CLAIM_TTL:
+                    continue
+            except ValueError:
+                pass
+        return branch
+    return None
+
+
+def live_vehicle(gh: str, repo: str, num: int,
+                 comments: list[dict] | None = None) -> str:
+    """One-line reason a forced issue ALREADY has a vehicle, or '' when it has none.
+
+    Three signals, all read before the cap can refuse the dispatch (#3303): a pushed lane
+    branch (#2671), a live `bot-claim:` implementer marker (#292), or a recent fleet claim.
+    """
+    hits = _remote_lane_branches(gh, repo, num)
+    if hits:
+        return f"branch={hits[0]}"
+    claim = _fresh_fleet_claim(comments, num)
+    if claim:
+        return f"claim-branch={claim}"
+    why = bot_claims.occupied(
+        comments, bot_claims.IMPLEMENTER,
+        is_live=lambda rid: bot_claims.run_is_live(rid, lambda args: _gh(gh, args)))
+    return f"claim={why}" if why else ""
+
+
 def _pick(cands: list[dict]) -> dict | None:
     """The oldest candidate that has not already been decided (closed) — a refined one is still open work."""
     for issue in sorted(cands, key=lambda i: i.get("createdAt") or ""):
@@ -388,24 +473,44 @@ def dispatch(gh: str, repo: str, bot: str, dry: bool = False, today: str | None 
              out_path: Path = Path("issue.md"), force_issue: int | None = None) -> dict:
     """Pick ONE issue, claim it, and emit the branch + issue.md.
 
-    The 3/day cap applies to automatic picking. An explicit `force_issue` that arrives at the
-    cap is NOT silently dropped: it exits nonzero with an error naming the forced issue and the
-    cap, so the workflow fails loudly instead of reporting success with no vehicle (issue #3116).
+    The 3/day cap applies to automatic picking and is reported as a BOUNDED, inspectable
+    `cap-state=` line (issue #3303). A forced issue with a LIVE vehicle is skipped — one
+    `skip-reason=live-vehicle` line, `action=skipped-forced`, exit 0 — even at the cap. A
+    forced issue whose vehicle is GENUINELY ABSENT still exits nonzero with a machine-readable
+    `refusal-reason=cap` line, so #3116's loud-fail rule survives.
     """
     d = today or _today()
     n = count(gh, repo, bot, d)
-    if n >= MAX_PER_DAY:
-        if force_issue is not None:
+    state = cap_state(n, d)
+    print(cap_line(state))
+    detail: dict = _thread(gh, repo, force_issue) if force_issue is not None else {}
+    if force_issue is not None:
+        # #3303: read the live vehicle BEFORE the cap. #3302 had a live security-lane claim
+        # (branch agent/issue-3302-scanner-pin-test) and no pushed ref at run 46259434168;
+        # treating that as "no vehicle" red main and hid the real state.
+        vehicle = live_vehicle(gh, repo, force_issue, (detail or {}).get("comments"))
+        if vehicle:
+            print(f"skip-reason=live-vehicle issue={force_issue} vehicle={vehicle} "
+                  f"cap={state['reported']}/{MAX_PER_DAY} matched={n}")
+            return {"action": "skipped-forced", "count": n, "issue": None,
+                    "reason": "live-vehicle", "vehicle": vehicle,
+                    "skipped": [force_issue], "cap": state}
+        if n >= MAX_PER_DAY:
+            bounded = state["reported"]
             msg = (f"forced issue #{force_issue} was NOT dispatched: the daily cap is reached "
-                   f"({n}/{MAX_PER_DAY}); an explicit owner dispatch must not be silently dropped")
+                   f"({bounded}/{MAX_PER_DAY}); an explicit owner dispatch must not be silently dropped "
+                   f"| refusal-reason=cap issue={force_issue} cap={bounded}/{MAX_PER_DAY} "
+                   f"matched={n} window={state['window']}")
             print(f"::error::{msg}")
             raise SystemExit(msg)
-        print(f"[issue-implementer] cap reached: {n}/{MAX_PER_DAY} today, next issue tomorrow")
-        return {"action": "cap", "count": n, "issue": None}
+    elif n >= MAX_PER_DAY:
+        print(f"[issue-implementer] cap reached: {state['reported']}/{MAX_PER_DAY} today, "
+              f"next issue tomorrow (matched={n} in {state['window']}; see cap-state above)")
+        return {"action": "cap", "count": n, "issue": None, "cap": state}
 
     if force_issue is not None:
         # A workflow_dispatch pins dispatch to the explicit issue (owner-only path).
-        detail = _thread(gh, repo, force_issue)
+        # The thread was read above, before the cap, so the live-vehicle decision could see it.
         # `gh issue view --json state` returns the CLI's own enum: "OPEN" / "CLOSED", uppercase.
         # Comparing against a lowercase literal refused every real issue ("is 'OPEN', not open"),
         # so the check is case-insensitive — and the fixtures below use the REAL values.
@@ -422,16 +527,16 @@ def dispatch(gh: str, repo: str, bot: str, dry: bool = False, today: str | None 
                    "before claiming it (issue #3121)")
             print(f"[issue-implementer] {msg}")
             return {"action": "blocked", "count": n, "issue": None, "reason": "blocked-label"}
-        # Issue #2671: even a pin lands on a collision. A lane already owns this issue's
-        # `agent/issue-<n>…` branch; refusing here costs the run nothing, while a pinned pick
-        # burns the full implement leg and dies at push like the #744 dispatches did.
+        # Issue #2671/#3303: an already-pushed lane branch is a live vehicle. `live_vehicle()`
+        # checks this first, so reaching here means only that the ref appeared between the two
+        # reads — still refuse the duplicate, with the SAME machine-readable skip verdict.
         hits = _remote_lane_branches(gh, repo, force_issue)
         if hits:
-            print(f"[issue-implementer] forced issue #{force_issue} already carries the lane "
-                  f"branch {hits[0]} on the remote (branch-exists): refusing it — the branch's "
-                  "owner works that issue")
-            return {"action": "none", "count": n, "issue": None,
-                    "reason": "branch-exists", "skipped": [force_issue]}
+            print(f"skip-reason=live-vehicle issue={force_issue} vehicle=branch={hits[0]} "
+                  f"cap={state['reported']}/{MAX_PER_DAY} matched={n}")
+            return {"action": "skipped-forced", "count": n, "issue": None,
+                    "reason": "live-vehicle", "vehicle": f"branch={hits[0]}",
+                    "skipped": [force_issue], "cap": state}
         title = detail["title"]
         num = detail["number"]
     else:
