@@ -141,11 +141,14 @@ jobs:
         id: dispatch
         env:
           GH_TOKEN: ${{ github.token }}
-          # A label event (`agent:implement`, the explicit ask) or a manual
-          # dispatch with `issue_number` set pins FORCE_ISSUE to that issue; a
-          # dispatch left blank lets the dispatcher pick the oldest
-          # labeled/ready issue itself (the path the old schedule took, #472).
-          FORCE_ISSUE: ${{ github.event.issue.number || inputs.issue_number || '' }}
+          # Only the EXPLICIT triggers pin FORCE_ISSUE — a dispatch with
+          # `issue_number` set, or a labeled event whose added label is
+          # `agent:implement`. Any other label edit is incidental — it leaves
+          # FORCE_ISSUE empty so the dispatcher takes its cap/pick path, which
+          # stays green when there is nothing to pick (#3185). A blank dispatch
+          # picks the oldest labeled/ready issue itself (the old schedule path,
+          # #472); #3116's loud cap failure and #3121's blocked guard stay.
+          FORCE_ISSUE: ${{ github.event_name == 'workflow_dispatch' && inputs.issue_number || github.event_name == 'issues' && github.event.label.name == 'agent:implement' && github.event.issue.number || '' }}
         run: |
           set +e
           out=$(make issue-bot-dispatch REPO="$REPO" FORCE_ISSUE="${FORCE_ISSUE:-}")
