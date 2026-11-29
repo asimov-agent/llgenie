@@ -1,0 +1,1 @@
+| 2026-11-29 | A 30-minute host tick fast-forwards the clean monitor clone and a clean fleet worktree, and syncs each llgenie profile from the tree without --force; a dirty worktree is left as it is | [2026-11-29-fleet-sync-tick.md](agent-wiki/2026-11-29-fleet-sync-tick.md) | #3361 |

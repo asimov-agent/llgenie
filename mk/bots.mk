@@ -315,6 +315,17 @@ ci-monitor-triage: ## The same snapshot, then ROUTE it (issue #3019): every MAIN
 
 monitor-triage-sweep: ## Re-read every OPEN run-failure-reactor issue against the live MAIN-RED set (issue #3049): one SWEEP line per filing — superseded-by <run> when a newer completed main run of the same workflow replaced the red (a replaced red is history, not an incident, issue #3048), live newest-red=<run> when the workflow's newest completed main run is still a red, no-newer-run when the read holds no completed main run of that workflow after the filing; a filing a live claim already holds is skipped and counted in skipped-claim. Final line is the SWEEP-TALLY. DRY by default — prints the argv it would run and sends nothing; APPLY=1 posts the claim comment, the superseder/current-red comment, the close, and the claim release. It never reruns, re-dispatches, cancels or merges a pipeline (AGENTS: queue-pumping is forbidden)
 	python3 scripts/monitor_triage_sweep.py --repo $(GH_REPO) --main-limit $(CI_MONITOR_MAIN_LIMIT) $(if $(filter 1,$(APPLY)),--apply,)
+fleet-sync-tick: ## Fast-forward the clean monitor clone, fast-forward ~/repository/git/llgenie only when it is clean, and sync each llgenie-* profile from the tree with no --force (a dirty worktree is reported and left; a truncated or newer live profile is refused by agent_profile_sync.py)
+	python3 scripts/fleet_sync_tick.py
+
+fleet-sync-tick-install: ## Install scripts/fleet_sync_tick.py byte-identically onto the host tick paths (~/.hermes/scripts and the planner scripts dir); the host copies are mirrors, never hand-edited
+	@for d in $(HOME)/.hermes/scripts $(HOME)/.hermes/profiles/llgenie-planner/scripts; do \
+	  mkdir -p "$$d"; \
+	  cp scripts/fleet_sync_tick.py "$$d/fleet_sync_tick.py"; chmod +x "$$d/fleet_sync_tick.py"; \
+	  echo "installed $$d/fleet_sync_tick.py"; \
+	done
+	@sha256sum scripts/fleet_sync_tick.py $(HOME)/.hermes/scripts/fleet_sync_tick.py $(HOME)/.hermes/profiles/llgenie-planner/scripts/fleet_sync_tick.py | awk '{print $$1}' | sort | uniq -c
+
 host-ci-monitor-install: ## Install the canonical monitor wrapper scripts/host_ci_monitor_wrapper.py byte-identically onto the host monitor-script paths (~/.hermes/scripts plus the monitor-profile scripts dirs that already exist); the host copies are mirrors, never hand-edited (issue #3016)
 	@for d in $(HOME)/.hermes/scripts $(HOME)/.hermes/profiles/llgenie-planner/scripts $(HOME)/.hermes/profiles/llgenie-ci-pipelines-maintainer/scripts; do \
 	  [ -d "$$d" ] || continue; \
