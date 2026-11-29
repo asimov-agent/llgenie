@@ -291,15 +291,19 @@ jobs:
             echo "The bot never merges and never pushes to \`main\`."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # The #2950 record: the run's own counts reach the tracker #2652 as ONE greppable comment,
-      # so a passing sweep and a stalled one are distinguishable by reading the tracker. Only when
-      # the drain produced its outputs — a crashed decision must not be recorded as zeros. A
-      # failing recorder reddens the step (issue #312 loudness: no swallowed decision).
+      # #3257: post EVERY collected line, including check-in-flight deferrals, even when the
+      # drain failed (five picked PRs could not be rebased in run 46224590787, so this step was
+      # skipped and #2652 had no record of that sweep). The step is unconditional now; a CRASHED
+      # decision (no outputs at all) still refuses to invent zeros, and says why it is silent.
       - name: Record the sweep summary on the tracker (issue #2950)
-        if: steps.drain.outputs.rebased != ''
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ -z "${{ steps.drain.outputs.rebased }}" ]; then
+            echo "::warning::no drain outputs: a crashed decision is not recorded as zeros"
+            exit 0
+          fi
           make rebase-sweep-record REPO="$REPO" RECORD=2652 \
             DISPATCHED="${{ steps.drain.outputs.picked }}" \
             REBASED="${{ steps.drain.outputs.rebased }}" \

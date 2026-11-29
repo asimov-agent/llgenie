@@ -1185,11 +1185,13 @@ It runs on a manual dispatch (its 6-hourly clock `29 */6 * * *` was removed by i
 bounded by the `max_prs` dispatch input (default 10) and by the sweep's daily cap. A PR whose
 rebase fails is aborted (`make rebase-bot-abort`), reported, and the run carries on.
 rebase failures, but the run **records itself on the tracker**: the drain step names every
-deferral (`UNKNOWN` deferrals read from the sweep's `deferred=#<n>` lines, failed picks from its
-own note) as a `- PR #<n>: <reason>` line, and a record step posts `make rebase-sweep-record
-RECORD=2652` with the run's counts — one `[rebase-sweep <UTC>] dispatched=N rebased=N deferred=N`
-comment per run, so a passing sweep and a stalled one are distinguishable by reading #2652
-(issue #2950, same tracker as the merge lane's records).
+deferral (`UNKNOWN` deferrals and **check-in-flight** deferrals read from the sweep's
+`deferred=#<n>` lines, failed picks from its own note) as a `- PR #<n>: <reason>` line, and the
+record step (`if: always()`) posts `make rebase-sweep-record RECORD=2652` with the run's counts —
+one `[rebase-sweep <UTC>] dispatched=N rebased=N deferred=N` comment per run, even when the drain
+failed, so a passing sweep and a stalled one are distinguishable by reading #2652 (issue #2950,
+same tracker as the merge lane's records; #3257). The only silent case is a decision that CRASHED
+before it produced any output: the guard says so rather than recording zeros it never measured.
 - `make rebase-bot-sweep` decides *which* PR — an open, non-draft PR against `main` whose merge
   state is `BEHIND` (a clean rebase) or `DIRTY` (conflicts). GitHub computes mergeability
   **lazily**, so a PR the list reports as `UNKNOWN` is re-asked through `gh pr view
@@ -1204,8 +1206,12 @@ comment per run, so a passing sweep and a stalled one are distinguishable by rea
   `gave-up` from a failed attempt is never the record (issues #457/#467) — so no label is invented
   and no PR is rebased in a loop — and it skips a fork it cannot push to.
 - **It keeps out of the other bots' way.** It skips a PR with checks **in flight** (rebasing
-  would cancel the run deciding it). A red PR whose only red is the staleness gate and is
-  **measured behind** is taken here — the rebase is the precondition for `check-pr-base`, so
+  would cancel the run deciding it), but that pass-over is no longer silent: it is a named
+  deferral — `deferred=#<n>` on stdout, a `- PR #<n>: …` line on tracker #2652, and a
+  `<!-- bot-defer: rebase-bot … -->` marker on the PR itself, once per run. That marker is a
+  **durable next-attempt record, not a claim**: it holds nobody, and the next sweep re-measures
+  the live head before it pushes anything (issue #3257). A red PR whose only red is the
+  staleness gate and is **measured behind** is taken here — the rebase is the precondition for `check-pr-base`, so
   "fix-bot owns a red PR" cannot swallow a stale one (#2071); a PR red for a real failing test
   stays the fix-bot's, the narrowing keying on the measured-behind fact, never the state
   string. It still takes a **conflicted** red PR, since a rebase is the precondition for fixing
