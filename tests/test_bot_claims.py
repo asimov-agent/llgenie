@@ -179,3 +179,48 @@ def test_cancelled_is_a_release_word():
     assert "cancelled" in bot_claims.DONE_RELEASES
     body = bot_claims.done_comment(bot_claims.FIXER, NOW, "cancelled")
     assert bot_claims.occupied([_c(body, NOW)], bot_claims.REBASER) is None
+
+
+def test_a_live_verdict_claim_is_not_released_while_a_rebase_lands():
+    """Negative control (#3270): an in-flight reviewer verdict holds the PR for every reader but
+    the reviewer, so a rebase that lands cannot make the subject look like a free claim.
+
+    RED before the claim record can represent a verdict (the marker does not parse, so occupied()
+    sees nothing and a rebase reads the PR as free); GREEN once the state shape carries it with its
+    own ttl= and run= terms. Only the reviewer's done, the announced TTL, or the run ending may
+    release it — the same liveness rule as every other claim.
+    """
+    verdict_at = NOW
+    stamp = verdict_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    run_id = 327001
+    # The marker a reviewer publishes BEFORE writing the verdict back to the PR thread.
+    verdict = (f"<!-- bot-claim: pr-reviever {stamp} verdict ttl=240m run={run_id} -->\n"
+               "`pr-reviever` is writing a verdict on this now. Other bots: leave it alone "
+               "for the next 4 hours.")
+    comments = [_c(verdict, verdict_at)]
+
+    parsed = bot_claims.claims(comments)
+    assert len(parsed) == 1 and parsed[0]["work"] == "verdict", parsed
+    assert parsed[0]["ttl"] == dt.timedelta(minutes=240) and parsed[0]["run"] == run_id
+
+    # A fake gh says the verdict's run is still going; the reader is the rebase-bot, not the reviewer.
+    def fake_gh(args):
+        assert args[:2] == ["run", "view"] and "status,conclusion" in args, args
+        return '{"status": "in_progress"}'
+
+    live = lambda rid: bot_claims.run_is_live(rid, gh_call=fake_gh)       # noqa: E731
+    reason = bot_claims.occupied(comments, bot_claims.REBASER,
+                                 ttl=bot_claims.PR_CLAIM_TTL, is_live=live)
+    assert reason is not None and "pr-reviever" in reason, reason
+    assert bot_claims.released(comments, bot_claims.REBASER,
+                               ttl=bot_claims.PR_CLAIM_TTL, is_live=live) is None
+    # The reviewer is not locked out of her own subject.
+    assert bot_claims.occupied(comments, "pr-reviever",
+                               ttl=bot_claims.PR_CLAIM_TTL, is_live=live) is None
+
+    # Only the reviewer's own done releases it; a rebase landing never does.
+    done_at = verdict_at + dt.timedelta(minutes=20)
+    done = f"<!-- bot-done: pr-reviever {done_at.strftime('%Y-%m-%dT%H:%M:%SZ')} done -->"
+    after = comments + [_c(done, done_at)]
+    assert bot_claims.occupied(after, bot_claims.REBASER,
+                               ttl=bot_claims.PR_CLAIM_TTL, is_live=live) is None
