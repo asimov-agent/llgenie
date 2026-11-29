@@ -65,7 +65,7 @@ step 3 was precisely why order drifted), and every step names its command plus t
 | 2 | RECALL | agent tool if the turn has it, else the pinned `curl` on **127.0.0.1:9177** (see below) |
 | 3 | MEASURE | `bash "$TB"` — sections A–G, once |
 | 4 | RED PRs FIRST | section B; **4d–4g = arm auto-merge** |
-| 5 | IDLE LANES | section C; every idle lane gets a red PR |
+| 5 | IDLE LANES | section C; a lane under 10 cards takes the next concluded red in its domain |
 | 6 | HOW TO DELEGATE | `bash "$DG" --lane … --issue … --brief … --message` |
 | 7 | BACKLOG LAST | section D |
 | 8 | STALLED | `bash "$SW"` / `--apply` |
@@ -116,10 +116,18 @@ merged).
 approval comes from `github-actions[bot]` via `auto-merge.yml`. Arming makes a green PR merge; it cannot
 make it approved.
 
-**A systemic red is ONE defect, not N.** If every open PR reds the same check, name it once and route it to
-that check's tracker instead of dispatching per-PR fixes that cannot succeed. Measured 2026-11-08: all 17
-PRs redded `ci-verdict` because `ci-scope` published no scope decision (`[ci-scope] NO DECISION: this run
-published no scope decision — no skip is legitimate`).
+**A concluded FAILURE is that pull request's work.** `QUEUED` or `IN_PROGRESS` is not a failure. Leave it.
+`check-pr-acceptance`, `check-pr-acceptance-body`, and `check-pr-commit-checkboxes` failing at that head
+are per-PR: dispatch the owning lane onto that pull request. Acceptance write-back goes to
+`llgenie-pr-reviever`. A unit or checkbox failure on the branch goes to the lane that owns the change.
+The lane fixes that same branch and pushes again. The planner does not tick a box and does not push `main`.
+A lane may hold 10 such cards (`kanban.max_in_progress_per_profile`). A lane under 10, with an unowned
+concluded red in its domain, is not finished. One running card does not finish the lane.
+
+**Collapse to ONE tracker only when the log shows one shared gate** that makes every per-PR edit fail the
+same way. Measured 2026-11-08: all 17 PRs redded `ci-verdict` because `ci-scope` published no scope decision
+(`[ci-scope] NO DECISION: this run published no scope decision — no skip is legitimate`). An unticked
+acceptance box or a unit failure on that branch is not that case.
 
 ## Delegation is one command that proves itself
 

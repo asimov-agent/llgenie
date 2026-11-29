@@ -16,6 +16,7 @@ a note that does not exist, or when a row is malformed.
 
 | Date | Change | Record | Issue / PR |
 |---|---|---|---|
+| 2026-11-30 | the planner tick dispatches each concluded red pipeline to its owning lane, up to 10 cards, and collapses to one tracker only when the log shows one shared gate | [2026-11-30-red-pipeline-dispatch.md](agent-wiki/2026-11-30-red-pipeline-dispatch.md) | #3395 |
 | 2026-11-29 | A behind worktree is rebased onto main and pushed, then the remaining red is fixed on that branch | [2026-11-29-worktree-rebase-fix.md](agent-wiki/2026-11-29-worktree-rebase-fix.md) | #3385 |
 | 2026-11-29 | The workflow-name guard reads a top-level `name:` as GitHub parses it — a bare ` #...` is a comment, a quoted `#` stays literal — so all 37 names now match GitHub's API and a correct exemption key is no longer reddened as stale (#3160) | [2026-11-29-workflow-name-roster-github-parse-3160.md](agent-wiki/2026-11-29-workflow-name-roster-github-parse-3160.md) | #3160 |
 | 2026-11-29 | semgrep rule-pack refresh 2026-11-29: re-pinned p/default (rules_sha 801eaa526c37, 1073 rules) with its agent-wiki note, docs/changes.d row and attempt record so the re-pin satisfies check-docs (issues #2283, #3295) | [2026-11-29-semgrep-rules-refresh.md](agent-wiki/2026-11-29-semgrep-rules-refresh.md) | #2283, #3295 |
