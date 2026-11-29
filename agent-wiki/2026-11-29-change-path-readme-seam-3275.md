@@ -42,3 +42,7 @@ PR: [#3284](https://github.com/asimov-agent/llgenie/pull/3284) (from `agent/issu
 - The full host unit suite has one ambient failure in an untouched test (a live-profile SNAPSHOT race),
   reproduced identically on clean `origin/main` `945fcb4f3c9b45089c38fbe6680b5990dde063f3`;
   the authoritative verdict is the PR head's CI unit job.
+- The second guard failed `make check-pr-acceptance` because this issue's acceptance boxes are
+  verdict-gated write-backs and this lane may not tick them. The PR body's `## Not covered` now names
+  the two post-merge criteria and the write-back as out of scope with linked work items;
+  `check_pr_acceptance.py check` reports 0 violations locally. No issue box was self-ticked.
