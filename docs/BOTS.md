@@ -3398,8 +3398,10 @@ before it picks anything:
   whole run. That is why the schedules are not the race protection.
 - **The marker carries the terms the reader applies** (issue #292): `ttl=<minutes>m` is the writer's
   own window (the same number the human sentence names it with), and `run=<id>` is the run holding
-  it. A reader honours the announced `ttl` — its own default is only the fallback for a marker
-  written before that field existed — so a 30-minute rebase no longer blocks a 4-hour repair.
+  it — an opaque `[A-Za-z0-9_.-]+` token, so a decimal workflow run and a reviewer's kanban
+  `run=t_8d737592` verdict claim (#3358) are both readable. A reader honours the announced
+  `ttl` — its own default is only the fallback for a marker written before that field existed —
+  so a 30-minute rebase no longer blocks a 4-hour repair.
 - **A run that is over releases its claim immediately** (issue #291): the reader asks GitHub about
   `run=<id>` and, when that run is finished or cancelled, takes the subject and prints why. An
   unreadable run state is *unknown*, which never releases a claim.

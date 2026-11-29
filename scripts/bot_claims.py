@@ -17,9 +17,10 @@ decorative (#292) and a claim from a run that died held for the whole TTL (#291)
   falls back to its own default only for a legacy marker (written before this field existed). Before,
   a rebase's 30-minute claim blocked a 4-hour reader, and the sentence a maintainer read ("leave it
   alone for 4 hours") disagreed with what the bots actually did.
-* **`run=<id>`** — the workflow run holding it. A reader that can ask GitHub (`is_live=`) releases the
-  subject the moment that run is finished/cancelled, so a cancelled run does not freeze a PR for the
-  whole TTL. `released()` then says so out loud; the skip is never silent.
+* **`run=<id>`** — the run holding it, as an opaque token: a workflow run id (`123456`) or a
+  kanban task id (`t_8d737592`, #3358). A reader that can ask GitHub (`is_live=`) releases the
+  subject the moment that run is finished/cancelled, so a cancelled run does not freeze a PR for
+  the whole TTL. `released()` then says so out loud; the skip is never silent.
 
 An unparseable marker is ignored, never fatal, and an unreadable run state is `None` — "we could not
 check" must never release a claim.
@@ -49,13 +50,29 @@ DONE_RE = re.compile(
     r"<!--\s*bot-done:\s*(?P<bot>[A-Za-z0-9_.-]+)\s+(?P<at>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)"
     r"\s*(?P<what>[A-Za-z-]*)?")
 
+#: The `run=` token is an opaque id, not necessarily a decimal workflow run: the reviewer posts
+#: verdict claims under a KANBAN task id (`run=t_8d737592`, issue #3358). The SAME grammar is used
+#: by the reader and by both writers, so a published token is always readable back. It excludes
+#: whitespace and comment punctuation, so a writer cannot inject a second marker through `run=`.
+RUN_TOKEN = r"[A-Za-z0-9_.-]+"
+_RUN_RE = re.compile(rf"\A{RUN_TOKEN}\Z")
+
+
+def _run_token(run_id: int | str) -> str:
+    """A run id as the marker spells it, or ValueError when it cannot be one token."""
+    token = str(run_id)
+    if not _RUN_RE.fullmatch(token):
+        raise ValueError(f"invalid run token: {token!r}")
+    return token
+
+
 #: A claim marker. `ttl=` and `run=` are optional so a marker written before #292 still parses; the
 #: reader then falls back to its own default TTL and cannot check liveness.
 CLAIM_RE = re.compile(
     r"<!--\s*bot-claim:\s*(?P<bot>[A-Za-z0-9_.-]+)\s+(?P<at>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)"
     r"\s+(?P<work>refine|implement|fix|rebase|clean|verdict)"
     r"(?:\s+ttl=(?P<ttl>\d+)m)?"
-    r"(?:\s+run=(?P<run>\d+))?\s*-->")
+    r"(?:\s+run=(?P<run>" + RUN_TOKEN + r"))?\s*-->")
 
 #: The bots, as they name themselves in a claim. The first two work on issues, the last two on PRs;
 #: the name is the workflow's bot name (`fix-bot.yml` -> `fix-bot`) so a claim reads as the thing a
@@ -115,13 +132,14 @@ def claim_comment(bot: str, work: str, when: dt.datetime, ttl: dt.timedelta | No
 
     The marker carries the terms a READER applies: `ttl=` (how long this work may take) and `run=`
     (which run holds it, so a reader can see it end). The sentence a human reads is built from the
-    same `ttl`, so the two can no longer disagree (#292).
+    same `ttl`, so the two can no longer disagree (#292). A run id is written verbatim: decimal
+    workflow runs and kanban task ids are both legal (#3358).
     """
     assert work in ("refine", "implement", "fix", "rebase", "clean", "verdict"), work
     window = ttl or CLAIM_TTL
     marker = f"<!-- bot-claim: {bot} {_stamp(when)} {work} ttl={int(window.total_seconds() // 60)}m"
     if run_id:
-        marker += f" run={int(run_id)}"
+        marker += f" run={_run_token(run_id)}"
     # A verdict is a state, not a gerund: the published sentence must name it as one so a reader
     # sees an in-flight verdict rather than a bot "verdicting" the branch.
     doing = "writing a verdict on" if work == "verdict" else f"{work}ing"
@@ -136,7 +154,7 @@ def claim_comment(bot: str, work: str, when: dt.datetime, ttl: dt.timedelta | No
 #: progress. `run=` lets the writer dedupe its own per-run markers.
 DEFER_RE = re.compile(
     r"<!-- bot-defer: (?P<bot>[a-z][a-z0-9-]*) (?P<at>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) "
-    r"(?P<work>[a-z][a-z0-9-]*)(?: run=(?P<run>\d+))? -->")
+    r"(?P<work>[a-z][a-z0-9-]*)(?: run=(?P<run>" + RUN_TOKEN + r"))? -->")
 
 
 def defer_comment(bot: str, when: dt.datetime, work: str, reason: str,
@@ -148,7 +166,7 @@ def defer_comment(bot: str, when: dt.datetime, work: str, reason: str,
     """
     marker = f"<!-- bot-defer: {bot} {_stamp(when)} {work}"
     if run_id:
-        marker += f" run={int(run_id)}"
+        marker += f" run={_run_token(run_id)}"
     marker += " -->"
     return (marker + "\n"
             f"`{bot}` deferred {work}: {reason}.\n"
@@ -170,7 +188,7 @@ def claims(comments: list[dict] | None) -> list[dict]:
             continue
         out.append({"bot": m.group("bot").lower(), "at": at, "work": m.group("work"),
                     "ttl": dt.timedelta(minutes=int(m.group("ttl"))) if m.group("ttl") else None,
-                    "run": int(m.group("run")) if m.group("run") else None})
+                    "run": m.group("run") if m.group("run") else None})
     return sorted(out, key=lambda c: c["at"])
 
 
@@ -219,10 +237,11 @@ def paginate_open_issues(gh_call, repo: str, per_page: int = ISSUE_PAGE) -> list
 
 #: One per-process cache of the liveness probe (issue #291, #799): a leg cannot grow its own, so
 #: two readers in the same process agree about whether the run that posted a claim is still going.
-_LIVE: dict[int, "bool | None"] = {}
+#: Keys are the marker's token, a decimal workflow run or a kanban task id (#3358).
+_LIVE: dict[int | str, "bool | None"] = {}
 
 
-def run_is_live(run_id: int, gh_call=None) -> bool | None:
+def run_is_live(run_id: int | str, gh_call=None) -> bool | None:
     """Whether the run that posted a claim is still going: True, False, or None when unknowable.
 
     `gh_call(args)` is the CALLER's own gh runner, defaulting to this module's `_gh`. The injectable
@@ -237,7 +256,7 @@ def run_is_live(run_id: int, gh_call=None) -> bool | None:
     return _LIVE[run_id]
 
 
-def _read_run_is_live(gh_call, run_id: int) -> "bool | None":
+def _read_run_is_live(gh_call, run_id: int | str) -> "bool | None":
     """One uncached probe: parse the run's `status`/`conclusion` without ever releasing on doubt."""
     try:
         data = json.loads(gh_call(["run", "view", str(run_id), "--json", "status,conclusion"]) or "{}")
@@ -303,7 +322,7 @@ def _decide(comments: list[dict] | None, bot: str, now: dt.datetime | None = Non
                       "who": (marker.group("bot") if marker else None)
                              or ((c.get("author") or {}).get("login") or "someone"),
                       "work": marker.group("work") if marker else None,
-                      "run": int(marker.group("run")) if marker and marker.group("run") else None,
+                      "run": marker.group("run") if marker and marker.group("run") else None,
                       "announced": (dt.timedelta(minutes=int(marker.group("ttl")))
                                     if marker and marker.group("ttl") else None),
                       "hold": True, "why": ""}

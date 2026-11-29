@@ -182,51 +182,78 @@ def test_cancelled_is_a_release_word():
 
 
 def test_a_live_verdict_claim_is_not_released_while_a_rebase_lands():
-    """Negative control (#3270): an in-flight reviewer verdict holds the PR for every reader but
-    the reviewer, so a rebase that lands cannot make the subject look like a free claim.
+    """Negative control (#3270, #3358): an in-flight reviewer verdict holds the PR for every
+    reader but the reviewer, so a rebase that lands cannot make the subject look like a free claim.
 
-    RED before the claim record can represent a verdict (the marker does not parse, so occupied()
-    sees nothing and a rebase reads the PR as free); GREEN once the state shape carries it with its
-    own ttl= and run= terms. Only the reviewer's done, the announced TTL, or the run ending may
-    release it — the same liveness rule as every other claim.
+    The verdict markers actually published by the reviewer carry a KANBAN run id
+    (`run=t_8d737592`), not a decimal workflow run. Both spellings must round-trip through
+    publish -> CLAIM_RE -> claims() -> occupied(): a marker the reader cannot see is no claim at
+    all. Only the reviewer's done, the announced TTL, or the run ending may release it.
     """
-    verdict_at = NOW
-    stamp = verdict_at.strftime("%Y-%m-%dT%H:%M:%SZ")
-    run_id = 327001
-    # The published comment carries the reviewer identity and the verdict state, with its own terms.
-    assert bot_claims.REVIEWER == "pr-reviever"
-    published = bot_claims.claim_comment(bot_claims.REVIEWER, "verdict", verdict_at,
-                                         ttl=dt.timedelta(minutes=240), run_id=run_id)
-    assert f"bot-claim: pr-reviever {stamp} verdict ttl=240m run={run_id}" in published
-    assert "writing a verdict" in published
-    # The marker a reviewer publishes BEFORE writing the verdict back to the PR thread.
-    verdict = (f"<!-- bot-claim: pr-reviever {stamp} verdict ttl=240m run={run_id} -->\n"
-               "`pr-reviever` is writing a verdict on this now. Other bots: leave it alone "
-               "for the next 4 hours.")
-    comments = [_c(verdict, verdict_at)]
+    # The kanban case comes first: at the old shape it is the live form that must RED, before
+    # the decimal case (which used to parse, as an int) can mask it.
+    for run_id, token in (("t_8d737592", "t_8d737592"), (327001, "327001")):
+        verdict_at = NOW
+        stamp = verdict_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+        # The published comment carries the reviewer identity and the verdict state, with its own
+        # terms. The token is preserved verbatim, never coerced into an int.
+        assert bot_claims.REVIEWER == "pr-reviever"
+        published = bot_claims.claim_comment(bot_claims.REVIEWER, "verdict", verdict_at,
+                                             ttl=dt.timedelta(minutes=240), run_id=run_id)
+        assert f"bot-claim: pr-reviever {stamp} verdict ttl=240m run={token}" in published
+        assert "writing a verdict" in published
+        verdict = (f"<!-- bot-claim: pr-reviever {stamp} verdict ttl=240m run={token} -->\n"
+                   "`pr-reviever` is writing a verdict on this now. Other bots: leave it alone "
+                   "for the next 4 hours.")
+        comments = [_c(verdict, verdict_at)]
 
-    parsed = bot_claims.claims(comments)
-    assert len(parsed) == 1 and parsed[0]["work"] == "verdict", parsed
-    assert parsed[0]["ttl"] == dt.timedelta(minutes=240) and parsed[0]["run"] == run_id
+        parsed = bot_claims.claims(comments)
+        assert len(parsed) == 1 and parsed[0]["work"] == "verdict", parsed
+        assert parsed[0]["ttl"] == dt.timedelta(minutes=240)
+        assert parsed[0]["run"] == token, parsed
 
-    # A fake gh says the verdict's run is still going; the reader is the rebase-bot, not the reviewer.
-    def fake_gh(args):
-        assert args[:2] == ["run", "view"] and "status,conclusion" in args, args
-        return '{"status": "in_progress"}'
+        # A fake gh says the verdict's run is still going; the reader is the rebase-bot.
+        def fake_gh(args):
+            assert args[:2] == ["run", "view"] and "status,conclusion" in args, args
+            return '{"status": "in_progress"}'
 
-    live = lambda rid: bot_claims.run_is_live(rid, gh_call=fake_gh)       # noqa: E731
-    reason = bot_claims.occupied(comments, bot_claims.REBASER,
-                                 ttl=bot_claims.PR_CLAIM_TTL, is_live=live)
-    assert reason is not None and "pr-reviever" in reason, reason
-    assert bot_claims.released(comments, bot_claims.REBASER,
-                               ttl=bot_claims.PR_CLAIM_TTL, is_live=live) is None
-    # The reviewer is not locked out of her own subject.
-    assert bot_claims.occupied(comments, "pr-reviever",
-                               ttl=bot_claims.PR_CLAIM_TTL, is_live=live) is None
+        live = lambda rid: bot_claims.run_is_live(rid, gh_call=fake_gh)   # noqa: E731
+        reason = bot_claims.occupied(comments, bot_claims.REBASER,
+                                     ttl=bot_claims.PR_CLAIM_TTL, is_live=live)
+        assert reason is not None and "pr-reviever" in reason, reason
+        assert bot_claims.released(comments, bot_claims.REBASER,
+                                   ttl=bot_claims.PR_CLAIM_TTL, is_live=live) is None
+        # The reviewer is not locked out of her own subject.
+        assert bot_claims.occupied(comments, "pr-reviever",
+                                   ttl=bot_claims.PR_CLAIM_TTL, is_live=live) is None
 
-    # Only the reviewer's own done releases it; a rebase landing never does.
-    done_at = verdict_at + dt.timedelta(minutes=20)
-    done = f"<!-- bot-done: pr-reviever {done_at.strftime('%Y-%m-%dT%H:%M:%SZ')} done -->"
-    after = comments + [_c(done, done_at)]
-    assert bot_claims.occupied(after, bot_claims.REBASER,
-                               ttl=bot_claims.PR_CLAIM_TTL, is_live=live) is None
+        # The reviewer's own done releases it; a rebase landing never does.
+        done_at = verdict_at + dt.timedelta(minutes=20)
+        done = f"<!-- bot-done: pr-reviever {done_at.strftime('%Y-%m-%dT%H:%M:%SZ')} done -->"
+        after = comments + [_c(done, done_at)]
+        assert bot_claims.occupied(after, bot_claims.REBASER,
+                                   ttl=bot_claims.PR_CLAIM_TTL, is_live=live) is None
+
+        # A run that ends releases it too, whatever shape its id had.
+        dead = lambda rid: False                                        # noqa: E731
+        assert bot_claims.occupied(comments, bot_claims.REBASER,
+                                   ttl=bot_claims.PR_CLAIM_TTL, is_live=dead) is None
+        said = bot_claims.released(comments, bot_claims.REBASER,
+                                   ttl=bot_claims.PR_CLAIM_TTL, is_live=dead)
+        assert said and f"run {token} is no longer running" in said, said
+
+
+def test_a_run_token_cannot_break_out_of_the_marker():
+    """#3358: widening run= must not let a writer inject a second marker or a done line."""
+    for bad in ("123 run=456", "t_1 --> <!-- bot-done: x 2026-11-29T00:00:00Z", "a/b"):
+        for label in ("claim", "defer"):
+            try:
+                if label == "claim":
+                    bot_claims.claim_comment(bot_claims.REVIEWER, "verdict", NOW, run_id=bad)
+                else:
+                    bot_claims.defer_comment(bot_claims.REVIEWER, NOW, "verdict", "probe",
+                                             run_id=bad)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"{label}_comment accepted an unsafe run token: {bad!r}")
