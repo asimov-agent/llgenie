@@ -547,7 +547,7 @@ def test_ordering_oracle_discriminates_tier_local_from_global_readme_order():
     README into the product's ordering chain, so the oracle and the product read one
     document — the historical fixtures' own README, not today's vendored one.
     """
-    readme = (REPO / "data" / "trending-README.md").read_text()
+    readme = (REPO / "tests" / "fixtures" / "tier-order-README.md").read_text()
     reg = _load(sr.VENDORED)
     gb = 16
     # the oracle parses README text itself — independent of mp.card_order / mp.tier_tables

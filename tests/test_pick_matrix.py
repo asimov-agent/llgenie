@@ -82,6 +82,18 @@ IDS = {
     "Strata": {"id": "strata", "formats": ["gguf"], "variants": ["cuda", "cpu"]},
 }
 
+# Issue #3275: these are hermetic tests. Their premise — the README that ranks the
+# models — must be a committed fixture, not `data/trending-README.md`, which the
+# weekly sync replaces with upstream's current text (whose tier tables may be empty).
+TIER_README = (REPO / "tests" / "fixtures" / "tier-order-README.md").read_text()
+GLOBAL_ONLY_README = "## ❤️ Most loved" + TIER_README.split("## ❤️ Most loved", 1)[1]
+
+
+def _matrix(*args, **kwargs):
+    """Call matrix() with the stable tier README injected, never the synced one."""
+    kwargs.setdefault("readme_text", TIER_README)
+    return mp.matrix(*args, **kwargs)
+
 
 @pytest.fixture(autouse=True)
 def _no_catalog(monkeypatch):
@@ -104,7 +116,7 @@ def _no_catalog(monkeypatch):
 def matrix_env(monkeypatch):
     monkeypatch.setattr(mp, "_tree", lambda repo, revision="main": _trees().get(repo, []))
     monkeypatch.setattr(mp, "engine_ids", lambda: IDS)
-    return mp.matrix(_mkreg(), 16, 32, "cuda")
+    return _matrix(_mkreg(), 16, 32, "cuda")
 
 
 # -- spec scenario: a concrete HF URL for a representative vram/ram key ---------
@@ -140,7 +152,7 @@ def test_matrix_excludes_models_over_vram(monkeypatch):
     monkeypatch.setattr(mp, "engine_ids", lambda: IDS)
 
     # When the matrix is computed for an 8 GB card
-    res = mp.matrix(_mkreg(), 8, 32, "cuda")
+    res = _matrix(_mkreg(), 8, 32, "cuda")
     ids = {r["model"]["id"] for r in res["permutations"]}
 
     # Then nothing above 8 GB is offerable (in a permutation or a skip-with-why),
@@ -157,8 +169,8 @@ def test_matrix_binds_moe_quant_to_ram(monkeypatch):
     monkeypatch.setattr(mp, "engine_ids", lambda: IDS)
 
     # When RAM is generous (32 GB) versus tight (4 GB)
-    roomy = mp.matrix(_mkreg(), 16, 32, "cuda")
-    tight = mp.matrix(_mkreg(), 16, 4, "cuda")
+    roomy = _matrix(_mkreg(), 16, 32, "cuda")
+    tight = _matrix(_mkreg(), 16, 4, "cuda")
     url = lambda r: r["permutations"][0]["engines"][0]["url"][0]  # noqa: E731
 
     # Then RAM drops the largest quants: 32 GB RAM holds the Q8_0 (MoE budget
@@ -166,6 +178,27 @@ def test_matrix_binds_moe_quant_to_ram(monkeypatch):
     assert url(roomy) == "https://huggingface.co/Qwen/Qwen3.8-27B-GGUF/resolve/main/Qwen3.8-27B-Q8_0.gguf"
     assert url(tight) == "https://huggingface.co/Qwen/Qwen3.8-27B-GGUF/resolve/main/Qwen3.8-27B-Q3_K_M.gguf"
     assert url(roomy) != url(tight)
+
+
+def test_matrix_readme_injection_discriminates_tier_order(monkeypatch):
+    """The README seam must change the answer; a seam that ignores its input is a rubber stamp.
+
+    Issue #3275: with the tier-first fixture the MoE is the top row; with the same
+    document reduced to its global 'Most loved' table the dense 8 B model wins.
+    """
+    # Given the same synthetic registry and two README documents with opposite ranking
+    monkeypatch.setattr(mp, "_tree", lambda repo, revision="main": _trees().get(repo, []))
+    monkeypatch.setattr(mp, "engine_ids", lambda: IDS)
+
+    # When matrix() is called once per document
+    tier = _matrix(_mkreg(), 16, 32, "cuda", readme_text=TIER_README)
+    # Then the tier-first README selects the MoE; the global-only one selects Qwen3 8B
+    assert tier["permutations"][0]["model"]["id"] == "qwen3.8-27b"
+    # When the global-only document is injected instead
+    global_only = mp.matrix(_mkreg(), 16, 32, "cuda", readme_text=GLOBAL_ONLY_README)
+    # Then the top row changes — proving the seam is read, not ignored
+    assert global_only["permutations"][0]["model"]["id"] == "qwen3-8b"
+    assert global_only["permutations"][0]["model"]["id"] != tier["permutations"][0]["model"]["id"]
 
 
 # -- spec scenario: strata gets its own sharded plan ---------------------------
@@ -181,7 +214,7 @@ def test_matrix_engine_specific_plan_strata(monkeypatch):
     monkeypatch.setattr(mp, "strata_plan", lambda ram: fixed)
 
     # When the matrix selects the Strata engine
-    res = mp.matrix(_mkreg(), 16, 32, "cuda")
+    res = _matrix(_mkreg(), 16, 32, "cuda")
     row = next(r for r in res["permutations"] if r["model"]["id"] == "flash-next")
 
     # Then it is Strata's own pinned-revision file, never a generic GGUF
@@ -198,8 +231,8 @@ def test_matrix_scales_with_vram(monkeypatch):
     monkeypatch.setattr(mp, "engine_ids", lambda: IDS)
 
     # When VRAM is raised from 8 to 48 GB, and a dense model's quant is looked up by id
-    tiny = mp.matrix(_mkreg(), 8, 32, "cuda")
-    big = mp.matrix(_mkreg(), 48, 32, "cuda")
+    tiny = _matrix(_mkreg(), 8, 32, "cuda")
+    big = _matrix(_mkreg(), 48, 32, "cuda")
     s8 = {r["model"]["id"] for r in tiny["permutations"]}
     b48 = {r["model"]["id"] for r in big["permutations"]}
 
@@ -268,7 +301,7 @@ def test_matrix_skips_a_fitting_model_outside_the_default_vram_band(monkeypatch)
     reg = {"generated_utc": "2026-10-31T00:00:00Z", "models": [offband, inband]}
 
     # When matrix() runs on a 16 GB cuda host with the default band
-    res = mp.matrix(reg, 16, 32, "cuda")
+    res = _matrix(reg, 16, 32, "cuda")
 
     # Then the in-band model is considered (offered or skipped-for-a-real-reason),
     offband_skipped = next((s for s in res["skipped"] if s["model"] == "bon-2b"), None)
@@ -339,7 +372,7 @@ def test_matrix_accounts_every_card_gated_model_offer_or_skip(monkeypatch):
     _stubs(monkeypatch)
     reg = _mkreg()
     for gb in (8, 16, 48):
-        res = mp.matrix(reg, gb, 32, "cuda")
+        res = _matrix(reg, gb, 32, "cuda")
         gated = {m["id"] for m in mp.trend_list(reg, gb, 32)}
         offered, skip_ids = _homes(res)
         assert offered | set(skip_ids) == gated, (gb, offered, skip_ids, gated)
@@ -358,10 +391,10 @@ def test_band_narrows_only_the_offered_rows(monkeypatch):
     reg = _bandreg()
     gated = {m["id"] for m in mp.trend_list(reg, 16, 32)}
 
-    dflt = mp.matrix(reg, 16, 32, "cuda")
-    wide = mp.matrix(reg, 16, 32, "cuda", vram_range=(4, 64))
+    dflt = _matrix(reg, 16, 32, "cuda")
+    wide = _matrix(reg, 16, 32, "cuda", vram_range=(4, 64))
     monkeypatch.setenv("LLGENIE_VRAM_RANGE", "4, 64")   # no explicit arg: same band
-    envw = mp.matrix(reg, 16, 32, "cuda")
+    envw = _matrix(reg, 16, 32, "cuda")
 
     d_off, d_skip = _homes(dflt)
     w_off, _ = _homes(wide)
@@ -391,7 +424,7 @@ def test_skip_reason_shapes_are_distinct(monkeypatch):
     """Band, no-engine-image and no-download skips are three different reasons; a
     mutation conflating one into another must red the gate (#2048)."""
     _stubs(monkeypatch)
-    res = mp.matrix(_bandreg(), 16, 32, "cuda")
+    res = _matrix(_bandreg(), 16, 32, "cuda")
     whys = {s["model"]: s["why"] for s in res["skipped"]}
     assert "VRAM band" in whys["bon-2b"]
     assert "engine image" in whys["mlx-16b"] and "VRAM band" not in whys["mlx-16b"]

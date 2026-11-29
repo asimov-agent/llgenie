@@ -30,6 +30,11 @@ import scripts.check_engine_pins_published as cpp  # noqa: E402  (the shared tag
 import scripts.install_engine_launchers as iel  # noqa: E402
 from conftest import makefiles_text  # noqa: E402  (the include-resolving Makefile reader, issue #2456)
 
+# Declared BELOW the imports so their line numbers stay put: the import-roots ratchet
+# records bare-import sites by file:line, and inserting above them would read as a
+# brand-new import root rather than the same site shifted by one line (issue #3275).
+SYNC_WORKFLOW = REPO / ".github" / "workflows" / "registry-sync.yml"
+
 # `install_engine_launchers` imports its sibling as the top-level `engine_image`;
 # patch THAT module object, or the gate keeps calling the unpatched one.
 ei = iel.ei
@@ -561,6 +566,29 @@ def test_the_2517_retag_is_deferred_against_its_pre_merge_main():
     assert moved, f"the tree at HEAD differs from {parent} in Dockerfile bytes: those tags moved"
     deferred = _deferred_engines(base=parent)
     assert deferred >= moved, f"retagged engines not deferred: {sorted(moved - deferred)}"
+
+
+def test_registry_sync_checkout_fetches_the_pinned_history():
+    """The sync job must carry the git history its own unit gate reads (issue #3275).
+
+    Run 46237280234's sync job failed with `git cat-file -e d8700c60e` -> 128,
+    not because the code was wrong but because actions/checkout defaulted to a
+    shallow clone. A workflow test locks the fetch depth so the next sync cannot
+    silently drop it again.
+    """
+    # Given the committed registry-sync workflow
+    wf = yaml.safe_load(SYNC_WORKFLOW.read_text())
+
+    # When its sync job's checkout step is read
+    steps = wf["jobs"]["sync"]["steps"]
+    checkouts = [s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@")]
+    assert checkouts, "the sync job must check out the repository"
+    depths = [s.get("with", {}).get("fetch-depth") for s in checkouts]
+
+    # Then every checkout fetches full history, so the pinned pre-#2517 commit resolves.
+    # Assert the property, not the step count: another checkout may legitimately be added.
+    assert depths and all(d == 0 for d in depths), \
+        f"sync checkout must fetch full history for d8700c60e, got {depths!r}"
 
 
 def test_an_identical_params_file_defers_only_when_a_tag_retags(tmp_path):
