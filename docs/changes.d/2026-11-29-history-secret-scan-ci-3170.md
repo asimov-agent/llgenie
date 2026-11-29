@@ -1,0 +1,1 @@
+| 2026-11-29 | Wire the digest-pinned history credential scan into the full-history CI lint job, with a real committed-then-removed credential control (#3170) | [2026-11-29-history-secret-scan-ci-3170.md](agent-wiki/2026-11-29-history-secret-scan-ci-3170.md) | #3170 |
