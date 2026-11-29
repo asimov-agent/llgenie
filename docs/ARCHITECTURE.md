@@ -577,10 +577,16 @@ The pack has a working refresh path, not just a red-only floor (issue #2283 crit
 `p/default` THROUGH the pinned scanner image (`semgrep --config p/default --validate`), fetches
 the YAML, re-applies the `\x59` / `\x2e` / `\x2f` escapes so the committed rule bodies are never
 themselves a credential shape (a raw fetch would red `make secret-scan`), rewrites `default.yml`
-and re-stamps `digests.json` via `scanner_image.write()`. When the pack changed it commits and
-opens a `chore/semgrep-rules-refresh` re-pin PR whose `rules_sha == sha256(rewritten
-default.yml)`; a pack that did not change opens nothing. The raw re-capture is never touched by
-a PR or push (issue #738).
+and re-stamps `digests.json` via `scanner_image.write()`. The refresh has TWO independent PR
+outputs. When the pack CHANGED it commits and opens a `chore/semgrep-rules-refresh` re-pin PR whose
+`rules_sha == sha256(rewritten default.yml)` (`make semgrep-rules-refresh`). On EVERY run it also
+records the attempt through its own branch/PR: `make semgrep-rules-refresh-attempt`
+(`scripts/semgrep_rules.py::record_attempt`) writes `containers/scanners/semgrep/refresh-attempts.json`
+in a fresh worktree, commits it to `chore/semgrep-refresh-attempt-record` and opens or updates that
+PR. This second path has NO `changed?` guard — it runs even when the pack did not change or the
+re-pin was closed unmerged (issue #3321). The raw re-capture (`default.yml` and its re-pin commit)
+is never touched by a PR or push (issue #738); that constraint is on the pack itself, not on the
+attempt record.
 
 ## The scan pipeline
 
@@ -1258,7 +1264,7 @@ in the git-ignored `security-reports/`.
 | `registry-sync-review.yml` | `—` | Dispatch-only (`workflow_dispatch` only; clock off, #2701): reviews a **green** sync PR into ONE work item (issue #709): `make registry-review-brief` checks out the sync PR's head and, offline, decides `action=review|skip` from the PR's own check buckets and renders the VRAM selection table — per `(arch, vram, ram)`, the models the trend list shows and the server `rank_engines()` puts first with its t/s, with `slower-than-class` / `no-engine` / `unmeasured` / `empty-tier` findings. Only on `review` does it build the agent image, prove the shell keys and run the `registry-sync-review` leg (`make registry-sync-review` -> `registry-review.md`), then `make registry-review-publish` files ONE issue labelled `agent:implement` keyed by the store's `generated_utc`; a manual run with no green PR costs nothing |
 | `engine-bump.yml` | `53 6 * * 1` | pins every engine skill to its upstream release (carrying the dependency delta's `DEPS` line and any hard-fail into the PR body), then reviews the derived build params against that engine's own documentation at the new pin (`make engine-params-review-brief` -> `make engine-params-review` -> `make engine-params-review-apply`) and appends the review section to the PR body; the review is `continue-on-error`, so a failed or empty review still opens the PR and says so (issues #583, #186); before the push it restamps the COMMIT acceptance block through the same composer (`make engine-bump-commit-restamp`, issue #3076) |
 | `engine-bump-rebase.yml` | `41 5 * * *` | keeps the engine-bump PRs current |
-| `semgrep-rules-refresh.yml` | `17 6 15 * *` | re-resolves the committed semgrep rules pack from upstream `p/default` through the pinned scanner image, rewrites `containers/scanners/semgrep/rules/default.yml` + re-stamps `digests.json`, and opens a `chore/semgrep-rules-refresh` re-pin PR only when the pack changed (`make semgrep-rules-refresh`, `scripts/semgrep_rules.py`; issue #2283 criterion 2) — never merges, never touched by a PR or push (issue #738) |
+| `semgrep-rules-refresh.yml` | `17 6 15 * *` | re-resolves the committed semgrep rules pack from upstream `p/default` through the pinned scanner image, rewrites `containers/scanners/semgrep/rules/default.yml` + re-stamps `digests.json`, and opens a `chore/semgrep-rules-refresh` re-pin PR only when the pack changed (`make semgrep-rules-refresh`, `scripts/semgrep_rules.py`; issue #2283 criterion 2). On every run it also records the attempt through its own branch/PR — `make semgrep-rules-refresh-attempt` writes `refresh-attempts.json` and opens/updates `chore/semgrep-refresh-attempt-record`, with NO `changed?` guard (issue #3321). Never merges, never pushes to `main`; the raw pack is never touched by a PR or push (issue #738) |
 | `queued-alarm.yml` | `7,37 * * * *` | reports jobs stuck in `queued` AND classifies the run-level ghost-queue squat once per episode — orphan-queued runs with no open PR and a deleted head branch, and `in_progress` runs whose job records have all concluded (read as job expiry, #1889) — into ONE deduped issue keyed on the sorted run-id set (`scripts/queued_run_alarm.py`, issue #2656); the alarm reports the squat, it never cancels a run it names (cancellation is the owner's explicit word) |
 | `search-smoke.yml` | `—` | Dispatch-only (`workflow_dispatch` only; clock off, #2701): proves the masked web reach works (`scripts/fetch_smoke.py`) |
 | `architecture-bot.yml` | `—` | Dispatch-only (`workflow_dispatch` only; clock off, #2701): rewrites `docs/ARCHITECTURE.md` and opens one linked issue + PR whose body is stamped at composition (`scripts/architecture_bot.py`, issue #2110) |
