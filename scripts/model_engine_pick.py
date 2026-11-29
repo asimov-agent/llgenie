@@ -2027,7 +2027,9 @@ def pick_quant(model: dict, eng: dict, gb: float, ram_gb: float | None = None,
 
 def matrix(registry: dict, gb: float | None = None, ram_gb: float | None = None,
            arch: str | None = None,
-           vram_range: tuple[float, float] | None = None) -> dict:
+           vram_range: tuple[float, float] | None = None,
+           readme_path: Path | str | None = None,
+           readme_text: str | None = None) -> dict:
     """The exhaustive map an interactive `llgenie --matrix` pick proves: every
     README trend model that fits the VRAM `gb` (within the `vram_range` band the
     registry is scoped to, default the consumer/workstation band — issue #227),
@@ -2038,7 +2040,10 @@ def matrix(registry: dict, gb: float | None = None, ram_gb: float | None = None,
     size_gb}]} in README order / best-t/s engine order ], "skipped": [ {model,
     why} ] for models within VRAM that no engine here can run or whose smallest
     download still exceeds the budget. `url` holds a resolvable HF link per file;
-    the full matrix is what the picker's choices reduce to."""
+    the full matrix is what the picker's choices reduce to. `readme_path` / `readme_text`
+    inject the README source into this function's `trend_list` call (issue #3275), exactly
+    as `trend_list` already forwards them; `None` keeps today's vendored README. This is
+    what makes the matrix's tier-order tests hermetic under a weekly registry sync."""
     arch = arch or host_arch()
     gb = card_gb() if gb is None else gb
     # the host's RAM is resolved the same way the card is: `matrix()` given no ram means
@@ -2054,7 +2059,7 @@ def matrix(registry: dict, gb: float | None = None, ram_gb: float | None = None,
     # every model: out-of-band-but-fitting rows are skipped-with-a-reason, never dropped
     # (issue #2047). `trend_list` without a range is the full card gate (#227 ranking
     # primitives only band on an EXPLICIT range; `matrix` resolves its own default below).
-    for m in trend_list(registry, gb, ram_gb):
+    for m in trend_list(registry, gb, ram_gb, readme_path=readme_path, readme_text=readme_text):
         if not model_in_scope(m, band):
             skipped.append({"model": m["id"], "why": f"outside the {lo:g}-{hi:g} GB VRAM band "
                                                      f"(tier {m.get('vram_tier')})"})

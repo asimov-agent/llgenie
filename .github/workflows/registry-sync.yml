@@ -110,6 +110,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: main
+          # Issue #3275: the sync job's own `make test-unit` replays the pre-#2517
+          # merge against the pinned commit d8700c60e; a shallow checkout makes
+          # that test fail with `git cat-file -e` 128 even when the code is correct.
+          fetch-depth: 0
           token: ${{ secrets.BUMP_TOKEN }}
       - name: make sync-registry
         run: make sync-registry

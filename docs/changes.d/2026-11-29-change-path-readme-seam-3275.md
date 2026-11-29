@@ -1,0 +1,1 @@
+| 2026-11-29 | Change-path tests read a committed tier README through the new `matrix()` seam and the sync checkout fetches full history, so a weekly registry sync no longer reds four hermetic tests (#3275) | [2026-11-29-change-path-readme-seam-3275.md](agent-wiki/2026-11-29-change-path-readme-seam-3275.md) | #3275 |
