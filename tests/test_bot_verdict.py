@@ -11,14 +11,14 @@ never mocked, only the external API is a stand-in).
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO / "scripts"))
-import auto_merge as am  # noqa: E402
-import bot_verdict as bv  # noqa: E402
+from scripts import auto_merge as am  # noqa: E402
+from scripts import bot_verdict as bv  # noqa: E402
 
 HEAD = "1234567890abcdef1234567890abcdef12345678"
 OLD = "0" * 40
@@ -482,3 +482,144 @@ def test_the_checkout_guard_reds_when_a_workflow_caller_job_lacks_checkout(tmp_p
         "the checkout guard did not fail on a workflow caller whose invoking job had its checkout "
         "removed — the wiring pin must hold the runtime, not just the call (issue #1565)."
     )
+
+
+# --- verdict write-back claim (issue #3272) -------------------------------------------------
+# A write-back re-pins prose onto a head. Before it starts, the reviewer announces the work on the
+# PR with a `bot-claim:` naming the verdict, ttl and run/task id; the head is re-measured at write
+# time; a done/expired claim frees the PR. Every direction below runs the real gate with injected
+# comments/head/clock — no network, no mock of the module under test.
+
+NOW = dt.datetime(2026, 11, 29, 8, 0, tzinfo=dt.timezone.utc)
+STAMP = "2026-11-29T08:00:00Z"
+
+
+def _claim(at=STAMP, bot=bv.REVIEWER_BOT, ttl=120, run="t_85e4f6f2", work="verdict"):
+    return {"body": (f"<!-- bot-claim: {bot} {at} {work} ttl={ttl}m run={run} -->\n\n"
+                     "writing the trusted verdict")}
+
+
+def _done(at=STAMP, bot=bv.REVIEWER_BOT, what="done"):
+    return {"body": f"<!-- bot-done: {bot} {at} {what} -->"}
+
+
+def test_the_claim_marker_round_trips_and_names_the_verdict_work():
+    """The producer and the gate share one marker shape; the work and ttl are in it."""
+    # Given a verdict claim with a task id
+    text = bv.claim_marker(bv.REVIEWER_BOT, STAMP, 45, "t_85e4f6f2")
+
+    # When  the gate parses it
+    found = bv.CLAIM_RE.search(text)
+
+    # Then  bot / stamp / work / ttl / run all survive the round trip
+    assert found is not None, text
+    assert (found.group("bot"), found.group("at"), found.group("work")) == (
+        "llgenie-pr-reviever", STAMP, "verdict")
+    assert (found.group("ttl"), found.group("run")) == ("45", "t_85e4f6f2")
+
+
+def test_a_write_back_without_a_claim_is_refused():
+    """No claim, no write-back: the gate is the thing that rejects the unannounced verdict."""
+    # Given a PR at the judged head whose thread has no reviewer claim (files drive the gate: no gh)
+
+    # When  the claim check runs against that thread
+    ok, why, claim = bv.claim_precheck([{"body": "BOT · working on #3272 — prose only"}],
+                                       HEAD, HEAD, now=NOW)
+
+    # Then  it refuses, names the missing claim, and returns no claim record
+    assert ok is False and claim is None and "no live" in why
+
+
+def test_a_live_verdict_claim_allows_the_write_back():
+    """A live claim naming the verdict, ttl and task id clears the gate at the judged head."""
+    # Given a live claim at the head that was judged
+    comments = [_claim()]
+
+    # When  the gate re-measures the same head
+    ok, why, claim = bv.claim_precheck(comments, HEAD, HEAD, now=NOW)
+
+    # Then  the write-back proceeds and the run/task id is the one in the marker
+    assert ok is True, why
+    assert claim["run"] == "t_85e4f6f2" and claim["work"] == "verdict"
+
+
+def test_a_done_claim_frees_the_pr():
+    """The release is load-bearing: once `bot-done:` lands, the same head needs a new claim."""
+    # Given a claim followed by its release
+    comments = [_claim(), _done(at="2026-11-29T08:01:00Z")]
+
+    # When  a write-back is attempted at the same head
+    ok, why, claim = bv.claim_precheck(comments, HEAD, HEAD, now=NOW)
+
+    # Then  it is refused with the release, and no claim authorises it
+    assert ok is False and claim is None and "bot-done" in why
+
+
+def test_an_expired_claim_frees_the_pr():
+    """ttl is a deadline, not a decoration: a stale claim cannot sit on a PR forever."""
+    # Given a claim whose 30m window closed an hour ago
+    comments = [_claim(at="2026-11-29T07:00:00Z", ttl=30)]
+
+    # When  the gate runs at 08:00Z
+    ok, why, claim = bv.claim_precheck(comments, HEAD, HEAD, now=NOW)
+
+    # Then  it refuses with the expiry, so the PR cannot be parked on a dead marker
+    assert ok is False and claim is None and "expired" in why
+
+
+def test_a_moved_head_is_refused_even_with_a_live_claim():
+    """Re-measure at write time: a live claim on an old head is exactly the #3262 failure."""
+    # Given a live verdict claim and a head that moved mid-write-back
+    comments = [_claim()]
+
+    # When  headRefOid no longer matches the head the verdict was judged at
+    ok, why, claim = bv.claim_precheck(comments, "abcdefabcdefabcdefabcdefabcdefabcdef", HEAD,
+                                       now=NOW)
+
+    # Then  it refuses with a head-correction note; the claim does not grant a stale re-pin
+    assert ok is False and claim is None and "head moved" in why and "head-correction" in why
+
+
+def test_another_bots_claim_does_not_authorise_this_reviewer():
+    """A claim is a statement by one bot; another lane's marker cannot cover this write-back."""
+    # Given a live claim from the rebase bot, not the reviewer
+    comments = [_claim(bot="rebase-bot")]
+
+    # When  the reviewer tries to write back
+    ok, why, claim = bv.claim_precheck(comments, HEAD, HEAD, now=NOW)
+
+    # Then  it refuses — the marker must be the reviewer's own
+    assert ok is False and claim is None and "no live" in why
+
+
+def test_claim_command_posts_the_marker_and_done_command_releases_it(tmp_path):
+    """The two CLI commands put the exact marker/release on the thread the gate reads."""
+    # Given a fake gh and a PR
+    gh = _fake_gh(tmp_path)
+    log = tmp_path / "gh.log"
+
+    # When  the reviewer claims, then releases
+    rc1 = bv.claim_cmd(str(gh), "asimov-agent/llgenie", 3272, bv.REVIEWER_BOT, 45,
+                       "t_85e4f6f2", at=NOW)
+    rc2 = bv.done_cmd(str(gh), "asimov-agent/llgenie", 3272, bv.REVIEWER_BOT, "done", at=NOW)
+
+    # Then  one claim comment and one bot-done comment were written, both machine-readable
+    bodies = [c[c.index("--body") + 1] for c in _comments_written(log)]
+    assert (rc1, rc2) == (0, 0) and len(bodies) == 2, bodies
+    assert bv.CLAIM_RE.search(bodies[0]) and bv.DONE_RE.search(bodies[1])
+    assert "run=t_85e4f6f2" in bodies[0] and "ttl=45m" in bodies[0]
+
+
+def test_claim_check_cli_refuses_an_unclaimed_head(tmp_path):
+    """The gate a reviewer calls before a write-back exits 2, not 0, when no claim holds."""
+    # Given a head file and an empty comment thread
+    (tmp_path / "head").write_text(HEAD + "\n")
+    (tmp_path / "comments.json").write_text("[]")
+
+    # When  claim-check runs against it
+    rc = bv.main(["claim-check", "--repo", "asimov-agent/llgenie", "--pr", "3272",
+                  "--head", HEAD, "--comments-file", str(tmp_path / "comments.json"),
+                  "--head-file", str(tmp_path / "head")])
+
+    # Then  the process refuses the write-back
+    assert rc == 2
