@@ -76,6 +76,35 @@ def test_an_untracked_path_the_incoming_tree_replaces_is_left(tmp_path: Path):
     assert (fleet / "README").read_text() == "one\n"
 
 
+def test_canonical_remote_follows_asimov_agent_not_the_fork(tmp_path: Path):
+    origin = tmp_path / "origin"
+    _repo(origin)
+    fleet = tmp_path / "fleet"
+    subprocess.run(["git", "clone", str(origin), str(fleet)], check=True, capture_output=True)
+    _git(fleet, "remote", "set-url", "origin", "https://github.com/andyholst/llgenie.git")
+    _git(fleet, "remote", "add", "upstream", "https://github.com/asimov-agent/llgenie.git")
+    assert tick.canonical_remote(fleet) == "upstream"
+    _git(fleet, "remote", "set-url", "origin", "https://github.com/asimov-agent/llgenie.git")
+    assert tick.canonical_remote(fleet) == "origin"
+
+
+def test_refresh_fast_forwards_upstream_when_origin_is_the_fork(tmp_path: Path, monkeypatch):
+    real = tmp_path / "real"
+    _repo(real)
+    fork = tmp_path / "fork"
+    subprocess.run(["git", "clone", str(real), str(fork)], check=True, capture_output=True)
+    fleet = tmp_path / "fleet"
+    subprocess.run(["git", "clone", str(fork), str(fleet)], check=True, capture_output=True)
+    (real / "README").write_text("two\n")
+    _git(real, "add", "README")
+    _git(real, "commit", "-m", "two")
+    _git(fleet, "remote", "add", "upstream", str(real))
+    monkeypatch.setattr(tick, "canonical_remote", lambda _path: "upstream")
+    action, extra = tick.refresh(fleet, clone_if_missing=False)
+    assert action == "ff", extra
+    assert (fleet / "README").read_text() == "two\n"
+
+
 def _clone(origin: Path, dest: Path) -> None:
     subprocess.run(["git", "clone", str(origin), str(dest)], check=True, capture_output=True)
 

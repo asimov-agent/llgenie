@@ -4,7 +4,7 @@
 
 ### Requirement: a behind worktree fast-forwards unless tracked edits or an overwrite would be lost
 
-`scripts/fleet_sync_tick.py` MUST fast-forward a checkout whose HEAD is an ancestor of `origin/main` when the only extra paths are untracked files the incoming tree does not replace. A checkout with a tracked modification MUST be left untouched. A diverged checkout MUST NOT be reset. When a fast-forward would overwrite an untracked path, the tick MUST report `held` and MUST NOT delete that path.
+`scripts/fleet_sync_tick.py` MUST fast-forward a checkout whose HEAD is an ancestor of the asimov-agent/llgenie `main` when the only extra paths are untracked files the incoming tree does not replace. That remote is `origin` on `$HOME/repository/git/llgenie` and `upstream` on the clone whose `origin` is a fork. The tick MUST also fast-forward `$HOME/repository/git/ai-repositories/llgenie-main` when that checkout exists. A checkout with a tracked modification MUST be left untouched. A diverged checkout MUST NOT be reset. When a fast-forward would overwrite an untracked path, the tick MUST report `held` and MUST NOT delete that path.
 
 #### Scenario: clean and behind
 
@@ -23,6 +23,12 @@
 - **Given** a clone that is behind `origin/main` and has a tracked file modified in the worktree
 - **When** `refresh` runs
 - **Then** the action is `held` and the tracked edit is still there
+
+#### Scenario: a fork named origin is not the main that is fetched
+
+- **Given** a checkout whose `origin` fetch URL is a fork and whose `upstream` fetch URL is `asimov-agent/llgenie`, and that checkout is behind `upstream/main`
+- **When** `refresh` runs
+- **Then** the action is `ff` onto `upstream/main`
 
 #### Scenario: an untracked path the incoming tree replaces is left
 

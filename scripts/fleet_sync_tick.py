@@ -91,6 +91,26 @@ def _ancestor(path: Path, older: str, newer: str) -> bool:
     return git(path, "merge-base", "--is-ancestor", older, newer).returncode == 0
 
 
+def canonical_remote(path: Path) -> str:
+    """Remote that fetches asimov-agent/llgenie. A fork named origin is not it.
+
+    `$HOME/repository/git/llgenie` calls that remote origin. The other clone,
+    `$HOME/repository/git/ai-repositories/llgenie`, calls it upstream and calls
+    the fork origin. Fetching origin there moves the checkout to the fork.
+    """
+    chosen = "origin"
+    for line in git(path, "remote", "-v").stdout.splitlines():
+        parts = line.split()
+        if len(parts) < 2 or "(fetch)" not in line:
+            continue
+        name, url = parts[0], parts[1]
+        if "asimov-agent/llgenie" in url:
+            if name == "origin":
+                return "origin"
+            chosen = name
+    return chosen
+
+
 def refresh(path: Path, *, clone_if_missing: bool) -> tuple[str, str]:
     """Return (action, extra). action is current|ff|held|diverged|fail."""
     if not (path / ".git").exists():
@@ -100,25 +120,27 @@ def refresh(path: Path, *, clone_if_missing: bool) -> tuple[str, str]:
         cloned = git(None, "clone", UPSTREAM, str(path), timeout=600)
         if cloned.returncode != 0:
             return "fail", detail(cloned)
-    fetched = git(path, "fetch", "origin", "main")
+    remote = canonical_remote(path)
+    tip = f"{remote}/main"
+    fetched = git(path, "fetch", remote, "main")
     if fetched.returncode != 0:
         return "fail", f"fetch: {detail(fetched)}"
-    head, main = _sha(path, "HEAD"), _sha(path, "origin/main")
-    action = plan(_tracked_dirty(path), head, main, _ancestor(path, "HEAD", "origin/main"))
+    head, main = _sha(path, "HEAD"), _sha(path, tip)
+    action = plan(_tracked_dirty(path), head, main, _ancestor(path, "HEAD", tip))
     if action == "ff":
-        merged = git(path, "merge", "--ff-only", "origin/main")
+        merged = git(path, "merge", "--ff-only", tip)
         if merged.returncode != 0:
             text = f"{merged.stderr or ''}\n{merged.stdout or ''}"
             if "would be overwritten by merge" in text:
-                behind = git(path, "rev-list", "--count", "HEAD..origin/main").stdout.strip() or "?"
+                behind = git(path, "rev-list", "--count", f"HEAD..{tip}").stdout.strip() or "?"
                 return "held", f"untracked would be overwritten behind={behind}"
             return "fail", f"ff-only: {detail(merged)}"
         return "ff", f"{head[:12]}..{main[:12]}"
     if action == "held":
-        behind = git(path, "rev-list", "--count", "HEAD..origin/main").stdout.strip() or "?"
+        behind = git(path, "rev-list", "--count", f"HEAD..{tip}").stdout.strip() or "?"
         return "held", f"dirty behind={behind}"
     if action == "diverged":
-        return "diverged", f"head={head[:12]} origin/main={main[:12]}"
+        return "diverged", f"head={head[:12]} {tip}={main[:12]}"
     return "current", head[:12]
 
 
@@ -202,11 +224,21 @@ def install_script(repo: Path, clone: Path, dests: list[Path] | None = None) -> 
     return f"SCRIPT-SYNCED {label} " + " ".join(changed)
 
 
-def run(repo: Path, clone: Path, profiles: Path, *, do_profiles: bool, do_script: bool) -> int:
+def host_extra_checkouts() -> list[Path]:
+    """Main worktree of the clone whose origin is the fork, when it is present."""
+    path = Path.home() / "repository" / "git" / "ai-repositories" / "llgenie-main"
+    return [path] if (path / ".git").exists() else []
+
+
+def run(repo: Path, clone: Path, profiles: Path, *, do_profiles: bool, do_script: bool,
+        extra: list[Path] | None = None) -> int:
     clone_action, clone_extra = refresh(clone, clone_if_missing=True)
     print(f"CLONE-{clone_action.upper()} {clone_extra}")
     repo_action, repo_extra = refresh(repo, clone_if_missing=False)
     print(f"WORKTREE-{repo_action.upper()} {repo_extra}")
+    for path in extra or []:
+        action, info = refresh(path, clone_if_missing=False)
+        print(f"EXTRA-{action.upper()} {path} {info}")
     if do_profiles and clone_action in ("current", "ff"):
         names = profile_names(clone, profiles)
         if not names:
@@ -229,7 +261,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-profiles", action="store_true")
     p.add_argument("--no-script-sync", action="store_true")
     args = p.parse_args(argv)
-    return run(args.repo, args.clone, args.profiles, do_profiles=not args.no_profiles, do_script=not args.no_script_sync)
+    return run(args.repo, args.clone, args.profiles, do_profiles=not args.no_profiles,
+               do_script=not args.no_script_sync, extra=host_extra_checkouts())
 
 
 if __name__ == "__main__":
