@@ -817,10 +817,13 @@ def test_a_branch_ahead_of_main_is_never_pruned(tmp_path):
     _git(work, "add", "ahead.txt")
     _git(work, "commit", "-m", "feat: novel unmerged work")
     _git(work, "switch", "main")
+    tree = tmp_path / "wt-ahead"
+    _git(work, "worktree", "add", str(tree), "rb/scratch-ahead")
 
     result = _run(tmp_path, work, [])
 
     assert result.returncode == 0, result.stderr
+    assert tree.is_dir(), "an ahead-of-main worktree is never removed, even under CONFIRM=1"
     assert "rb/scratch-ahead" in _git(work, "for-each-ref", "--format=%(refname:short)", "refs/heads")
     assert "keep rb/scratch-ahead" in result.stdout
     assert "not an ancestor of origin/main" in result.stdout
@@ -931,3 +934,35 @@ def test_the_issue_token_helper_reads_issue_numbers_out_of_branch_names(tmp_path
     assert wp.issue_token("feat/x") is None
     assert wp.issue_token("update-readme") is None
     assert wp.issue_token("main") is None
+
+
+def test_a_vanished_worktree_path_is_reported_as_skipped_and_exits_zero(tmp_path):
+    """A registered worktree whose directory has vanished is reported as skipped, never a crash (#3334).
+
+    Sabotage: register a worktree, delete its directory by hand (git's registration survives), then run
+    the prune. Before the fix `is_dirty()` chdir's `git status` into the missing path and raises
+    `FileNotFoundError`, aborting the whole owner-mandated `CONFIRM=1` sweep (`make … Error 1`). The
+    prune must instead name the vanished path as skipped, exit 0, and delete nothing.
+    """
+    work = _repo(tmp_path)
+    squash = _merged_branch(work, "feat/vanished")
+    tree = tmp_path / "wt-vanished"
+    _git(work, "worktree", "add", str(tree), "feat/vanished")
+    assert tree.is_dir()
+
+    # Sabotage: the directory vanishes while git's worktree registration survives — the exact state
+    # that made `make worktree-prune CONFIRM=1` abort at Makefile:387 (issue #3334).
+    shutil.rmtree(tree)
+    assert not tree.exists()
+    assert str(tree) in _git(work, "worktree", "list"), "the vanished path must still be registered"
+
+    result = _run(tmp_path, work, [_pr(30, "feat/vanished", "MERGED", squash)])
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Traceback" not in result.stderr, result.stderr
+    assert "FileNotFoundError" not in result.stderr, result.stderr
+    assert "[worktree-prune] skip feat/vanished" in result.stdout, result.stdout
+    assert str(tree) in result.stdout, "the vanished path must be named in the report"
+    assert "vanished" in result.stdout and "skipped" in result.stdout
+    # A skipped entry is never deleted: neither the branch nor anything else.
+    assert "feat/vanished" in _git(work, "for-each-ref", "--format=%(refname:short)", "refs/heads")
