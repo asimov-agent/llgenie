@@ -1,0 +1,1 @@
+| 2026-11-29 | Defer the semgrep rule-recency red to the daily scan's LAST step so a stale pack still files its findings (#3256) | [2026-11-29-security-scan-recency-admission-3256.md](agent-wiki/2026-11-29-security-scan-recency-admission-3256.md) | #3256 |
