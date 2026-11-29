@@ -105,7 +105,7 @@ issue-dedup-apply: ## Apply dedup.md: retire the COPY with a comment citing the 
 	@test -n "$(COPY)" || { echo "Usage: make issue-dedup-apply COPY=<n> [FILE=dedup.md] [REPO=<owner/repo>] [DRY=1]"; exit 1; }
 	python3 scripts/issue_dedup.py apply $(if $(FILE),$(FILE),dedup.md) --copy $(COPY) --repo $(GH_REPO) $(if $(DRY),--dry,)
 
-issue-bot-dispatch: ## The issue-implementer's dispatcher: cap (3/day) -> pick one labeled/ready issue -> claim -> write issue.md + branch (REPO= issue-bot.yml sets it; FORCE_ISSUE= pins a manual run; DRY=1 previews)
+issue-bot-dispatch: ## The issue-implementer's dispatcher: bounded cap (3/day) -> pick one labeled/ready issue -> claim -> write issue.md + branch (REPO= issue-bot.yml sets it; FORCE_ISSUE= pins a manual run: live vehicle skips green with one skip-reason line, no vehicle at the cap fails loud with one refusal-reason line; DRY=1 previews)
 	python3 scripts/issue_implementer.py dispatch --repo "$(GH_REPO)" $(if $(FORCE_ISSUE),--force-issue $(FORCE_ISSUE),) $(if $(DRY),--dry,) $(if $(TODAY),--today $(TODAY),)
 # The orchestrator tick's dispatch producer (issue #1125). It measures the two facts the tick
 # dispatches (a DIRTY/CONFLICTING PR, an agent:implement issue with no live claim), appends the delta
