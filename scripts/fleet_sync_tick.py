@@ -12,8 +12,9 @@ cron `llgenie-fleet-sync-tick` runs that copy with --no-agent. Each run then:
    ~/.hermes/profiles by calling scripts/agent_profile_sync.py with no --force. A
    truncated tree or a live file newer than the tree is refused by that script and
    reported, not overwritten.
-4. If the refreshed clone now carries this script and the host copies differ, copies
-   the clone's file over the host copies so the next tick runs the reviewed script.
+4. Copies this script onto the host paths from the refreshed clone when the file is
+   on that tree. Until it is, copies the blob origin/ci/fleet-sync-tick carries, so
+   the host runs the repo file. A dirty working-tree edit is never the source.
 
 Stdout is one stable line per action. Nothing is reset, force-pushed, or merged.
 """
@@ -29,6 +30,12 @@ CLONE_DEFAULT = Path.home() / ".hermes" / "checkouts" / "llgenie-main"
 REPO_DEFAULT = Path.home() / "repository" / "git" / "llgenie"
 PROFILES_DEFAULT = Path.home() / ".hermes" / "profiles"
 UPSTREAM = os.environ.get("LLGENIE_MONITOR_UPSTREAM", "https://github.com/asimov-agent/llgenie.git")
+SCRIPT_REL = "scripts/fleet_sync_tick.py"
+
+
+def script_branch() -> str:
+    """Branch that carries this file until origin/main has it."""
+    return os.environ.get("LLGENIE_FLEET_SYNC_BRANCH", "ci/fleet-sync-tick")
 
 
 def host_copies() -> list[Path]:
@@ -42,6 +49,11 @@ def host_copies() -> list[Path]:
 def git(cwd: Path | None, *args: str, timeout: int = 120) -> subprocess.CompletedProcess[str]:
     cmd = ["git", *(("-C", str(cwd)) if cwd else ()), *args]
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)  # proc-allow: standalone host copy; scripts/proc.py is not importable at the installed path (issue #797)
+
+
+def git_bytes(cwd: Path | None, *args: str, timeout: int = 120) -> subprocess.CompletedProcess[bytes]:
+    cmd = ["git", *(("-C", str(cwd)) if cwd else ()), *args]
+    return subprocess.run(cmd, capture_output=True, timeout=timeout)  # proc-allow: standalone host copy; scripts/proc.py is not importable at the installed path (issue #797)
 
 
 def detail(proc: subprocess.CompletedProcess[str]) -> str:
@@ -126,13 +138,47 @@ def sync_profile(clone: Path, name: str) -> str:
     return f"SYNC-FAIL {name} rc={proc.returncode} {tail}"
 
 
-def install_from_clone(clone: Path) -> str:
-    source = clone / "scripts" / "fleet_sync_tick.py"
-    if not source.is_file():
+def _blob(repo: Path, rev: str) -> bytes | None:
+    proc = git_bytes(repo, "show", f"{rev}:{SCRIPT_REL}")
+    if proc.returncode != 0:
+        return None
+    return proc.stdout
+
+
+def _script_dirty(repo: Path) -> bool:
+    return bool(git(repo, "status", "--porcelain", "--", SCRIPT_REL).stdout.strip())
+
+
+def script_bytes(repo: Path, clone: Path) -> tuple[bytes | None, str]:
+    """Bytes the host should run, and the label of the source.
+
+    The refreshed clone wins once origin/main has the file. Until then the
+    open branch blob wins over a local checkout, and a dirty working-tree
+    edit of the script is never the source.
+    """
+    clone_path = clone / SCRIPT_REL
+    if clone_path.is_file():
+        return clone_path.read_bytes(), "clone"
+    branch = script_branch()
+    if branch:
+        fetched = git(clone, "fetch", "origin", branch)
+        if fetched.returncode == 0:
+            blob = _blob(clone, f"origin/{branch}")
+            if blob is not None:
+                return blob, f"origin/{branch}"
+    if (repo / ".git").exists() and not _script_dirty(repo):
+        blob = _blob(repo, "HEAD")
+        if blob is not None:
+            return blob, "repo"
+    return None, "missing"
+
+
+def install_script(repo: Path, clone: Path, dests: list[Path] | None = None) -> str:
+    data, label = script_bytes(repo, clone)
+    if data is None:
         return "SCRIPT-NOT-ON-MAIN"
-    data = source.read_bytes()
     changed = []
-    for dest in host_copies():
+    for dest in host_copies() if dests is None else dests:
         if dest.is_file() and dest.read_bytes() == data:
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -140,8 +186,8 @@ def install_from_clone(clone: Path) -> str:
         dest.chmod(0o755)
         changed.append(str(dest))
     if not changed:
-        return "SCRIPT-CURRENT"
-    return "SCRIPT-SYNCED " + " ".join(changed)
+        return f"SCRIPT-CURRENT {label}"
+    return f"SCRIPT-SYNCED {label} " + " ".join(changed)
 
 
 def run(repo: Path, clone: Path, profiles: Path, *, do_profiles: bool, do_script: bool) -> int:
@@ -158,7 +204,7 @@ def run(repo: Path, clone: Path, profiles: Path, *, do_profiles: bool, do_script
     elif do_profiles:
         print("SYNC-SKIPPED clone not current")
     if do_script and clone_action in ("current", "ff"):
-        print(install_from_clone(clone))
+        print(install_script(repo, clone))
     # A held worktree is a report, not a failed tick. A clone that could not refresh is.
     return 0 if clone_action in ("current", "ff") else 1
 

@@ -49,3 +49,62 @@ def test_a_clean_behind_worktree_fast_forwards_and_a_dirty_one_is_left(tmp_path:
     assert action == "held", extra
     assert (fleet / "local-note").read_text() == "keep\n"
     assert (fleet / "README").read_text() == "two\n"
+
+
+def _clone(origin: Path, dest: Path) -> None:
+    subprocess.run(["git", "clone", str(origin), str(dest)], check=True, capture_output=True)
+
+
+def test_host_copies_follow_the_repo_branch_until_main_has_the_file(tmp_path: Path):
+    origin = tmp_path / "origin"
+    _repo(origin)
+    _git(origin, "checkout", "-b", "ci/fleet-sync-tick")
+    (origin / "scripts").mkdir()
+    (origin / "scripts" / "fleet_sync_tick.py").write_bytes(b"print('branch')\n")
+    _git(origin, "add", "scripts/fleet_sync_tick.py")
+    _git(origin, "commit", "-m", "script")
+    _git(origin, "checkout", "main")
+    clone = tmp_path / "clone"
+    fleet = tmp_path / "fleet"
+    _clone(origin, clone)
+    _clone(origin, fleet)
+    dest = tmp_path / "host" / "fleet_sync_tick.py"
+
+    line = tick.install_script(fleet, clone, [dest])
+    assert line.startswith("SCRIPT-SYNCED origin/ci/fleet-sync-tick"), line
+    assert dest.read_bytes() == b"print('branch')\n"
+    assert not (clone / "scripts" / "fleet_sync_tick.py").exists()
+    head = subprocess.run(
+        ["git", "-C", str(clone), "rev-parse", "--abbrev-ref", "HEAD"],
+        check=True, capture_output=True, text=True,
+    )
+    assert head.stdout.strip() == "main"
+
+    (origin / "scripts").mkdir(exist_ok=True)
+    (origin / "scripts" / "fleet_sync_tick.py").write_bytes(b"print('main')\n")
+    _git(origin, "add", "scripts/fleet_sync_tick.py")
+    _git(origin, "commit", "-m", "on main")
+    assert tick.refresh(clone, clone_if_missing=False)[0] == "ff"
+    line = tick.install_script(fleet, clone, [dest])
+    assert line.startswith("SCRIPT-SYNCED clone"), line
+    assert dest.read_bytes() == b"print('main')\n"
+
+
+def test_a_dirty_script_is_not_the_host_source(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("LLGENIE_FLEET_SYNC_BRANCH", "missing-branch")
+    origin = tmp_path / "origin"
+    _repo(origin)
+    (origin / "scripts").mkdir()
+    (origin / "scripts" / "fleet_sync_tick.py").write_bytes(b"print('committed')\n")
+    _git(origin, "add", "scripts/fleet_sync_tick.py")
+    _git(origin, "commit", "-m", "script")
+    fleet = tmp_path / "fleet"
+    clone = tmp_path / "clone"
+    _clone(origin, fleet)
+    _clone(origin, clone)
+    (fleet / "scripts" / "fleet_sync_tick.py").write_bytes(b"print('dirty')\n")
+    (clone / "scripts" / "fleet_sync_tick.py").unlink()
+    dest = tmp_path / "host" / "fleet_sync_tick.py"
+    line = tick.install_script(fleet, clone, [dest])
+    assert line == "SCRIPT-NOT-ON-MAIN", line
+    assert not dest.exists()
