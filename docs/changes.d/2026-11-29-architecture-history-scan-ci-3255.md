@@ -1,0 +1,1 @@
+| 2026-11-29 | `docs/ARCHITECTURE.md` now states that `make secret-scan-history` runs in the full-history `lint` checkout on Linux, keeping the host-side worktree refusal (#3255, follow-up to #3170) | [2026-11-29-architecture-history-scan-ci-3255.md](agent-wiki/2026-11-29-architecture-history-scan-ci-3255.md) | #3255 |
