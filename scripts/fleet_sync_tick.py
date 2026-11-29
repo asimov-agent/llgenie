@@ -6,8 +6,9 @@ copies it byte-identically onto ~/.hermes/scripts/fleet_sync_tick.py, and the pl
 cron `llgenie-fleet-sync-tick` runs that copy with --no-agent. Each run then:
 
 1. Fast-forwards the clean monitor clone (~/.hermes/checkouts/llgenie-main) to origin/main.
-2. Fast-forwards ~/repository/git/llgenie only when that checkout is clean and behind.
-   A dirty or diverged checkout is named and left untouched.
+2. Fast-forwards ~/repository/git/llgenie when it is behind and has no tracked edits.
+   Untracked files do not block that. A tracked edit, a diverged checkout, or an
+   untracked path the incoming tree would overwrite is named and left untouched.
 3. Syncs every llgenie-* profile that exists both in the clone's agents/ tree and under
    ~/.hermes/profiles by calling scripts/agent_profile_sync.py with no --force. A
    truncated tree or a live file newer than the tree is refused by that script and
@@ -61,7 +62,10 @@ def detail(proc: subprocess.CompletedProcess[str]) -> str:
 
 
 def plan(dirty: bool, head: str, main: str, ancestor: bool) -> str:
-    """What to do with a checkout. Never 'ff' a dirty or diverged tree."""
+    """What to do with a checkout. Never 'ff' tracked edits or a diverged tree.
+
+    `dirty` means a tracked path is modified. Untracked files alone are not dirty.
+    """
     if dirty:
         return "held"
     if head == main:
@@ -71,8 +75,12 @@ def plan(dirty: bool, head: str, main: str, ancestor: bool) -> str:
     return "diverged"
 
 
-def _dirty(path: Path) -> bool:
-    return bool(git(path, "status", "--porcelain").stdout.strip())
+def _tracked_dirty(path: Path) -> bool:
+    """True when a tracked path is changed. Lines starting with ?? are untracked."""
+    for line in git(path, "status", "--porcelain").stdout.splitlines():
+        if line and not line.startswith("??"):
+            return True
+    return False
 
 
 def _sha(path: Path, rev: str) -> str:
@@ -96,10 +104,14 @@ def refresh(path: Path, *, clone_if_missing: bool) -> tuple[str, str]:
     if fetched.returncode != 0:
         return "fail", f"fetch: {detail(fetched)}"
     head, main = _sha(path, "HEAD"), _sha(path, "origin/main")
-    action = plan(_dirty(path), head, main, _ancestor(path, "HEAD", "origin/main"))
+    action = plan(_tracked_dirty(path), head, main, _ancestor(path, "HEAD", "origin/main"))
     if action == "ff":
         merged = git(path, "merge", "--ff-only", "origin/main")
         if merged.returncode != 0:
+            text = f"{merged.stderr or ''}\n{merged.stdout or ''}"
+            if "would be overwritten by merge" in text:
+                behind = git(path, "rev-list", "--count", "HEAD..origin/main").stdout.strip() or "?"
+                return "held", f"untracked would be overwritten behind={behind}"
             return "fail", f"ff-only: {detail(merged)}"
         return "ff", f"{head[:12]}..{main[:12]}"
     if action == "held":

@@ -6,6 +6,6 @@ The planner cron measures `~/repository/git/llgenie` and the live profiles, then
 
 ## What Changes
 
-- `scripts/fleet_sync_tick.py` fast-forwards the clean monitor clone, fast-forwards the fleet worktree only when it is clean and behind, and syncs each `llgenie-*` profile from the clone with no `--force`.
+- `scripts/fleet_sync_tick.py` fast-forwards the clean monitor clone, fast-forwards the fleet worktree when it is behind and has no tracked edits, and syncs each `llgenie-*` profile from the clone with no `--force`. Untracked files do not block that fast-forward.
 - `make fleet-sync-tick` runs it. `make fleet-sync-tick-install` copies the file byte-identically onto the host script paths the cron executes.
 - The planner prompt `agents/llgenie-planner/prompts/llgenie-fleet-sync-tick.md` is the versioned text of the cron job, checked by `scripts/check_cron_drift.py`.

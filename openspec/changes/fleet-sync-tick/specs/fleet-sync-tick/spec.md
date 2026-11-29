@@ -2,9 +2,9 @@
 
 ## ADDED Requirements
 
-### Requirement: a clean behind worktree fast-forwards and a dirty one is left
+### Requirement: a behind worktree fast-forwards unless tracked edits or an overwrite would be lost
 
-`scripts/fleet_sync_tick.py` MUST fast-forward a checkout whose worktree is clean and whose HEAD is an ancestor of `origin/main`. A checkout with any uncommitted or untracked path MUST be left untouched, including files that a fast-forward would have replaced. A diverged checkout MUST NOT be reset.
+`scripts/fleet_sync_tick.py` MUST fast-forward a checkout whose HEAD is an ancestor of `origin/main` when the only extra paths are untracked files the incoming tree does not replace. A checkout with a tracked modification MUST be left untouched. A diverged checkout MUST NOT be reset. When a fast-forward would overwrite an untracked path, the tick MUST report `held` and MUST NOT delete that path.
 
 #### Scenario: clean and behind
 
@@ -12,11 +12,23 @@
 - **When** `refresh` runs
 - **Then** the action is `ff` and the worktree matches `origin/main`
 
-#### Scenario: dirty and behind
+#### Scenario: untracked files do not block
 
-- **Given** a clone that is behind `origin/main` and has an untracked file
+- **Given** a clone that is behind `origin/main` and has an untracked file the incoming commit does not replace
 - **When** `refresh` runs
-- **Then** the action is `held` and the untracked file and the old tree are still there
+- **Then** the action is `ff`, the worktree matches `origin/main`, and the untracked file is still there
+
+#### Scenario: tracked edits are left
+
+- **Given** a clone that is behind `origin/main` and has a tracked file modified in the worktree
+- **When** `refresh` runs
+- **Then** the action is `held` and the tracked edit is still there
+
+#### Scenario: an untracked path the incoming tree replaces is left
+
+- **Given** a clone that is behind `origin/main` and has an untracked file at a path the incoming commit adds
+- **When** `refresh` runs
+- **Then** the action is `held` and that untracked file is still there
 
 ### Requirement: profile sync never forces
 

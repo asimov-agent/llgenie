@@ -1,4 +1,4 @@
-"""The fleet sync tick fast-forwards a clean worktree and refuses to touch a dirty one."""
+"""The fleet sync tick fast-forwards past untracked files and leaves tracked edits."""
 from __future__ import annotations
 
 import subprocess
@@ -28,7 +28,7 @@ def test_plan_never_fast_forwards_a_dirty_or_diverged_tree():
     assert tick.plan(False, "aaa", "bbb", False) == "diverged"
 
 
-def test_a_clean_behind_worktree_fast_forwards_and_a_dirty_one_is_left(tmp_path: Path):
+def test_a_clean_behind_worktree_fast_forwards_and_tracked_edits_hold(tmp_path: Path):
     origin = tmp_path / "origin"
     _repo(origin)
     fleet = tmp_path / "fleet"
@@ -46,9 +46,34 @@ def test_a_clean_behind_worktree_fast_forwards_and_a_dirty_one_is_left(tmp_path:
     _git(origin, "commit", "-m", "three")
     (fleet / "local-note").write_text("keep\n")
     action, extra = tick.refresh(fleet, clone_if_missing=False)
-    assert action == "held", extra
+    assert action == "ff", extra
     assert (fleet / "local-note").read_text() == "keep\n"
-    assert (fleet / "README").read_text() == "two\n"
+    assert (fleet / "README").read_text() == "three\n"
+
+    (origin / "README").write_text("four\n")
+    _git(origin, "add", "README")
+    _git(origin, "commit", "-m", "four")
+    (fleet / "README").write_text("local\n")
+    action, extra = tick.refresh(fleet, clone_if_missing=False)
+    assert action == "held", extra
+    assert (fleet / "README").read_text() == "local\n"
+    assert (fleet / "local-note").read_text() == "keep\n"
+
+
+def test_an_untracked_path_the_incoming_tree_replaces_is_left(tmp_path: Path):
+    origin = tmp_path / "origin"
+    _repo(origin)
+    fleet = tmp_path / "fleet"
+    subprocess.run(["git", "clone", str(origin), str(fleet)], check=True, capture_output=True)
+    (origin / "incoming.txt").write_text("from-main\n")
+    _git(origin, "add", "incoming.txt")
+    _git(origin, "commit", "-m", "add incoming")
+    (fleet / "incoming.txt").write_text("local-untracked\n")
+    action, extra = tick.refresh(fleet, clone_if_missing=False)
+    assert action == "held", extra
+    assert "untracked would be overwritten" in extra
+    assert (fleet / "incoming.txt").read_text() == "local-untracked\n"
+    assert (fleet / "README").read_text() == "one\n"
 
 
 def _clone(origin: Path, dest: Path) -> None:
