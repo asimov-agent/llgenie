@@ -13,6 +13,11 @@
 #   ORIGIN        git remote for REPO                 (default: origin)
 #   FORK_REMOTE   git remote for HEAD_REPO when it is not REPO (default: fork)
 #   AGENT_CMD     how to ask the agent; the prompt is fed on STDIN (default: make rebase-bot-agent)
+#   OWN_CMD       the ownership seam around that leg (default: make rebase-bot-agent-ownership):
+#                 MODE=agent grants the image runtime uid write access to /repo, MODE=host
+#                 restores it for the caller (issue #3258). Set to `true` by hermetic tests.
+#   RESOLUTION_DIR  where the agent may publish resolved copies when it cannot write /repo
+#                 (default: .rebase-resolution, repo-relative paths inside it)
 #   GATES         the structural checks after the rebase (default: the repo's fast ones)
 #   DRY=1         print the commands instead of running them (the tests drive this)
 set -uo pipefail
@@ -46,6 +51,8 @@ FORK_REMOTE="${FORK_REMOTE:-fork}"
 MK_SNAPSHOT="$(mktemp)"
 cp Makefile "$MK_SNAPSHOT"
 AGENT_CMD="${AGENT_CMD:-make -f $MK_SNAPSHOT rebase-bot-agent}"
+OWN_CMD="${OWN_CMD:-make -f $MK_SNAPSHOT rebase-bot-agent-ownership}"
+RESOLUTION_DIR="${RESOLUTION_DIR:-.rebase-resolution}"
 # `&&`, not `;`: a `;` list reports only the LAST command's status, so a failing `make lint`
 # was swallowed while `make check-wiring` passed and the branch was pushed anyway (issue #455).
 GATES="${GATES:-make -n ci-unit && make lint && make check-wiring}"
@@ -54,6 +61,12 @@ TODAY="${TODAY:-$(date -u +%Y-%m-%d)}"
 DRY="${DRY:-}"
 PROMPT="$(mktemp)"
 LOG="$(mktemp)"
+HERMES_LOG_SCRUBBED="${HERMES_LOG_SCRUBBED:-hermes-run.scrubbed.log}"
+# The ownership legs each run through scrubbed_run and therefore REWRITE the redacted transcript.
+# Snapshot the conflict leg's own log before the restore leg can overwrite it (issue #3258).
+CONFLICT_LOG="$(mktemp)"
+OWN_LOG="hermes-ownership.log"
+OWN_SCRUBBED="hermes-ownership.scrubbed.log"
 
 # --- the remote that hosts the PR's head: pushing a fork PR's branch to origin leaves a stray
 # --- branch on the wrong remote, so this follows headRepositoryOwner, not the name "origin".
@@ -94,6 +107,57 @@ comment() {
     gh pr comment "$PR" --repo "$REPO" --body "$1
 ${done_marker}" >/dev/null || echo "[rebase-bot] could not comment" >&2
   fi
+}
+
+# A conflict that is STILL unmerged after the agent leg is reported with its cause, not as a
+# generic "did not complete" (issue #3258). The redacted transcript is the same file the public
+# leg writes; a first `Permission denied` line there distinguishes a read-only checkout from a
+# model that genuinely could not resolve the conflict.
+failure_detail() {
+  local git_log="${1:-}"
+  local unresolved eacces gitline=""
+  unresolved="$(git diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' ')"
+  eacces="$(grep -m1 -E 'Permission denied|EACCES' "${CONFLICT_LOG}" 2>/dev/null | cut -c1-240)"
+  if [ ! -s "${CONFLICT_LOG}" ]; then
+    eacces="$(grep -m1 -E 'Permission denied|EACCES' "${HERMES_LOG_SCRUBBED}" 2>/dev/null | cut -c1-240)"
+  fi
+  if [ -n "$git_log" ]; then
+    gitline="$(grep -m1 -E 'needs merge|error:|fatal:' "$git_log" 2>/dev/null | cut -c1-240)"
+  fi
+  printf 'unmerged files: %s' "${unresolved:-none}"
+  [ -n "$gitline" ] && printf '; git: %s' "$gitline"
+  [ -n "$eacces" ] && printf '; agent: %s' "$eacces"
+  return 0
+}
+
+# The agent stages directly when the checkout is writable. If it could only publish a verified
+# copy, install it ONLY for a path that is still unmerged, with the repo's own checks first:
+# no markers anywhere, and CHANGES.md byte-identical to `changes_index.py render` (issue #3258).
+install_resolution() {
+  local path artifact left
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    artifact="${RESOLUTION_DIR}/${path}"
+    [ -f "$artifact" ] || continue
+    if grep -qE '^(<<<<<<<|=======|>>>>>>>)' "$artifact"; then
+      echo "[rebase-bot] refusing $artifact: conflict markers remain" >&2
+      return 1
+    fi
+    if [ "$path" = "CHANGES.md" ]; then
+      if ! diff -u <(python3 "${SELF_DIR}/changes_index.py" render) "$artifact" >/dev/null 2>&1; then
+        echo "[rebase-bot] refusing $artifact: CHANGES.md differs from the renderer" >&2
+        return 1
+      fi
+    fi
+    cp "$artifact" "$path" || return 1
+    git add -- "$path" || return 1
+  done < <(git diff --name-only --diff-filter=U)
+  left="$(git diff --name-only --diff-filter=U)"
+  if [ -n "$left" ]; then
+    echo "[rebase-bot] resolution did not cover: $(printf '%s' "$left" | tr '\n' ' ')" >&2
+    return 1
+  fi
+  return 0
 }
 
 echo "[rebase-bot] PR #$PR: $HEAD_REPO:$HEAD_BRANCH -> main (remote $REMOTE)"
@@ -153,17 +217,56 @@ else
     echo "Conflicted files:"; cat "$LOG"
     echo
     echo "The branch is rebasing onto ${ORIGIN}/main; HEAD is \`main\`, the replayed commit is the PR's own work."
+    echo
+    echo "Stage the resolution in /repo with git add when /repo is writable (the caller makes it writable for this leg). If it is not, write each resolved file to ${RESOLUTION_DIR}/<repo-relative-path> (create the directory), leave the tree unmerged, and list the paths you published. The caller verifies and installs only those artifacts: no markers, and for CHANGES.md byte equality with \`python3 scripts/changes_index.py render\`. Never run rebase --continue or push."
   } >"$PROMPT"
   if [ -n "$DRY" ]; then
     echo "[rebase-bot] DRY: <agent> <$(wc -l <"$PROMPT")-line conflict prompt"
-  elif ! bash -o pipefail -c "$AGENT_CMD" <"$PROMPT"; then
-    comment "The rebase bot could not get the agent to resolve the conflict with \`main\`; leaving it for a human. <!-- $MARKER: $TODAY -->"
-    echo "[rebase-bot] agent failed" >&2; abort_rebase; exit 1
+    echo "[rebase-bot] DRY: $OWN_CMD MODE=agent / MODE=host around the leg; verified artifacts from $RESOLUTION_DIR"
+  else
+    # The leg runs as the image's non-root uid, which cannot write a runner-owned checkout.
+    # Grant ownership for the leg and restore it on EVERY exit, including a failed leg: the
+    # caller's `git add`/`rebase --continue` needs the invoking uid (issue #3258).
+    agent_rc=0
+    HERMES_LOG="$OWN_LOG" HERMES_LOG_SCRUBBED="$OWN_SCRUBBED" \
+      bash -o pipefail -c "$OWN_CMD MODE=agent" || agent_rc=$?
+    if [ "$agent_rc" -eq 0 ]; then
+      bash -o pipefail -c "$AGENT_CMD" <"$PROMPT" || agent_rc=$?
+    fi
+    # Take the snapshot BEFORE the restore leg runs: that leg is also a scrubbed_run and would
+    # otherwise replace hermes-run.scrubbed.log with its own chown output (issue #3258).
+    if [ -f "$HERMES_LOG_SCRUBBED" ]; then
+      cp -f "$HERMES_LOG_SCRUBBED" "$CONFLICT_LOG" || true
+    fi
+    restore_rc=0
+    HERMES_LOG="$OWN_LOG" HERMES_LOG_SCRUBBED="$OWN_SCRUBBED" \
+      bash -o pipefail -c "$OWN_CMD MODE=host" || restore_rc=$?
+    if [ "$restore_rc" -ne 0 ]; then
+      comment "The rebase bot could not restore the checkout to uid $(id -u) after the agent leg; the rebase was aborted and nothing was pushed. <!-- $MARKER: $TODAY -->"
+      echo "[rebase-bot] ownership restore failed" >&2; abort_rebase; exit 1
+    fi
+    if [ "$agent_rc" -ne 0 ]; then
+      comment "The rebase bot could not get the agent to resolve the conflict with \`main\` ($(failure_detail)); leaving it for a human. <!-- $MARKER: $TODAY -->"
+      echo "[rebase-bot] agent failed" >&2; abort_rebase; exit 1
+    fi
+    if [ -d "$RESOLUTION_DIR" ]; then
+      if ! install_resolution; then
+        comment "The rebase bot refused an unverified conflict resolution ($(failure_detail)); nothing was pushed. <!-- $MARKER: $TODAY -->"
+        echo "[rebase-bot] resolution verification failed" >&2
+        rm -rf "$RESOLUTION_DIR"; abort_rebase; exit 1
+      fi
+      rm -rf "$RESOLUTION_DIR"
+    fi
   fi
-  if ! run env GIT_EDITOR=true git -c rerere.enabled=false rebase --continue; then
-    comment "The rebase bot's conflict resolution did not complete; leaving it for a human. <!-- $MARKER: $TODAY -->"
-    echo "[rebase-bot] rebase --continue failed" >&2; abort_rebase; exit 1
+  CONTINUE_LOG="$(mktemp)"
+  if [ -n "$DRY" ]; then
+    echo "[rebase-bot] DRY: env GIT_EDITOR=true git -c rerere.enabled=false rebase --continue"
+  elif ! env GIT_EDITOR=true git -c rerere.enabled=false rebase --continue >"$CONTINUE_LOG" 2>&1; then
+    comment "The rebase bot's conflict resolution did not complete ($(failure_detail "$CONTINUE_LOG")); leaving it for a human. <!-- $MARKER: $TODAY -->"
+    echo "[rebase-bot] rebase --continue failed" >&2; cat "$CONTINUE_LOG" >&2
+    rm -f "$CONTINUE_LOG"; abort_rebase; exit 1
   fi
+  rm -f "$CONTINUE_LOG"
   if grep -rIl '^<<<<<<< \|^>>>>>>> ' --exclude-dir=.git . >/dev/null 2>&1; then
     comment "The rebase bot stopped: conflict markers remain. Not pushed. <!-- $MARKER: $TODAY -->"
     echo "[rebase-bot] conflict markers remain" >&2; abort_rebase; exit 1
