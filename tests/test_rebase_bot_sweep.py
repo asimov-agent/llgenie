@@ -1048,6 +1048,32 @@ def test_a_deferral_marker_is_not_reposted_by_the_same_run(tmp_path, capsys, mon
     assert not [c for c in calls if c[:2] == ["pr", "comment"]], calls
 
 
+def test_a_kanban_run_token_dedupes_a_deferral_marker(tmp_path, capsys, monkeypatch):
+    """#3358: the widened defer token must be deduped as a token, not coerced to int().
+
+    RED at b6b404309: defer_comment() rejects the kanban id, and the sweep's int() comparison
+    would crash on a marker that did carry one. GREEN after: the rebase sweep re-reads the live
+    head without posting a second marker.
+    """
+    token = "t_8d737592"
+    monkeypatch.setenv("GITHUB_RUN_ID", token)
+    marker = rb.bot_claims.defer_comment(rb.bot_claims.REBASER,
+                                         dt.datetime(2026, 11, 29, 4, 40, tzinfo=dt.timezone.utc),
+                                         "rebase", "checks are in flight on #3251", token)
+    assert f"run={token}" in marker
+    gh, log = _fake_gh(tmp_path, {
+        "search": [], "prs": [_pr(3251, "BEHIND")],
+        "checks_by_pr": {"3251": ["IN_PROGRESS"]},
+        "comments_by_pr": {"3251": [{"body": marker, "createdAt": _stamp(1),
+                                     "author": {"login": "github-actions[bot]"}}]},
+    })
+    rc = rb.main(["--gh", str(gh), "--repo", f"{OWNER}/{NAME}", "--today", "2026-10-14",
+                  "--own-fork", "andyholst"])
+    assert rc == 0 and "deferred=#3251" in capsys.readouterr().out.splitlines()
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    assert not [c for c in calls if c[:2] == ["pr", "comment"]], calls
+
+
 def test_a_fresh_pr_is_never_deferred(tmp_path, capsys, monkeypatch):
     """Negative control: only the check-in-flight PR gets a deferral line and a marker."""
     monkeypatch.setenv("GITHUB_RUN_ID", "46224590787")

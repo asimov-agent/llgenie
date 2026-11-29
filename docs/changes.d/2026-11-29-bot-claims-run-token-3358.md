@@ -1,0 +1,1 @@
+| 2026-11-29 | Bot claims accept an opaque `run=` token, so a reviewer's kanban `run=t_<id>` verdict claim is read and honoured instead of raising on `int()` (issue #3358) | [2026-11-29-bot-claims-run-token-3358.md](agent-wiki/2026-11-29-bot-claims-run-token-3358.md) | #3358 |

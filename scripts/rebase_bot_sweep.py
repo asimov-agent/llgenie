@@ -520,9 +520,11 @@ def surface_deferrals(gh: str, repo: str, nums: list[int], run_id: int | str | N
             print(f"[rebase-bot] could not read #{num}'s comments; no deferral marker posted")
             continue
         bodies = "\n".join(c.get("body") or "" for c in comments)
+        # The run= token is opaque (#3358): compare spellings, not int(), or a kanban
+        # run id in a defer marker crashes this reader instead of deduping the marker.
         if run_id and any(
                 (m.group("bot") or "").lower() == bot_claims.REBASER.lower()
-                and int(m.group("run") or 0) == int(run_id)
+                and (m.group("run") or "") == str(run_id)
                 for m in bot_claims.DEFER_RE.finditer(bodies)):
             continue
         body = bot_claims.defer_comment(
