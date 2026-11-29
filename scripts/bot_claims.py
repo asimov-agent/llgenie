@@ -24,6 +24,11 @@ decorative (#292) and a claim from a run that died held for the whole TTL (#291)
 An unparseable marker is ignored, never fatal, and an unreadable run state is `None` — "we could not
 check" must never release a claim.
 
+A reviewer writing a verdict back to a PR publishes the same marker with `work=verdict` and its own
+identity (`REVIEWER`). A rebase reader then sees the verdict as a live claim and stands down until
+the reviewer's `bot-done:`, the announced TTL, or the verdict run ends — an in-flight verdict can no
+longer be mistaken for a free subject when a rebase lands (issue #3270).
+
 The claim path's only transport (`run_is_live`/`_LIVE`) lives HERE, not in the bot per-leg: the four
 legs (issue_refiner, issue_implementer, fix_bot_sweep, rebase_bot_sweep) call into it and cannot grow
 their own copy (issue #799). The general `_gh` seam is issue #797's.
@@ -48,7 +53,7 @@ DONE_RE = re.compile(
 #: reader then falls back to its own default TTL and cannot check liveness.
 CLAIM_RE = re.compile(
     r"<!--\s*bot-claim:\s*(?P<bot>[A-Za-z0-9_.-]+)\s+(?P<at>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)"
-    r"\s+(?P<work>refine|implement|fix|rebase|clean)"
+    r"\s+(?P<work>refine|implement|fix|rebase|clean|verdict)"
     r"(?:\s+ttl=(?P<ttl>\d+)m)?"
     r"(?:\s+run=(?P<run>\d+))?\s*-->")
 
@@ -60,6 +65,9 @@ IMPLEMENTER = "implementer"
 FIXER = "fix-bot"
 REBASER = "rebase-bot"
 CLEANER = "issue-cleaner"
+#: The identity a reviewer writes a verdict claim under. Spelled exactly as the live profile
+#: `llgenie-pr-reviever` minus its prefix — lane names are kept verbatim, never "corrected".
+REVIEWER = "pr-reviever"
 
 #: How long a PR claim holds when the marker does not say. The fix-bot's own budget is 180 minutes
 #: (three rounds of check + agent repair), so a reader must age a claim by at least that or the
@@ -109,13 +117,16 @@ def claim_comment(bot: str, work: str, when: dt.datetime, ttl: dt.timedelta | No
     (which run holds it, so a reader can see it end). The sentence a human reads is built from the
     same `ttl`, so the two can no longer disagree (#292).
     """
-    assert work in ("refine", "implement", "fix", "rebase", "clean"), work
+    assert work in ("refine", "implement", "fix", "rebase", "clean", "verdict"), work
     window = ttl or CLAIM_TTL
     marker = f"<!-- bot-claim: {bot} {_stamp(when)} {work} ttl={int(window.total_seconds() // 60)}m"
     if run_id:
         marker += f" run={int(run_id)}"
+    # A verdict is a state, not a gerund: the published sentence must name it as one so a reader
+    # sees an in-flight verdict rather than a bot "verdicting" the branch.
+    doing = "writing a verdict on" if work == "verdict" else f"{work}ing"
     return (marker + " -->\n"
-            f"`{bot}` is {work}ing this now. Other bots: leave it alone for the next "
+            f"`{bot}` is {doing} this now. Other bots: leave it alone for the next "
             f"{_say(window)}.")
 
 
