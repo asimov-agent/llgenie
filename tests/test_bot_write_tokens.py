@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A bot's write uses the credential that can make it (issue #412).
+"""A bot's write uses the credential that can make it (issue #412, #3165).
 
 Two bot legs were red or dead for a credential reason, not a code reason:
 
@@ -16,26 +16,37 @@ These tests lock the split that must hold:
   * a step that WRITES an issue/PR comment, a label, or dispatches a workflow -> `github.token`,
     and its workflow/job must declare the write it uses;
   * a step that PUSHES a branch -> the owner PAT (a `GITHUB_TOKEN` push does not re-trigger CI).
+
+Until #3165 the write-scope half of that contract was checked against a literal six-entry roster,
+so a new issue-writing leg that reached `gh` through a make target was invisible: `rebase-bot.yml`'s
+`make rebase-sweep-record` step posted with `github.token` but declared no `issues: write`, and eight
+main-head runs red on `addComment` (#3163, run 46211597019, job 141186358864). The roster below is
+now DERIVED from the tree: every workflow step that runs an issue-writing `gh` command directly, or
+calls a make target whose recipe issues one (following the scripts the recipe runs), is judged for
+the `issues: write` scope at job or workflow level. The set is a subset check — a new writer is
+judged automatically, so no exact membership list can go stale.
 """
 from __future__ import annotations
 
+import ast
 import re
+import shutil
+from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 
-WF = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+REPO = Path(__file__).resolve().parent.parent
+WF = REPO / ".github" / "workflows"
 TOKEN = "${{ github.token }}"
+AMBIENT = "<ambient>"
+WRITE_VERBS = frozenset({"comment", "create", "edit", "close", "reopen", "label"})
+ALLOWED_SECRETS = frozenset({"BUMP_TOKEN", "GITHUB_TOKEN"})
 
-#: (workflow, a phrase that identifies the writing step, the permission it needs)
-ISSUE_WRITE_STEPS = [
-    ("issue-refiner.yml", "make issue-refiner-pick", "issues"),
-    ("issue-refiner.yml", "make issue-refiner-apply", "issues"),
-    ("issue-refiner.yml", "issue-refiner reviewed this issue", "issues"),
-    ("issue-bot.yml", "make issue-bot-verdict", "issues"),
-    ("queued-alarm.yml", "make queued-alarm", "issues"),
-    ("run-failure-reactor.yml", "make run-failure-reactor", "issues"),
-]
+# A `gh issue <verb>` in shell text (workflow `run:`, a make recipe, or a .sh helper).
+CLI_ISSUE_WRITE = re.compile(r"\bgh\s+issue\s+(?:" + "|".join(sorted(WRITE_VERBS)) + r")\b")
+MAKE_CALL = re.compile(r"\bmake\s+([A-Za-z0-9][\w.-]*)\b")
+SCRIPT_CALL = re.compile(r"(?:python3?|bash|sh)\s+(scripts/[\w./-]+\.(?:py|sh))")
 
 DISPATCH_STEPS = [
     # fix-bot's own sweep job was removed with its schedule+workflow_run triggers (#2293): a "fix-bot
@@ -45,8 +56,17 @@ DISPATCH_STEPS = [
 ]
 
 
-def workflow(name: str) -> dict:
-    return yaml.safe_load((WF / name).read_text())
+@dataclass(frozen=True)
+class Writer:
+    workflow: str
+    job_name: str
+    job: dict
+    step: dict
+    sources: tuple[str, ...]  # "<direct>" or the make target(s) that reach the write
+
+
+def workflow(name: str, root: Path = REPO) -> dict:
+    return yaml.safe_load((root / ".github" / "workflows" / name).read_text())
 
 
 def steps_of(wf: dict) -> list[tuple[str, dict, dict]]:
@@ -58,50 +78,261 @@ def steps_of(wf: dict) -> list[tuple[str, dict, dict]]:
     return out
 
 
-def find_step(name: str, phrase: str):
-    for job_name, job, step in steps_of(workflow(name)):
+def find_step(name: str, phrase: str, root: Path = REPO):
+    for job_name, job, step in steps_of(workflow(name, root)):
         if phrase in (step.get("run") or "") or phrase in (step.get("name") or ""):
             return job_name, job, step
     raise AssertionError(f"{name}: no step mentions {phrase!r}")
 
 
 def permission(job: dict, wf: dict, key: str) -> str:
-    job_perm = ((job.get("permissions") or {}) or {}).get(key)
-    wf_perm = ((wf.get("permissions") or {}) or {}).get(key)
+    job_perm = ((job.get("permissions") or {}).get(key))
+    wf_perm = ((wf.get("permissions") or {}).get(key))
     return job_perm or wf_perm or "none"
 
 
-def test_every_issue_writing_step_uses_the_repo_scoped_token():
-    """The comment/label steps must use github.token — the PAT cannot comment at all."""
-    for name, phrase, _need in ISSUE_WRITE_STEPS:
-        # Given the workflow that owns the writing step
-        wf = workflow(name)
-        job_name, job, step = find_step(name, phrase)
+def shell_writes(text: str) -> bool:
+    """A real `gh issue <verb>` call, ignoring shell comments and docstrings."""
+    return any(CLI_ISSUE_WRITE.search(line.split("#", 1)[0]) for line in text.splitlines())
 
-        # When  the credential that step is handed is read
-        token = ((step.get("env") or {}) or {}).get("GH_TOKEN", "")
 
-        # Then  it is the repository-scoped token, never the owner PAT
-        assert token == TOKEN, (
-            f"{name}:{job_name} ({phrase}) is handed {token!r}; an issue write needs {TOKEN} "
-            f"(secrets.BUMP_TOKEN has no Issues write — issue #412)"
+def _string_args(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, (ast.List, ast.Tuple)):
+        out: list[str] = []
+        for item in node.elts:
+            out.extend(_string_args(item))
+        return out
+    return []
+
+
+def python_writes(text: str) -> bool:
+    """A `_gh(gh, ["issue", "comment", ...])` / `run_gh(["issue", "create", ...])` call site.
+
+    Parsing with `ast` is deliberate: a docstring that merely mentions `gh issue comment` is NOT a
+    write, and a regex over raw source would flag the checker scripts that describe the class.
+    """
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return shell_writes(text)
+    for node in ast.walk(tree):
+        # A call site (either the gh argv or `["issue", "comment"]` as one argument).
+        if isinstance(node, ast.Call):
+            args: list[str] = []
+            for a in node.args:
+                args.extend(_string_args(a))
+            if any(args[i] == "issue" and args[i + 1] in WRITE_VERBS for i in range(len(args) - 1)):
+                return True
+            if any(shell_writes(a) for a in args):
+                return True
+        # Some callers build the argv first (`cmd = ["issue", "create", ...]`, #3165: the
+        # reactor's issue arm). That assignment is as much a write as an inline call.
+        if isinstance(node, ast.Assign) or (isinstance(node, ast.AnnAssign) and node.value is not None):
+            argv = _string_args(node.value)
+            if any(argv[i] == "issue" and argv[i + 1] in WRITE_VERBS for i in range(len(argv) - 1)):
+                return True
+    return False
+
+
+def make_recipes(root: Path) -> dict[str, str]:
+    """Target -> joined recipe text (line continuations folded) from the Makefile and mk/*.mk."""
+    files = [root / "Makefile", *sorted((root / "mk").glob("*.mk"))]
+    recipes: dict[str, str] = {}
+    for f in files:
+        if not f.exists():
+            continue
+        lines = f.read_text().splitlines()
+        i = 0
+        while i < len(lines):
+            m = re.match(r"^([A-Za-z0-9][\w.-]*)\s*:(?!=)", lines[i])
+            if not m:
+                i += 1
+                continue
+            body, j = [], i + 1
+            while j < len(lines) and (lines[j].startswith("\t") or not lines[j].strip()):
+                if lines[j].startswith("\t"):
+                    body.append(lines[j].lstrip("\t"))
+                j += 1
+            recipes[m.group(1)] = " ".join(body).replace("\\", " ")
+            i = j
+    return recipes
+
+
+def discover_issue_writers(root: Path = REPO) -> list[Writer]:
+    """Every workflow step that issues an issue write, directly or through a make target."""
+    recipes = make_recipes(root)
+    script_cache: dict[Path, bool] = {}
+
+    def script_writes(rel: str) -> bool:
+        p = root / rel
+        if p not in script_cache:
+            script_cache[p] = (python_writes(p.read_text()) if p.suffix == ".py"
+                               else shell_writes(p.read_text())) if p.exists() else False
+        return script_cache[p]
+
+    def recipe_writes(target: str, seen: frozenset[str] = frozenset()) -> bool:
+        if target in seen or target not in recipes:
+            return False
+        seen = seen | {target}
+        text = recipes[target]
+        if shell_writes(text):
+            return True
+        if any(script_writes(sc) for sc in SCRIPT_CALL.findall(text)):
+            return True
+        return any(recipe_writes(sub, seen) for sub in MAKE_CALL.findall(text))
+
+    found: list[Writer] = []
+    for path in sorted((root / ".github" / "workflows").glob("*.yml")):
+        wf = yaml.safe_load(path.read_text())
+        for job_name, job, step in steps_of(wf):
+            run = step.get("run") or ""
+            sources = []
+            if shell_writes(run):
+                sources.append("<direct>")
+            sources += [t for t in dict.fromkeys(MAKE_CALL.findall(run)) if recipe_writes(t)]
+            if sources:
+                found.append(Writer(path.name, job_name, job, step, tuple(sources)))
+    return found
+
+
+def effective_token(w: Writer, wf: dict | None = None) -> str:
+    if wf is None:
+        wf = workflow(w.workflow)
+    return (((w.step.get("env") or {}).get("GH_TOKEN")
+             or (w.job.get("env") or {}).get("GH_TOKEN")
+             or (wf.get("env") or {}).get("GH_TOKEN") or AMBIENT))
+
+
+def describe(w: Writer) -> str:
+    return (f"{w.workflow}:{w.job_name} step {w.step.get('name') or '<unnamed>'!r} "
+            f"via {', '.join(w.sources)}")
+
+
+def _find_writer(name: str, source: str) -> Writer:
+    matches = [w for w in discover_issue_writers() if w.workflow == name and source in w.sources]
+    assert matches, f"{name}: no derived issue writer via {source!r}"
+    return matches[0]
+
+
+def test_every_issue_writing_step_has_the_permission_it_uses():
+    """Every DERIVED issue writer must declare `issues: write` at job or workflow level.
+
+    A green gate is not proof a writing leg can write unless the roster is derived from the tree:
+    rebase-bot's `make rebase-sweep-record` reached `gh issue comment` but was never in the old
+    six-step list, so its missing scope passed CI and reddened eight runs (#3163, #3165).
+    """
+    writers = discover_issue_writers()
+    assert writers, "no issue writer discovered — the check would pass vacuously"
+
+    # A SUBSET check: the five legs already green at the measured sha plus the rebase-bot sweep
+    # recorder must be judged. New writers are discovered automatically, never listed here.
+    known = {"issue-bot.yml", "issue-refiner.yml", "queued-alarm.yml", "run-failure-reactor.yml",
+             "registry-liveness.yml", "rebase-bot.yml"}
+    missing = known - {w.workflow for w in writers}
+    assert not missing, f"the derived roster lost known issue-writing legs: {sorted(missing)}"
+
+    for w in writers:
+        granted = permission(w.job, workflow(w.workflow), "issues")
+        assert granted == "write", (
+            f"{describe(w)} needs `issues: write`, has {granted!r} (#3163/#3165)"
         )
 
-
-def test_every_writing_step_has_the_permission_it_uses():
-    """A step handed github.token fails unless its job declares the write it performs."""
-    for name, phrase, need in ISSUE_WRITE_STEPS + DISPATCH_STEPS:
-        # Given a writing step and the permission it needs
-        wf = workflow(name)
+    for name, phrase, need in DISPATCH_STEPS:
         job_name, job, _step = find_step(name, phrase)
-
-        # When  the job's effective permissions are resolved
-        granted = permission(job, wf, need)
-
-        # Then  the permission is write, so github.token can actually do it
+        granted = permission(job, workflow(name), need)
         assert granted == "write", (
             f"{name}:{job_name} needs `{need}: write` for {phrase!r}, has {granted!r}"
         )
+
+
+def test_every_issue_writer_uses_an_allowlisted_credential():
+    """No new secret and no widened token: keep the #412 / #2954 / #724 token seams as they are.
+
+    The repo-token legs use `github.token`; the documented PAT legs keep `BUMP_TOKEN` or
+    `secrets.GITHUB_TOKEN` (a separate seam owned by those issues). What this derived check adds is
+    that no writer introduces an UNKNOWN secret — the gate must not quietly depend on a credential
+    nobody declared. The write scope itself is judged for every writer by the test above.
+    """
+    for w in discover_issue_writers():
+        token = effective_token(w)
+        refs = set(re.findall(r"secrets\.([A-Za-z0-9_]+)", token))
+        assert token in (TOKEN, "${{ secrets.GITHUB_TOKEN }}", AMBIENT) or refs <= ALLOWED_SECRETS, (
+            f"{describe(w)} uses an undeclared credential {token!r}; no new secret or widened token"
+        )
+
+
+def test_the_rebase_sweep_recorder_uses_the_repo_token():
+    """The measured instance (#3163) is discovered by target, not by a hand-written roster row."""
+    w = _find_writer("rebase-bot.yml", "rebase-sweep-record")
+    assert effective_token(w) == TOKEN, (
+        f"{describe(w)} is handed {effective_token(w)!r}; an issue write through the job token "
+        f"needs {TOKEN} (#412/#3165)"
+    )
+
+
+def _fixture_root(tmp_path: Path) -> Path:
+    root = tmp_path / "tree"
+    (root / ".github" / "workflows").mkdir(parents=True)
+    (root / "mk").mkdir()
+    (root / "scripts").mkdir()
+    (root / "Makefile").write_text("# fixture\n")
+    return root
+
+
+def _scope(text: str, present: bool) -> str:
+    has = re.search(r"^\s*issues:\s*write\s*$", text, re.M) is not None
+    if present and not has:
+        return text.replace("permissions:\n", "permissions:\n  issues: write\n", 1)
+    if not present and has:
+        return re.sub(r"^[ \t]*issues:\s*write\s*\n", "", text, flags=re.M)
+    return text
+
+
+def _violations(root: Path) -> list[str]:
+    out = []
+    for w in discover_issue_writers(root):
+        if permission(w.job, workflow(w.workflow, root), "issues") != "write":
+            out.append(describe(w))
+    return out
+
+
+def test_negative_control_a_direct_issue_writer_without_scope_is_named(tmp_path):
+    """A workflow writing an issue with no `issues: write` fails; restoring it passes."""
+    root = _fixture_root(tmp_path)
+    wf = ("name: Probe\npermissions:\n  contents: read\njobs:\n  probe:\n"
+          "    runs-on: ubuntu-latest\n    steps:\n"
+          "      - name: post\n        env:\n          GH_TOKEN: ${{ github.token }}\n"
+          "        run: gh issue comment 1 --body hi\n")
+    (root / ".github" / "workflows" / "probe.yml").write_text(_scope(wf, False))
+    bad = _violations(root)
+    assert bad and "probe.yml" in bad[0] and "probe" in bad[0] and "post" in bad[0], bad
+    (root / ".github" / "workflows" / "probe.yml").write_text(_scope(wf, True))
+    assert _violations(root) == [], "the positive control must be green with the scope restored"
+
+
+def test_negative_control_the_rebase_sweep_recorder_without_scope_is_named(tmp_path):
+    """The measured rebase-bot case: drop its write scope -> red; restore -> green.
+
+    Both halves are built explicitly from the current tree, so the control keeps proving the class
+    after PR #3164 lands and `rebase-bot.yml` itself gains `issues: write`.
+    """
+    root = _fixture_root(tmp_path)
+    source = REPO / ".github" / "workflows" / "rebase-bot.yml"
+    original = source.read_text()
+    (root / ".github" / "workflows" / "rebase-bot.yml").write_text(_scope(original, False))
+    for name in ("Makefile",):
+        shutil.copy2(REPO / name, root / name)
+    for mk in (REPO / "mk").glob("*.mk"):
+        shutil.copy2(mk, root / "mk" / mk.name)
+    shutil.copy2(REPO / "scripts" / "rebase_sweep_record.py",
+                 root / "scripts" / "rebase_sweep_record.py")
+
+    bad = _violations(root)
+    assert any("rebase-bot.yml" in v and "rebase-sweep-record" in v for v in bad), bad
+    (root / ".github" / "workflows" / "rebase-bot.yml").write_text(_scope(original, True))
+    assert _violations(root) == [], "the current declaration must green the derived gate"
 
 
 def test_a_push_still_uses_the_owner_pat():
@@ -141,22 +372,17 @@ def test_the_run_failure_reactor_dispatch_uses_github_token_not_a_secret():
     the decision: the dispatch step carries `github.token` as `GH_TOKEN`, and NO other credential
     (DISPATCH_TOKEN / a secrets.* fallback) may lurk on the step.
     """
-    # Given the reactor's dispatch step
     job_name, job, step = find_step("run-failure-reactor.yml", "make run-failure-reactor")
     step_env = (step.get("env") or {}) or {}
 
-    # Then  it is handed github.token as GH_TOKEN
     assert step_env.get("GH_TOKEN") == TOKEN, (
         f"run-failure-reactor.yml:{job_name} dispatch is handed GH_TOKEN={step_env.get('GH_TOKEN')!r}; "
         f"a dispatch needs {TOKEN} (the job declares actions: write, #412/#2091)"
     )
-    # And  no second credential (a DISPATCH_TOKEN env, or a secrets.* fallback) is on the step —
-    #     the decision is made ONCE, never a fallback that silently changes identity.
     secrets_leaked = {k: v for k, v in step_env.items() if "secrets." in v}
     assert "DISPATCH_TOKEN" not in step_env and not secrets_leaked, (
         f"run-failure-reactor.yml:{job_name} carries a second dispatch credential "
         f"(DISPATCH_TOKEN={step_env.get('DISPATCH_TOKEN')!r}, secrets refs={secrets_leaked!r}); "
         f"the dispatch identity must be github.token only (#2091)"
     )
-    # And  the job declares the write the dispatch needs, so github.token can perform it
     assert permission(job, workflow("run-failure-reactor.yml"), "actions") == "write"

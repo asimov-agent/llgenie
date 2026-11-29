@@ -3313,10 +3313,13 @@ A bot step writes with the credential that can actually make the write:
 | **dispatches** another workflow (fix-bot sweep, reactor) | `${{ github.token }}` | the job declares `actions: write`; the PAT is refused `403 … /dispatches` |
 | **pushes** a branch / opens a PR | `secrets.BUMP_TOKEN` | a `github.token` push does not re-trigger CI (issue #136) |
 
-`tests/test_bot_write_tokens.py` locks the split: it reads each workflow's writing steps, asserts the
-step's `GH_TOKEN`, and that the job declares the permission the write needs. A push is checked against
-the PAT wherever the job carries it (step env, job env, or the `actions/checkout` token that `git push`
-actually uses).
+`tests/test_bot_write_tokens.py` locks the split: since #3165 it derives its writer roster from
+the tree — a step that runs an issue-writing `gh` command directly, or calls a make target whose
+recipe (or script) issues one, is judged for `issues: write` at job or workflow level. It asserts the
+step's `GH_TOKEN`, that no undeclared secret is introduced, and that every discovered writer has the
+scope; a push is checked against the PAT wherever the job carries it (step env, job env, or the
+`actions/checkout` token that `git push` actually uses). The old fixed six-step roster missed
+rebase-bot's sweep recorder (`rebase-sweep-record`, #3163, run `46211597019`) entirely.
 
 ### Every workflow file is validated before it can merge (issue #330)
 
