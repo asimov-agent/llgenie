@@ -104,8 +104,9 @@ def test_agents_mk_exists_and_is_included_from_the_top_file():
 def test_every_moved_target_is_declared_in_agents_mk():
     """The #2676 roster is a floor, not a closed list (#3382).
 
-    Later agent-domain targets (e.g. `agent-rule-sync`, #3379) belong in this file
-    too. Assert the one direction that matters: every required target is declared.
+    Later agent-domain targets (e.g. `agent-rule-sync`, #3379; `cron-sweepers-resume`,
+    #3372) belong in this file too. Assert the one direction that matters: every
+    required target is declared.
     A legitimate addition cannot red this gate; a target that disappears still
     fails here, naming it.
     """
