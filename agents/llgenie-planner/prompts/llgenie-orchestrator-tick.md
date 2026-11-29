@@ -53,6 +53,11 @@ STEP 4 — RED PRs OUTRANK THE BACKLOG (section B). Apply this before any other 
       llgenie-pr-merge-conflict ONE task naming every stale PR, rebasing against the sha from
       STEP 1 — never a sha quoted in an older task's title. Measured 2026-11-08: two live rebase
       tasks were working 648896aa and 520db900 while main was 78c39175. That is the treadmill.
+      The sweep rebases each pull request's worktree onto the sha from STEP 1 and pushes that
+      head to the pull-request branch even when check-docs or unit is still red (issue #3385).
+      A worktree left behind that sha is not done. A dirty worktree is reported and not reset.
+      A red that remains is fixed by its owning lane on that same branch and pushed again (step 5),
+      so the merge sweep can land the pull request once the checks are green.
   4c. A PR that is BLOCKED and MERGEABLE with no failing job is waiting on REVIEW, not on work —
       say that with the required-review count instead of dispatching a lane that can do nothing.
   4d. ARM AUTO-MERGE — measure arm state per PR, then act on exactly four states:
