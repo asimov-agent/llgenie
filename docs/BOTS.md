@@ -1083,9 +1083,12 @@ merge-path identity (`asimov-agent` owner PAT, `github-actions[bot]` APPROVER/jo
 approving its own gate evidence and proves nothing (issue #2244), and the write-back that ticks the box
 (`acceptance_writeback`/`review_finalize`, #1644/#1808) is verdict-gated. Since #3337 that write-back
 has a NARROW consumer: an `issues.edited` body carrying `(proven: comment=…/head=<sha>)` citing an
-open PR at that exact head re-runs this same gate at that head and posts ONE check-run through the
-manual `ci-verdict` re-judge path — no push, no rebase, no full CI fan-out (an unticked box or a
-non-ancestor head still reds). A reviewed-green close must not read as unproven. A genuinely
+open PR at that exact head re-runs this same gate at that head; when the gate is genuinely green it
+re-runs ONLY the failed `guard`/`scope` jobs there (`gh run rerun --failed`, same tree, never a full
+fan-out or a push) and dispatches the manual `ci-verdict` re-judge, so the stale red rows are replaced
+by real rows at the unchanged head (a distinct diagnostic check-run is posted but cannot substitute
+for them). An unticked box or a non-ancestor head is never re-judged and stays red. A reviewed-green
+close must not read as unproven. A genuinely
 unproven box — no verdict, a `changes`
 verdict, or a verdict at another head — still reds `acceptance-unchecked`; the gate exits non-zero only
 when a BLOCKING finding exists. A criterion that demands the acceptance gate's OWN job verdict be green

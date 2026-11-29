@@ -8,9 +8,13 @@ run-name: acceptance-writeback-reeval — issue #${{ github.event.issue.number |
 # Flow: guard (owner/collaborator/bot) -> make acceptance-writeback-reeval-probe (marker shape only:
 #       `(proven: comment=…/head=<40sha>)` citing an OPEN PR at that exact head) -> when eligible,
 #       make acceptance-writeback-reeval-verdict (the UNCHANGED make check-pr-acceptance at that head
-#       with the LIVE PR body) -> POST the payload through the same `gh api check-runs` path the
-#       manual ci-verdict re-judge uses -> Report names the check id and conclusion.
-# Never: never pushes, rebases, merges, ticks a box, edits a workflow/gate, re-runs the heavy CI
+#       with the LIVE PR body) -> ONLY when that gate is genuinely green, make
+#       acceptance-writeback-reeval-rejudge (re-run ONLY the failed guard/scope jobs at the SAME
+#       head, then dispatch the manual ci-verdict re-judge) -> POST a DIAGNOSTIC payload through the
+#       same `gh api check-runs` path -> Report names the re-judged run id and check id.
+# The stale red is cleared by the failed-job re-run (same check-run names, same head), NOT by the
+#       diagnostic row, whose distinct name can never supersede `guard`/`scope`.
+# Never: never pushes, rebases, merges, ticks a box, edits a workflow/gate, re-runs the WHOLE CI
 #        fan-out, or posts a GREEN verdict for a non-ancestor/unmatched head. The gate and its
 #        `enforce_events=[schedule,workflow_dispatch]` are untouched; a red stays red.
 
@@ -37,6 +41,7 @@ permissions:
   issues: read
   pull-requests: read
   checks: write
+  actions: write          # `gh run rerun --failed` and the manual `ci-verdict` dispatch are Actions writes
 
 concurrency:
   group: acceptance-writeback-reeval-${{ github.event.issue.number || inputs.issue_number }}
@@ -159,7 +164,20 @@ jobs:
             echo "output=$CHECK_RUN_OUT"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Post the verdict as ONE check-run on that head
+      - name: Re-judge the failed gate jobs at the SAME head (only a green gate)
+        if: steps.probe.outputs.eligible == 'true' && steps.verdict.outputs.conclusion == 'success'
+        id: rejudge
+        env:
+          HEAD_SHA: ${{ inputs.head_sha || steps.probe.outputs.head }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # --failed only: this re-evaluates the red guard/scope rows on the SAME tree; it never
+          # pushes, rebases, or re-runs the healthy matrix legs.
+          make acceptance-writeback-reeval-rejudge HEAD_SHA="$HEAD_SHA" REPO="$REPO"
+
+      - name: Post the diagnostic verdict as ONE check-run on that head
         if: steps.probe.outputs.eligible == 'true'
         id: post
         env:
@@ -184,6 +202,7 @@ jobs:
           REASON: ${{ steps.probe.outputs.reason }}
           CONCLUSION: ${{ steps.verdict.outputs.conclusion }}
           CHECK_ID: ${{ steps.post.outputs.check_id }}
+          REJUDGE: ${{ steps.rejudge.outcome }}
         run: |
           {
             echo "### acceptance-writeback-reeval"
@@ -193,6 +212,7 @@ jobs:
             echo "- PR: ${PR:-n/a}"
             echo "- probe: ${REASON:-n/a}"
             echo "- gate re-evaluation: ${CONCLUSION:-not reached}"
+            echo "- failed-job re-judge: ${REJUDGE:-skipped (gate not green)}"
             echo "- check-run id: ${CHECK_ID:-none posted}"
             echo ""
             echo "No push, no rebase, no merge, no full CI fan-out; the gate is unchanged."

@@ -5,8 +5,12 @@
 only on a PR event. A reviewer's write-back lands as an `issues.edited` event on the ISSUE, after
 which the PR's red check-run stays red at an unchanged head until somebody manufactures a push.
 This module is the missing consumer. It does NOT touch the gate, tick a box, push, rebase, merge or
-re-run CI: it re-reads the same gate at the cited head and posts the verdict as ONE check-run through
-the same `gh api -X POST repos/<repo>/check-runs` path the manual `ci-verdict` re-judge uses.
+run the WHOLE fan-out: it re-reads the same gate at the cited head, and when the gate is genuinely
+green it re-runs ONLY the failed gate jobs at that unchanged head (`gh run rerun --failed`, so the
+real `guard`/`scope` check-run rows are re-judged by GitHub), then dispatches a manual `ci-verdict`
+re-judge of that run. A diagnostic payload is posted through the same `gh api -X POST
+repos/<repo>/check-runs` path the manual `ci-verdict` re-judge uses; it never masquerades as `guard`
+or `scope` — the flip comes from the re-run, not from a relabelled row.
 
 Commands:
     probe --issue-body <file> --repo <repo> [--gh gh]
@@ -22,6 +26,11 @@ Commands:
         red gate produces `conclusion=failure` naming the item(s); a green gate produces
         `conclusion=success`. The gate's own rc is never rewritten or suppressed.
 
+    rejudge --head <sha> --repo <repo> [--gh gh] [--max-wait <seconds>]
+        Re-run ONLY the failed `guard`/`scope` jobs of the newest red rows at that head, wait
+        bounded for their completion, then dispatch the manual `ci-verdict` re-judge. Never called
+        for a red gate: an unticked box or a non-ancestor head keeps its red row untouched.
+
 The workflow posts that payload; no secret is read in this module.
 """
 from __future__ import annotations
@@ -31,6 +40,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
 # A write-back marker, exactly the shape the verdict-gated writer emits. `comment=` is required:
@@ -39,7 +49,12 @@ MARKER = re.compile(
     r"\(proven:[^)]*?comment=(\d+)[^)]*?head=([0-9a-f]{40})[^)]*\)", re.I | re.S)
 CLOSES = re.compile(r"\b(?:closes?|fixes?|resolves?)\s+#(\d+)\b", re.I)
 
+#: Diagnostic row only. Never named `guard`/`scope`: a new name cannot supersede the stale red
+#: rows, so the honest flip is the failed-job re-run below, not a relabelled check-run (#3337).
 CHECK_NAME = "check-pr-acceptance — write-back re-eval"
+GATE_JOBS = ("guard", "scope")
+RED_CONCLUSIONS = frozenset({"failure", "timed_out", "startup_failure", "cancelled"})
+_RUN_ONLY = re.compile(r"/actions/runs/(\d+)")
 
 
 def run(cmd: list[str], *, cwd: Path | None = None, env: dict | None = None):
@@ -94,7 +109,7 @@ def probe_for_issue(body_file: str, issue: int, repo: str, gh: str = "gh") -> di
 
 def verdict(issue: int, pr: int | None, head: str, repo: str, pr_body: str,
             base: str, cwd: Path, out: str, *, make: str = "make", run_id: str = "") -> dict:
-    """Re-run the UNCHANGED gate at the cited head and write one check-run payload."""
+    """Re-run the UNCHANGED gate at the cited head and write one diagnostic check-run payload."""
     payload: dict
     if pr is None:
         payload = _payload(head, "failure", "no open PR at the write-back head",
@@ -120,6 +135,85 @@ def verdict(issue: int, pr: int | None, head: str, repo: str, pr_body: str,
     Path(out).write_text(json.dumps(payload, indent=2) + "\n")
     print(f"[acceptance-writeback] wrote {out}")
     return payload
+
+
+def failed_gate_runs(head: str, repo: str, gh: str = "gh") -> list[str]:
+    """Run ids of the newest governing RED `guard`/`scope` rows at this exact head (never repeats).
+
+    `head_check_rows` collapses a head's rows by (name, workflow file) and lets only the newest
+    concluded row govern; mirror that ordering here so a stale red from an old attempt cannot
+    cause a second, unnecessary re-run when a newer green row already exists. Rows whose
+    `details_url` cannot name a run are ignored — an unknown run is never re-run on a guess.
+    """
+    rows = _gh(["api", f"repos/{repo}/commits/{head}/check-runs?per_page=100",
+                "--jq", "[.check_runs[] | {name:.name, conclusion:.conclusion, "
+                        "details_url:.details_url, id:.id, started_at:.started_at}]"], gh)
+    if not isinstance(rows, list):
+        raise RuntimeError("head check-run listing is not a list; refusing to guess a run")
+    newest: dict[str, tuple[tuple[str, int], str, str]] = {}
+    for row in rows:
+        if not isinstance(row, dict) or str(row.get("name") or "") not in GATE_JOBS:
+            continue
+        conclusion = str(row.get("conclusion") or "").lower()
+        # Mirror `head_check_rows`: only the NEWEST CONCLUDED row of each name governs. A newer
+        # green row has already replaced the stale reds; re-running the old run would be wasteful.
+        if conclusion not in RED_CONCLUSIONS | {"success", "skipped", "neutral"}:
+            continue
+        m = _RUN_ONLY.search(str(row.get("details_url") or ""))
+        if m is None:
+            continue
+        try:
+            rid_no = int(str(row.get("id") or "-1"))
+        except ValueError:
+            rid_no = -1
+        stamp = (str(row.get("started_at") or ""), rid_no)
+        name = str(row.get("name"))
+        if name not in newest or stamp > newest[name][0]:
+            newest[name] = (stamp, m.group(1), conclusion)
+    return sorted({rid for _, rid, conclusion in newest.values()
+                   if conclusion in RED_CONCLUSIONS})
+
+
+def rejudge(head: str, repo: str, gh: str = "gh", *, max_wait: int = 600,
+            poll: int = 15) -> dict:
+    """Re-run ONLY the failed gate jobs at `head`, then dispatch a manual ci-verdict re-judge.
+
+    The head is never pushed or rebased: `gh run rerun --failed` re-evaluates the SAME tree.
+    A bounded poll lets the verdict wait for the re-run instead of judging stale job rows; after
+    the bound the auto `workflow_run` verdict still judges the completed re-run.
+    """
+    runs = failed_gate_runs(head, repo, gh)
+    if not runs:
+        print("[acceptance-writeback] no failed gate row at the cited head — nothing to re-judge")
+        return {"reruns": [], "verdict": "none"}
+    for rid in runs:
+        p = run([gh, "run", "rerun", rid, "--failed", "--repo", repo])
+        if p.returncode != 0:
+            raise RuntimeError(f"{gh} run rerun {rid} --failed failed ({p.returncode}): "
+                               f"{p.stderr.strip()}")
+        print(f"[acceptance-writeback] re-judged run {rid} at unchanged head {head[:10]} "
+              "(failed jobs only)")
+    deadline = time.monotonic() + max_wait
+    done = False
+    while time.monotonic() < deadline:
+        state = _gh(["api", f"repos/{repo}/actions/runs/{runs[-1]}",
+                     "--jq", "{status:.status, conclusion:.conclusion}"], gh)
+        if isinstance(state, dict) and str(state.get("status") or "").lower() == "completed":
+            done = True
+            break
+        time.sleep(poll)
+    if not done:
+        print("[acceptance-writeback] re-run still unfinished at the bounded wait; "
+              "the automatic ci-verdict will judge it on completion")
+        return {"reruns": runs, "verdict": "pending"}
+    p = run([gh, "workflow", "run", "ci-verdict.yml", "--repo", repo,
+             "-f", f"run_id={runs[-1]}", "-f", f"head_sha={head}"])
+    if p.returncode != 0:
+        raise RuntimeError(f"{gh} workflow run ci-verdict.yml failed ({p.returncode}): "
+                           f"{p.stderr.strip()}")
+    print(f"[acceptance-writeback] dispatched ci-verdict re-judge for run {runs[-1]} "
+          f"at {head[:10]}")
+    return {"reruns": runs, "verdict": "dispatched"}
 
 
 def _payload(head: str, conclusion: str, title: str, text: str, *,
@@ -152,11 +246,22 @@ def main(argv: list[str] | None = None) -> int:
         v.add_argument(f"--{flag}", required=True)
     v.add_argument("--make", default="make")
     v.add_argument("--run-id", default="")
+    rj = sub.add_parser("rejudge", help="re-run only the failed gate jobs at the cited head")
+    rj.add_argument("--head", required=True)
+    rj.add_argument("--repo", required=True)
+    rj.add_argument("--gh", default="gh")
+    rj.add_argument("--max-wait", type=int, default=600)
     a = p.parse_args(argv)
     if a.cmd == "probe":
         d = probe_for_issue(a.issue_body, int(a.issue), a.repo, a.gh)
         for key in ("eligible", "issue", "head", "pr", "reason"):
             print(f"{key}={d.get(key, '')}")
+        return 0
+    if a.cmd == "rejudge":
+        result = rejudge(a.head, a.repo, a.gh, max_wait=a.max_wait)
+        for rid in result["reruns"]:
+            print(f"rerun={rid}")
+        print(f"verdict={result['verdict']}")
         return 0
     payload = verdict(int(a.issue), None if a.pr in ("none", "") else int(a.pr),
                       a.head, a.repo, a.pr_body, a.base, Path(a.cwd), a.out,

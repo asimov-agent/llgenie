@@ -126,7 +126,100 @@ def test_workflow_is_narrow_and_uses_the_manual_check_run_path():
     assert "types: [edited]" in text and "pull_request:" not in text and "schedule:" not in text
     assert "make acceptance-writeback-reeval-probe" in text
     assert "make acceptance-writeback-reeval-verdict" in text
+    assert "make acceptance-writeback-reeval-rejudge" in text
     assert 'gh api -X POST "repos/$REPO/check-runs" --input "$CHECKS_FILE"' in text
+    assert "actions: write" in text  # re-run + dispatch are Actions writes, not a full fan-out
     assert "- run: make check-pr-acceptance" not in text
     for banned in ("git push", "git rebase", "gh pr merge", "schedule:"):
         assert banned not in text, banned
+
+
+def _head_rows(head: str, run: str = "111"):
+    base = f"https://github.com/asimov-agent/llgenie/actions/runs/{run}"
+    return [
+        {"name": "guard", "conclusion": "failure", "details_url": base + "/job/1",
+         "id": 20, "started_at": "2026-11-29T22:00:00Z"},
+        {"name": "scope", "conclusion": "failure", "details_url": base + "/job/2",
+         "id": 21, "started_at": "2026-11-29T22:00:00Z"},
+        # A strictly older red of the same job name cannot re-drive another run.
+        {"name": "guard", "conclusion": "failure",
+         "details_url": "https://github.com/asimov-agent/llgenie/actions/runs/999/job/3",
+         "id": 10, "started_at": "2026-11-29T21:00:00Z"},
+        # A green matrix leg and a row with no run id are never re-run.
+        {"name": "linux / unit", "conclusion": "success", "details_url": base + "/job/4",
+         "id": 22, "started_at": "2026-11-29T22:01:00Z"},
+        {"name": "scope", "conclusion": "failure", "details_url": "", "id": 23,
+         "started_at": "2026-11-29T22:02:00Z"},
+    ]
+
+
+def test_only_the_newest_red_gate_rows_are_selected(monkeypatch):
+    monkeypatch.setattr(RW, "_gh", lambda args, gh: _head_rows(HEAD))
+    assert RW.failed_gate_runs(HEAD, "asimov-agent/llgenie") == ["111"]
+
+
+def test_a_newer_green_gate_row_means_no_rerun(monkeypatch):
+    # A newer green row has already superseded the stale red; re-running the old run is wasteful.
+    rows = _head_rows(HEAD)
+    rows.append({"name": "guard", "conclusion": "success",
+                 "details_url": "https://github.com/asimov-agent/llgenie/actions/runs/222/job/9",
+                 "id": 30, "started_at": "2026-11-29T22:30:00Z"})
+    rows.append({"name": "scope", "conclusion": "success",
+                 "details_url": "https://github.com/asimov-agent/llgenie/actions/runs/222/job/10",
+                 "id": 31, "started_at": "2026-11-29T22:30:00Z"})
+    monkeypatch.setattr(RW, "_gh", lambda args, gh: rows)
+    assert RW.failed_gate_runs(HEAD, "asimov-agent/llgenie") == []
+
+
+def test_a_green_gate_rejudges_only_failed_jobs_then_dispatches_verdict(monkeypatch):
+    # Given two stale red gate rows at the cited head and a re-run that completes
+    seen = []
+
+    def fake_gh(args, gh):
+        if "check-runs" in args[1]:
+            return _head_rows(HEAD)
+        if "/actions/runs/111" in args[1]:
+            return {"status": "completed", "conclusion": "success"}
+        raise AssertionError(f"unexpected gh call {args}")
+
+    class Result:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def fake_run(cmd, **kw):
+        seen.append(cmd)
+        return Result()
+
+    monkeypatch.setattr(RW, "_gh", fake_gh)
+    monkeypatch.setattr(RW, "run", fake_run)
+    monkeypatch.setattr(RW.time, "sleep", lambda _s: None)
+    # When the gate is genuinely green and the consumer re-judges
+    got = RW.rejudge(HEAD, "asimov-agent/llgenie", max_wait=1, poll=0)
+    # Then it re-runs ONLY the failed jobs of that run at the unchanged head, never a full re-run,
+    #     and asks ci-verdict to re-judge that same run+sha.
+    assert got == {"reruns": ["111"], "verdict": "dispatched"}
+    assert ["gh", "run", "rerun", "111", "--failed", "--repo",
+            "asimov-agent/llgenie"] in seen
+    assert ["gh", "workflow", "run", "ci-verdict.yml", "--repo",
+            "asimov-agent/llgenie", "-f", "run_id=111", "-f", f"head_sha={HEAD}"] in seen
+    assert not any(c[:4] == ["gh", "run", "rerun"] and "--failed" not in c for c in seen)
+    assert not any("999" in c for c in seen)
+
+
+def test_red_gate_never_rejudges_and_diagnostic_row_cannot_supersede_the_gate(monkeypatch, tmp_path):
+    # A red gate is a ticket, not a re-judge trigger: the workflow's step guard is explicit.
+    text = (ROOT / ".github" / "workflows" / "acceptance-writeback-reeval.yml").read_text()
+    assert "steps.verdict.outputs.conclusion == 'success'" in text
+    # The posted row has its OWN name, so head_check_rows can never mistake it for `guard`/`scope`.
+    assert RW.CHECK_NAME not in ("guard", "scope")
+    body = tmp_path / "pr-body.md"
+    body.write_text("closes #3321")
+    out = tmp_path / "check-run.json"
+    monkeypatch.setattr(RW, "run", lambda cmd, **kw: type("P", (), {
+        "returncode": 1, "stdout": "[check-pr-acceptance] 1 violation(s)\n  item 1 still `- [ ]`",
+        "stderr": ""})())
+    payload = RW.verdict(3321, 3327, HEAD, "asimov-agent/llgenie", str(body),
+                         "origin/main", ROOT, str(out))
+    assert payload["conclusion"] == "failure" and "item 1" in payload["output"]["text"]
+    assert payload["name"] == RW.CHECK_NAME

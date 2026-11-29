@@ -1,4 +1,4 @@
-# A verdict-gated acceptance write-back now refreshes its own check-run (#3337)
+# A verdict-gated acceptance write-back now re-judges its own red gate (#3337)
 
 Branch `fix/3337-acceptance-writeback-reeval`, cut from freshly fetched canonical main at
 `1acfd50fed43a33eb56b4696eea28287d019a415` (AGENTS.md 1602 lines / 109563 bytes). Closes #3337.
@@ -28,6 +28,16 @@ CI fan-out, no push/rebase/merge, no ticking. `docs/BOTS.md:1084` now states the
 exists; a dated workflow-roster exemption records why this workflow is not auto-routed while the
 run-failure-reactor is manual-only (#2293).
 
+A diagnostic check-run **cannot** clear the stale red: `head_check_rows` groups rows by
+(name, workflow file), so a new name (`check-pr-acceptance — write-back re-eval`) never supersedes
+`guard`/`scope`. The consumer therefore adds a third narrow command, `rejudge`: only when the gate
+just measured green, it finds the newest RED `guard`/`scope` rows at that exact head, runs
+`gh run rerun <run> --failed` (same tree, failed jobs only — never the whole fan-out), waits bounded
+for completion and dispatches the manual `ci-verdict` re-judge for that run+sha. GitHub then posts
+fresh `guard`/`scope` rows at the unchanged head, which replace the stale reds. A red gate, a
+non-ancestor marker or an unreadable run id never reaches this path. `actions: write` is the only
+permission added, for the re-run and the dispatch.
+
 ## Proof and negative controls
 
 At PR #3327's unchanged head: `make acceptance-writeback-reeval-probe ISSUE_BODY=<live #3321 body>
@@ -36,9 +46,12 @@ acceptance-writeback-reeval-verdict …` printed `[check-pr-acceptance] OK` then
 `conclusion=success` — the command and check id are quoted in the fixing PR. Negative control at
 the same head with one unticked box (`--gh` stub returning a hermetic issue body) made the
 **unchanged gate** fail rc=1 and name `item 4 still unchecked`; the live write-back body passes
-rc=0. A marker citing a non-ancestor head yields `conclusion=failure` naming #2288/#3108. Seven
+rc=0. A marker citing a non-ancestor head yields `conclusion=failure` naming #2288/#3108. Eleven
 hermetic tests pass in `llgenie/test:latest` (`python -m pytest --noconftest
-tests/test_acceptance_writeback_reeval.py -q` → 7 passed); the pre-fix tree has no consumer at all.
+tests/test_acceptance_writeback_reeval.py -q` → 11 passed). Negative control: restoring the
+pre-fix script/workflow/mk/Makefile from HEAD while keeping the new tests gives
+`4 failed, 6 passed` (the re-judge API, newest-row selection, step guard and make target are all
+named), then `11 passed` after restore.
 
 ## Gates
 
