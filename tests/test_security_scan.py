@@ -1728,6 +1728,70 @@ def test_the_committed_allow_list_and_both_lane_wirings_exist():
             assert ref.startswith("ghcr.io/asimov-agent/llgenie/"), ref
 
 
+def test_check_asserts_its_own_enforcement_path(tmp_path, monkeypatch):
+    """Issue #3347: the gate that certifies the published-image handoff must also see the steps
+    that produce the reports, apply the policy and red the run. Deleting any one reds `check` and
+    names the absent step; adding an unrelated step keeps it green (SUBSET, not an exact list).
+    """
+    import io
+    from contextlib import redirect_stdout
+
+    source = (REPO / ".github/workflows/security-scan.yml").read_text(encoding="utf-8")
+    lines = source.splitlines(keepends=True)
+    workflow = tmp_path / "security-scan.yml"
+    monkeypatch.setattr(ss, "WORKFLOW", workflow)
+
+    def run(body):
+        workflow.write_text(body, encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = ss.check()
+        return rc, buf.getvalue()
+
+    def drop_step(name_needle):
+        start = next(i for i, l in enumerate(lines)
+                     if l.startswith("      - name:") and name_needle in l)
+        end = next((i for i in range(start + 1, len(lines))
+                    if lines[i].startswith("      - name:")), len(lines))
+        return "".join(lines[:start] + lines[end:])
+
+    # Given/Then the unmodified workflow is green
+    rc, out = run(source)
+    assert rc == 0, out
+
+    # And   a newly added, unrelated step does not red it (subset assertion, not equality)
+    extra = source.replace(
+        "      - name: make security-scan-all (or one tool from the dispatch input)",
+        "      - name: an unrelated housekeeping step\n        run: echo hi\n"
+        "      - name: make security-scan-all (or one tool from the dispatch input)",
+    )
+    assert "unrelated housekeeping step" in extra
+    rc, out = run(extra)
+    assert rc == 0, out
+
+    # When  each enforcement step is deleted
+    for name_needle, missing_needle in (
+        ("make security-scan-all", "make security-scan-all"),
+        ("make security-verdict", "make security-verdict"),
+        ("Hand the verdict to the run's exit code", "steps.verdict.outcome == 'failure'"),
+    ):
+        # Then  the gate reds, names the absent step and cites the issue
+        body = drop_step(name_needle)
+        assert f"- name: {name_needle}" not in body, name_needle
+        rc, out = run(body)
+        assert rc == 1, out
+        assert missing_needle in out, out
+        assert "3347" in out, out
+
+    # And   losing only the raise (step still present) also reds — a captured outcome with no
+    #       `exit 1` is a gated verdict that stays green
+    no_raise = source.replace("          exit 1\n", "          echo 'no raise'\n")
+    assert "echo 'no raise'" in no_raise
+    rc, out = run(no_raise)
+    assert rc == 1, out
+    assert "exit 1" in out, out
+
+
 def _fixture_manifest(tmp_path, monkeypatch) -> dict:
     """A manifest whose fixture slug/ref the fixture step will use, with the registry stubbed."""
     manifest = {"images": [{"name": "agent", "ref": "ghcr.io/x/agent:latest"}],
