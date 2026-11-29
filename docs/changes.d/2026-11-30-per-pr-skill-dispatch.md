@@ -1,0 +1,1 @@
+| 2026-11-30 | the planner skill dispatches each concluded red per pull request, up to 10 cards, and collapses only for a shared gate | [2026-11-30-per-pr-skill-dispatch.md](agent-wiki/2026-11-30-per-pr-skill-dispatch.md) | #3398 |
