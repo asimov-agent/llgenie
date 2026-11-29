@@ -114,8 +114,11 @@ always probes GHCR for each expected tag, and prints one
 `SERVING DRIFT <engine> <old-tag> -> <committed-tag>` line per stale launcher on stdout before a
 final `N stale` verdict. It exits 1 on stale, unpublished, or required-missing rows and 0 on a
 `0 stale` host. Drift is fixed by `make engine-launchers ENGINES=<engine>` (or `ENGINES=all`) —
-never by editing a pin, params, Dockerfile, or the gate. It is intentionally NOT in `ci-unit`: a
-runner with no launchers is not a host verdict.
+never by editing a pin, params, Dockerfile, or the gate. A sabotage control copies the launcher
+aside, reintroduces one old tag, proves the gate REDS with its exact `SERVING DRIFT` line, restores
+the original bytes and proves it GREENS again — that red/green pair, not a clean fixture, is what
+makes the verdict trustworthy. It is intentionally NOT in `ci-unit`: a runner with no launchers is
+not a host verdict.
 
 ### Publication visibility — what `check-engine-pins-published` proves (issue #1622)
 

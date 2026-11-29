@@ -419,6 +419,54 @@ def test_drift_subcommand_probes_the_registry_by_default(tmp_path, monkeypatch, 
     assert "NOT PUBLISHED" in out and row["tag"] in out
 
 
+def test_sabotage_then_restore_proves_the_gate_changes_verdict(tmp_path, monkeypatch, capsys):
+    """#3172 negative control: reintroduce ONE stale launcher, see RED, restore, see GREEN.
+
+    A gate that prints `SERVING DRIFT` in a unit fixture but cannot flip a host verdict is unproven.
+    This test writes a clean launcher, swaps only its IMAGE= default to an older pin, and restores
+    the ORIGINAL BYTES — the same red/green pair the host proof performs on ~/bin, hermetically.
+    """
+
+    # Given a clean launcher and a registry whose manifests resolve
+    row = _an_engine()
+    binned = tmp_path / "bin"
+    path = _write_launcher(binned, row["engine"], row["tag"])
+    original = path.read_bytes()
+    monkeypatch.setenv("PATH", _stub_docker(tmp_path / "fakebin", tmp_path / "docker-ran", 0)
+                       + ":" + os.environ["PATH"])
+    monkeypatch.setattr(ei, "REGISTRY", "ghcr.io/example/llgenie", raising=False)
+    monkeypatch.setattr(ei, "RUNTIME", "docker", raising=False)
+    argv = ["drift", "--bin", str(binned), "--arch", ARCH]
+
+    # When  the host gate runs on the clean host
+    green = cel.main(argv)
+    capsys.readouterr()
+
+    # Then  it is green with an explicit 0-stale verdict
+    assert green == 0
+
+    # When  ONE launcher is sabotaged back to an older pin (only its IMAGE= default changes)
+    old = f"llgenie/{row['engine']}:{'0ldp1n00'}-{'deadbeef'}-{row['variant']}"
+    path.write_bytes(original.replace(row["tag"].encode(), old.encode()))
+    assert path.read_bytes() != original and f"IMAGE=\"${{LLGENIE_IMAGE:-{old}}}\"" in path.read_text()
+    red = cel.main(argv)
+    red_out = capsys.readouterr().out
+
+    # Then  the same gate REDS and names the exact sabotaged old -> committed pair
+    assert red == 1
+    assert f"SERVING DRIFT {row['engine']} {old} -> {row['tag']}" in red_out, red_out
+
+    # When  the original launcher bytes are restored
+    path.write_bytes(original)
+    restored = cel.main(argv)
+    restored_out = capsys.readouterr().out
+
+    # Then  the gate GREENS again, proving the verdict followed the launcher, not a fixture quirk
+    assert path.read_bytes() == original
+    assert restored == 0, restored_out
+    assert "0 stale" in restored_out and "SERVING DRIFT" not in restored_out
+
+
 def test_the_host_gate_is_a_make_target_but_not_a_ci_step():
     """#3172: the host gate lives in the Makefile and stays out of ci-unit (CI has no launchers)."""
     engines_mk = (REPO / "mk/engines.mk").read_text()

@@ -1,7 +1,7 @@
 # Host launcher serving drift: name it, and leave a 0-stale host (#3172)
 
-Branch `agent/issue-3172-launcher-freshness`, cut from freshly fetched canonical
-`origin/main@12d4f1ce227eb991ec933764c5a83156619bce08` (the task's preflight main).
+Branch `agent/issue-3172-launcher-freshness`, rebased onto freshly fetched canonical
+`origin/main@24d4effaf8d25772a6799e511947d15724c2fa18` (first cut was from `12d4f1ce…`).
 
 ## What was measured
 
@@ -20,8 +20,9 @@ tag formula, prints `SERVING DRIFT <engine> <old-tag> -> <committed-tag>` on std
 launcher, probes GHCR for every expected tag by default, and exits 1 on stale/unpublished/
 required-missing. `mk/engines.mk` + `.PHONY` wire it as `make check-engine-serving-drift`,
 deliberately OUTSIDE `ci-unit`: a launcher-less runner cannot judge a host. `docs/ENGINES.md`
-documents that only a host run proves freshness. 19 hermetic tests cover naming, clean host,
-registry probe and make/host-only wiring; no pin, params, Dockerfile or gate was weakened.
+documents that only a host run proves freshness. 20 hermetic tests cover naming, clean host,
+registry probe, make/host-only wiring and a sabotage/restore red/green control; no pin, params,
+Dockerfile or gate was weakened.
 
 ## How the host was refreshed
 
@@ -42,7 +43,16 @@ running and writes the same tags.
   0 REQUIRED missing (arch cuda)`.
 - `make check-engine-launchers` rc=0; `python3 scripts/check_engine_pins_published.py check --all`
   rc=0: `every committed engine image (29) is published`.
-- `python3 -m pytest -q tests/test_check_engine_launchers.py`: 19 passed.
+- `python3 -m pytest -q tests/test_check_engine_launchers.py`: 20 passed (includes the hermetic
+  sabotage/restore control).
+- Sabotage control on the real host: the original `$HOME/bin/llgenie-engine-vllm` was copied to
+  `$HOME/.hermes/profiles/llgenie-engine-improver/cache/scratch/stale-launchers-3172/` first
+  (sha256 `66c43be70d48c798eead70a60125bfd46aa915338db1642e9fac00d4f5a3c297`). Reintroducing
+  only the stale `llgenie/vllm:db9527a4-aade39e4-cuda` `IMAGE=` default made
+  `make check-engine-serving-drift` print
+  `SERVING DRIFT vllm llgenie/vllm:db9527a4-aade39e4-cuda -> llgenie/vllm:0c57b419-227a9667-cuda`,
+  `13 ok, 1 stale` and exit non-zero; restoring the original bytes (sha256 match) returned
+  `14 ok, 0 stale` and exit 0.
 - OpenSpec change `host-launcher-serving-drift` with all tasks ticked.
 
 No engine rebuild, no PR merge, no second PR. Closes #3172 on merge.

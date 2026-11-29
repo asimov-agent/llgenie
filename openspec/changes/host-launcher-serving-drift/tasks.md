@@ -6,7 +6,11 @@
 - [x] `Makefile` / `mk/engines.mk`: add the `.PHONY` host target `check-engine-serving-drift`, wired
       to `check_engine_launchers.py drift`; keep it OUT of `ci-unit`.
 - [x] `tests/test_check_engine_launchers.py`: hermetic tests for drift naming (stale/clean), registry
-      failure, single-formula reuse, and the host-only make wiring.
+      failure, single-formula reuse, the host-only make wiring, and a sabotage/restore control that
+      REDs on one stale launcher then GREENs on byte-identical restore (20 tests).
+- [x] Sabotage control on the real host: copy `llgenie-engine-vllm` aside, reintroduce the exact
+      stale `db9527a4` tag, show `SERVING DRIFT vllm … -> …` with a red gate, restore the original
+      bytes (sha256 match), show `0 stale` green; quoted in the issue with the CI run id.
 - [x] `docs/ENGINES.md`: document the host gate, its exact command, and why a CI run cannot prove
       host launcher freshness.
 - [x] Refresh the physical host launchers from committed tags with the installer's writer

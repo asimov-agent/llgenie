@@ -20,6 +20,15 @@ the registry and SHALL fail on an unpublished tag.
 - **Then** it prints `SERVING DRIFT <engine> <old-tag> -> <new-tag>` to stdout
 - **And** it exits non-zero
 
+#### Scenario: sabotage then restore flips the verdict
+
+- **Given** a green host whose `<engine>` launcher carries the committed `<new-tag>` and whose
+  original bytes were copied aside first
+- **When** that one launcher's `IMAGE=` default is changed back to `<old-tag>` and the host gate runs
+- **Then** the gate prints `SERVING DRIFT <engine> <old-tag> -> <new-tag>` and exits non-zero
+- **When** the original bytes are restored and the host gate runs again
+- **Then** it prints `0 stale` and exits zero, proving the verdict tracks the launcher
+
 #### Scenario: a host launcher is current
 
 - **Given** every installed launcher carries the tag the writer computes
