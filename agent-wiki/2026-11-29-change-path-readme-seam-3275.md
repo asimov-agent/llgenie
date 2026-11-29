@@ -1,7 +1,7 @@
 # 2026-11-29 — change-path README seam and full-history sync checkout (#3275)
 
 Issue: [#3275](https://github.com/asimov-agent/llgenie/issues/3275)
-PR: (opened from `agent/issue-3275-registry-data` against `main`; number recorded on merge)
+PR: [#3284](https://github.com/asimov-agent/llgenie/pull/3284) (from `agent/issue-3275-registry-data` against `main`, head `8ac9c42c931b5e58466478df68aff3b300182ca7`)
 
 ## Verified
 
@@ -30,3 +30,15 @@ PR: (opened from `agent/issue-3275-registry-data` against `main`; number recorde
   is caught before the weekly sync gate.
 - No assertion was weakened, no test deselected, and the three E2BIG failures (#3166 / #3180)
   were left untouched.
+
+## Gate record
+
+- `make lane-preflight` -> `preflight: OK (7 gate(s))`; `make openspec-validate NAME=fix-3275-change-path-readme-seam`,
+  `make check-workflows`, `make lint`, `make check-docs` all rc 0; `check_pr_hygiene.py agents-line` OK.
+- The first CI guard (run `46243885904`, job `141286554312`) failed `make check-pr-closing`: the PR's
+  `Not covered` prose named out-of-scope work with verbs the gate reads as resolving claims. The PR
+  body now says explicitly why it does not close the two out-of-scope items; `check_pr_closing.py check`
+  reports OK locally. Body-only wording, no gate relaxed.
+- The full host unit suite has one ambient failure in an untouched test (a live-profile SNAPSHOT race),
+  reproduced identically on clean `origin/main` `945fcb4f3c9b45089c38fbe6680b5990dde063f3`;
+  the authoritative verdict is the PR head's CI unit job.
