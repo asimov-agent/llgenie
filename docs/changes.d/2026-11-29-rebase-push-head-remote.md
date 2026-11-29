@@ -1,0 +1,1 @@
+| 2026-11-29 | A rebased head is force-with-lease pushed to the pull request remote even when a structural gate is red | [2026-11-29-rebase-push-head-remote.md](agent-wiki/2026-11-29-rebase-push-head-remote.md) | #3388 |

@@ -207,11 +207,15 @@ docker run --rm -u root -v "$PWD":/repo:rw -v "<owner-clone>":"<owner-clone>":rw
 **A targeted test list that expands to nothing runs the WHOLE suite.** `docker … pytest $TESTS` with an empty `$TESTS` silently becomes a full-suite run, and its first failure is then a red you did not ask for and may push straight past. Guard the variable and print what is about to run: when a PR touches no `tests/test_*.py`, `make check-docs` (+ `check-workflows` / `check-agent-profiles` for the files it does touch) IS the gate — say "no test files touched" instead of letting the shell substitute an empty argument.
 
 ## 6. Push
+Push to the pull request's own head remote. A fork-headed pull request is pushed to that fork. An upstream-headed pull request is pushed to `origin`. Never push a fork head to `origin`, and never push `main`.
 ```bash
 BR=<head-branch>
-git push --force-with-lease="refs/heads/$BR:origin/$BR" origin "HEAD:refs/heads/$BR"
+REMOTE=<origin-or-fork>
+LEASE=<sha just fetched from $REMOTE/$BR>
+git push --force-with-lease="refs/heads/$BR:$LEASE" "$REMOTE" "HEAD:refs/heads/$BR"
+git ls-remote "$REMOTE" "refs/heads/$BR"
 ```
-Lease on the ref you actually fetched, or the push is rejected. Verify: `git rev-parse HEAD` == `git rev-parse origin/$BR`; and for a SINGLE-commit branch parent == `origin/main`, but for a multi-commit pile check the BOTTOM replayed commit's parent (`git log --format=%H <base>..HEAD | tail -1` then its `^`), never `HEAD^` — `HEAD^` is the second-to-last replay, and mis-reading it as the base makes a correct rebase look detached (measured on a 6-commit #885: bottom parent == f244efe8, `HEAD^` was the #1010-block commit).
+The rebase is not done until that `git ls-remote` sha equals the rebased `HEAD`. Lease on the ref you actually fetched, or the push is rejected. `scripts/rebase_bot.sh` publishes with `git push --force-with-lease "$REMOTE" "HEAD:$HEAD_BRANCH"` even when its structural gates fail, and it records that red (owner 2026-11-29, issue #3388). A conflict, a dirty worktree, and a pull request that is no longer open still stop that one push. Verify the parent for a single-commit branch is `origin/main`, but for a multi-commit pile check the bottom replayed commit's parent (`git log --format=%H <base>..HEAD | tail -1` then its `^`), never `HEAD^`.
 
 ## 7. Report
 Read back, never assume: `gh pr view <N> --json headRefOid,mergeable,mergeStateStatus` and `gh pr checks <N>`. Optionally post the rebase note as a PR comment and re-read it via the API.
@@ -293,16 +297,7 @@ row into the rendered table fights the generator. Resolve at the FRAGMENT level:
 `write` referee. Verify with the row-set diff (`comm -23` over `^| 20` rows must be empty; `comm -13` must
 be exactly the branch's own row) — a hand-inserted row renders away on the next `make changes-index`.
 
-**Gate the push on the branch's OWN head, not only on the rebased tree.** Two PRs in one sweep
-(#882, #940) had a green rebase and a red PR: their tests/openspec jobs fail at the branch's tip
-before the rebase, because the branch's own second commit contradicted its own test (removed
-`timeout-minutes` from `uses:` jobs, then demanded it) or left its OpenSpec checklist unticked.
-Before pushing, read the run at the PR's CURRENT head (`gh run list --commit <sha>`) and, for any
-failing job, reproduce it on the rebased tree — then on a pristine `origin/main` worktree. Fails on
-main too → inherited; fails at the branch's own head and on the rebased tree → the branch's, so park
-the rebase, comment the measured evidence (job, `path:line`, both counts), and push nothing: a push
-only buys a fresh matrix for a verdict already known, and ticking another change's tasks or
-re-designing its logic is not this lane's call.
+**A behind rebase is published even when the branch was already red (owner 2026-11-29, issue #3388).** Read the failing job and record it. Do not park the rebase and do not push nothing. The force-with-lease push to the pull request's head remote is what puts that branch on `main`. The owning lane fixes the red on that same branch afterwards. A conflict still stops that one push.
 
 ## Hard rules
 - **Every issue this lane files AND every PR body it opens carries a `## Acceptance criteria` section with each criterion a `- [ ]` markdown checkbox, one per provable outcome; a criterion a reviewer cannot tick is not one (#745).** A work item that defines "done" without a tickable checklist is not a work item this lane files — name the command/field each box proves so a reviewer (or #1792 at merge) can check it. Rebase/conflict-resolution work still carries its own criteria (mergeable, checks green, keep-both rows, author preserved). *cite #791 / #1796 / #1812*
