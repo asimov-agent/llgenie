@@ -43,7 +43,7 @@ _secret-scan-history: # (internal) the history scan; refuses a worktree, where .
 	fi
 	$(GITLEAKS_RUN) git /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
 
-secret-scan-history: ## Fail when a credential VALUE is anywhere in the git history — host-only by design: it refuses a worktree and CI clones shallowly, so run it in a real clone before a release
+secret-scan-history: ## Fail when a credential VALUE is anywhere in the git history — a CI step on full-history jobs (fetch-depth: 0); on a host, run it in a real clone (it refuses a worktree, where .git is a file)
 	@$(MAKE) --no-print-directory _secret-scan-history
 
 secret-scan-self-test: ## CI: prove the scanner is not a false green — a planted fake credential MUST be caught, and the same tree is clean once it is removed

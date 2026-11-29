@@ -90,6 +90,11 @@ jobs:
       - name: make secret-scan (a committed credential VALUE fails the build)
         if: runner.os == 'Linux'
         run: make secret-scan
+      # This checkout has fetch-depth: 0 and a real .git directory, so the history scan reads every
+      # commit (issue #3170). A credential committed and then removed from HEAD still fails the build.
+      - name: make secret-scan-history (a credential VALUE anywhere in history fails the build)
+        if: runner.os == 'Linux'
+        run: make secret-scan-history
       - name: make secret-scan-self-test (the planted credential is caught)
         if: runner.os == 'Linux'
         run: make secret-scan-self-test
