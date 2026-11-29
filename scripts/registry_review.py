@@ -10,6 +10,10 @@ server the highest t/s that fits that card? Then open ONE issue about it (issue 
 * **the precondition** — an OPEN `chore/registry-sync` pull request whose checks are all
   green. No such PR, a red check, or a pending check is `action=skip`: the review exists
   for the store that can land, and nothing is spent on the one that cannot.
+* **the checked-out head** — when that PR exists, the store on disk must be the PR's head: a
+  swallowed `gh pr checkout` leaves main's store in place, so `brief` compares `git rev-parse HEAD`
+  with the PR's `headRefOid` and REFUSES (`action=refuse`, exit 2) on any mismatch (issue #3338).
+  The `continue-on-error` checkout stays legal only for the no-PR `skip` case.
 * **the selection check** — for every `(arch, vram, ram)` case the trend list is built
   from (`scripts/trend_list_matrix.py`), the models `trend_list()` lists for that card,
   and for each of them the server `rank_engines()` puts first with its t/s. A row whose
@@ -201,6 +205,18 @@ def _rev() -> str:
     return out.stdout.strip() if out.returncode == 0 else "(unknown)"
 
 
+def _full_rev() -> str:
+    """The FULL checked-out commit, for the #3338 head-match precondition.
+
+    The workflow's `gh pr checkout` step is `continue-on-error: true` so a run with no sync PR
+    can still answer `skip`. A swallowed checkout leaves the job on main's store; the brief must
+    compare THIS sha with the PR's `headRefOid` before it claims to review the PR's store.
+    An unreadable HEAD is an empty string, which never matches and therefore refuses.
+    """
+    out = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True)  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
+    return out.stdout.strip() if out.returncode == 0 else ""
+
+
 def _store_headline(store: Path) -> dict:
     data = json.loads(store.read_text())
     matrix: dict = {}
@@ -307,6 +323,25 @@ def render_brief(headline: dict, pr: dict, sel: dict) -> str:
 def brief(store: Path, repo: str | None, branch: str, out: str | None) -> int:
     head = _store_headline(store)
     pr = sync_pr(repo, branch)
+    if pr["found"]:
+        # #3338: `continue-on-error` on the checkout is legitimate ONLY for the no-PR skip.
+        # Once a PR exists, the store under review must be that PR's head: otherwise a swallowed
+        # `gh pr checkout` reviews main's store under a green-PR brief and files an issue over
+        # data that would never land. No `action=review` may escape a mismatched tree.
+        want = str((pr.get("pr") or {}).get("headRefOid") or "")
+        got = _full_rev()
+        if not want or got != want:
+            reason = (f"checkout HEAD {got or '(unknown)'} does not match `{branch}` PR head "
+                      f"{want or '(unknown)'} — `gh pr checkout` was swallowed "
+                      "(continue-on-error); refusing to review main's store under a green-PR brief")
+            print(f"[registry-review] REFUSED: {reason}", file=sys.stderr)
+            text = f"action=refuse\nreason={reason}\n"
+            if out:
+                Path(out).write_text(text + "\n")
+                print(f"[registry-review] wrote {out}")
+            print("action=refuse")
+            print(f"reason={reason}")
+            return 2
     registry = json.loads(store.read_text())
     sel = selection(registry)
     body = render_brief(head, pr, sel)

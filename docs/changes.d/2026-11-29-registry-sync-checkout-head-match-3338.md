@@ -1,0 +1,1 @@
+| 2026-11-29 | registry-sync-review refuses a swallowed sync-PR checkout: `brief()` compares the full checked-out HEAD with the green PR's `headRefOid` and emits `action=refuse` (rc=2) with both shas, never a review table or issue | [note](agent-wiki/2026-11-29-registry-sync-checkout-head-match-3338.md) | #3338 |
