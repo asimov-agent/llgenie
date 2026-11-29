@@ -27,6 +27,23 @@ def test_the_claim_probe_is_the_exact_run_view_status_read():
         'run_gh(["api", f"repos/{repo}/actions/runs", "--paginate"])')
 
 
+def test_unrelated_repo_literal_cannot_exempt_a_live_probe(tmp_path):
+    """A whole FILE carrying the probe plus an unrelated --repo call must be REFUSED (#3313)."""
+    source = (
+        "import subprocess\n\n"
+        "def claim_check(rid):\n"
+        '    return subprocess.run(["gh", "run", "view", str(rid), "--json", "status,conclusion"])\n\n'
+        "def collaborator_check(repo, user):\n"
+        '    return subprocess.run(["gh", "api", "repos/x/y/collaborators/" + user, "--repo", repo])\n'
+    )
+    assert guard.is_claim_read(source) is True, "unrelated --repo exempted the live probe (#3313)"
+    leg = tmp_path / "a_leg.py"
+    leg.write_text(source)
+    assert guard.hits(tmp_path) == ["a_leg.py"], "the file-level gate must refuse that leg too"
+    # Control: the same file shape with no probe stays clean despite the --repo literal.
+    assert guard.is_claim_read(source.replace('"status,conclusion"', '"jobs"')) is False
+
+
 def test_the_real_tree_is_clean():
     """No live file outside the allow-list opens the claim read; the four legs are gone (issue #799)."""
     found = guard.hits(REPO)
