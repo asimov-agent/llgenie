@@ -1119,6 +1119,95 @@ def test_tick_at_the_measured_head_without_lookup_stays_clean():
     assert findings == []
 
 
+# --- prose run-id spellings inside a proven clause (issue #3253) -----------------------------------
+#: The measured #3170/#3186 shape: five ticks cite a run that ended red at a superseded head.
+_CITED_RUN = 46219794192
+_BAD_HEAD = "cb8cedfcf161170228bc8fd68f211d0a55f8d392"
+_CLAIM_HEAD = "d9eee11672627f0d749a0affca4b6828bfa15a72"
+_RED_LOOKUP = lambda rid: ("completed", "failure", _BAD_HEAD)
+
+
+def _issue_with_clauses(clause: str, total: int = 5) -> str:
+    """A #3170-shaped issue: every tick proven at the claimed head with `clause` as evidence."""
+    lines = ["## Problem", "", "measured defect", "", "## Acceptance criteria", ""]
+    for i in range(1, total + 1):
+        lines.append(
+            f"- [x] criterion {i} is met  (proven: llgenie-security measured at head "
+            f"{_CLAIM_HEAD}: {clause})"
+        )
+    lines += ["", "## Technical", "", "- details", ""]
+    return "\n".join(lines) + "\n"
+
+
+def test_prose_ci_run_clause_reds_five_ticks_exactly_like_canonical():
+    """Negative control measured on #3170: prose 0 → 5 blocking after the fix, canonical stays 5."""
+    prose = _issue_with_clauses(f"CI run {_CITED_RUN}, linux / lint job, shows no leaks found")
+    canonical = _issue_with_clauses(f"run={_CITED_RUN}, linux / lint job, shows no leaks found")
+    pf = g.acceptance_verdict(prose, "closes #1000", 3170, run_lookup=_RED_LOOKUP,
+                              rev_sha=_CLAIM_HEAD)
+    cf = g.acceptance_verdict(canonical, "closes #1000", 3170, run_lookup=_RED_LOOKUP,
+                              rev_sha=_CLAIM_HEAD)
+    assert len(pf) == len(cf) == 5, ([f["key"] for f in pf], [f["key"] for f in cf])
+    assert all(f["key"] == "tick-cites-red-run" and f["blocking"] for f in pf)
+    ev = pf[0]["evidence"]
+    assert str(_CITED_RUN) in ev and "failure" in ev and _BAD_HEAD[:12] in ev
+
+
+def test_every_run_id_spelling_reaches_the_live_lookup():
+    for citation in (f"run={_CITED_RUN}", f"run {_CITED_RUN}",
+                     f"CI run {_CITED_RUN}", f"run #{_CITED_RUN}"):
+        ref = f"measured at head {_CLAIM_HEAD}: {citation}"
+        assert g.cited_run_ids(ref) == [_CITED_RUN], citation
+        findings = g.acceptance_verdict(_issue_with_clauses(citation, total=1),
+                                        "closes #1000", 3170, run_lookup=_RED_LOOKUP,
+                                        rev_sha=_CLAIM_HEAD)
+        assert [f["key"] for f in findings] == ["tick-cites-red-run"], citation
+
+
+def test_bare_issue_cite_and_sha_are_not_run_ids():
+    ref = f"issue #3170 at head {_CLAIM_HEAD}"
+    assert g.cited_run_ids(ref) == []
+    findings = g.acceptance_verdict(_issue_with_clauses(ref, total=1),
+                                    "closes #1000", 3170, run_lookup=_RED_LOOKUP,
+                                    rev_sha=_CLAIM_HEAD)
+    assert [f["key"] for f in findings] == ["tick-unprovable"]
+
+
+def test_prose_run_green_at_the_measured_head_stays_clean():
+    findings = g.acceptance_verdict(
+        _issue_with_clauses(f"CI run {_CITED_RUN}", total=1), "closes #1000", 3170,
+        run_lookup=lambda rid: ("completed", "success", _MEASURED), rev_sha=_MEASURED)
+    assert findings == [], [f["key"] for f in findings]
+
+
+def test_prose_run_green_at_an_ancestor_stays_clean(tmp_path):
+    hist, base, head, _sibling = _git_history(tmp_path)
+    body = _issue_with_clauses(f"CI run {_CITED_RUN}", total=1).replace(_CLAIM_HEAD, base)
+    findings = g.acceptance_verdict(
+        body, "closes #1000", 3170,
+        run_lookup=lambda rid: ("completed", "success", base), rev_sha=head,
+        ancestor_lookup=lambda c, h: g._is_ancestor_sha(c, h, hist))
+    assert findings == [], [f["key"] for f in findings]
+
+
+def test_green_job_inside_a_red_run_is_named_by_job_id_and_conclusion():
+    findings = g.acceptance_verdict(
+        _issue_with_clauses(f"CI run {_CITED_RUN}, linux / lint job, shows no leaks", total=1),
+        "closes #1000", 3170, run_lookup=_RED_LOOKUP, rev_sha=_CLAIM_HEAD,
+        job_lookup=lambda rid: [{"id": 141211800178, "name": "linux / lint",
+                                 "conclusion": "success"}])
+    assert len(findings) == 1 and findings[0]["key"] == "tick-cites-red-run"
+    ev = findings[0]["evidence"]
+    assert "141211800178" in ev and "`success`" in ev and "LIVE conclusion is `failure`" in ev
+    assert "job-level proof" in ev and "NOT a green run" in ev
+
+
+def test_body_only_gate_stays_canonical_only_for_prose_ticks():
+    body = "## Acceptance criteria\n\n- [x] criterion  (proven: CI run 46219794192)\n"
+    findings = g.pr_body_acceptance_findings(body, set())
+    assert [f["key"] for f in findings] == ["acceptance-body-tick-unprovable"]
+
+
 def _cli_out(tmp_path, argv):
     import contextlib
     out = tmp_path / "out.txt"
@@ -1184,6 +1273,18 @@ def test_cli_green_run_at_the_measured_head_is_green(tmp_path, monkeypatch):
     pr.write_text("closes #1000\n")
     rc, text = _cli_out(tmp_path, ["check", "--body-file", str(pr)])
     assert rc == 0, text
+
+
+def test_cli_prose_ci_run_citation_reds_end_to_end(tmp_path, monkeypatch):
+    """#3170 shape through the real `live_run_state` seam: prose spelling, red run, blocking."""
+    _fake_gh(tmp_path, _issue_with_clauses(f"CI run {_CITED_RUN}, linux / lint job", total=1),
+             monkeypatch, runs={str(_CITED_RUN): {
+                 "status": "completed", "conclusion": "failure", "head_sha": _BAD_HEAD}})
+    pr = tmp_path / "pr.md"
+    pr.write_text("closes #1000\n")
+    rc, text = _cli_out(tmp_path, ["check", "--body-file", str(pr)])
+    assert rc != 0, text
+    assert str(_CITED_RUN) in text and "failure" in text
 
 
 # ---------------------------------------------------------------------------
