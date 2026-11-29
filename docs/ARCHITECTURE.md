@@ -1139,7 +1139,9 @@ records why, issue #2484 — the `.gitignore` blankets the whole log class), `ma
 one `scripts/agent_model_pin.py` declares), `make check-agent-skills` (every bot leg
 preloads `.hermes/skills/<name>`, the skill exists with `Inputs`/`Output`/`Rules`, and the
 inline prompt is a pointer), the `make secret-scan` / `make secret-scan-self-test` pair
-(`make secret-scan-history` is the same scanner over git history, host-only by design), plus
+(`make secret-scan-history` runs the same digest-pinned gitleaks scanner over git history as a
+Linux-only step in the `lint` job on the full-history checkout (`fetch-depth: 0`); on a host it
+refuses a worktree where `.git` is a file, #3170/#3186), plus
 `make bash-check` (`scripts/check_bash.py`, the bash-5 parity check that resolves the
 Makefile's shell) and `scripts/check_python.py`, which `tools/Makefile` runs to keep the gguf
 venv on Python 3.11. All of them run inside `make ci-unit`. Every gate has a report target
