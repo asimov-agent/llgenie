@@ -56,3 +56,7 @@ running and writes the same tags.
 - OpenSpec change `host-launcher-serving-drift` with all tasks ticked.
 
 No engine rebuild, no PR merge, no second PR. Closes #3172 on merge.
+
+The acceptance record is mirrored in the issue body, the PR body and the squash commit text.
+The sabotage red/green pair above is quoted in the #3172 thread with the final CI run id at the
+pushed head; this note records the measured bytes and verdicts, not a claim of engine throughput.
