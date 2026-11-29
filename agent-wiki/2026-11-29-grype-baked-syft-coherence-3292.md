@@ -1,6 +1,6 @@
 # Grype baked-Syft pin coherence (issue #3292)
 
-Branch `agent/issue-3292-grype-baked-syft`, cut from freshly-fetched `origin/main@a560253b4f2e39239d7100b9424260377fb18f5e`.
+Branch `agent/issue-3292-grype-baked-syft`, cut from freshly-fetched `origin/main@a560253b4f2e39239d7100b9424260377fb18f5e`. Ready-for-review PR #3299.
 
 ## Verified against the spec (`openspec/changes/grype-baked-syft-coherence/`)
 
@@ -20,7 +20,7 @@ Branch `agent/issue-3292-grype-baked-syft`, cut from freshly-fetched `origin/mai
 - The new grype content-hash tag `075106faf4ba` was published from this tree as
   `ghcr.io/asimov-agent/llgenie/grype:075106faf4ba` through the scanner pipeline build+push path,
   and its real manifest digest `sha256:459a5727c1248d4716dc51433bb135d551302610699378d9066763e199dea872`
-  was recorded by `make pin-scanner-image-digests SCANNER=grype`. No fabricated digest.
+  was recorded by `make pin-scanner-image-digests SCANNER=grype`. No fabricated digest. PR #3299.
 
 ## Negative control (real tree, only the baked ARG changed)
 
