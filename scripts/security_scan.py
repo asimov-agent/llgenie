@@ -101,7 +101,7 @@ SEMGREP_SEVERITY = {"ERROR": "high", "WARNING": "medium", "INFO": "low"}
 SCANNER_BASELINE: dict[str, str] = {
     "semgrep": "1.165.0-r0",
     "trivy": "0.70.0-r5",
-    "grype": "0.121.3-r2",
+    "grype": "0.122.1-r0",
     # The SBOM tool has its own image since issue #746: its pin lives in
     # `containers/scanners/syft/Dockerfile`'s `ARG SYFT_VERSION` and in digests.json as the
     # `syft` entry, so the cataloger that writes the SBOM carries the same freshness floor as

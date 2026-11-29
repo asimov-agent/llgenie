@@ -1077,19 +1077,50 @@ def test_check_fails_when_the_sbom_tool_has_no_digest_entry(tmp_path, monkeypatc
     assert "syft" in buf.getvalue()
 
 
-def test_committed_syft_entry_sits_on_the_declared_baseline():
-    """The committed entry passes the same freshness gate it enforces (issue #746): digests.json
-    `syft.version` equals `SCANNER_BASELINE["syft"]` and the syft Dockerfile pins that version."""
+def test_committed_baseline_entries_sit_on_the_declared_baseline():
+    """Every declared baseline passes the freshness gate it enforces (#746, #3291): each tool in
+    `SCANNER_BASELINE` has a digests.json version and a Dockerfile ARG at that exact version.
+    The roster is a SUBSET check — adding a scanner never requires editing this test."""
 
     recorded = json.loads(ss.DIGESTS.read_text(encoding="utf-8"))
-    baseline = ss.SCANNER_BASELINE.get("syft")
-    assert baseline, "SCANNER_BASELINE must carry a syft entry (issue #746)"
-    assert recorded["syft"].get("version") == baseline
-    dockerfile = (Path(__file__).resolve().parent.parent
-                  / "containers" / "scanners" / "syft" / "Dockerfile")
-    text = dockerfile.read_text(encoding="utf-8")
-    assert f"ARG SYFT_VERSION={baseline}" in text, (
-        "the syft Dockerfile must pin the baseline version it declares")
+    tested: set[str] = set()
+    for tool, baseline in ss.SCANNER_BASELINE.items():
+        tested.add(tool)
+        assert baseline, f"SCANNER_BASELINE must carry a {tool} entry (issue #746)"
+        assert recorded[tool].get("version") == baseline, (
+            f"digests.json {tool}.version must equal the declared baseline {baseline!r} "
+            "— bump both together (issue #3291)")
+        dockerfile = REPO / "containers" / "scanners" / tool / "Dockerfile"
+        text = dockerfile.read_text(encoding="utf-8")
+        arg = f"ARG {tool.upper()}_VERSION={baseline}"
+        assert arg in text, (
+            f"the {tool} Dockerfile must pin {arg} — the version it declares (issue #3291)")
+    # Subset, not equality: a new tool added to the baseline is tested automatically.
+    assert set(ss.SCANNER_BASELINE) <= tested
+
+
+def test_check_reds_a_grype_pin_one_release_below_the_baseline(monkeypatch):
+    """A grype pin reported one release back reds the REAL gate and names the tool and version
+    (issue #3291) — the stale 0.121.3-r2 baseline used to let that regression pass green."""
+
+    regression = "0.121.3-r2"
+    assert ss._version_sort_key(regression) < ss._version_sort_key(
+        ss.SCANNER_BASELINE["grype"]), "the regression must be below the declared grype baseline"
+    original_digests = ss.digests
+
+    def regressed():
+        data = original_digests()
+        data["grype"]["version"] = regression
+        return data
+
+    monkeypatch.setattr(ss, "digests", regressed)
+    import io
+    from contextlib import redirect_stdout
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = ss.check()
+    assert rc == 1, f"a grype pin at {regression} must red the gate"
+    assert "grype" in buf.getvalue() and regression in buf.getvalue(), buf.getvalue()
 
 
 def test_check_reds_a_pin_older_than_the_rules_recency_baseline(tmp_path, monkeypatch):
