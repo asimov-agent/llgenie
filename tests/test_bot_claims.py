@@ -193,6 +193,12 @@ def test_a_live_verdict_claim_is_not_released_while_a_rebase_lands():
     verdict_at = NOW
     stamp = verdict_at.strftime("%Y-%m-%dT%H:%M:%SZ")
     run_id = 327001
+    # The published comment carries the reviewer identity and the verdict state, with its own terms.
+    assert bot_claims.REVIEWER == "pr-reviever"
+    published = bot_claims.claim_comment(bot_claims.REVIEWER, "verdict", verdict_at,
+                                         ttl=dt.timedelta(minutes=240), run_id=run_id)
+    assert f"bot-claim: pr-reviever {stamp} verdict ttl=240m run={run_id}" in published
+    assert "writing a verdict" in published
     # The marker a reviewer publishes BEFORE writing the verdict back to the PR thread.
     verdict = (f"<!-- bot-claim: pr-reviever {stamp} verdict ttl=240m run={run_id} -->\n"
                "`pr-reviever` is writing a verdict on this now. Other bots: leave it alone "
