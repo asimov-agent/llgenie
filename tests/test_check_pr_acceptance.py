@@ -1173,6 +1173,43 @@ def test_unrelated_proven_head_still_reds(tmp_path):
     assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"] for f in findings)
 
 
+def _measured_marker(measured: str, label: str) -> str:
+    """The #3359 shape: a command+rc proof measured at one head, labelled with another."""
+    return _issue(ticked=[1], total=1).replace(
+        "proven: reviewer=llgenie-pr-reviever comment=1 head=abc1234 run=42191377162",
+        f"proven: re-measured at {measured}: python -m pytest tests/test_x.py -q rc=0 "
+        f"39 passed head={label}")
+
+
+def test_proven_head_selection_uses_the_measured_clause_not_a_label():
+    """Negative control: remove the measured-clause selection and this test fails (#3359)."""
+    ref = f"re-measured at {_ELSEWHERE}: make check rc=0 39 passed head={_MEASURED}"
+    assert g._measured_heads(ref) == {_ELSEWHERE}
+
+
+def test_relabelled_command_tick_reds_the_non_ancestor_measurement(tmp_path):
+    hist, _base, head, sibling = _git_history(tmp_path)
+    findings = g.acceptance_verdict(
+        _measured_marker(sibling, head), _pr("closes #1000"), 1000, rev_sha=head,
+        ancestor_lookup=lambda c, h: g._is_ancestor_sha(c, h, hist))
+    assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"]
+               and sibling[:12] in f["evidence"] for f in findings), findings
+
+
+def test_relabelled_command_tick_measured_at_the_live_head_stays_clean():
+    findings = g.acceptance_verdict(
+        _measured_marker(_MEASURED, _MEASURED), _pr("closes #1000"), 1000, rev_sha=_MEASURED)
+    assert findings == [], [f["key"] for f in findings]
+
+
+def test_relabelled_command_tick_measured_at_an_ancestor_stays_clean(tmp_path):
+    hist, base, head, _sibling = _git_history(tmp_path)
+    findings = g.acceptance_verdict(
+        _measured_marker(base, head), _pr("closes #1000"), 1000, rev_sha=head,
+        ancestor_lookup=lambda c, h: g._is_ancestor_sha(c, h, hist))
+    assert findings == [], [f["key"] for f in findings]
+
+
 def test_unresolvable_proven_head_still_reds(tmp_path):
     """A missing object is never treated as an ancestor; an unreadable proof stays red (#3108)."""
     hist, _base, head, _sibling = _git_history(tmp_path)
