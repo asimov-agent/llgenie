@@ -1,0 +1,1 @@
+| 2026-11-29 | A behind worktree is rebased onto main and pushed, then the remaining red is fixed on that branch | [2026-11-29-worktree-rebase-fix.md](agent-wiki/2026-11-29-worktree-rebase-fix.md) | #3385 |
