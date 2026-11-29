@@ -41,6 +41,7 @@
     "Security pipeline": [
       "check_renovate",
       "engine_pins",
+      "fetch_published_scans",
       "pin_actions",
       "scanner_image",
       "security_bot",
@@ -211,6 +212,11 @@
     ]
   },
   "allowed_edges": [
+    {
+      "from": "fetch_published_scans",
+      "to": "proc",
+      "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); the daily lane's artifact downloader runs `gh api`/`gh run download` only through it."
+    },
     {
       "from": "acceptance_writeback",
       "to": "proc",

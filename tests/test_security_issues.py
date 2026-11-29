@@ -631,3 +631,40 @@ def test_reconcile_dry_modifies_nothing(tmp_path, monkeypatch):
     assert calls, "reconcile --dry must still READ the tracker"
     assert not [c for c in calls if c[:2] == ["issue", "edit"]], calls
     assert not [c for c in calls if c[:2] == ["issue", "comment"]], calls
+
+
+def test_a_folded_publish_report_is_filed_with_its_digest_and_run_id(tmp_path):
+    """Issue #3157 AC 2: a HIGH finding inside an engine image NOT named in the allow-list is a
+    tagged container issue naming the exact `ref@digest` and the run URL. Fixture-driven through
+    the real fold + normalisers + body renderer — `findings()` is never mocked."""
+    dig = "ab" * 32
+    image = f"ghcr.io/asimov-agent/llgenie/strata:pin-cpu@sha256:{dig}"
+    assert image.rsplit("@", 1)[0] not in {e.get("ref") for e in ss.scanned_images()["images"]}
+    staged = tmp_path / "staged" / "published-scan-strata-cpu"
+    staged.mkdir(parents=True)
+    (staged / "published-scan-strata-cpu.meta.json").write_text(json.dumps({
+        "engine": "strata", "variant": "cpu", "ref": image,
+        "run_id": "99221", "scanned_at": "2026-11-29",
+    }), encoding="utf-8")
+    # The cell wrote BOTH halves; the fold must carry the `image-*.meta.json` with the report or
+    # `findings()` refuses the finding as an unattributed checkout dependency (#3036).
+    (staged / "image-strata-cpu.meta.json").write_text(json.dumps({
+        "ref": image, "scanned_at": "2026-11-29",
+    }), encoding="utf-8")
+    (staged / "image-strata-cpu.trivy.json").write_text(json.dumps({
+        "Results": [{"Vulnerabilities": [
+            {"VulnerabilityID": "CVE-3157", "PkgName": "numpy", "InstalledVersion": "1.0",
+             "FixedVersion": "1.1", "Severity": "HIGH"}]}]}), encoding="utf-8")
+
+    reports = tmp_path / "reports"
+    assert ss.collect_published_reports(tmp_path / "staged", reports=reports) == 0
+
+    finding = next(f for f in si.issue_findings(reports, POLICY) if f.advisory == "CVE-3157")
+    assert finding.image == image
+    assert finding.component == "component:container"
+    assert "component:container" in finding.labels
+
+    run_url = "https://github.com/asimov-agent/llgenie/actions/runs/99221"
+    body = si.body_for(finding, run_url)
+    assert image in body
+    assert run_url in body

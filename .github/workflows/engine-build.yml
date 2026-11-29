@@ -281,10 +281,18 @@ jobs:
         env:
           MOVING: ${{ inputs.moving_tags == 'false' && '0' || '1' }}
         run: make test-published-engine ENGINE=${{ matrix.engine }} ARCH=${{ matrix.variant }}
-      - name: "published-image-scan: make security-scan-published ENGINE=${{ matrix.engine }} ARCH=${{ matrix.variant }} — scan the image this cell just pushed BY DIGEST with the pinned trivy/Syft/Grype (issue #2706): the wheels and base-OS packages the runtime ships are invisible to the tree scans, so the artifact is measured at publish time. Report-only here — findings land in this log and the scheduled security lane judges/files them under data/security-policy.json; a scanner hiccup must not red a cell whose image is already published and binary-verified, so this step continues on error."
+      - name: "published-image-scan: make security-scan-published ENGINE=${{ matrix.engine }} ARCH=${{ matrix.variant }} — scan the image this cell just pushed BY DIGEST with the pinned trivy/Syft/Grype (issue #2706): the wheels and base-OS packages the runtime ships are invisible to the tree scans, so the artifact is measured at publish time. Report-only here — the digest-tagged reports are uploaded as a named artifact for the daily security lane to judge/file under data/security-policy.json (issue #3157), never left to die in this log; a scanner hiccup must not red a cell whose image is already published and binary-verified, so this step continues on error."
         if: ${{ matrix.engine != 'none' && inputs.push == 'true' }}
         continue-on-error: true
         run: make security-scan-published ENGINE=${{ matrix.engine }} ARCH=${{ matrix.variant }}
+      - name: "published-image-scan-artifact: upload this cell's digest-tagged reports so the daily security lane can judge/file them (issue #3157) — one artifact per engine x variant, keyed by the scanned ref@sha256 in the folded meta (#3036); a missing report is a warn here and a COVERAGE failure daily, never a skipped scan"
+        if: ${{ matrix.engine != 'none' && inputs.push == 'true' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: published-scan-${{ matrix.engine }}-${{ matrix.variant }}
+          path: security-reports/
+          if-no-files-found: warn
+          retention-days: 30
       - name: "install-leg: make test-engine-install ENGINE=${{ matrix.engine }} ARCH=${{ matrix.variant }} — install + the installed launcher's engine version (test-built-engine) + uninstall the image this row just published (product `llgenie --dry` lives in pipeline.yml's ci-install, not here; #1027)"
         if: ${{ matrix.engine != 'none' && inputs.push == 'true' }}
         run: make test-engine-install ENGINE=${{ matrix.engine }} ARCH=${{ matrix.variant }}

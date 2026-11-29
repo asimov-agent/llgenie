@@ -69,6 +69,13 @@ security-scan-published: ## Scan the ENGINE/ARCH image this workspace just pushe
 	@test -n "$(ENGINE)" || { echo "Usage: make security-scan-published ENGINE=<id> ARCH=cpu|cuda|rocm|vulkan"; exit 1; }
 	python3 scripts/security_scan.py scan-published "$(ENGINE)/$(if $(ARCH),$(ARCH),cuda)"
 
+security-scan-coverage: ## CI: fail while any engine x variant the publish lane builds has no report in this run — a SUBSET assertion (published <= allow-list + uploaded publish artifacts), never an exact count; adding an engine needs no test edit (issue #3157)
+	python3 scripts/security_scan.py coverage
+
+security-published-reports: ## Fetch the publish-time engine-image scan artifacts (STAGING=<dir>, REPO=owner/name, LIMIT=N) and fold their digest-tagged reports into security-reports/ so verdict/issues judge them (issue #3157)
+	@test -n "$(STAGING)" || { echo "Usage: make security-published-reports STAGING=<dir> [REPO=owner/name]"; exit 1; }
+	PUBLISHED_STAGING="$(STAGING)" python3 scripts/fetch_published_scans.py --staging "$(STAGING)" $(if $(REPO),--repo "$(REPO)",) $(if $(LIMIT),--limit "$(LIMIT)",)
+
 security-scan-fixture: ## Loud proof of the image-scan path (issue #2706): the declared known-vulnerable fixture image, scanned by digest into security-reports-fixture/ and normalized through findings(); exits non-zero when the fixture proves NOTHING — report-only, never filed, never gating
 	SECURITY_REPORTS="$(CURDIR)/security-reports-fixture" python3 scripts/security_scan.py scan-fixture
 

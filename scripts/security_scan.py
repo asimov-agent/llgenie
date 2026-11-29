@@ -16,6 +16,8 @@ Commands (driven by make, never by hand):
     scan-image <ref>  one <ref>@sha256:<64 hex> image               make security-scan-image REF=<ref>
     scan-published    the just-built ENGINE/ARCH image by its pushed digest   (engine-build lane)
     scan-fixture      known-vulnerable fixture image, report-only proof       make security-scan-fixture
+    coverage          every published engine x variant reaches the verdict    make security-scan-coverage
+    collect-published fold publish-time scan artifacts into the reports dir   make security-published-reports
     verdict [--mode]  apply data/security-policy.json               make security-verdict [MODE=pr]
     findings          print every finding in one normalised shape   (diagnostics)
     check             policy + digests are sane                     make check-security-scan
@@ -35,6 +37,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -51,6 +54,11 @@ POLICY = REPO / "data" / "security-policy.json"
 #: The workflow this module's policy protects. `check` reads its `on:` block: a scan that a pull
 #: request or a push to `main` gates is the defect issue #738 removed, and it must not come back.
 WORKFLOW = REPO / ".github" / "workflows" / "security-scan.yml"
+#: The publish lane hands its per-cell scan reports to this lane as named artifacts (issue #3157).
+#: Both wirings are load-bearing: no upload and the daily lane has nothing to consume; no consume
+#: and the publish-time scans still die in an expiring log. `check` refuses either missing half.
+ENGINE_WORKFLOW = REPO / ".github" / "workflows" / "engine-build.yml"
+PUBLISHED_ARTIFACT_PREFIX = "published-scan-"
 #: The events that must NEVER gate. A policy that names one of them is refused by `check`.
 NEVER_GATING = ("push", "pull_request")
 KNOWN_EVENTS = ("schedule", "workflow_dispatch", "push", "pull_request", "issues", "release")
@@ -718,10 +726,27 @@ def scan_images_all() -> int:
     return rc
 
 
+def published_scan_slug(engine: str, variant: str) -> str:
+    """The artifact / meta key for one published cell: `llama.cpp`/`cuda` -> `llama-cpp-cuda`.
+
+    Engine ids are file names under `containers/engines/params/` and carry dots and hyphens; GitHub
+    artifact names allow hyphens but not dots, so the key is a lowercase hyphen slug. The variant is
+    appended, which keeps `llama.cpp` and `llama.cpp-prism` in distinct artifacts (issue #3157).
+    """
+    slug = re.sub(r"[^a-z0-9]+", "-", str(engine).lower()).strip("-")
+    arch = re.sub(r"[^a-z0-9]+", "-", str(variant).lower()).strip("-")
+    if not slug or not arch:
+        raise SystemExit(f"[security-scan] no published-scan key can be derived for {engine!r}/{variant!r}")
+    return f"{slug}-{arch}"
+
+
 def scan_published_image(engine: str, variant: str) -> int:
     """The engine-build lane step (issue #2706): scan the image this cell JUST pushed, addressed
     by the digest the registry now serves for its pinned tag — the published artifact is measured,
-    not assumed."""
+    not assumed. The reports are named so the daily lane can consume them (issue #3157): besides
+    `image-<slug>.*`, a `published-scan-<engine>-<variant>.meta.json` records WHICH cell produced
+    them and the exact `ref@sha256` it scanned, which is the key the upload artifact carries and
+    the tag every finding is filed under (#3036)."""
     ref = _resolve_engine_ref(engine, variant)
     index = (registry_manifest_digests(ref) or {}).get("index") or ""
     if not DIGEST_RE.fullmatch(index):
@@ -729,7 +754,20 @@ def scan_published_image(engine: str, variant: str) -> int:
                          "push did not land where the scan can reach it (issue #2706)")
     slug = f"{ref.rsplit('/', 1)[-1].replace(':', '-').replace('.', '-')}"
     print(f"[security-scan] published-image scan: {slug} -> {ref}@{index}")
-    return scan_image(f"{ref}@{index}", slug=slug)
+    rc = scan_image(f"{ref}@{index}", slug=slug)
+    # Written AFTER scan_image's own meta: a cell whose scan died before the upload still leaves the
+    # attribution record beside whatever reports it produced (issue #3036). The key, not the slug,
+    # is what the coverage subset reads, so a repo rename cannot silently drop a cell.
+    REPORTS.mkdir(parents=True, exist_ok=True)
+    key = published_scan_slug(engine, variant)
+    (REPORTS / f"published-scan-{key}.meta.json").write_text(json.dumps({
+        "engine": str(engine),
+        "variant": str(variant),
+        "ref": f"{ref}@{index}",
+        "run_id": os.environ.get("GITHUB_RUN_ID", ""),
+        "scanned_at": _dt.date.today().isoformat(),
+    }, indent=2) + "\n", encoding="utf-8")
+    return rc
 
 
 def scan_image_fixture() -> int:
@@ -759,6 +797,134 @@ def scan_image_fixture() -> int:
               "(issue #2706); this is a failure, never a clean result")
         return 1
     return rc
+
+
+# --- published-image scan coverage (issue #3157) -----------------------------------------------
+# A published engine image whose scan report dies in an expiring workflow log is an UNMEASURED
+# artifact. The daily lane must see one judged report for every cell the publish lane builds. The
+# assertion is a SUBSET (`published <= scanned`), never an equality: adding a new engine may not
+# red a gate or demand a test edit, but dropping one may never pass silently.
+
+
+def published_cells() -> list[tuple[str, str]]:
+    """Every `(engine, variant)` the publish lane builds, read from the committed matrix.
+
+    `engine_image.matrix(ci=True)` is the same list `make engine-build-matrix` hands the publish
+    job — no hand-written roster to drift, and `DISABLED` cells are already excluded by that call.
+    Imported lazily so reading coverage doesn't pay the engine stack's import cost for other
+    commands.
+    """
+    try:
+        from . import engine_image as _ei
+    except ImportError:
+        import engine_image as _ei  # type: ignore
+    cells = {(str(c["engine"]), str(c["variant"])) for c in _ei.matrix(ci=True)
+             if c.get("engine") and c.get("engine") != "none" and c.get("variant")}
+    return sorted(cells)
+
+
+def scanned_cells(reports: Path | None = None, manifest: dict | None = None) -> set[tuple[str, str]]:
+    """Cells whose published image is judged by this lane: allow-list entries + folded artifacts.
+
+    The allow-list is what the daily lane scans itself (`make security-scan-images`); the
+    `published-scan-*.meta.json` files are the handoff from the publish lane's per-cell scan. A
+    meta without an engine, a variant or a digest-pinned ref is a broken handoff, never a covered
+    cell — otherwise a missing artifact could green the gate with an unattributed report (issue
+    #3036).
+    """
+    out: set[tuple[str, str]] = set()
+    for entry in (manifest or scanned_images()).get("images") or []:
+        if entry.get("engine") and entry.get("variant"):
+            out.add((str(entry["engine"]), str(entry["variant"])))
+    reports = reports or REPORTS
+    for path in sorted(reports.glob("published-scan-*.meta.json")):
+        try:
+            meta = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            raise SystemExit(f"[security-scan] {path} does not parse — the run is not green")
+        engine, variant = str(meta.get("engine") or ""), str(meta.get("variant") or "")
+        ref = str(meta.get("ref") or "")
+        if not engine or not variant or not re.search(r"@sha256:[0-9a-f]{64}$", ref):
+            raise SystemExit(f"[security-scan] {path} names no digest-pinned engine cell — an "
+                             "unattributed publish report cannot cover a published image (issue #3036)")
+        out.add((engine, variant))
+    return out
+
+
+def coverage(reports: Path | None = None, manifest: dict | None = None) -> dict:
+    """`published <= scanned`: the cells that reach the verdict and the ones that do not."""
+    published = set(published_cells())
+    scanned = scanned_cells(reports=reports, manifest=manifest)
+    missing = sorted(published - scanned)
+    return {"published": sorted(published), "scanned": sorted(scanned), "missing": missing}
+
+
+def check_coverage() -> int:
+    """Print the coverage census; red while any published cell never reaches the tracker."""
+    cov = coverage()
+    covered = len(cov["published"]) - len(cov["missing"])
+    print(f"[security-scan] published-image coverage: {covered}/{len(cov['published'])} published "
+          "engine x variant cells reach the verdict (allow-list + publish artifacts, issue #3157)")
+    if cov["missing"]:
+        for engine, variant in cov["missing"]:
+            print(f"  MISSING: {engine}/{variant}")
+        print("[security-scan] a published image with no report in this run is an unmeasured "
+              "artifact (issue #3157): upload the publish-time reports and consume them here — "
+              "never skip or weaken a scan to make this number green")
+        return 1
+    print("[security-scan] every published cell is covered; extra scanned cells are fine "
+          "(subset assertion, not equality)")
+    return 0
+
+
+def collect_published_reports(staging: Path, reports: Path | None = None) -> int:
+    """Fold downloaded `published-scan-*` artifacts into the verdict reports dir.
+
+    Each artifact carries its own `published-scan-<key>.meta.json` (engine, variant, exact
+    `ref@digest`, run id) beside the `image-*.json` reports the scanners wrote. Artifacts from
+    several publish runs are deduplicated per cell, keeping the newest by `(scanned_at, run_id)`,
+    so a stale re-push cannot silently replace the current digest's evidence. A meta without a
+    digest-pinned ref is refused: an unattributed report would be filed as a checkout dependency
+    the repository cannot pin (issue #3036).
+    """
+    staging = Path(staging)
+    reports = reports or REPORTS
+    if not staging.is_dir():
+        raise SystemExit(f"[security-scan] published-report staging dir {staging} is missing — "
+                         "the daily lane must download the publish artifacts before folding them")
+    best: dict[tuple[str, str], tuple[tuple[str, str], Path, dict]] = {}
+    for meta in staging.rglob("published-scan-*.meta.json"):
+        try:
+            data = json.loads(meta.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            raise SystemExit(f"[security-scan] {meta} does not parse — the run is not green")
+        engine, variant = str(data.get("engine") or ""), str(data.get("variant") or "")
+        ref = str(data.get("ref") or "")
+        if not engine or not variant or not re.search(r"@sha256:[0-9a-f]{64}$", ref):
+            raise SystemExit(f"[security-scan] {meta} names no digest-pinned engine cell — an "
+                             "unattributed publish report cannot be filed (issue #3036)")
+        key = (engine, variant)
+        order = (str(data.get("scanned_at") or ""), str(data.get("run_id") or ""))
+        if key not in best or order > best[key][0]:
+            best[key] = (order, meta.parent, data)
+    if not best:
+        raise SystemExit(f"[security-scan] no published-scan artifacts under {staging} — the "
+                         "publish lane uploaded no reports; a silent skip is never a clean run (issue #3157)")
+    reports.mkdir(parents=True, exist_ok=True)
+    folded = 0
+    for (engine, variant), (_, source, data) in sorted(best.items()):
+        key = published_scan_slug(engine, variant)
+        (reports / f"published-scan-{key}.meta.json").write_text(
+            json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        # Both halves must travel: `findings()` refuses an image report whose `image-*.meta.json`
+        # is absent (issue #3036). Copying only the JSON would turn every published cell into an
+        # unattributed checkout-dependency finding in the daily lane.
+        for report in sorted(source.glob("image-*")):
+            shutil.copy2(report, reports / report.name)
+            folded += 1
+        print(f"[security-scan] folded published reports: {engine}/{variant} -> {data['ref']}")
+    print(f"[security-scan] {len(best)} published cell(s), {folded} report(s) folded into {reports}")
+    return 0
 
 
 def _trivy_findings(report: dict) -> list[dict]:
@@ -1155,6 +1321,25 @@ def check() -> int:
     if manifest.get("images") and "security-scan-published" not in engine_workflow:
         problems.append(f"{_display(ENGINE_WORKFLOW)}: no `make security-scan-published` step — a "
                         "published engine image would never be scanned at publish time (issue #2706)")
+    # Issue #3157: scanning at publish time is not enough if the reports die in an expiring log.
+    # BOTH halves of the handoff are load-bearing, and neither may weaken the scan itself.
+    if manifest.get("images"):
+        for needle, text, where, why in (
+            (PUBLISHED_ARTIFACT_PREFIX, engine_workflow, ENGINE_WORKFLOW,
+             "the publish cell must upload its scan reports as a named artifact keyed by engine and variant"),
+            ("make security-published-reports", workflow, WORKFLOW,
+             "the daily lane must fold those reports before judging them"),
+            ("make security-scan-coverage", workflow, WORKFLOW,
+             "the daily lane must assert every published cell is covered"),
+        ):
+            if needle not in text:
+                problems.append(f"{_display(where)}: no `{needle}` — {why} (issue #3157)")
+        scan_step = next((block for block in re.split(r"(?m)^      - name:", engine_workflow)
+                          if "make security-scan-published" in block), "")
+        if not re.search(r"continue-on-error:\s*true", scan_step):
+            problems.append(f"{_display(ENGINE_WORKFLOW)}: the `make security-scan-published` step "
+                            "lost `continue-on-error: true` — a scanner hiccup must not red an "
+                            "already-published cell (issue #3157)")
     if problems:
         print(f"[security-scan] {len(problems)} problem(s):")
         for item in problems:
@@ -1172,8 +1357,8 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("command",
                     choices=("ref", "sbom", "scan", "all", "scan-images", "scan-image",
-                             "scan-published", "scan-fixture", "verdict", "findings", "check",
-                             "freshness"))
+                             "scan-published", "scan-fixture", "coverage", "collect-published",
+                             "verdict", "findings", "check", "freshness"))
     ap.add_argument("tool", nargs="?", default="")
     ap.add_argument("--mode", default="", choices=("", "full", "pr"),
                     help="force a mode; empty resolves it from --event via `enforce_events`")
@@ -1195,6 +1380,13 @@ def main(argv: list[str]) -> int:
         return scan_published_image(engine, variant)
     if args.command == "scan-fixture":
         return scan_image_fixture()
+    if args.command == "coverage":
+        return check_coverage()
+    if args.command == "collect-published":
+        staging = os.environ.get("PUBLISHED_STAGING") or ""
+        if not staging:
+            raise SystemExit("PUBLISHED_STAGING=<dir> is required (make security-published-reports STAGING=<dir>)")
+        return collect_published_reports(Path(staging))
     if args.command == "findings":
         print(json.dumps(findings(), indent=2))
         return 0
