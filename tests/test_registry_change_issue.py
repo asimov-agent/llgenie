@@ -174,6 +174,24 @@ class _Gh:
         raise AssertionError(f"unexpected gh call: {args}")
 
 
+class _ScopeCheckingGh(_Gh):
+    """`gh` stand-in that enforces the API rule behind run 46211627486's HTTP 422.
+
+    Live GitHub search refuses a query with no `is:issue` / `is:pull-request` scope. Refusing it
+    here too makes the query-shape regression a BEHAVIOURAL failure: an unscoped lookup cannot
+    read the marker, so the dedupe update never happens and no test can pass by quoting text.
+    """
+
+    def __call__(self, args):
+        if args[:1] == ["api"] and "search/issues" in args:
+            query = next(a for a in args if a.startswith("q="))
+            if "is:issue" not in query and "is:pull-request" not in query:
+                raise RuntimeError(f"gh {' '.join(args)} failed: "
+                                   "gh: Query must include 'is:issue' or 'is:pull-request' "
+                                   "(HTTP 422)")
+        return super().__call__(args)
+
+
 def test_a_second_open_for_the_same_store_updates_instead_of_duplicating(monkeypatch):
     """One issue per store version: the marker is the identity, so a re-run edits it — and
     re-queues it, because the transport may have dropped the label the first time."""
@@ -229,6 +247,35 @@ def test_a_marker_issue_past_the_hundred_issue_window_is_still_updated(monkeypat
     # And the bounded listing no longer participates in the dedupe lookup
     assert not [c for c in gh.calls if c[:2] == ["issue", "list"]]
     assert any("search/issues" in c for c in gh.calls)
+
+
+def test_the_dedupe_search_carries_the_scope_qualifier_the_api_requires(monkeypatch):
+    """#3167: run 46211627486's 422 left the filer unable to read its own filing memory. The
+    search must carry `is:issue` with the marker and `in:body state:open` unchanged, and a
+    marker-bearing issue must still dedupe to an update rather than a new filing."""
+    # Given  an API enforcing the scope rule, and an OPEN issue carrying this store's marker
+    utc = "2026-11-27T21:39:02Z"
+    marker = RCI.MARKER.format(utc=utc)
+    needle = marker.removeprefix("<!-- ").removesuffix(" -->")
+    gh = _ScopeCheckingGh(open_issues=[{"number": 3167, "body": f"old body\n\n{marker}\n"}])
+    monkeypatch.setattr(RCI, "run_gh", gh)
+
+    # When   the report is opened for that same store
+    result = RCI.open_issue("new body", utc, "asimov-agent/llgenie")
+
+    # Then  the scoped search succeeds and the marker issue is UPDATED, never re-filed
+    assert result == "updated #3167"
+    assert gh.bodies["3167"] == f"new body\n\n{marker}\n"
+    assert [c for c in gh.calls if c[:3] == ["api", "-X", "PATCH"]]
+    assert not any(c[:2] == ["issue", "create"] for c in gh.calls)
+
+    # And    the query carries every required term — a subset check, never an exact full string
+    searches = [c for c in gh.calls if c[:1] == ["api"] and "search/issues" in c]
+    assert len(searches) == 1
+    query = next(a for a in searches[0] if a.startswith("q="))
+    required = (f"repo:asimov-agent/llgenie", f'"{needle}"', "in:body", "state:open", "is:issue")
+    missing = [term for term in required if term not in query]
+    assert not missing, (missing, query)
 
 
 def test_a_filer_that_cannot_read_its_memory_files_nothing_blind(monkeypatch):

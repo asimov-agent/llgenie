@@ -368,14 +368,16 @@ def _marker_issue(marker: str, repo: str | None) -> int | None:
     (newest-first) and filtered the marker locally. At 2026-11-16 the open window spanned
     #2845..#2738 and the marker-bearing #2659 sat at open-list position 110 — the filer forgot
     an issue it had filed itself and created the duplicate #2847 for the same store. A search
-    finds the marker wherever it ranks. The query is LOUD when it fails: a filer that cannot
-    read its own filing memory files nothing blind rather than guessing.
+    finds the marker wherever it ranks. GitHub's search API also REQUIRES a scope qualifier
+    (`is:issue`, #3167 / run 46211627486): without it the query 422s. The marker and the
+    `in:body state:open` terms stay unchanged. The query is LOUD when it fails: a filer that
+    cannot read its own filing memory files nothing blind rather than guessing.
     """
     slug = repo_slug(repo)
     needle = marker.removeprefix("<!-- ").removesuffix(" -->")
     try:
         hits = json.loads(_gh_api(["-X", "GET", "search/issues",
-                                   "-f", f'q=repo:{slug} "{needle}" in:body state:open']))
+                                   "-f", f'q=repo:{slug} "{needle}" in:body state:open is:issue']))
     except (RuntimeError, json.JSONDecodeError) as exc:
         raise SystemExit(f"[registry-change] the dedupe search for {needle!r} failed ({exc}); "
                          "the filer cannot read its own filing memory, so it files nothing "
