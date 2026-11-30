@@ -1,0 +1,1 @@
+| 2026-11-30 | rebase-lane skill: version three sweep-script measurement pitfalls (run `ls-remote` inside the canonical clone, prove a rebase by file CONTENT not `git cherry`, uppercase REST `.state` before the state-first guard) into `pitfalls.md` and `sweep-mechanics.md` (issue #3500) | [note](agent-wiki/2026-11-30-sweep-measurement-pitfalls-3500.md) | #3500 |
