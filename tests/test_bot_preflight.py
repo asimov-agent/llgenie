@@ -52,6 +52,8 @@ def repo(tmp_path: Path) -> Path:
     subprocess.run(["git", "clone", "-q", str(bare), str(work)], check=True)
     git(work, "checkout", "-q", "-b", "main")
     _commit(work, RULEBOOK, "seed")
+    # An ACTIVE change on main, so a "complete" body for another gate can name it (#3465).
+    _profile_commit(work, "openspec/changes/preflight-demo/tasks.md", "- [ ] demo\n")
     git(work, "push", "-q", "origin", "main")
     git(work, "remote", "set-head", "origin", "main")
     return work
@@ -208,7 +210,8 @@ def test_preflight_with_a_complete_body_passes(repo: Path, tmp_path: Path):
     body = tmp_path / "body.md"
     body.write_text("Closes #1724.\n\n"
                     f"AGENTS: {sha} {len(RULEBOOK.encode())}b {RULEBOOK.count(chr(10))}l\n"
-                    f"BASE: {sha} (== origin/main at open)\n\n"
+                    f"BASE: {sha} (== origin/main at open)\n"
+                    "OPENSPEC: preflight-demo\n\n"
                     "SYNC: llgenie-planner make sync-agent-profile PROFILE=llgenie-planner\n\nBody.\n")
     assert bp.main(["--root", str(repo), "--no-sync", "--no-write", "--base", "main",
                     "--body-file", str(body)]) == 0
@@ -315,7 +318,8 @@ def test_preflight_passes_a_body_carrying_the_measured_blocked_line(repo: Path, 
     body = tmp_path / "body.md"
     body.write_text("Closes #2097.\n\n"
                     f"AGENTS: {sha} {len(RULEBOOK.encode())}b {RULEBOOK.count(chr(10))}l\n"
-                    f"BASE: {sha} (== origin/main at open)\n\n"
+                    f"BASE: {sha} (== origin/main at open)\n"
+                    "OPENSPEC: preflight-demo\n\n"
                     "SYNC-BLOCKED: llgenie-planner #2090 1/1 file(s) differ, 1 would SHRINK "
                     "the live profile\n\nBody.\n")
     assert bp.main(["--root", str(repo), "--no-sync", "--no-write", "--base", "main",
@@ -371,8 +375,9 @@ def test_preflight_with_a_complete_agents_body_passes(repo: Path, tmp_path: Path
     _profile_commit(repo, "agents/llgenie-planner/SOUL.md", "new rule\n")
     agents, base = _agents_doc(repo)
     body = tmp_path / "body.md"
-    body.write_text(f"Closes #792.\n\n{agents}\n{base}\n\nSYNC: llgenie-planner "
-                    f"make sync-agent-profile PROFILE=llgenie-planner\n\nBody.\n")
+    body.write_text(f"Closes #792.\n\n{agents}\n{base}\n"
+                    "OPENSPEC: preflight-demo\n\n"
+                    f"SYNC: llgenie-planner make sync-agent-profile PROFILE=llgenie-planner\n\nBody.\n")
     assert bp.main(["--root", str(repo), "--no-sync", "--no-write", "--base", "main",
                     "--body-file", str(body)]) == 0
 
@@ -386,3 +391,70 @@ def test_preflight_without_a_body_warns_loudly_on_a_bot_branch(repo: Path, capsy
     err = capsys.readouterr().err
     assert "WARN" in err and "check-pr-agents-line" in err and "#792" in err
     assert "check_pr_hygiene.py:518" in err
+
+
+# --- the OpenSpec-presence verdict (#1807, surfaced pre-push by #3465) ------------------------
+
+
+def test_the_openspec_change_verdict_reports_a_bot_range_with_no_change_or_reference(repo: Path):
+    """#3465: a product-code diff with no openspec dir and no body line is the #1807 finding."""
+    git(repo, "checkout", "-q", "-b", "leg")
+    _profile_commit(repo, "scripts/new_feature.py", "value = 1\n")
+    items = bp.openspec_change_verdict(repo, "HEAD", "main", "Closes #3465.\n\nBody.\n")
+    assert [i["key"] for i in items] == ["openspec-change"]
+    assert "openspec/changes/" in items[0]["detail"]
+    assert "OPENSPEC:" in items[0]["detail"]
+
+
+def test_preflight_refuses_a_bot_body_with_no_openspec_signal(repo: Path, tmp_path: Path, capsys):
+    """#3465 acceptance: a supplied prospective body missing the change is refused (exit 1)."""
+    git(repo, "checkout", "-q", "-b", "leg")
+    _profile_commit(repo, "scripts/new_feature.py", "value = 1\n")
+    agents, base = _agents_doc(repo)
+    body = tmp_path / "body.md"
+    body.write_text(f"Closes #3465.\n\n{agents}\n{base}\n\nBody without OPENSPEC.\n")
+    rc = bp.main(["--root", str(repo), "--no-sync", "--no-write", "--base", "main",
+                  "--body-file", str(body)])
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert "check-pr-openspec-change" in err and "#1807" in err
+    assert "make openspec-new NAME=" in err and "OPENSPEC:" in err
+
+
+def test_preflight_passes_when_the_body_names_an_active_openspec_change(repo: Path, tmp_path: Path):
+    """#3462 shape: the change already landed on main, so the body's OPENSPEC line is the proof."""
+    git(repo, "checkout", "-q", "main")
+    _profile_commit(repo, "openspec/changes/demo-change/tasks.md", "- [ ] demo\n")
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "checkout", "-q", "-b", "leg")
+    _profile_commit(repo, "scripts/new_feature.py", "value = 1\n")
+    agents, base = _agents_doc(repo)
+    body = tmp_path / "body.md"
+    body.write_text(f"Closes #3465.\n\n{agents}\n{base}\n\nOPENSPEC: demo-change\n")
+    assert bp.main(["--root", str(repo), "--no-sync", "--no-write", "--base", "main",
+                    "--body-file", str(body)]) == 0
+
+
+def test_preflight_without_a_body_warns_loudly_on_an_openspec_empty_bot_branch(repo: Path, capsys):
+    """No body yet is a loud WARN for #1807 too, not a silent green preflight."""
+    git(repo, "checkout", "-q", "-b", "leg")
+    _profile_commit(repo, "scripts/new_feature.py", "value = 1\n")
+    rc = bp.main(["--root", str(repo), "--no-sync", "--no-write", "--base", "main"])
+    assert rc == 0
+    err = capsys.readouterr().err
+    assert "WARN" in err and "check-pr-openspec-change" in err and "#1807" in err
+
+
+def test_the_openspec_change_verdict_is_silent_for_a_docs_only_range(repo: Path):
+    """A pure doc change has nothing to spec-track — mirror CI's scope, never widen it."""
+    git(repo, "checkout", "-q", "-b", "leg")
+    _profile_commit(repo, "docs/guide.md", "new guide\n")
+    assert bp.openspec_change_verdict(repo, "HEAD", "main", "Closes #3465.\n\nBody.\n") == []
+
+
+def test_the_openspec_change_verdict_is_silent_for_a_human_only_range(repo: Path):
+    """A human PR is not bot work; CI's gate skips it and preflight mirrors that."""
+    git(repo, "checkout", "-q", "-b", "human-leg")
+    _profile_commit(repo, "scripts/new_feature.py", "value = 1\n",
+                    email="andy.holst@protonmail.com")
+    assert bp.openspec_change_verdict(repo, "HEAD", "main", "Closes #3465.\n\nBody.\n") == []
