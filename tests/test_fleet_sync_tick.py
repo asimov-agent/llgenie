@@ -1,0 +1,164 @@
+"""The fleet sync tick fast-forwards past untracked files and leaves tracked edits."""
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import scripts.fleet_sync_tick as tick
+
+
+def _git(path: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(path), *args], check=True, capture_output=True, text=True)
+
+
+def _repo(path: Path) -> None:
+    path.mkdir()
+    _git(path, "init", "-b", "main")
+    _git(path, "config", "user.email", "tick@example.com")
+    _git(path, "config", "user.name", "tick")
+    (path / "README").write_text("one\n")
+    _git(path, "add", "README")
+    _git(path, "commit", "-m", "one")
+
+
+def test_plan_never_fast_forwards_a_dirty_or_diverged_tree():
+    assert tick.plan(True, "aaa", "bbb", True) == "held"
+    assert tick.plan(False, "aaa", "aaa", True) == "current"
+    assert tick.plan(False, "aaa", "bbb", True) == "ff"
+    assert tick.plan(False, "aaa", "bbb", False) == "diverged"
+
+
+def test_a_clean_behind_worktree_fast_forwards_and_tracked_edits_hold(tmp_path: Path):
+    origin = tmp_path / "origin"
+    _repo(origin)
+    fleet = tmp_path / "fleet"
+    subprocess.run(["git", "clone", str(origin), str(fleet)], check=True, capture_output=True)
+    (origin / "README").write_text("two\n")
+    _git(origin, "add", "README")
+    _git(origin, "commit", "-m", "two")
+
+    action, extra = tick.refresh(fleet, clone_if_missing=False)
+    assert action == "ff", extra
+    assert (fleet / "README").read_text() == "two\n"
+
+    (origin / "README").write_text("three\n")
+    _git(origin, "add", "README")
+    _git(origin, "commit", "-m", "three")
+    (fleet / "local-note").write_text("keep\n")
+    action, extra = tick.refresh(fleet, clone_if_missing=False)
+    assert action == "ff", extra
+    assert (fleet / "local-note").read_text() == "keep\n"
+    assert (fleet / "README").read_text() == "three\n"
+
+    (origin / "README").write_text("four\n")
+    _git(origin, "add", "README")
+    _git(origin, "commit", "-m", "four")
+    (fleet / "README").write_text("local\n")
+    action, extra = tick.refresh(fleet, clone_if_missing=False)
+    assert action == "held", extra
+    assert (fleet / "README").read_text() == "local\n"
+    assert (fleet / "local-note").read_text() == "keep\n"
+
+
+def test_an_untracked_path_the_incoming_tree_replaces_is_left(tmp_path: Path):
+    origin = tmp_path / "origin"
+    _repo(origin)
+    fleet = tmp_path / "fleet"
+    subprocess.run(["git", "clone", str(origin), str(fleet)], check=True, capture_output=True)
+    (origin / "incoming.txt").write_text("from-main\n")
+    _git(origin, "add", "incoming.txt")
+    _git(origin, "commit", "-m", "add incoming")
+    (fleet / "incoming.txt").write_text("local-untracked\n")
+    action, extra = tick.refresh(fleet, clone_if_missing=False)
+    assert action == "held", extra
+    assert "untracked would be overwritten" in extra
+    assert (fleet / "incoming.txt").read_text() == "local-untracked\n"
+    assert (fleet / "README").read_text() == "one\n"
+
+
+def test_canonical_remote_follows_asimov_agent_not_the_fork(tmp_path: Path):
+    origin = tmp_path / "origin"
+    _repo(origin)
+    fleet = tmp_path / "fleet"
+    subprocess.run(["git", "clone", str(origin), str(fleet)], check=True, capture_output=True)
+    _git(fleet, "remote", "set-url", "origin", "https://github.com/andyholst/llgenie.git")
+    _git(fleet, "remote", "add", "upstream", "https://github.com/asimov-agent/llgenie.git")
+    assert tick.canonical_remote(fleet) == "upstream"
+    _git(fleet, "remote", "set-url", "origin", "https://github.com/asimov-agent/llgenie.git")
+    assert tick.canonical_remote(fleet) == "origin"
+
+
+def test_refresh_fast_forwards_upstream_when_origin_is_the_fork(tmp_path: Path, monkeypatch):
+    real = tmp_path / "real"
+    _repo(real)
+    fork = tmp_path / "fork"
+    subprocess.run(["git", "clone", str(real), str(fork)], check=True, capture_output=True)
+    fleet = tmp_path / "fleet"
+    subprocess.run(["git", "clone", str(fork), str(fleet)], check=True, capture_output=True)
+    (real / "README").write_text("two\n")
+    _git(real, "add", "README")
+    _git(real, "commit", "-m", "two")
+    _git(fleet, "remote", "add", "upstream", str(real))
+    monkeypatch.setattr(tick, "canonical_remote", lambda _path: "upstream")
+    action, extra = tick.refresh(fleet, clone_if_missing=False)
+    assert action == "ff", extra
+    assert (fleet / "README").read_text() == "two\n"
+
+
+def _clone(origin: Path, dest: Path) -> None:
+    subprocess.run(["git", "clone", str(origin), str(dest)], check=True, capture_output=True)
+
+
+def test_host_copies_follow_the_repo_branch_until_main_has_the_file(tmp_path: Path):
+    origin = tmp_path / "origin"
+    _repo(origin)
+    _git(origin, "checkout", "-b", "ci/fleet-sync-tick")
+    (origin / "scripts").mkdir()
+    (origin / "scripts" / "fleet_sync_tick.py").write_bytes(b"print('branch')\n")
+    _git(origin, "add", "scripts/fleet_sync_tick.py")
+    _git(origin, "commit", "-m", "script")
+    _git(origin, "checkout", "main")
+    clone = tmp_path / "clone"
+    fleet = tmp_path / "fleet"
+    _clone(origin, clone)
+    _clone(origin, fleet)
+    dest = tmp_path / "host" / "fleet_sync_tick.py"
+
+    line = tick.install_script(fleet, clone, [dest])
+    assert line.startswith("SCRIPT-SYNCED origin/ci/fleet-sync-tick"), line
+    assert dest.read_bytes() == b"print('branch')\n"
+    assert not (clone / "scripts" / "fleet_sync_tick.py").exists()
+    head = subprocess.run(
+        ["git", "-C", str(clone), "rev-parse", "--abbrev-ref", "HEAD"],
+        check=True, capture_output=True, text=True,
+    )
+    assert head.stdout.strip() == "main"
+
+    (origin / "scripts").mkdir(exist_ok=True)
+    (origin / "scripts" / "fleet_sync_tick.py").write_bytes(b"print('main')\n")
+    _git(origin, "add", "scripts/fleet_sync_tick.py")
+    _git(origin, "commit", "-m", "on main")
+    assert tick.refresh(clone, clone_if_missing=False)[0] == "ff"
+    line = tick.install_script(fleet, clone, [dest])
+    assert line.startswith("SCRIPT-SYNCED clone"), line
+    assert dest.read_bytes() == b"print('main')\n"
+
+
+def test_a_dirty_script_is_not_the_host_source(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("LLGENIE_FLEET_SYNC_BRANCH", "missing-branch")
+    origin = tmp_path / "origin"
+    _repo(origin)
+    (origin / "scripts").mkdir()
+    (origin / "scripts" / "fleet_sync_tick.py").write_bytes(b"print('committed')\n")
+    _git(origin, "add", "scripts/fleet_sync_tick.py")
+    _git(origin, "commit", "-m", "script")
+    fleet = tmp_path / "fleet"
+    clone = tmp_path / "clone"
+    _clone(origin, fleet)
+    _clone(origin, clone)
+    (fleet / "scripts" / "fleet_sync_tick.py").write_bytes(b"print('dirty')\n")
+    (clone / "scripts" / "fleet_sync_tick.py").unlink()
+    dest = tmp_path / "host" / "fleet_sync_tick.py"
+    line = tick.install_script(fleet, clone, [dest])
+    assert line == "SCRIPT-NOT-ON-MAIN", line
+    assert not dest.exists()

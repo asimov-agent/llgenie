@@ -39,7 +39,8 @@ def _live_file(prompts: dict, overrides: dict | None = None) -> dict:
     """jobs.json whose two jobs carry the given prompt texts (trailing newline dropped)."""
     out = []
     for job_id, name in (("db0a3e1a3d7c", "llgenie-auto-approve-merge"),
-                         ("71c5192ebdba", "llgenie-auto-rebase-resolve")):
+                         ("71c5192ebdba", "llgenie-auto-rebase-resolve"),
+                         ("79ab6036c411", "llgenie-fleet-sync-tick")):
         p = ("#" + name + "\njust a probe")  # placeholder; real tests inject content
         p = prompts.get(name + ".md", p)
         p = p[:-1] if p.endswith("\n") else p
@@ -56,7 +57,8 @@ def _run(live_path: Path, root: Path, timeout: int = 120) -> subprocess.Complete
 
 def test_gate_greens_when_both_live_prompts_match(tmp_path):
     prompts = {"llgenie-auto-approve-merge.md": "## approve\nrun the merge recheck\n",
-               "llgenie-auto-rebase-resolve.md": "## rebase\nmeasure behind, dispatch conflicts\n"}
+               "llgenie-auto-rebase-resolve.md": "## rebase\nmeasure behind, dispatch conflicts\n",
+               "llgenie-fleet-sync-tick.md": "## sync\nfast-forward a clean worktree\n"}
     root = _mkroot(tmp_path, prompts)
     lf = tmp_path / "jobs.json"
     lf.write_text(json.dumps(_live_file(prompts)))
@@ -68,7 +70,8 @@ def test_gate_greens_when_both_live_prompts_match(tmp_path):
 
 def test_gate_reds_when_one_prompt_diverges(tmp_path):
     prompts = {"llgenie-auto-approve-merge.md": "## approve\nrun the merge recheck\n",
-               "llgenie-auto-rebase-resolve.md": "## rebase\nmeasure behind, dispatch conflicts\n"}
+               "llgenie-auto-rebase-resolve.md": "## rebase\nmeasure behind, dispatch conflicts\n",
+               "llgenie-fleet-sync-tick.md": "## sync\nfast-forward a clean worktree\n"}
     root = _mkroot(tmp_path, prompts)
     lf = tmp_path / "jobs.json"
     live = _live_file(prompts)
@@ -82,7 +85,8 @@ def test_gate_reds_when_one_prompt_diverges(tmp_path):
 
 def test_gate_names_both_byte_counts_on_drift(tmp_path):
     prompts = {"llgenie-auto-approve-merge.md": "## approve\nrun the merge recheck\n",
-               "llgenie-auto-rebase-resolve.md": "## rebase\nmeasure behind\n"}
+               "llgenie-auto-rebase-resolve.md": "## rebase\nmeasure behind\n",
+               "llgenie-fleet-sync-tick.md": "## sync\nfast-forward a clean worktree\n"}
     root = _mkroot(tmp_path, prompts)
     lf = tmp_path / "jobs.json"
     live = _live_file(prompts)
@@ -106,7 +110,8 @@ def test_gate_exits_2_when_versioned_missing(tmp_path):
 
 
 def test_gate_exits_2_when_live_job_missing(tmp_path):
-    prompts = {"llgenie-auto-approve-merge.md": "x\n", "llgenie-auto-rebase-resolve.md": "y\n"}
+    prompts = {"llgenie-auto-approve-merge.md": "x\n", "llgenie-auto-rebase-resolve.md": "y\n",
+               "llgenie-fleet-sync-tick.md": "z\n"}
     root = _mkroot(tmp_path, prompts)
     lf = tmp_path / "jobs.json"
     lf.write_text(json.dumps({"jobs": [{"id": "cc5d2bd4083a", "prompt": "tick only"}]}))

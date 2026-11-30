@@ -168,6 +168,7 @@
       "code_review",
       "engine_skill_scaffold",
       "fetch_smoke",
+      "fleet_sync_tick",
       "fleet_architecture",
       "fix_bot_report",
       "fix_bot_sweep",

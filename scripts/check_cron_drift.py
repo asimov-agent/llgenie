@@ -10,6 +10,7 @@ cannot silently drift from the reviewed procedure (#2084 class).
 Jobs checked (job-id -> versioned file under agents/llgenie-planner/prompts/):
   db0a3e1a3d7c  llgenie-auto-approve-merge (make auto-merge-recheck, #2101 retry)
   71c5192ebdba  llgenie-auto-rebase-resolve (DIRTY/CONFLICTING + BEHIND dispatch)
+  79ab6036c411  llgenie-fleet-sync-tick (clean fast-forward + profile sync, no --force)
 
 The orchestrator tick (`cc5d2bd4083a`) is deliberately NOT checked here: it has its
 own dedicated gate (check-tick-prompt, #2136) and its own committed file under
@@ -35,6 +36,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CRON_JOBS: tuple[tuple[str, str], ...] = (
     ("db0a3e1a3d7c", "agents/llgenie-planner/prompts/llgenie-auto-approve-merge.md"),
     ("71c5192ebdba", "agents/llgenie-planner/prompts/llgenie-auto-rebase-resolve.md"),
+    ("79ab6036c411", "agents/llgenie-planner/prompts/llgenie-fleet-sync-tick.md"),
 )
 
 

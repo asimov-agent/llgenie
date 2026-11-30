@@ -445,6 +445,14 @@ make host-ci-monitor-install  # host: copy scripts/host_ci_monitor_wrapper.py by
                               # or dirty clone now prints MONITOR-ERROR clone-refresh-failed instead
                               # of the stale-tree make failure the tick reads as "not landed"
                               # (issue #3016)
+make fleet-sync-tick          # host: fast-forward the clean monitor clone, fast-forward
+                              # ~/repository/git/llgenie when it is behind and has no tracked edits,
+                              # and sync each llgenie-* profile from the clone with no --force;
+                              # untracked files do not block it, and a tracked edit or a diverged
+                              # worktree is reported and left (issue #3361)
+make fleet-sync-tick-install  # host: copy scripts/fleet_sync_tick.py byte-identically onto
+                              # ~/.hermes/scripts and the planner scripts dir; the cron job
+                              # llgenie-fleet-sync-tick runs that copy (issue #3361)
 ```
 
 Every check needs exactly one `make` path, and CI must be the one that runs it — so the
