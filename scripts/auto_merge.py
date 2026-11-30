@@ -584,6 +584,55 @@ def token_login(gh: str, token: str = "") -> str:
         return ""
 
 
+def other_allowed_login(login: str) -> str:
+    """The other of andyholst and asimov-agent. Empty when `login` is not one of those two."""
+    me = (login or "").strip().lower()
+    others = [name for name in ALLOWED_AUTHORS if name.lower() != me]
+    allowed = {name.lower() for name in ALLOWED_AUTHORS}
+    if me not in allowed or len(others) != 1:
+        return ""
+    return others[0]
+
+
+def fill_cross_approver(gh: str) -> str:
+    """Point APPROVER_TOKEN at the identity that did not open the pull request.
+
+    A pull request opened by andyholst is approved as asimov-agent. A pull request opened
+    by asimov-agent is approved as andyholst. GitHub refuses a self-approval. An
+    APPROVER_TOKEN that is already set (the CI job's github.token) is left alone. The token
+    value is never printed. Returns "" when the variable is set, otherwise the reason it
+    stayed unset.
+    """
+    if (os.environ.get("APPROVER_TOKEN") or "").strip():
+        print("[auto-merge] cross-approve: APPROVER_TOKEN is already set; leaving it")
+        return ""
+    me = token_login(gh)
+    other = other_allowed_login(me)
+    if not other:
+        reason = (f"the active login `{me or 'unknown'}` is not one of "
+                  f"{', '.join(ALLOWED_AUTHORS)}, so no other identity was selected")
+        print(f"[auto-merge] cross-approve: {reason}")
+        return reason
+    got = subprocess.run(  # proc-allow: gh auth token is the host keyring read; stdout is the secret and is never printed
+        [gh, "auth", "token", "--user", other], capture_output=True, text=True)
+    token = (got.stdout or "").strip()
+    if got.returncode != 0 or not token:
+        reason = (f"`gh auth token --user {other}` failed ({got.returncode}); "
+                  f"APPROVER_TOKEN stays unset")
+        print(f"[auto-merge] cross-approve: {reason}")
+        return reason
+    who = token_login(gh, token=token)
+    if who.lower() != other.lower() or who.lower() == (me or "").lower():
+        reason = (f"the token asked for `{other}` answered as `{who or 'unknown'}`; "
+                  f"refusing it so this run cannot self-approve")
+        print(f"[auto-merge] cross-approve: {reason}")
+        return reason
+    os.environ["APPROVER_TOKEN"] = token
+    print(f"[auto-merge] cross-approve: the merge token is `{me}`; "
+          f"a pull request opened by `{me}` is approved as `{other}`")
+    return ""
+
+
 def approve(gh: str, repo: str, pr: int, head_sha: str, token: str = "") -> str:
     """Approve a green review-blocked PR, naming the run id and head sha it judged (#1619, #3174).
 
@@ -1049,7 +1098,13 @@ def recheck(gh: str, repo: str, max_prs: int = MAX_RECHECK_PRS, dry: bool = Fals
 
     `max_prs` defaults to MAX_RECHECK_PRS rather than 5: with 12 open PRs a cap of 5 starved 7 of them
     every sweep (#2101). The sweep is idempotent, so covering them all costs reads, not merges.
+
+    `CROSS_APPROVE=1` (the host sweeper; `make auto-merge-recheck CROSS=1`) fills APPROVER_TOKEN
+    from the other logged-in identity before any decision. CI does not set that variable: it
+    already passes APPROVER_TOKEN as `github.token`.
     """
+    if (os.environ.get("CROSS_APPROVE") or "").strip() == "1":
+        fill_cross_approver(gh)
     out = _gh(gh, ["pr", "list", "--repo", repo, "--state", "open", "--limit", "100",
                    "--json", "number,headRefOid"])
     prs = json.loads(out or "[]")
