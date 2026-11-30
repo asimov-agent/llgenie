@@ -528,4 +528,70 @@ def test_triage_never_routes_a_superseded_main_run(capsys, monkeypatch):
     assert "TRIAGE-MAIN run=45020000001" not in out  # … and never routed
     assert "TRIAGE-MAIN run=45020000002" not in out  # green: never an incident
     assert {c[1] for c in routed} == {45020000004, 45020000005, 45020000007}, routed
-    assert all(call[3] is True for call in routed), routed  # file-only, as every routing is
+    assert all(call[3] is True for call in routed), routed  # file-only, as every routing is exit 0
+
+
+def test_fetch_pr_checks_no_checks_returns_empty(monkeypatch):
+    """gh's documented no-checks exit is an empty answer, not a failed read (issue #3254)."""
+    from proc import ProcError
+
+    # Given a Fetch whose run_checked raises the documented no-checks stderr
+    def boom(cmd, **kwargs):
+        raise ProcError(cmd, 1, "", "no checks reported on the 'ci/3452-fleet-sync-canonical' branch")
+
+    fetch = ci_monitor.Fetch(repo="asimov-agent/llgenie")
+    monkeypatch.setattr(ci_monitor, "run_checked", boom)
+
+    # When  pr_checks is called on that PR
+    result = fetch.pr_checks(3462)
+
+    # Then  it returns an empty check list instead of raising
+    assert result == []
+
+
+def test_fetch_pr_checks_other_error_still_raises(monkeypatch):
+    """Only the documented stderr is tolerated; a genuine read failure stays loud."""
+    from proc import ProcError
+
+    # Given a Fetch whose run_checked raises a different non-zero
+    def boom(cmd, **kwargs):
+        raise ProcError(cmd, 1, "", "error: 500 Internal Server Error")
+
+    fetch = ci_monitor.Fetch(repo="asimov-agent/llgenie")
+    monkeypatch.setattr(ci_monitor, "run_checked", boom)
+
+    # When  pr_checks is called
+    # Then  the failure propagates
+    with pytest.raises(ProcError):
+        fetch.pr_checks(3462)
+
+
+def test_snapshot_keeps_incidents_when_one_pr_has_no_checks():
+    """One PR with no CI run must not mask every other incident (issue #3254)."""
+    from proc import ProcError
+
+    failing_pr = dict(OPEN_PRS[0])
+    no_checks_pr = dict(OPEN_PRS[0], number=3462,
+                        headRefOid="c002a0ee9aaaa5555555555555555555555555555",
+                        headRefName="ci/3452-fleet-sync-canonical",
+                        mergeStateStatus="CLEAN", reviewDecision=None)
+
+    class Seam(FakeFetch):
+        def pr_checks(self, pr_number):
+            if pr_number == 3462:
+                raise ProcError(
+                    ["gh", "pr", "checks", "3462"], 1, "",
+                    "no checks reported on the 'ci/3452-fleet-sync-canonical' branch",
+                )
+            return super().pr_checks(pr_number)
+
+    # Given a seam where one PR has no checks and another has a failing bucket
+    fetch = Seam([], [no_checks_pr, failing_pr],
+                 {3012: [{"name": "guard", "bucket": "fail"}]})
+
+    # When  the snapshot is built
+    snapshot = ci_monitor.build_snapshot(fetch)
+
+    # Then  the real PR-CHECKS incident survives and the alarm does not fire
+    assert "PR-CHECKS pr=3012" in snapshot
+    assert "MONITOR-ERROR" not in snapshot
