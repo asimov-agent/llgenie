@@ -91,7 +91,11 @@ STEP 4 — RED PRs OUTRANK THE BACKLOG (section B). Apply this before any other 
       shows one shared gate that makes every per-PR edit fail the same way. Measured
       2026-11-08: all 17 open PRs redded ci-verdict because ci-scope published no scope
       decision (#2156). An unticked acceptance box or a unit failure on that branch is not
-      that case. A lane may hold 10 such cards (kanban.max_in_progress_per_profile). A lane
+      that case. The same make target on two pull requests is not that case either. Measured
+      2026-11-30: #3408 and #3378 both failed `make check-pr-acceptance-body` and the unticked
+      item text differed. `check-pr-closing` is per pull request on the same rule. Run
+      python3 "$HOME/.hermes/profiles/llgenie-planner/bin/red_head_dispatch.py" --apply
+      and keep every row. A lane may hold 10 such cards (kanban.max_in_progress_per_profile). A lane
       under 10, with an unowned concluded red in its domain, is not finished.
       A red that is only a bot-fixable body stamp (check-pr-agents-line, check-pr-base ancestry)
       is METADATA: fix or dispatch the stamp, never park the PR on it.
@@ -264,3 +268,8 @@ STANDING RULES THAT APPLY TO EVERY STEP:
 - Every finding carries the sha it was measured at.
 - Host lanes take precedence over CI: a red CI job is evidence, never a repair target.
 - Never edit the live jobs.json prompt from inside a pass; propose the change via an issue.
+
+PER-PR REDS STAY PER PR (owner 2026-11-30):
+`check-pr-acceptance`, `check-pr-acceptance-body`, `check-pr-commit-checkboxes`, and `check-pr-closing` are one card per open pull request. The same make target is not a shared gate. Measured 2026-11-30: #3408 and #3378 both failed `make check-pr-acceptance-body` and the unticked item text differed. Each pass runs:
+    python3 "$HOME/.hermes/profiles/llgenie-planner/bin/red_head_dispatch.py" --apply
+Keep every row it prints. Do not replace that table with one tracker. A card whose pull request has merged is completed with the merge sha. The planner does not tick a box and does not push main.

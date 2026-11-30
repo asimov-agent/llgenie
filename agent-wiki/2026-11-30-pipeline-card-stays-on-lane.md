@@ -10,4 +10,4 @@
 
 ## Current status
 
-Issue #3508 is the record. The acceptance boxes on the issue stay unticked until a run proves them. The live planner prompt and the versioned prompt both carry the new paragraph and are still not byte-identical, because the live prompt has other host-only sentences.
+Issue #3508 is the record. The acceptance boxes on the issue stay unticked until a run proves them. The versioned planner tick prompt is the live cron prompt, including the per-PR red dispatch lines the host already ran. The same-card GGUF reference is the copy already on the host. A profile sync from this tree does not delete those lines.
