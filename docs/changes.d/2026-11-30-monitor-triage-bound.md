@@ -1,0 +1,1 @@
+| 2026-11-30 | Bound the monitor triage sweep per tick and emit a resume cursor so the first tick of a busy board finishes | [2026-11-30-monitor-triage-bound.md](agent-wiki/2026-11-30-monitor-triage-bound.md) | #3413 |
