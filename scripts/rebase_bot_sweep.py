@@ -266,6 +266,68 @@ def _checks(gh: str, repo: str, num: int) -> tuple[bool, bool]:
     return running, red
 
 
+#: Issue #3270 defines the verdict marker's state shape; this CONSUMER reads that same claim
+#: record (a PR-thread marker) until the shared reader learns the new work value. Kept here so
+#: `scripts/bot_claims.py` stays the producer-side change of the status-keeper lane (#3270), and
+#: with NO second liveness probe: `bot_claims.run_is_live` is the only reader of
+#: `gh run view --json status,conclusion` (issue #799, `make check-claim-reader`).
+VERDICT_CLAIM_RE = re.compile(
+    r"<!--\s*bot-claim:\s*(?P<bot>[A-Za-z0-9_.-]+)\s+"
+    r"(?P<at>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s+verdict"
+    r"(?:\s+ttl=(?P<ttl>\d+)m)?(?:\s+run=(?P<run>\d+))?\s*-->")
+
+
+def live_verdict_holder(comments: list[dict], now: dt.datetime | None = None,
+                        is_live=None) -> str | None:
+    """The reviewer writing a verdict on this PR right now, or None (#3271).
+
+    A verdict write-back is in flight from its `bot-claim <bot> … verdict` marker until the
+    reviewer's OWN `bot-done`, the TTL the marker announced, or the run ending — the same
+    liveness rule the claim reader applies to every other work. A rebase that lands inside that
+    window invalidates the premise the verdict is being written against (PR #3262, twice).
+    A `bot-done` from ANY other bot never releases a verdict it did not own.
+    """
+    now = now or dt.datetime.now(dt.timezone.utc)
+    newest = None
+    for c in comments or []:
+        body = c.get("body") or ""
+        m = VERDICT_CLAIM_RE.search(body)
+        if not m:
+            continue
+        try:
+            at = dt.datetime.strptime(m.group("at"), "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=dt.timezone.utc)
+        except ValueError:
+            continue
+        if at > now + dt.timedelta(minutes=5):
+            continue
+        if newest is None or at >= newest["at"]:
+            newest = {"at": at, "bot": m.group("bot"),
+                      "ttl": dt.timedelta(minutes=int(m.group("ttl"))) if m.group("ttl") else None,
+                      "run": int(m.group("run")) if m.group("run") else None}
+    if newest is None:
+        return None
+    if now - newest["at"] > (newest["ttl"] or bot_claims.PR_CLAIM_TTL):
+        return None
+    if newest["run"] and is_live is not None and is_live(newest["run"]) is False:
+        return None
+    for c in comments or []:
+        dm = bot_claims.DONE_RE.search(c.get("body") or "")
+        if not dm or (dm.group("bot") or "").lower() != newest["bot"].lower():
+            continue
+        kind = (dm.group("what") or "").strip().lower()
+        if kind in bot_claims.DONE_OCCUPIES or kind not in bot_claims.DONE_RELEASES:
+            continue
+        try:
+            done_at = dt.datetime.strptime(dm.group("at"), "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=dt.timezone.utc)
+        except ValueError:
+            continue
+        if done_at >= newest["at"]:
+            return None
+    return newest["bot"]
+
+
 #: Sentinel: a `gh` read for ONE PR failed, so that PR could not be judged.
 _READ_FAILED = object()
 
@@ -327,7 +389,7 @@ def sweep(gh: str, repo: str, today: str | None = None, max_per_day: int = MAX_P
     done = rebased_today(gh, repo, d)
     if len(done) >= max_per_day:
         return {"action": "cap", "pr": None, "reasons": [], "deferred": [],
-                "deferred_inflight": [],
+                "deferred_inflight": [], "verdict_deferred": {},
                 "reason": f"already rebased {len(done)}/{max_per_day} PRs today"}
     owner = repo.split("/")[0].lower()
     prs = json.loads(_gh(gh, ["pr", "list", "--repo", repo, "--state", "open", "--limit", "100",
@@ -341,13 +403,16 @@ def sweep(gh: str, repo: str, today: str | None = None, max_per_day: int = MAX_P
         prs = [p for p in prs if p.get("number") == target]
         if not prs:
             return {"action": "none", "pr": None, "reasons": [], "deferred": [],
-                    "deferred_inflight": [],
+                    "deferred_inflight": [], "verdict_deferred": {},
                     "reason": f"targeted PR #{target} is not open in {repo} — nothing to decide"}
     reasons = []
     deferred: list[int] = []
     #: The subset of `deferred` whose cause is a live check run. `main()` posts a durable
     #: `bot-defer` record on these PRs; UNKNOWN deferrals keep their old reader-only shape.
     deferred_inflight: list[int] = []
+    #: The subset of `deferred` caused by a live verdict claim, mapped to the holder's name so
+    #: `main()` can POST a marker that names WHO is holding the PR (#3271, not a silent continue).
+    verdict_deferred: dict[int, str] = {}
     crashed: list[str] = []
     for pr in sorted(prs, key=lambda p: p.get("createdAt") or ""):
         num = pr.get("number")
@@ -419,13 +484,25 @@ def sweep(gh: str, repo: str, today: str | None = None, max_per_day: int = MAX_P
         comments = _read_pr(crashed, label, _comments, gh, repo, num)
         if not isinstance(comments, list):
             continue
+        is_live = lambda rid: bot_claims.run_is_live(rid, lambda args: _gh(gh, args))  # noqa: E731
+        # #3271: a verdict write-back is in-flight work too. Look BEFORE the generic claim reader
+        # so the pass-over can name the holder, including after #3270 teaches `occupied()` the
+        # same marker. A rebase that lands now would invalidate the verdict's premise twice over.
+        holder = live_verdict_holder(comments, is_live=is_live)
+        if holder:
+            deferred.append(num)
+            verdict_deferred[num] = holder
+            reasons.append(f"#{num} has an in-flight verdict by {holder}; rebasing now would "
+                           "invalidate that verdict's premise — deferred to the next run "
+                           "(#3271; re-measure the live head before push)")
+            continue
         held = bot_claims.occupied(comments, bot_claims.REBASER, ttl=bot_claims.PR_CLAIM_TTL,
-                                   is_live=lambda rid: bot_claims.run_is_live(rid, lambda args: _gh(gh, args)))
+                                   is_live=is_live)
         if held:
             reasons.append(f"#{num} is held by another bot: {held}")
             continue
         gone = bot_claims.released(comments, bot_claims.REBASER, ttl=bot_claims.PR_CLAIM_TTL,
-                                   is_live=lambda rid: bot_claims.run_is_live(rid, lambda args: _gh(gh, args)))
+                                   is_live=is_live)
         if gone:
             # #291: the PR is free because its holder is gone; say so instead of waiting silently.
             print(f"[rebase-bot] #{num}: {gone}")
@@ -461,15 +538,16 @@ def sweep(gh: str, repo: str, today: str | None = None, max_per_day: int = MAX_P
                 "behind": measured_behind,
                 "fingerprint": f"{head_repo}:{pr.get('headRefName')}",
                 "reasons": reasons, "deferred": deferred,
-                "deferred_inflight": deferred_inflight,
+                "deferred_inflight": deferred_inflight, "verdict_deferred": verdict_deferred,
                 "reason": f"#{num} is {state} against main"
                           + (" (measured behind main's tip)" if measured_behind else "")}
     if crashed:
         return {"action": "error", "pr": None, "reasons": reasons, "deferred": deferred,
-                "deferred_inflight": deferred_inflight, "crashed": crashed,
+                "deferred_inflight": deferred_inflight, "verdict_deferred": verdict_deferred,
+                "crashed": crashed,
                 "reason": f"could not read {len(crashed)} PR(s), so no decision was made"}
     return {"action": "none", "pr": None, "reasons": reasons, "deferred": deferred,
-            "deferred_inflight": deferred_inflight,
+            "deferred_inflight": deferred_inflight, "verdict_deferred": verdict_deferred,
             "reason": "no open PR needs rebasing"}
 
 
@@ -537,6 +615,47 @@ def surface_deferrals(gh: str, repo: str, nums: list[int], run_id: int | str | N
     return posted
 
 
+#: The verdict deferral's `work` word in the ONE shared `bot-defer` marker (#3257). A distinct
+#: word lets a reader tell "waited for checks" from "waited for a verdict" without a second shape.
+VERDICT_DEFER_WORK = "verdict"
+
+
+def surface_verdict_deferrals(gh: str, repo: str, holders: dict[int, str],
+                              run_id: int | str | None = None, post=_gh) -> list[int]:
+    """Post one durable deferral record per PR held by a live verdict (#3271).
+
+    The tracker gets `deferred=#<n>` from `main()`; the PR thread gets the NAME of the reviewer
+    whose verdict would be invalidated. This uses the same `bot-defer` shape as a checks
+    deferral — it is NOT a `bot-claim`, so this runner locks nobody while standing down. Deduped
+    by run id and work word, so the drain loop cannot spam the thread with repeat notes.
+    """
+    posted: list[int] = []
+    for num, holder in holders.items():
+        if run_id:
+            try:
+                raw = _gh(gh, ["pr", "view", str(num), "--repo", repo, "--json", "comments"])
+                comments = (json.loads(raw or "{}") or {}).get("comments") or []
+            except (SystemExit, ValueError, AttributeError):
+                comments = []
+                print(f"[rebase-bot] could not read #{num}'s comments; no deferral marker posted")
+            bodies = "\n".join(c.get("body") or "" for c in comments)
+            if any((m.group("bot") or "").lower() == bot_claims.REBASER.lower()
+                   and (m.group("work") or "").lower() == VERDICT_DEFER_WORK
+                   and int(m.group("run") or 0) == int(run_id)
+                   for m in bot_claims.DEFER_RE.finditer(bodies)):
+                continue
+        body = bot_claims.defer_comment(
+            bot_claims.REBASER, dt.datetime.now(dt.timezone.utc), VERDICT_DEFER_WORK,
+            f"a live verdict by {holder} is being written on #{num} (#3271) — rebasing now "
+            f"would invalidate that verdict's premise; the sweep records deferred=#{num}",
+            run_id)
+        ok = post(gh, ["pr", "comment", str(num), "--repo", repo, "--body", body])
+        posted.append(num)
+        print(f"[rebase-bot] #{num} deferred on its thread while {holder} writes a verdict"
+              f"{'' if ok else ' — the comment did not post'}")
+    return posted
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="rebase_bot_sweep")
     p.add_argument("--gh", default="gh")
@@ -573,6 +692,13 @@ def main(argv=None) -> int:
                                   run_id=os.environ.get("GITHUB_RUN_ID"))
         if marked:
             print("[rebase-bot] deferred on the PR thread: "
+                  + ", ".join(f"#{n}" for n in marked))
+    # #3271: a live verdict is the same class of deferral, but names its holder on the thread.
+    if res.get("verdict_deferred"):
+        marked = surface_verdict_deferrals(a.gh, a.repo, res["verdict_deferred"],
+                                          run_id=os.environ.get("GITHUB_RUN_ID"))
+        if marked:
+            print("[rebase-bot] verdict deferrals named on their PR threads: "
                   + ", ".join(f"#{n}" for n in marked))
     print(f"[rebase-bot] {res['reason']}")
     if res["action"] == "rebase":

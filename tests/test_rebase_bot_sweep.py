@@ -43,6 +43,8 @@ def _fake_gh(tmp_path: Path, opts: dict | None = None):
     (tmp_path / "mergeable.json").write_text(json.dumps(opts.get("mergeable_by_pr", {})))
     #: #2101: PRs ARMED for auto-merge (a non-empty `autoMergeRequest`), keyed by PR number.
     (tmp_path / "armed.json").write_text(json.dumps(opts.get("armed_by_pr", {})))
+    #: Run states for the claim liveness probe, keyed by run id (issue #3271).
+    (tmp_path / "runs.json").write_text(json.dumps(opts.get("runs_by_id", {})))
     #: PRs whose `pr checks` answers the documented non-zero: "no checks reported" (issue #801).
     (tmp_path / "nochecks.json").write_text(json.dumps(opts.get("no_checks_by_pr", [])))
     #: PRs whose `pr view --json comments` read fails hard (a real crash, not a no-checks answer).
@@ -111,6 +113,10 @@ elif args[:2] == ["pr", "checks"]:
     by_pr = json.loads(f.read_text()) if f.exists() else {{}}
     states = by_pr.get(args[2], [])
     print(json.dumps([{{"state": s}} for s in states]))
+elif args[:2] == ["run", "view"]:
+    rf = here / "runs.json"
+    by_id = json.loads(rf.read_text()) if rf.exists() else {{}}
+    print(json.dumps(by_id.get(args[2], {{"status": "unknown", "conclusion": ""}})))
 elif args[:1] == ["api"]:
     # `gh api repos/<repo>/compare/<base>...<head>` — the DIRECT staleness measurement (#2071).
     # The payload carries the three fields the shared definition reads: merge_base_commit.sha,
@@ -1704,3 +1710,95 @@ def test_this_legs_fake_refuses_the_513_author_association_request(tmp_path):
         capture_output=True, text=True,
     )
     assert ok.returncode == 0
+
+
+# ------------------------------------------------------------------------------------- #3271
+def _verdict_comment(bot="pr-reviever", when=None, run=327001):
+    """The claim record #3270 defines: a live reviewer verdict on this PR's own thread."""
+    when = when or _stamp(2)
+    body = (f"<!-- bot-claim: {bot} {when} verdict ttl=240m run={run} -->\n"
+            f"`{bot}` is writing a verdict on this head. Other bots: leave it alone.")
+    return {"body": body, "createdAt": when, "author": {"login": "github-actions[bot]"}}
+
+
+def test_a_live_verdict_claim_defers_the_rebase_and_names_the_holder(
+        tmp_path, capsys, monkeypatch):
+    """#3271: settled CI is NOT enough — a verdict writer is in-flight work too.
+
+    The exact collision: #3262 had settled checks while `pr-reviever` was writing a verdict
+    against head `edf68d4c`; a rebase landed at 07:22:44Z and invalidated the premise twice.
+    """
+    # Given a behind PR with settled green checks and a live `pr-reviever` verdict claim
+    monkeypatch.setenv("GITHUB_RUN_ID", "46237275041")
+    monkeypatch.setattr(rb.bot_claims, "_LIVE", {})
+    gh, log = _fake_gh(tmp_path, {
+        "search": [],
+        "prs": [_pr(3271, "BLOCKED", created="2026-11-29T07:00:00Z", mergeable="MERGEABLE")],
+        "behind_by_branch": {"feat/3271": {"behind": True}},
+        "checks_by_pr": {"3271": ["SUCCESS"]},             # settled: the verdict is the blocker
+        "comments_by_pr": {"3271": [_verdict_comment()]},
+        "runs_by_id": {"327001": {"status": "in_progress", "conclusion": ""}},
+    })
+    # When  the CLI judges that PR through the same gh the workflow drives
+    rc = rb.main(["--gh", str(gh), "--repo", f"{OWNER}/{NAME}", "--today", "2026-10-14",
+                  "--own-fork", "andyholst", "--unknown-delay", "0"])
+    out = capsys.readouterr().out
+    # Then  no rebase is chosen; a `deferred=#` line, the holder's name and one deduped
+    #       shared bot-defer marker (not a bot-claim) are left on the thread
+    assert rc == 0 and "action=none" in out, out
+    assert "deferred=#3271" in out.splitlines(), out
+    assert any("in-flight verdict by pr-reviever" in line for line in out.splitlines()), out
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    comments = [c for c in calls if c[:2] == ["pr", "comment"] and c[2] == "3271"]
+    assert len(comments) == 1, calls
+    body = comments[0][comments[0].index("--body") + 1]
+    assert "pr-reviever" in body, body
+    marks = [m for m in rb.bot_claims.DEFER_RE.finditer(body)
+             if (m.group("bot") or "").lower() == rb.bot_claims.REBASER.lower()
+             and m.group("work") == rb.VERDICT_DEFER_WORK]
+    assert len(marks) == 1 and int(marks[0].group("run")) == 46237275041, body
+    assert bot_claims_occupied_without_verdict_support(body) is None, body
+
+
+def bot_claims_occupied_without_verdict_support(body: str):
+    """A deferral is NOT a claim: it must not lock the PR against another bot (#3257)."""
+    from scripts import bot_claims
+    return bot_claims.occupied([{"body": body}], "fix-bot", is_live=lambda _rid: True)
+
+
+def test_a_verdict_claim_releases_only_on_the_reviewers_done(tmp_path, monkeypatch):
+    """Negative control: another bot's `bot-done` cannot free a reviewer's live verdict."""
+    # Given one live reviewer verdict claim on this PR
+    monkeypatch.setattr(rb.bot_claims, "_LIVE", {})
+    claim = _verdict_comment()
+    # When  another bot's done, the reviewer's done, TTL expiry or a dead run are read
+    rebase_done = {"body": f"<!-- bot-done: rebase-bot {_stamp(1)} rebased -->"}
+    assert rb.live_verdict_holder([claim, rebase_done], is_live=lambda _rid: True) == "pr-reviever"
+    reviewer_done = {"body": f"<!-- bot-done: pr-reviever {_stamp(1)} done -->"}
+    assert rb.live_verdict_holder([claim, reviewer_done], is_live=lambda _rid: True) is None
+    expired = _verdict_comment(when=_stamp(5 * 60))     # older than its announced 240m TTL
+    assert rb.live_verdict_holder([expired, rebase_done], is_live=lambda _rid: True) is None
+    ended = rb.live_verdict_holder([claim], is_live=lambda _rid: False)
+    # Then  only that reviewer's done, its announced TTL or its run ending releases the claim
+    assert ended is None
+
+
+def test_the_pr_becomes_eligible_again_after_the_verdict_is_done(tmp_path, monkeypatch):
+    """The requeue half: once the reviewer posts `bot-done`, the next sweep takes the PR."""
+    # Given a behind PR whose earlier verdict claim now has the reviewer's own bot-done
+    monkeypatch.setattr(rb.bot_claims, "_LIVE", {})
+    done = {"body": f"<!-- bot-done: pr-reviever {_stamp(1)} done -->"}
+    gh, _log = _fake_gh(tmp_path, {
+        "search": [],
+        "prs": [_pr(3272, "BLOCKED", created="2026-11-29T07:00:00Z", mergeable="MERGEABLE")],
+        "behind_by_branch": {"feat/3272": {"behind": True}},
+        "checks_by_pr": {"3272": ["SUCCESS"]},
+        "comments_by_pr": {"3272": [_verdict_comment(run=327002), done]},
+        "runs_by_id": {"327002": {"status": "in_progress", "conclusion": ""}},
+    })
+    # When  the sweep judges the PR again against its live head
+    res = rb.sweep(str(gh), f"{OWNER}/{NAME}", today="2026-10-14", own_fork="andyholst")
+    # Then  it is eligible again, with no verdict or checks deferral left behind
+    assert res["action"] == "rebase" and res["pr"] == 3272, res
+    assert res["verdict_deferred"] == {} and res["deferred"] == [], res
+
