@@ -4,16 +4,13 @@ Every change in this repository has ONE dated note of its own in `agent-wiki/` �
 entry that states what was verified against the spec, the decisions taken, and the issue and PR
 it implements. This file is the index of those notes, newest first, and it is the file
 `README.md` points at instead of carrying change history itself.
-
 The index rows do not live here: each one is its own file, `docs/changes.d/<note-stem>.md`,
 holding a single row (issue #934). A change adds its note and its fragment, and nothing else.
 One row per file means two changes can never edit the same line, so no merge can re-dirty an
 open PR. This page is rendered from those fragments by `make changes-index`; do not edit it by
 hand.
-
 `make check-docs` fails when a note under `agent-wiki/` has no fragment, when a fragment names
 a note that does not exist, or when a row is malformed.
-
 | Date | Change | Record | Issue / PR |
 |---|---|---|---|
 | 2026-12-02 | the trend-freshness-gate step in `ci-hf-live` carries `GH_TOKEN: ${{ github.token }}` — without it `gh` exits 4, drift is never ticketed and the battery reddens (#4987, PR #4988) | [2026-12-02-trend-gate-ci-token-4987.md](agent-wiki/2026-12-02-trend-gate-ci-token-4987.md) | #4987 |
@@ -36,6 +33,8 @@ a note that does not exist, or when a row is malformed.
 | 2026-11-30 | engine bump: llama.cpp re-pinned `23924232` -> `779b413a` (`master`) — frozen per-arch Dockerfiles, params, SKILL.md and affected tests re-derived at the new pin (CI builds/tests only llama.cpp's images) | [2026-11-30-llama.cpp-bump.md](agent-wiki/2026-11-30-llama.cpp-bump.md) | #107 |
 | 2026-11-30 | engine bump: freetoken re-pinned `5a73685b` -> `94938a6a` (`v0.2.3`) — frozen per-arch Dockerfiles, params, SKILL.md and affected tests re-derived at the new pin (CI builds/tests only freetoken's images) | [2026-11-30-freetoken-bump.md](agent-wiki/2026-11-30-freetoken-bump.md) | #107 |
 | 2026-11-30 | `scripts/ci_monitor.py` now treats gh's documented `no checks reported on the <branch> branch` exit as an empty check list at both `Fetch.pr_checks` and `fetch_incidents`, so one PR with no CI run can no longer collapse the whole snapshot to `MONITOR-ERROR gh-fetch-failed`; other non-zero exits still raise; regression tests in `tests/test_ci_monitor.py` (28 passed) | [2026-11-30-monitor-no-checks-3254.md](agent-wiki/2026-11-30-monitor-no-checks-3254.md) | #3254 |
+| 2026-11-30 | engine bump: litert re-pinned `7a03724c` -> `95df4c2a` (`v0.20.0`) — frozen per-arch Dockerfiles, params, SKILL.md and affected tests re-derived at the new pin (CI builds/tests only litert's images) | [2026-11-30-litert-bump.md](agent-wiki/2026-11-30-litert-bump.md) | #107 |
+>>>>>>> 2b1ebc224 (chore(engine): bump litert to v0.20.0@95df4c2a)
 | 2026-11-30 | The fleet-sync-tick OpenSpec fallback now names the remote resolved by `canonical_remote()` instead of a literal `origin`, labels its source `{remote}/{branch}`, and records the fork-origin / canonical-upstream negative control; the note closes the change→note gap for #3463 on #3464 | [2026-11-30-fleet-sync-tick-3463.md](agent-wiki/2026-11-30-fleet-sync-tick-3463.md) | #3463 #3464 |
 | 2026-11-30 | the fleet sync host-script fallback fetches its branch from the remote resolved by `canonical_remote()` instead of a hard-coded `origin`, so a fork named `origin` can never supply the bytes installed into $HOME's host copies; a hermetic fork-origin/canonical-upstream negative control installed the fork blob under the old spelling and the canonical blob after the fix, with all existing tests unchanged | [2026-11-30-fleet-sync-canonical-fallback-3452.md](agent-wiki/2026-11-30-fleet-sync-canonical-fallback-3452.md) | #3452 |
 | 2026-11-30 | Re-audited engine-cell pin validity and serving drift at `origin/main=d9fd94f361d70e12c06c3707465da73a6c8e444e`: 15/15 pins resolvable (10 commit shas, 5 annotated tags pinned exactly to their tag objects with peeled commits verified), 29/29 exact GHCR tags published, 14/14 host launchers fresh, 0 stale params, 0 capability drift, 2 tracked source exceptions, 81/81 trend cells live-fresh; no findings, vLLM ROCm thin-prebuilt base remains the documented owner decision, no engine-bump PR awaiting repair. | [2026-11-30-engine-pins-serving-audit-d9fd94f36.md](agent-wiki/2026-11-30-engine-pins-serving-audit-d9fd94f36.md) | #1245 |

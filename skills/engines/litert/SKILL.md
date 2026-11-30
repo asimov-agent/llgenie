@@ -4,11 +4,11 @@ description: "Use when installing Google LiteRT-LM (the LiteRT LLM runtime, via 
 engine: "LiteRT"
 id: litert
 repo: https://github.com/google-ai-edge/LiteRT-LM
-ref: v0.19.1
+ref: v0.20.0
 ref_kind: tag
-version: v0.19.1
-pinned: 7a03724cece417f1724c923b3d527b4319730841
-verified: "2026-11-08"
+version: v0.20.0
+pinned: 95df4c2a932b4917ace66fcfef6c154e8d2a6699
+verified: "2026-11-30"
 license: Apache-2.0
 servable: true
 backends: [metal, cpu]
