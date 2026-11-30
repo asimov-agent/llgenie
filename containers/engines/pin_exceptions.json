@@ -92,7 +92,7 @@
       "variant": "rocm"
     },
     {
-      "line": "uv pip install --system --break-system-packages https://github.com/invergent-ai/surogate/releases/download/v1.5.15/surogate-1.5.15+cu130-cp312-abi3-manylinux_2_39_x86_64.whl",
+      "line": "uv pip install --system --break-system-packages https://github.com/invergent-ai/surogate/releases/download/v1.5.16/surogate-1.5.16+cu130-cp312-abi3-manylinux_2_39_x86_64.whl",
       "owner": "surogate/cuda image",
       "reason": "A wheel fetched from a GitHub release URL; its distribution/version is resolved by the URL at image build time, not pinned with ==",
       "source": "containers/engines/params/surogate.json",

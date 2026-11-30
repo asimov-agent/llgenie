@@ -1,0 +1,1 @@
+| 2026-11-30 | engine bump: surogate re-pinned `ad6c0bbf` -> `3b8d8789` (`v1.5.16`) — frozen per-arch Dockerfiles, params, SKILL.md and affected tests re-derived at the new pin (CI builds/tests only surogate's images) | [2026-11-30-surogate-bump.md](agent-wiki/2026-11-30-surogate-bump.md) | #107 |
