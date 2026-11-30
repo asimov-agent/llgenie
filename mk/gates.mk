@@ -243,7 +243,7 @@ git-identity-line:
 git-identity-report:
 	python3 scripts/git_identity.py report
 
-check-workflows: ## CI: fail when a YAML file's GitHub expression does not parse, when a YAML file lacks a trailing newline, when a workflow has no top-level name, when a `workflow_run` roster names a workflow that does not exist or leaves one unwatched, and (chained) when actionlint's full ruleset — shellcheck or section syntax — reports any finding in `.github/workflows/` (issues #330, #349, #329)
+check-workflows: ## CI: fail when a YAML file's GitHub expression does not parse, when a YAML file lacks a trailing newline, when a workflow has no top-level name, when a `workflow_run` roster names a workflow that does not exist or leaves one unwatched, when the documented exemption count in `docs/SECURITY.md` differs from the `tests/fixtures/workflow-run-exemptions.json` roster or its count sentence is missing (#3168), and (chained) when actionlint's full ruleset — shellcheck or section syntax — reports any finding in `.github/workflows/` (issues #330, #349, #329)
 	python3 scripts/check_workflows.py check
 	+$(MAKE) --no-print-directory check-workflows-shellcheck
 

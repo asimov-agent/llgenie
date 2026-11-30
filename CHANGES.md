@@ -4,20 +4,19 @@ Every change in this repository has ONE dated note of its own in `agent-wiki/` �
 entry that states what was verified against the spec, the decisions taken, and the issue and PR
 it implements. This file is the index of those notes, newest first, and it is the file
 `README.md` points at instead of carrying change history itself.
-
 The index rows do not live here: each one is its own file, `docs/changes.d/<note-stem>.md`,
 holding a single row (issue #934). A change adds its note and its fragment, and nothing else.
 One row per file means two changes can never edit the same line, so no merge can re-dirty an
 open PR. This page is rendered from those fragments by `make changes-index`; do not edit it by
 hand.
-
 `make check-docs` fails when a note under `agent-wiki/` has no fragment, when a fragment names
 a note that does not exist, or when a row is malformed.
-
 | Date | Change | Record | Issue / PR |
 |---|---|---|---|
 | 2026-12-02 | the trend-freshness-gate step in `ci-hf-live` carries `GH_TOKEN: ${{ github.token }}` — without it `gh` exits 4, drift is never ticketed and the battery reddens (#4987, PR #4988) | [2026-12-02-trend-gate-ci-token-4987.md](agent-wiki/2026-12-02-trend-gate-ci-token-4987.md) | #4987 |
 | 2026-12-01 | `ci-hf-live`'s trend-staleness step becomes `make trend-freshness-gate`: the drift/unreadable/filing-failure contract moves into Python (`scripts/trend_staleness_issue.py gate`, exit 0 fresh or ticketed, 2 unreadable, 3 filing failed) because GNU Make flattens every recipe failure to exit 2 and the inline `rc == 1` branch could never fire (#3700, #2901) | [2026-12-01-trend-freshness-gate-3700.md](agent-wiki/2026-12-01-trend-freshness-gate-3700.md) | #3700 |
+| 2026-11-30 | `make check-workflows`'s documented-exemption-count refusal (#3168) is now stated in the gate-contract docs — `docs/ARCHITECTURE.md` (parenthetical + Structural gates row), `docs/BOTS.md` (table row + command list) and `docs/SECURITY.md` ("It fails when"), additive, existing refusals verbatim (#3490) | [2026-11-30-doc-exemption-count-contract-3490.md](agent-wiki/2026-11-30-doc-exemption-count-contract-3490.md) | #3490 |
+>>>>>>> a9c26e983 (docs(architecture): state the check-workflows exemption-count rule)
 | 2026-11-30 | `docs/ARCHITECTURE.md` and `docs/BOTS.md` now name the worktree-prune SKIP decision beside KEEP: a vanished registered worktree is reported with its reason and nothing deleted, counted in the `skipped N vanished` summary; the documented action set is a subset check against `plan()`, not an outcome count (doc-only, #3460) | [2026-11-30-worktree-prune-skip-decision-docs-3460.md](agent-wiki/2026-11-30-worktree-prune-skip-decision-docs-3460.md) | #3460 |
 | 2026-11-30 | engine bump: tensorfold re-pinned `950c50fe` -> `7ad9c145` (`v1.3.7`) — frozen per-arch Dockerfiles, params, SKILL.md and affected tests re-derived at the new pin (CI builds/tests only tensorfold's images) | [2026-11-30-tensorfold-bump.md](agent-wiki/2026-11-30-tensorfold-bump.md) | #107 |
 | 2026-11-30 | rebase-lane skill: version three sweep-script measurement pitfalls (run `ls-remote` inside the canonical clone, prove a rebase by file CONTENT not `git cherry`, uppercase REST `.state` before the state-first guard) into `pitfalls.md` and `sweep-mechanics.md` (issue #3500) | [2026-11-30-sweep-measurement-pitfalls-3500.md](agent-wiki/2026-11-30-sweep-measurement-pitfalls-3500.md) | #3500 |
