@@ -1,0 +1,1 @@
+| 2026-11-30 | docs(engines): add edge0/Surogate Servable+Backends rows, drop the stale 16-skills count, and gate mapper ⊆ docs in ci-unit (#3444) | [engine docs coverage](agent-wiki/2026-11-30-engine-docs-coverage-3444.md) | #3444 |

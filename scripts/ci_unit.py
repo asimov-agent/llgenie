@@ -31,7 +31,8 @@ REPO = Path(__file__).resolve().parents[1]
 #: Byte-parity with the 51 `$(MAKE)` recipe lines of `ci-unit` at origin/main@dcfb96b7df,
 #: plus the documented additions since that capture (each carries an inline comment naming
 #: its issue): `make check-ci-discipline` (issue #2701), after `make check-wiring`;
-#: `make check-gh-json-fields` (issue #515), after `make check-ci-discipline`.
+#: `make check-gh-json-fields` (issue #515), after `make check-ci-discipline`;
+#: `make check-engine-docs` (issue #3444), after `make check-engine-capabilities`.
 MAKE_SEQUENCE: tuple[str, ...] = (
     "make test-unit",
     "make skills-validate",
@@ -46,6 +47,7 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-engine-coverage",
     "make check-engine-source",
     "make check-engine-capabilities",
+    "make check-engine-docs",  # added by issue #3444 (docs table must name every mapper engine)
     "make check-engine-launchers",
     "make check-engine-pins-published",
     "make check-model-links",

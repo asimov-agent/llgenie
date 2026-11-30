@@ -245,7 +245,9 @@ at build time (`build_llama_server.sh` takes repo, branch, dirs and cmake flags 
 
 ```
 make engine-hardware                 # detected: backend, compute cap -> CUDA arch, CUDA major, ROCm gfx, cores
-make engine-list                     # all 16 skills: servable mode, backends, which fit this machine
+make engine-list                     # every shipped skill: servable mode, backends, which fit this machine
+make check-engine-docs               # CI gate: every capability-mapper engine has a row in the table below (mapper subset of docs, issue #3444)
+make engine-docs-report              # print the mapper-vs-docs engine census (docs/ENGINES.md table), never fails
 make engine-plan ENGINE=vllm         # exact steps + launch rendered for this machine
 make engine-check ENGINE=tensorfold  # blockers, e.g. "compute capability 8.6 < required 8.9"
 make build-engine ENGINE=vllm        # build the engine's container image (see below)
@@ -273,6 +275,8 @@ Build parameters come from the hardware, never from one hard-coded GPU:
 | TensorRT-LLM | yes | cuda (Linux, sm_80+) |
 | FreeToken | yes | cuda (13), rocm (RDNA3/4) |
 | Strata | yes (Qwen3.8-Flash-Next only) | cuda, rocm |
+| edge0 | yes (multi-file pack directory: model skeleton + latent/expert shards, CUDA 13 build) | cuda |
+| Surogate | yes (published cu130 wheel, GGUF + safetensors) | cuda |
 | MLX (mlx-lm) | yes | metal, cuda, cpu |
 | TensorFold | yes | metal, cuda (sm_89+) |
 | LiteRT (LiteRT-LM) | yes | metal, cpu |
