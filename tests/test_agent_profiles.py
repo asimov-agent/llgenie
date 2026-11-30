@@ -1961,6 +1961,20 @@ def test_an_unlistable_base_skips_and_names_the_directory_it_rejected(tmp_path, 
     # Given a mirror whose live profiles home cannot be listed
     root, _agents, profiles = _mirror(tmp_path)
     profiles.chmod(0o111)
+    # A mode-111 base is unlistable only to a NON-root process: the container's root user bypasses
+    # DAC and lists it anyway, so `holds_a_profile()` accepts the base and the SKIPPED branch is
+    # never entered — the fresh fixture files then print a SNAPSHOT caveat instead (measured: the
+    # test reds identically on clean main when the container runs as root, and greens with the
+    # Makefile's uid mapping). Force the probe's own OSError so the skip path is asserted on every
+    # host, root or not, without changing the gate's behaviour for a base it really can list.
+    real_iterdir = Path.iterdir
+
+    def unlistable(self):
+        if self == profiles:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_iterdir(self)
+
+    monkeypatch.setattr(Path, "iterdir", unlistable)
     monkeypatch.setenv("HERMES_PROFILES_HOME", str(profiles))
     try:
         # When  the gate runs

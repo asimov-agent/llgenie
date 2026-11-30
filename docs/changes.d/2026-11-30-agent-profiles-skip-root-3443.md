@@ -1,0 +1,1 @@
+| 2026-11-30 | `tests/test_agent_profiles.py` forces the unlistable-base probe's OSError so the #923 `SKIPPED` contract is asserted under root and mapped uid alike (#3443) | [2026-11-30-agent-profiles-skip-root-3443.md](agent-wiki/2026-11-30-agent-profiles-skip-root-3443.md) | #3443 |
