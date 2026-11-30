@@ -1,4 +1,4 @@
-# 2026-11-30 — bound and resume the monitor triage sweep (issue #3413, PR pending)
+# 2026-11-30 — bound and resume the monitor triage sweep (issue #3413, PR #3417)
 
 ## What was verified
 
