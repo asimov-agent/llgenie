@@ -2855,7 +2855,9 @@ make worktree-prune    # remove the worktrees and local branches whose PR alread
                        # of main and `git branch --merged` calls landed work unmerged forever. A branch is
                        # pruned only when it is a MERGED PR's head AND that PR's merge commit is on the base
                        # (origin/main; BASE= overrides). Kept, with its reason printed: an OPEN/CLOSED PR, no
-                       # PR at all, a merge commit off the base, a dirty worktree, and the main checkout. A
+                       # PR at all, a merge commit off the base, a dirty worktree, and the main checkout;
+                       # a registered worktree whose directory has vanished is a SKIP with its reason
+                       # printed and nothing deleted, counted in a `skipped N vanished` summary. A
                        # worktree git reports as DETACHED carries no branch name, so it is matched by HEAD: one
                        # detached worktree parked on the pruned branch's own tip IS that branch's checkout and is
                        # removed before the branch, while a detached worktree on any other commit is left alone
