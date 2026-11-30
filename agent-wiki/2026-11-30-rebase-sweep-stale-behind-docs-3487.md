@@ -52,3 +52,20 @@ row; and the local gate battery exits 0.
 
 Issue #3487 is the only vehicle for this doc gap; no PR existed at claim time and no second PR is
 opened. Closes #3487 on merge.
+
+## Reland onto the 9-ahead main (222e346f1)
+
+Main advanced 9 commits past this PR's prior base `45a4a9913` and touched `docs/BOTS.md`,
+`docs/ARCHITECTURE.md`, `mk/bots.mk` and this note, so the merge machinery read the PR
+`CONFLICTING`. The same doc-only content was relanded on the fresh canonical main tip `222e346f1`
+(confirmed three ways: API `commits/main` sha, `git ls-remote`, forced local fetch), re-applied and
+re-measured rather than restated. The reland is commit `730c07b`. The source behaviour the prose
+names is confirmed still live on `222e346f1`: `scripts/rebase_bot_sweep.py` carries the
+`stale-behind`/`STALE_BEHIND` readout, `STALE_BEHIND_MIN = 5` is unchanged, and the BOTS.md row, the
+`mk/bots.mk` help line and the ARCHITECTURE.md roll-call were all still the pre-#3316 text until this
+change. All six proofs in the issue and PR bodies are re-measured at `730c07b` (an ancestor of this
+commit). Acceptance trail across the reland: the prior bases `35e782f45` → `b8cb24857` → `ce5fb0000`
+are ancestors of `222e346f1` via the API (`compare/...behind=0`), so first-rebase and second-rebase
+reds (acceptance, tick-stale-head-unflagged) and fix-ups remain valid history; the openspec change
+named in the PR body is the active `stale-behind-readout-3316` (its `openspec/changes/tasks.md` is
+present on `222e346f1`).
