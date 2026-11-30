@@ -4,16 +4,13 @@ Every change in this repository has ONE dated note of its own in `agent-wiki/` �
 entry that states what was verified against the spec, the decisions taken, and the issue and PR
 it implements. This file is the index of those notes, newest first, and it is the file
 `README.md` points at instead of carrying change history itself.
-
 The index rows do not live here: each one is its own file, `docs/changes.d/<note-stem>.md`,
 holding a single row (issue #934). A change adds its note and its fragment, and nothing else.
 One row per file means two changes can never edit the same line, so no merge can re-dirty an
 open PR. This page is rendered from those fragments by `make changes-index`; do not edit it by
 hand.
-
 `make check-docs` fails when a note under `agent-wiki/` has no fragment, when a fragment names
 a note that does not exist, or when a row is malformed.
-
 | Date | Change | Record | Issue / PR |
 |---|---|---|---|
 | 2026-12-02 | the trend-freshness-gate step in `ci-hf-live` carries `GH_TOKEN: ${{ github.token }}` — without it `gh` exits 4, drift is never ticketed and the battery reddens (#4987, PR #4988) | [2026-12-02-trend-gate-ci-token-4987.md](agent-wiki/2026-12-02-trend-gate-ci-token-4987.md) | #4987 |
@@ -62,6 +59,8 @@ a note that does not exist, or when a row is malformed.
 | 2026-11-30 | `ghcr.io/asimov-agent/llgenie/agent:latest` republish and re-scan are recorded as the closing evidence for the 75 orphaned HEAD find-path trackers (#3455): digest `639529fd…`, publish run `46387492045`, scan run `46391973805` / artifact `15364593459`, 59 cleared and 16 persisting; no gate or policy was weakened | [2026-11-30-agent-image-republish-closure-3455.md](agent-wiki/2026-11-30-agent-image-republish-closure-3455.md) | #3455 |
 | 2026-11-30 | `check-pr-acceptance` judges a run-cited tick by the cited run's measured head, not an appended `head=`/`live_head=` label; non-ancestor green runs stay blocking (#3359 rule extended to run proof) | [2026-11-30-acceptance-run-proof-measured-head-3357.md](agent-wiki/2026-11-30-acceptance-run-proof-measured-head-3357.md) | #3357 |
 | 2026-11-30 | `docs/ARCHITECTURE.md`'s `check_pr_acceptance.py` structural-gates row now names measured-head selection: a command+rc tick's proof head comes from the `re-measured at <sha>` / `measured at head <sha>` clause (`MEASURED_AT`/`_measured_heads()`, #3359 at `c29efe974`), a run-cited tick uses the cited run's live head (#3357), and a sha binds only in a structured token — an appended `head=`/`live_head=` label is not a measurement (#3265 at `d0d2cc7ea`); the existing #2288/#3108/#3075 seams stay verbatim (doc-only) | [2026-11-30-acceptance-measured-head-contract-3480.md](agent-wiki/2026-11-30-acceptance-measured-head-contract-3480.md) | #3480 |
+| 2026-11-30 | A rebase that collapses a pull request to an empty diff is a failed rebase | [2026-11-30-empty-diff-rebase-guard.md](agent-wiki/2026-11-30-empty-diff-rebase-guard.md) | #3404 |
+>>>>>>> 3af23116d (rebase: reject a collapse to an empty diff (#3404))
 | 2026-11-29 | A behind worktree is rebased onto main and pushed, then the remaining red is fixed on that branch | [2026-11-29-worktree-rebase-fix.md](agent-wiki/2026-11-29-worktree-rebase-fix.md) | #3385 |
 | 2026-11-29 | a registered worktree whose directory has vanished is reported as a skip (path named) and the `CONFIRM=1` sweep exits 0, with the CONFIRM gate and ahead-of-main protection unchanged | [2026-11-29-worktree-prune-vanished-3334.md](agent-wiki/2026-11-29-worktree-prune-vanished-3334.md) | #3334 |
 | 2026-11-29 | The workflow-name guard reads a top-level `name:` as GitHub parses it — a bare ` #...` is a comment, a quoted `#` stays literal — so all 37 names now match GitHub's API and a correct exemption key is no longer reddened as stale (#3160) | [2026-11-29-workflow-name-roster-github-parse-3160.md](agent-wiki/2026-11-29-workflow-name-roster-github-parse-3160.md) | #3160 |

@@ -200,6 +200,7 @@
       "queued_run_alarm",
       "refresh_hermes_pm_digest",
       "trend_staleness_issue",
+      "rebase_diff_guard",
       "rebase_bot_sweep",
       "rebase_sweep_record",
       "registry_change_issue",

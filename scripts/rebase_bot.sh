@@ -287,6 +287,26 @@ elif ! bash -o pipefail -c "$GATES"; then
   echo "[rebase-bot] gates failed; recording the red and still publishing the rebase" >&2
 fi
 
+# A rebase that replays to an EMPTY diff is a FAILED rebase, not a success (issue #3404): the
+# board-wide sweep once moved two PRs onto `main` with 0 commits / 0 files and reported both as
+# rebased, and GitHub auto-closed the two vehicles. Measure the SAME base..ref counts before and
+# after the replay and refuse the push when either post-rebase count is zero. The before ref is
+# the just-fetched PR head (a remote-tracking ref, untouched by checkout/rebase), so no state has
+# to be carried across the rebase. This gate stops the push — a red check is recorded by a gate
+# that runs, but an empty PR has no check to record and no diff to land.
+DIFF_GUARD_OUT=""
+if [ -n "$DRY" ]; then
+  echo "[rebase-bot] DRY: python3 $SELF_DIR/rebase_diff_guard.py check --base ${ORIGIN}/main --before refs/remotes/$REMOTE/$HEAD_BRANCH --after HEAD"
+else
+  if ! DIFF_GUARD_OUT="$(python3 "$SELF_DIR/rebase_diff_guard.py" check --base "$ORIGIN/main" --before "refs/remotes/$REMOTE/$HEAD_BRANCH" --after HEAD 2>&1)"; then
+    echo "$DIFF_GUARD_OUT" >&2
+    comment "$(printf 'The rebase bot rejected a collapsed diff (issue #3404):\n%s\nNothing was pushed; the branch is untouched. Resolve the PR on its existing vehicle — restore the dropped commits or close it with the main sha that already carries the change.\n<!-- %s: %s -->' "$DIFF_GUARD_OUT" "$MARKER" "$TODAY")" gave-up
+    echo "[rebase-bot] empty-diff guard failed; refusing the force-push (issue #3404)" >&2
+    exit 1
+  fi
+  echo "$DIFF_GUARD_OUT"
+fi
+
 # A rebase RE-AUTHORS the HEAD commit message (it replays each commit). `git rebase` can silently
 # drop a claimed `closes #N` from the re-written message even when the diff is intact — and
 # check-pr-closing reads the SQUASH TEXT (this repo merges with COMMIT_MESSAGES), so a drop turns
