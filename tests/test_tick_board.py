@@ -7,14 +7,19 @@ assert the exact totals the issue recorded, plus section-order and header
 presence. No network, no gh, no hermes daemon — the fixtures stand in for the
 CLIs, which is the repository's allowance for an external-command seam.
 
+Issue #3421 adds the delegated-shell cases: with HERMES_DELEGATED_CHILD_CONTEXT
+set the CLI refuses `kanban list --json`, so sections C/D must read the board
+from a fixture SQLite KANBAN_DB (populated -> nonzero counts, empty -> zeros).
+
 Env the script reads (all $HOME-relative): PR_LIST_JSON, KANBAN_JSON,
-MAIN_OVERRIDE. REPO is pinned to a throwaway dir so section A never touches the
-real checkout.
+MAIN_OVERRIDE, KANBAN_DB, HERMES_DELEGATED_CHILD_CONTEXT. REPO is pinned to a
+throwaway dir so section A never touches the real checkout.
 """
 
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -91,19 +96,24 @@ def _kanban_fixture():
     return tasks
 
 
-def _run(pr_json, kanban_json, extra_env=None):
+def _run(pr_json, kanban_json=None, extra_env=None):
     env = {
         **os.environ,
         "REPO": str(Path(tempfile.mkdtemp())),
         "MAIN_OVERRIDE": MAIN,
         "PR_LIST_JSON": pr_json,
-        "KANBAN_JSON": kanban_json,
         # hermetic: section D's mis-profiled-run check reads KANBAN_DB unless
         # KANBAN_RUNS_JSON is set; a missing path yields '[]' (mismatch 0).
         "KANBAN_DB": str(Path(tempfile.mkdtemp()) / "absent.db"),
         # never read the real credential helper
         "HERMES_BIN": "/bin/true",
     }
+    # hermetic: a delegated worker shell must not leak its own context/JSON
+    # seam into these fixtures; the cases below set them explicitly.
+    env.pop("HERMES_DELEGATED_CHILD_CONTEXT", None)
+    env.pop("KANBAN_JSON", None)
+    if kanban_json is not None:
+        env["KANBAN_JSON"] = kanban_json
     if extra_env:
         env.update(extra_env)
     out = subprocess.run(
@@ -216,3 +226,137 @@ def test_tip_tag_is_length_robust(tmp_path):
     other_line = [l for l in out.splitlines() if "run=2" in l][0]
     assert " TIP " in tip_line, tip_line
     assert "other" in other_line and "TIP" not in other_line, other_line
+
+
+# --- issue #3421: the delegated-shell board must not be a false all-zero -----
+
+def _board_db(path, rows):
+    """A real SQLite kanban board: rows of (id, assignee, status, title, created_by)."""
+    con = sqlite3.connect(str(path))
+    con.execute(
+        "CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT, assignee TEXT, "
+        "status TEXT, created_by TEXT)"
+    )
+    con.executemany(
+        "INSERT INTO tasks (id, title, assignee, status, created_by) "
+        "VALUES (?, ?, ?, ?, ?)",
+        [(r[0], r[3], r[1], r[2], r[4]) for r in rows],
+    )
+    con.commit()
+    con.close()
+    return path
+
+
+_POPULATED_BOARD = [
+    ("t_arch", "llgenie-architect", "running", "arch lane", "llgenie-planner"),
+    ("t_test", "llgenie-tester", "running", "test lane", "llgenie-planner"),
+    ("t_ready", "llgenie-documentation-maintainer", "ready", "docs lane", "llgenie-planner"),
+    ("t_block1", "llgenie-product-manager", "blocked", "pm lane", "llgenie-planner"),
+    ("t_block2", "llgenie-business-analyst", "blocked", "ba lane", "llgenie-planner"),
+    ("t_done", "llgenie-security", "done", "closed lane", "llgenie-planner"),
+]
+
+
+def _delegated_pr(tmp_path):
+    pj = tmp_path / "pr.json"
+    pj.write_text(json.dumps([]))
+    return str(pj)
+
+
+def test_delegated_shell_reads_populated_db_in_sections_c_and_d(tmp_path):
+    """A delegated shell reports the real board, not the CLI refusal's zeros (#3421)."""
+
+    # Given a delegated context, no KANBAN_JSON, and a populated fixture DB
+    db = _board_db(tmp_path / "board.db", _POPULATED_BOARD)
+
+    # When the tick runs in that delegated shell
+    out = _run(_delegated_pr(tmp_path), None, {
+        "HERMES_DELEGATED_CHILD_CONTEXT": str(Path.home() / ".hermes"),
+        "KANBAN_DB": str(db),
+    })
+
+    # Then sections C and D report the fixture's counts, not an all-zero board
+    assert re.search(r"(?m)^  llgenie-architect\s+1\s*$", out), out
+    assert re.search(r"(?m)^  llgenie-tester\s+1\s*$", out), out
+    assert re.search(r"(?m)^  llgenie-documentation-maintainer\s+0\s+(?:<-- IDLE)?\s*$", out), out
+    assert re.search(r"(?m)^  running\s+2\s*$", out), out
+    assert re.search(r"(?m)^  ready\s+1\s*$", out), out
+    assert re.search(r"(?m)^  blocked\s+2\s*$", out), out
+    assert "READY t_ready" in out, out
+    assert "planner_owned_ready=0" in out and "profiled_mismatch=0" in out, out
+
+
+def test_delegated_shell_with_empty_db_reports_zeros(tmp_path):
+    """The negative control: an actually empty board still prints zeros (#3421)."""
+
+    # Given a delegated context and an existing but empty fixture DB
+    db = _board_db(tmp_path / "empty.db", [])
+
+    # When the tick reads its board snapshot
+    out = _run(_delegated_pr(tmp_path), None, {
+        "HERMES_DELEGATED_CHILD_CONTEXT": "1",
+        "KANBAN_DB": str(db),
+    })
+
+    # Then all three queue counts are zero and no ownership/mismatch is invented
+    assert re.search(r"(?m)^  running\s+0\s*$", out), out
+    assert re.search(r"(?m)^  ready\s+0\s*$", out), out
+    assert re.search(r"(?m)^  blocked\s+0\s*$", out), out
+    assert "planner_owned_ready=0" in out and "profiled_mismatch=0" in out, out
+
+
+def test_non_delegated_shell_still_uses_cli_source(tmp_path):
+    """The DB fallback is delegated-only; a normal shell keeps the CLI primary (#3421)."""
+
+    # Given a populated DB and a CLI stub whose board is deliberately different
+    db = _board_db(tmp_path / "board.db", _POPULATED_BOARD)
+    stub = tmp_path / "hermes-stub.sh"
+    stub.write_text(
+        "#!/usr/bin/env bash\n"
+        "cat <<'JSON'\n"
+        '[{"id":"t_cli","assignee":"llgenie-planner","status":"running",'
+        '"title":"cli lane","created_by":"llgenie-planner"},'
+        '{"id":"t_cli_ready","assignee":"llgenie-tester","status":"ready",'
+        '"title":"cli ready","created_by":"llgenie-planner"},'
+        '{"id":"t_cli_block","assignee":"llgenie-security","status":"blocked",'
+        '"title":"cli blocked","created_by":"llgenie-planner"}]\n'
+        "JSON\n"
+    )
+    stub.chmod(0o755)
+
+    # When a NON-delegated tick runs
+    out = _run(_delegated_pr(tmp_path), None, {
+        "KANBAN_DB": str(db),
+        "HERMES_BIN": str(stub),
+    })
+
+    # Then C/D report the CLI board (1/1/1), never the DB board (2/1/2)
+    assert re.search(r"(?m)^  llgenie-planner\s+1\s*$", out), out
+    assert re.search(r"(?m)^  llgenie-architect\s+0\s+(?:<-- IDLE)?\s*$", out), out
+    assert re.search(r"(?m)^  running\s+1\s*$", out), out
+    assert re.search(r"(?m)^  ready\s+1\s*$", out), out
+    assert re.search(r"(?m)^  blocked\s+1\s*$", out), out
+
+
+def test_explicit_kanban_json_outranks_delegated_db_fallback(tmp_path):
+    """The existing KANBAN_JSON seam stays authoritative even in a delegated shell (#3421)."""
+
+    # Given a delegated context, a populated DB and an explicit one-ready JSON fixture
+    db = _board_db(tmp_path / "board.db", _POPULATED_BOARD)
+    kj = tmp_path / "kb.json"
+    kj.write_text(json.dumps([
+        {"id": "t_json", "assignee": "llgenie-tester", "status": "ready",
+         "title": "json lane", "created_by": "llgenie-planner"},
+    ]))
+
+    # When the tick runs with that seam supplied
+    out = _run(_delegated_pr(tmp_path), str(kj), {
+        "HERMES_DELEGATED_CHILD_CONTEXT": "1",
+        "KANBAN_DB": str(db),
+    })
+
+    # Then the fixture's board wins over both the DB and the CLI refusal
+    assert re.search(r"(?m)^  running\s+0\s*$", out), out
+    assert re.search(r"(?m)^  ready\s+1\s*$", out), out
+    assert re.search(r"(?m)^  blocked\s+0\s*$", out), out
+    assert "READY t_json" in out, out
