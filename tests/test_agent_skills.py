@@ -99,6 +99,42 @@ def test_this_tree_passes_the_gate():
     assert all(leg["skills"] for leg in legs)
 
 
+def test_engine_host_skill_states_the_arm_rule():
+    """The engine HOST skill agrees with SOUL.md: arm an OWN PR, never a peer's (#3484)."""
+
+    # Given the engine HOST skill as it is checked out
+    # When  the semantic arm-rule assertion reads it
+    # Then  the abolished "never arm" clause is gone and every required rule is present
+    body = (REPO / ".hermes" / "skills" / guard.ARM_RULE_SKILL / "SKILL.md").read_text(encoding="utf-8")
+    assert guard.arm_rule_findings(body) == []
+    assert guard.ARM_RULE_SKILL in guard.HOST_SKILLS
+    for section in guard.REQUIRED_SECTIONS:
+        assert section in body, f"{section} missing from the engine host skill"
+
+
+def test_restoring_the_never_arm_clause_reds_the_gate(tmp_path):
+    """Negative control: putting the abolished clause back reds the SAME gate (#3484)."""
+
+    # Given the corrected HOST skill with the old clause restored
+    body = (REPO / ".hermes" / "skills" / guard.ARM_RULE_SKILL / "SKILL.md").read_text(encoding="utf-8")
+    restored = body + (
+        "\n- **Never merge, and never arm auto-merge — everything is the owner's decision.** "
+        "This lane holds merge AND arm for the owner — it does not arm the way tester-style lanes "
+        "do.\n"
+    )
+    assert guard.arm_rule_findings(restored), "the negative control must be refused"
+
+    # When  the real guard reads a tree carrying that restored text
+    # Then  the semantic finding is raised under the engine HOST skill's own path
+    root = make_tree(tmp_path, leg_line(),
+                     {"demo": GOOD_SKILL.format(name="demo"),
+                      "bot-unattended": GOOD_SKILL.format(name="bot-unattended"),
+                      guard.ARM_RULE_SKILL: restored})
+    items = guard.findings(root)
+    assert any(i["key"] == "skill-arm-rule" and "llgenie-engine-improver" in i["where"]
+               for i in items), items
+
+
 # --------------------------------------------------------------------------- the failure shapes
 
 

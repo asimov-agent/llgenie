@@ -59,6 +59,34 @@ HOST_SKILLS = frozenset({
 AGENTS_MARKER = "## A bot's behaviour lives in its project skill"
 #: The retired second place a bot's rules lived (moved into `.hermes/skills/pr-fix/SKILL.md`).
 RETIRED_RULES_FILE = Path("scripts") / "fix_bot_rules.md"
+#: The engine HOST skill once said "never arm auto-merge" while agents/llgenie-engine-improver/SOUL.md
+#: said arm, and every byte-level gate stayed green (#3484). The semantic contract is checked here,
+#: not by a parallel scanner: SOUL.md:11-14,94 is the authority for an OWN PR, never a peer's.
+ARM_RULE_SKILL = "llgenie-engine-improver"
+FORBIDDEN_ARM_RULE = (
+    "never arm auto-merge",
+    "holds merge AND arm for the owner",
+    "does not arm the way tester-style lanes do",
+    "where this lane never arms",
+)
+REQUIRED_ARM_RULE = (
+    "arm auto-merge",
+    "gh pr merge <n> --squash --auto",
+    "autoMergeRequest",
+    "never hand-merge",
+    "never arm a peer's PR",
+)
+
+
+def arm_rule_findings(body: str) -> list[str]:
+    """The semantic arm-rule contract of the engine HOST skill (#3484)."""
+    text = body.casefold()
+    return ([f"restored clause `{phrase}`" for phrase in FORBIDDEN_ARM_RULE
+             if phrase.casefold() in text]
+            + [f"missing rule `{phrase}`" for phrase in REQUIRED_ARM_RULE
+               if phrase.casefold() not in text])
+
+
 #: Text that belongs in `bot-unattended/SKILL.md` and nowhere near a make recipe.
 INLINE_UNATTENDED = "NEVER ask a question"
 #: The preflight every unattended leg owes before it reads anything else (issue #792).
@@ -373,6 +401,24 @@ def findings(root: Path = REPO_ROOT) -> list[dict]:
                 "detail": f"does not carry the heading `{AGENTS_MARKER}`, so the rule that a bot's "
                           "behaviour lives in its skill can be deleted without anything noticing",
             })
+
+    # ---- the engine HOST skill's arm rule must agree with SOUL.md (#3484) -----------
+    engine = root / SKILLS_DIR / ARM_RULE_SKILL / SKILL_FILE
+    if engine.is_file():
+        try:
+            problems = arm_rule_findings(engine.read_text(encoding="utf-8"))
+        except OSError as exc:
+            items.append({"key": "skill-arm-rule", "where": str(engine.relative_to(root)),
+                          "detail": f"unreadable: {exc}"})
+        else:
+            if problems:
+                items.append({
+                    "key": "skill-arm-rule",
+                    "where": str(engine.relative_to(root)),
+                    "detail": "; ".join(problems) + " — SOUL.md:11-14,94 is the authority: arm "
+                              "an OWN finished PR, read autoMergeRequest back, never hand-merge, "
+                              "never arm a peer's PR",
+                })
     return items
 
 
