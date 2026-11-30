@@ -48,12 +48,24 @@ DECLARATIONS = REPO / "containers" / "engines" / "pin_exceptions.json"
 PIN = re.compile(r"(?P<pin>(?<![\w-])[A-Za-z0-9_.-]+==[A-Za-z0-9_.\-*]+)")
 #: Every `--index-url <url>` a cell pins its install to.
 INDEX_URL = re.compile(r"--index-url\s+(\S+)")
-#: An "install" line is one that actually installs a pinned python package (not a git clone,
-#: not a `pip list` introspection, not `cmake`): pip/uv with an explicit `==` pin.
+#: An "install" line is one that actually invokes pip/uv to install — a pinned `==` package,
+#: a `-r` requirements file, an editable local source build, or an index-url/no-deps variant.
+#: Detection is on the installer command in the line, never on whole-line substrings (issue
+#: #3494): a `cd /opt/... &&` or env-assignment prefix does not turn a real installer into a
+#: non-install build line. Git clones, cmake steps and `pip list` carry no installer command
+#: and are excluded by this same rule.
 _INSTALLER = re.compile(r"(?:\bpip\b|\buv\b).*?(?:install|--index-url|--no-deps)")
-#: Lines that are not a wheel install of a pinned package, even when they carry a `==`.
-_EBUILD_SKIP = ("git clone", "cd /opt", "-e '", "-c /tmp", "cmake ", "ln -sf", "rm -f",
-                "pip list", "[ -d", "test -d", "cp pyproject", "setup_rocm")
+
+
+def is_installer_line(line: str) -> bool:
+    """True when the line runs a pip/uv installer, whatever its prefix (#3494).
+
+    The old whole-line `_EBUILD_SKIP` substring filter dropped real installers that
+    happened to contain `cd /opt`, `-e '` or `-c /tmp`, so the classified denominator
+    silently lost 6 of 27 lines. One detector serves both the inventory and the
+    coverage assertion, so a line cannot be inventoried yet invisible to the gate.
+    """
+    return bool(_INSTALLER.search(line))
 
 
 def _install_lines(params: dict) -> list[tuple[str, str, str]]:
@@ -65,9 +77,7 @@ def _install_lines(params: dict) -> list[tuple[str, str, str]]:
         for line in variant.get("install") or []:
             if not isinstance(line, str):
                 continue
-            if any(k in line for k in _EBUILD_SKIP):
-                continue
-            if not _INSTALLER.search(line):
+            if not is_installer_line(line):
                 continue
             m = PIN.search(line)
             if m:
@@ -126,10 +136,12 @@ def _source(path: Path) -> str:
 
 
 def installer_lines() -> list[dict]:
-    """Every pip/uv installer line in params, pinned or not (issue #3268).
+    """Every pip/uv installer line in params, pinned or not (issues #3268, #3494).
 
-    The same `_EBUILD_SKIP` / `_INSTALLER` filters as `inventory_params` — plus the
-    uncovered lines: ranges, bare wheels, `-r requirements`, local source builds.
+    Uses the same `is_installer_line()` detector as `inventory_params` — plus the
+    uncovered lines: ranges, bare wheels, `-r requirements`, local source builds. A
+    `cd /opt/... &&` or env-assignment prefix does not hide a real installer from this
+    surface; the subset assertion sees the same lines the inventory was built from.
     """
     out: list[dict] = []
     if not PARAMS.is_dir():
@@ -140,9 +152,7 @@ def installer_lines() -> list[dict]:
             if not isinstance(variant, dict):
                 continue
             for line in variant.get("install") or []:
-                if not isinstance(line, str) or any(k in line for k in _EBUILD_SKIP):
-                    continue
-                if not _INSTALLER.search(line):
+                if not isinstance(line, str) or not is_installer_line(line):
                     continue
                 m = PIN.search(line)
                 out.append({"source": _source(path), "variant": variant_id,
