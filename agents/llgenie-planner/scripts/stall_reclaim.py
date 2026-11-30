@@ -15,8 +15,9 @@ real work could not be placed on the board.
 
 SIGNALS THAT DO NOT WORK (all measured — do not build on them)
   * `last_heartbeat_at` — reads 0 minutes old for a worker idle 2.5 h.
-  * `max_runtime_seconds` — a column whose value is only PRINTED into the worker's
-    prompt ("Max runtime: Ns"); nothing enforces it.
+  * `max_runtime_seconds` — the gateway enforces it. A run past the limit is
+    killed and the card is set blocked (`elapsed Ns > limit Ns`). A pipeline
+    card (title contains `red-head` or `check-pr-`) is reclaimed, not blocked.
   * task status `running` — true whenever the pid is alive.
   * wall-clock age alone — a legitimately long build looks identical.
   * `<kanban>/logs/<task>.log` — gets the session header at spawn and nothing
@@ -306,6 +307,33 @@ def reclaim_task(worker: Worker, kind: str) -> bool:
         return False
 
 
+PIPELINE_TITLE = re.compile(r"red-head|check-pr-")
+HOLD_TITLE = re.compile(r"READ-ONLY MIRROR|owner-only required_status_checks", re.IGNORECASE)
+
+
+def pipeline_title(title: str) -> bool:
+    """A failed-pipeline card stays on its lane past the churn cap."""
+    text = title or ""
+    if HOLD_TITLE.search(text):
+        return False
+    return PIPELINE_TITLE.search(text) is not None
+
+
+def task_title(task_id: str, db_path: str = DB) -> str:
+    """Title from the kanban tasks table, or '' when the table is absent."""
+    try:
+        con = sqlite3.connect(db_path)
+        try:
+            row = con.execute("SELECT title FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return ""
+    if not row or row[0] is None:
+        return ""
+    return str(row[0])
+
+
 def block_task(worker: Worker, prior: int, log_age_m: Optional[float], cpu: int) -> bool:
     reason = (f"stalled {prior}x in {STATE_WINDOW_H}h and re-stalled after each "
               "reclaim — a structural stall, not a transient one; needs a human. "
@@ -391,6 +419,16 @@ def _act_on_stalled(worker: Worker, v: Verdict, counters: dict) -> None:
     """Kanban verbs only — never a signal. `kanban reclaim`, or `kanban block`
     once the churn cap trips."""
     prior = reclaim_count(worker.task_id)
+    if prior >= MAX_RECLAIMS and pipeline_title(task_title(worker.task_id)):
+        say("        CHURN",
+            f"{worker.task_id} already reclaimed {prior}x in {STATE_WINDOW_H}h "
+            "— pipeline card, reclaiming instead of blocking")
+        if reclaim_task(worker, STALLED):
+            say("        reclaimed", worker.task_id)
+            counters["reclaimed"] += 1
+        else:
+            say("        WARN reclaim failed for", worker.task_id)
+        return
     if prior >= MAX_RECLAIMS:
         say("        CHURN",
             f"{worker.task_id} already reclaimed {prior}x in {STATE_WINDOW_H}h "

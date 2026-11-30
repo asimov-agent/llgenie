@@ -177,10 +177,7 @@ STEP 8 — STALLED WORKERS (section E). Run it, then act on it:
     bash "$SW"            # dry: verdicts only
     bash "$SW" --apply    # reclaim stalled kanban workers + reap orphaned DM waiters
 Quote: the `tasks: stalled=… active=… young=…` and `dm: stalled=… reaped=…` lines.
-Do NOT trust `last_heartbeat_at` (reads 0 minutes old for a worker idle 2.5h — it is a timer) or
-`max_runtime_seconds` (only PRINTED into the worker's prompt; nothing enforces it). `kanban reclaim`
-frees the slot AND terminates the worker. Never signal a worker pid yourself — the gateway
-lifecycle guard refuses it, and it is unsafe from inside the gateway's process tree.
+Do NOT trust `last_heartbeat_at` (reads 0 minutes old for a worker idle 2.5h — it is a timer). The gateway enforces `max_runtime_seconds`: a run past the limit is killed and the card is blocked with `elapsed Ns > limit Ns`. That block is not a human stop. A failed pipeline on main and a failed check on a pull request stay with the owning lane. After the stall apply, run `python3 "$HOME/.hermes/profiles/llgenie-planner/scripts/ci_failure_requeue.py" --apply` and quote the `requeued=` line. A `red-head` or `check-pr-` card whose last error is a runtime kill or `managed_worker_failed` returns to ready on the same assignee. A READ-ONLY MIRROR and the owner-only required_status_checks card stay blocked. Do not `kanban block` a pipeline card because a run timed out. `kanban reclaim` frees the slot AND terminates the worker. Never signal a worker pid yourself — the gateway lifecycle guard refuses it, and it is unsafe from inside the gateway's process tree.
 
 STEP 9 — VERIFY LANE RESPONSIBILITY (every pass, after dispatch). A lane flouting its
 contract is a REGRESSION this step must catch, and it is the PLANNER's fix, not the

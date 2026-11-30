@@ -286,6 +286,7 @@ def test_churn_cap_blocks_after_max_reclaims(monkeypatch, capsys, tmp_path):
                         lambda pid: "python3 -m hermes_cli.kanban_worker_client")
     monkeypatch.setattr(sr, "STATE", str(tmp_path / ".stall_reclaims.json"))
     monkeypatch.setattr(sr, "reclaim_count", lambda task: sr.MAX_RECLAIMS)
+    monkeypatch.setattr(sr, "task_title", lambda task_id, db_path=None: "")
     blocked = []
     monkeypatch.setattr(sr, "block_task", lambda w, p, l, c: blocked.append(w.task_id) or True)
     reclaimed = []
@@ -301,6 +302,61 @@ def test_churn_cap_blocks_after_max_reclaims(monkeypatch, capsys, tmp_path):
     assert reclaimed == []  # never recycled past the cap
     assert c["blocked"] == 1
     assert c["reclaimed"] == 0
+
+
+def test_churn_cap_reclaims_a_pipeline_card(monkeypatch, capsys, tmp_path):
+    """A red-head / check-pr card at the churn cap is reclaimed, not blocked."""
+    monkeypatch.setattr(sr, "STATE", str(tmp_path / ".stall_reclaims.json"))
+    monkeypatch.setattr(sr, "reclaim_count", lambda task: sr.MAX_RECLAIMS)
+    monkeypatch.setattr(
+        sr, "task_title",
+        lambda task_id, db_path=None: "red-head PR #1 check-pr-acceptance",
+    )
+    blocked = []
+    monkeypatch.setattr(sr, "block_task", lambda w, p, l, c: blocked.append(w.task_id) or True)
+    reclaimed = []
+    monkeypatch.setattr(sr, "reclaim_task", lambda w, k: reclaimed.append(w.task_id) or True)
+    c = counters()
+    sr._act_on_stalled(
+        worker("t_pipe"),
+        sr.verdict_from(worker("t_pipe"), stale(1), stale(1), NOW),
+        c,
+    )
+    assert reclaimed == ["t_pipe"]
+    assert blocked == []
+    assert c["reclaimed"] == 1
+    assert c["blocked"] == 0
+    assert "pipeline card" in capsys.readouterr().out
+
+
+def test_churn_cap_blocks_a_held_or_untitled_card(monkeypatch, tmp_path):
+    """A mirror title and a missing title still block at the churn cap."""
+    monkeypatch.setattr(sr, "STATE", str(tmp_path / ".stall_reclaims.json"))
+    monkeypatch.setattr(sr, "reclaim_count", lambda task: sr.MAX_RECLAIMS)
+    blocked = []
+    monkeypatch.setattr(sr, "block_task", lambda w, p, l, c: blocked.append(w.task_id) or True)
+    reclaimed = []
+    monkeypatch.setattr(sr, "reclaim_task", lambda w, k: reclaimed.append(w.task_id) or True)
+    for title in ("READ-ONLY MIRROR red-head PR #1", "owner-only required_status_checks", ""):
+        monkeypatch.setattr(sr, "task_title", lambda task_id, db_path=None, title=title: title)
+        blocked.clear()
+        reclaimed.clear()
+        sr._act_on_stalled(
+            worker("t_hold"),
+            sr.verdict_from(worker("t_hold"), stale(1), stale(1), NOW),
+            counters(),
+        )
+        assert blocked == ["t_hold"], title
+        assert reclaimed == []
+
+
+def test_pipeline_title_and_missing_tasks_table(tmp_path):
+    assert sr.pipeline_title("red-head PR #9 check-pr-closing")
+    assert not sr.pipeline_title("READ-ONLY MIRROR red-head")
+    assert not sr.pipeline_title("docs card killed at the runtime limit")
+    db = tmp_path / "empty.db"
+    sqlite3.connect(str(db)).close()
+    assert sr.task_title("t_A", db_path=str(db)) == ""
 
 
 def test_churn_cap_recycles_below_max(monkeypatch, tmp_path):

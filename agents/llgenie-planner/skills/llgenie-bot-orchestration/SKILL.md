@@ -964,7 +964,11 @@ Deferring is a decision you make and record; a PR left open under the old premis
 
 ## Stalled workers: a corpse looks exactly like a busy lane
 
-`running` means the pid is alive, nothing more. `last_heartbeat_at`, and the `state.db` mtime, both read fresh for a worker idle for hours — the heartbeat write touches them whether or not any work exists; `max_runtime_seconds` is only printed into the worker's prompt and nothing enforces it. Measure **log-mtime** age + CPU delta + process age together, and act with `kanban reclaim` (which frees the slot **and** kills the worker) — never a raw signal, which the gateway lifecycle guard refuses and which is unsafe from inside its own process tree. A churn cap is mandatory. And before reclaiming in a loop, decide whether it is **one stuck task** or **a saturated runtime**: a single gateway pegged at ~97 % CPU with hundreds of threads makes every lane turn stall, and reclaiming then only wins a ~30-minute window before the same turns re-stall — report that as a capacity finding for the owner, not as a fix. Full procedure: `references/stalled-worker-detection.md`.
+`running` means the pid is alive, nothing more. `last_heartbeat_at`, and the `state.db` mtime, both read fresh for a worker idle for hours — the heartbeat write touches them whether or not any work exists; the gateway enforces `max_runtime_seconds` and blocks the card when the run passes the limit. Measure **log-mtime** age + CPU delta + process age together, and act with `kanban reclaim` (which frees the slot **and** kills the worker) — never a raw signal, which the gateway lifecycle guard refuses and which is unsafe from inside its own process tree. A churn cap is mandatory. And before reclaiming in a loop, decide whether it is **one stuck task** or **a saturated runtime**: a single gateway pegged at ~97 % CPU with hundreds of threads makes every lane turn stall, and reclaiming then only wins a ~30-minute window before the same turns re-stall — report that as a capacity finding for the owner, not as a fix. Full procedure: `references/stalled-worker-detection.md`.
+
+## A runtime block stays on the lane
+
+A blocked `red-head` or `check-pr-` card whose last error is a runtime kill or `managed_worker_failed` returns to ready on the same assignee. The tick runs `ci_failure_requeue.py --apply`. A READ-ONLY MIRROR and the owner-only required_status_checks card stay blocked.
 
 ## Never claim a fleet-wide change landed off a metric that was already true
 
