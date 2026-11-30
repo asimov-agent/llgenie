@@ -4,7 +4,12 @@
 # squash-merged PR branches (tip NOT an ancestor of main — the #1317 lesson) or unmerged bot/verification
 # branches. No mechanism retires them. This pipeline clears branches that are BOTH at least 3 days old
 # AND fully delivered (no open PR; every commit already in origin/main, or the PR for that head is
-# MERGED/CLOSED). Branches with a live vehicle (open PR) or unreachable commits are REPORTED, never deleted.
+# MERGED/CLOSED, or positive proof that the work shipped under a DIFFERENT PR vehicle — a main commit
+# naming the branch's issue number and changing a path its tip changed, issue #3448). Branches with a
+# live vehicle (open PR) or younger than the threshold are REPORTED, never deleted. An ahead-of-main
+# branch with no PR and no delivery proof is named `unproved-residue` with a count, head sha, age and
+# an owner-disposition note; the 16 no-issue-number branches are an OWNER disposition, never an
+# automated delete.
 name: stale-branch-cleanup — delete non-main branches with no live vehicle, older than 3 days (daily cron)
 
 # Trigger surface: schedule daily 03:39 UTC (an odd, unowned minute — computed from the other workflows'
