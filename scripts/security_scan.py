@@ -1427,9 +1427,22 @@ def check() -> int:
         if not fixture.get("ref") or not fixture.get("name"):
             problems.append("scanned-images.json: `fixture` needs a `name` and a `ref` — the "
                             "known-vulnerable proof image must be declared (issue #2706)")
-    if manifest.get("images") and "security-scan-images" not in workflow:
+    # Issue #3418: the published-handoff targets were asserted by plain substring, and the
+    # workflow's header flow comment names three of them — deleting the step left the gate
+    # green. Apply the #3347 command-line form here: an executed line is either `run: make X`
+    # inline or a bare `make X` inside `run: |`. A `#` comment, a step `name:` label or a
+    # mention in another step is not an execution and cannot satisfy the check. SUBSET:
+    # adding an unrelated step or comment keeps the gate green; only removing a command reds.
+    def _runs(target: str) -> bool:
+        # A hyphenated sibling (security-issues-reconcile) is NOT the target: `\b` would
+        # accept it, so exclude a following '-' as well as a word character.
+        line = rf"(?m)^[ \t]*(?:run:[ \t]*)?make[ \t]+{re.escape(target)}(?![-\w])"
+        return re.search(line, workflow) is not None
+
+    if manifest.get("images") and not _runs("security-scan-images"):
         problems.append(f"{_display(WORKFLOW)}: no `make security-scan-images` step — the lane "
-                        "would never scan the published images the manifest allows (issue #2706)")
+                        "would never scan the published images the manifest allows "
+                        "(issues #2706, #3418)")
     engine_workflow = ENGINE_WORKFLOW.read_text(encoding="utf-8") if ENGINE_WORKFLOW.is_file() else ""
     if manifest.get("images") and "security-scan-published" not in engine_workflow:
         problems.append(f"{_display(ENGINE_WORKFLOW)}: no `make security-scan-published` step — a "
@@ -1437,16 +1450,24 @@ def check() -> int:
     # Issue #3157: scanning at publish time is not enough if the reports die in an expiring log.
     # BOTH halves of the handoff are load-bearing, and neither may weaken the scan itself.
     if manifest.get("images"):
-        for needle, text, where, why in (
-            (PUBLISHED_ARTIFACT_PREFIX, engine_workflow, ENGINE_WORKFLOW,
-             "the publish cell must upload its scan reports as a named artifact keyed by engine and variant"),
-            ("make security-published-reports", workflow, WORKFLOW,
+        if PUBLISHED_ARTIFACT_PREFIX not in engine_workflow:
+            problems.append(f"{_display(ENGINE_WORKFLOW)}: no `{PUBLISHED_ARTIFACT_PREFIX}` — "
+                            "the publish cell must upload its scan reports as a named artifact "
+                            "keyed by engine and variant (issue #3157)")
+        for target, why in (
+            ("security-published-reports",
              "the daily lane must fold those reports before judging them"),
-            ("make security-scan-coverage", workflow, WORKFLOW,
+            ("security-scan-coverage",
              "the daily lane must assert every published cell is covered"),
         ):
-            if needle not in text:
-                problems.append(f"{_display(where)}: no `{needle}` — {why} (issue #3157)")
+            if not _runs(target):
+                problems.append(f"{_display(WORKFLOW)}: no `make {target}` step — {why} "
+                                "(issues #3157, #3418)")
+    # Issue #3418: filing is the last handoff — without it the run judges findings but
+    # nobody ever sees them. No earlier owner asserted the presence of this step at all.
+    if not _runs("security-issues"):
+        problems.append(f"{_display(WORKFLOW)}: no `make security-issues` step — findings would "
+                        "be judged but never filed (issue #3418)")
         scan_step = next((block for block in re.split(r"(?m)^      - name:", engine_workflow)
                           if "make security-scan-published" in block), "")
         if not re.search(r"continue-on-error:\s*true", scan_step):

@@ -1838,6 +1838,92 @@ def test_check_asserts_its_own_enforcement_path(tmp_path, monkeypatch):
     assert "exit 1" in out, out
 
 
+def test_check_sees_deleted_published_handoff_steps(tmp_path, monkeypatch):
+    """Issue #3418: three handoff steps were asserted by substring (and the filing step not at
+    all), so deleting a step while the flow comment still named it kept `check()` green. Each
+    deletion now reds the gate, names the command and cites its owning issue.
+    """
+    import io
+    from contextlib import redirect_stdout
+
+    source = (REPO / ".github/workflows/security-scan.yml").read_text(encoding="utf-8")
+    lines = source.splitlines(keepends=True)
+    workflow = tmp_path / "security-scan.yml"
+    monkeypatch.setattr(ss, "WORKFLOW", workflow)
+
+    def run(body):
+        workflow.write_text(body, encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = ss.check()
+        return rc, buf.getvalue()
+
+    def drop_step(name_needle):
+        start = next(i for i, l in enumerate(lines)
+                     if l.startswith("      - name:") and name_needle in l)
+        end = next((i for i in range(start + 1, len(lines))
+                    if lines[i].startswith("      - name:")), len(lines))
+        return "".join(lines[:start] + lines[end:])
+
+    # Given the unmodified workflow
+    rc, out = run(source)
+
+    # Then the gate is green
+    assert rc == 0, out
+
+    # When each handoff step is deleted while its name still survives in the flow comment
+    for target, owner in (
+        ("security-scan-images", "2706"),
+        ("security-published-reports", "3157"),
+        ("security-scan-coverage", "3157"),
+        ("security-issues", "3418"),
+    ):
+        body = drop_step(f"make {target}")
+
+        # Then the comment mention remains but the executed command is gone
+        assert f"- name: make {target} (" not in body, target
+        assert target in body, target
+        rc, out = run(body)
+        assert rc == 1, out
+        assert f"`make {target}`" in out, out
+        assert owner in out, out
+        assert "3418" in out, out
+
+
+def test_unrelated_step_and_comment_do_not_red_the_handoff_gate(tmp_path, monkeypatch):
+    """Issue #3418: the handoff presence checks are SUBSET assertions, not an exact roster —
+    adding a step, or a comment that names a required target, must stay green.
+    """
+    import io
+    from contextlib import redirect_stdout
+
+    source = (REPO / ".github/workflows/security-scan.yml").read_text(encoding="utf-8")
+    workflow = tmp_path / "security-scan.yml"
+    monkeypatch.setattr(ss, "WORKFLOW", workflow)
+
+    def run(body):
+        workflow.write_text(body, encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = ss.check()
+        return rc, buf.getvalue()
+
+    # Given an added unrelated step and a mention-only comment naming two required targets
+    extra = source.replace(
+        "      - name: make security-scan-all (or one tool from the dispatch input)",
+        "      - name: an unrelated housekeeping step\n        run: echo hi\n"
+        "      # mention-only: make security-issues and make security-published-reports\n"
+        "      - name: make security-scan-all (or one tool from the dispatch input)",
+    )
+    assert "unrelated housekeeping step" in extra
+
+    # When the gate reads it
+    rc, out = run(extra)
+
+    # Then the SUBSET assertion stays green
+    assert rc == 0, out
+
+
 def _fixture_manifest(tmp_path, monkeypatch) -> dict:
     """A manifest whose fixture slug/ref the fixture step will use, with the registry stubbed."""
     manifest = {"images": [{"name": "agent", "ref": "ghcr.io/x/agent:latest"}],
