@@ -1097,7 +1097,12 @@ when a BLOCKING finding exists. A criterion that demands the acceptance gate's O
 before a peer criterion is provable — so the gate cannot pass until the box is ticked and the box cannot
 be proven until the gate passes (measured 2026-11-08: item 2 of #2046 on PR #2051). Classifying it as
 `acceptance-unchecked` would park a finished PR forever and force reviewers into a false tick or waive;
-`gate-circular` names the loop and never holds a close whose other criteria are proven. When the canonical `## Acceptance criteria` section is ABSENT but
+`gate-circular` names the loop and never holds a close whose other criteria are proven. The same
+classification covers the run-fixer reactor's self-CI wording (issue #3402) — "green in the fixing
+PR's CI run", "the guard firing on that job id", "green in CI on the same job that failed" — which
+is the identical closed loop in different words: the fixing PR's own `guard` / `check-pr-acceptance`
+job is the very CI that must pass before the criterion is provable. A product "guard" or an ordinary
+"green in CI on the linux unit job" is never trapped — only the self-CI shape. When the canonical `## Acceptance criteria` section is ABSENT but
 `- [ ]` checkboxes sit under
 another `##` heading (issue #1811), a found-headings canary names those headings and refuses the
 unproven close instead of silently passing. It is VERIFICATION only: it never ticks a box — that stays
