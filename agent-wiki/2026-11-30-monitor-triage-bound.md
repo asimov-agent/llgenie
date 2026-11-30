@@ -12,4 +12,4 @@
 
 ## Status
 
-OpenSpec change `monitor-triage-bound` validated; `make test-unit` and `make lane-preflight` green; PR opened against upstream `main` from the fork.
+OpenSpec change `monitor-triage-bound` validates; `tests/test_ci_monitor.py` 27 passed in `llgenie/test:latest`; `make lane-preflight` OK (7 gates). The full `make test-unit` sweep was started but exceeded this tick's foreground budget; PR CI is its verification. PR #3417 opened against upstream `main`.
