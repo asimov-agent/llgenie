@@ -1,0 +1,1 @@
+| 2026-11-29 | Classify every engine install line as an exact pin or a tracked, owned declaration so the inventory gate can no longer report 6-of-21 green (#3268) | [2026-11-29-engine-install-line-coverage-3268.md](agent-wiki/2026-11-29-engine-install-line-coverage-3268.md) | #3268 |

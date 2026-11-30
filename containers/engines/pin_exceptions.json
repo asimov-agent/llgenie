@@ -1,0 +1,111 @@
+{
+  "exceptions": [
+    {
+      "line": "python3 -m venv /opt/llgenie/engines/edge0/src/edge0-strata/.venv && /opt/llgenie/engines/edge0/src/edge0-strata/.venv/bin/pip install --no-cache-dir -r /opt/llgenie/engines/edge0/src/edge0-strata/requirements.txt",
+      "owner": "edge0/cuda image",
+      "reason": "Source requirements file resolved by uv/pip at image build time; no exact == pin is present in the committed params.",
+      "source": "containers/engines/params/edge0.json",
+      "variant": "cuda"
+    },
+    {
+      "line": "python3 -m pip install --no-cache-dir -U 'packaging>=24.2' 'setuptools>=77'",
+      "owner": "exllamav3-rocm/rocm image",
+      "reason": "Version ranges (packaging>=24.2, setuptools>=77) resolve at image build time; cannot be represented as an exact == pin in the committed params.",
+      "source": "containers/engines/params/exllamav3-rocm.json",
+      "variant": "rocm"
+    },
+    {
+      "line": "python3 -m pip install --no-cache-dir -r /opt/llgenie/engines/exllamav3-rocm/src/requirements_rocm.txt",
+      "owner": "exllamav3-rocm/rocm image",
+      "reason": "Source requirements file resolved by uv/pip at image build time; no exact == pin is present in the committed params.",
+      "source": "containers/engines/params/exllamav3-rocm.json",
+      "variant": "rocm"
+    },
+    {
+      "line": "uv pip install --system --break-system-packages setuptools wheel 'torch>=2.14,<2.15'",
+      "owner": "freetoken/cuda image",
+      "reason": "Bare setuptools/wheel plus a torch version range (torch>=2.14,<2.15) resolve at image build time; setuptools and wheel are explicitly out of SBOM scope and owned by this image.",
+      "source": "containers/engines/params/freetoken.json",
+      "variant": "cuda"
+    },
+    {
+      "line": "python3 -m pip install --no-cache-dir setuptools wheel",
+      "owner": "freetoken/rocm image",
+      "reason": "Bare setuptools and wheel resolve at image build time; both are explicitly out of SBOM scope and owned by this image.",
+      "source": "containers/engines/params/freetoken.json",
+      "variant": "rocm"
+    },
+    {
+      "line": "uv pip install --system --break-system-packages setuptools wheel typing_extensions setuptools-scm",
+      "owner": "mlx/cuda image",
+      "reason": "Bare setuptools, wheel, typing_extensions and setuptools-scm resolve at image build time; setuptools, wheel and setuptools-scm are explicitly out of SBOM scope and owned by this image.",
+      "source": "containers/engines/params/mlx.json",
+      "variant": "cuda"
+    },
+    {
+      "line": "CMAKE_ARGS='-DMLX_BUILD_CUDA=ON -DMLX_BUILD_METAL=OFF -DMLX_CUDA_ARCHITECTURES=80;86;89;90;120' uv pip install --system --break-system-packages --no-cache --no-build-isolation /opt/llgenie/engines/mlx/mlx",
+      "owner": "mlx/cuda image",
+      "reason": "Local source build (no distribution/version pair in params); the built packages are resolved from source at image build time.",
+      "source": "containers/engines/params/mlx.json",
+      "variant": "cuda"
+    },
+    {
+      "line": "uv pip install --system --break-system-packages --no-cache --no-build-isolation /opt/llgenie/engines/mlx/src",
+      "owner": "mlx/cuda image",
+      "reason": "Local source build (no distribution/version pair in params); the built packages are resolved from source at image build time.",
+      "source": "containers/engines/params/mlx.json",
+      "variant": "cuda"
+    },
+    {
+      "line": "uv pip install --system --break-system-packages setuptools wheel typing_extensions setuptools-scm",
+      "owner": "mlx/cpu image",
+      "reason": "Bare setuptools, wheel, typing_extensions and setuptools-scm resolve at image build time; setuptools, wheel and setuptools-scm are explicitly out of SBOM scope and owned by this image.",
+      "source": "containers/engines/params/mlx.json",
+      "variant": "cpu"
+    },
+    {
+      "line": "CMAKE_ARGS='-DMLX_BUILD_METAL=OFF' uv pip install --system --break-system-packages --no-cache --no-build-isolation /opt/llgenie/engines/mlx/mlx",
+      "owner": "mlx/cpu image",
+      "reason": "Local source build (no distribution/version pair in params); the built packages are resolved from source at image build time.",
+      "source": "containers/engines/params/mlx.json",
+      "variant": "cpu"
+    },
+    {
+      "line": "uv pip install --system --break-system-packages --no-cache --no-build-isolation /opt/llgenie/engines/mlx/src",
+      "owner": "mlx/cpu image",
+      "reason": "Local source build (no distribution/version pair in params); the built packages are resolved from source at image build time.",
+      "source": "containers/engines/params/mlx.json",
+      "variant": "cpu"
+    },
+    {
+      "line": "python3 -m venv /opt/llgenie/engines/strata/src/py && /opt/llgenie/engines/strata/src/py/bin/pip install --no-cache-dir -r /opt/llgenie/engines/strata/src/requirements.txt",
+      "owner": "strata/cuda image",
+      "reason": "Source requirements file resolved by uv/pip at image build time; no exact == pin is present in the committed params.",
+      "source": "containers/engines/params/strata.json",
+      "variant": "cuda"
+    },
+    {
+      "line": "python3 -m venv /opt/llgenie/engines/strata/src/py && /opt/llgenie/engines/strata/src/py/bin/pip install --no-cache-dir -r /opt/llgenie/engines/strata/src/requirements.txt",
+      "owner": "strata/rocm image",
+      "reason": "Source requirements file resolved by uv/pip at image build time; no exact == pin is present in the committed params.",
+      "source": "containers/engines/params/strata.json",
+      "variant": "rocm"
+    },
+    {
+      "line": "uv pip install --system --break-system-packages https://github.com/invergent-ai/surogate/releases/download/v1.5.15/surogate-1.5.15+cu130-cp312-abi3-manylinux_2_39_x86_64.whl",
+      "owner": "surogate/cuda image",
+      "reason": "A wheel fetched from a GitHub release URL; its distribution/version is resolved by the URL at image build time, not pinned with ==",
+      "source": "containers/engines/params/surogate.json",
+      "variant": "cuda"
+    },
+    {
+      "line": "uv pip install --system --break-system-packages -r /opt/llgenie/engines/vllm/src/requirements/build/cpu.txt --index-strategy unsafe-best-match",
+      "owner": "vllm/cpu image",
+      "reason": "Source requirements file resolved by uv/pip at image build time; no exact == pin is present in the committed params.",
+      "source": "containers/engines/params/vllm.json",
+      "variant": "cpu"
+    }
+  ],
+  "purpose": "Installer lines that cannot carry an exact == pin in params. engine_pins.check() requires every pip/uv install line to be either inventoried as an exact pin or declared here with its owning image.",
+  "schema": 1
+}
