@@ -149,6 +149,13 @@ MANUAL_ONLY_WORKFLOWS = ("run-failure-reactor.yml", "fix-bot.yml")
 #: roster cannot rot. Same shape as `tests/fixtures/host-only-wiring.json` (#237) and
 #: `tests/fixtures/docs-exceptions.json` (#257).
 EXEMPTIONS = "tests/fixtures/workflow-run-exemptions.json"
+#: The page that states how many workflows the exemption roster covers (issue #3168). The sentence
+#: is a hand-counted claim, so it drifts the moment the fixture grows or shrinks unless this guard
+#: compares it with the fixture — the roster of record.
+SECURITY_DOC = "docs/SECURITY.md"
+#: The sentence's count, e.g. "its `workflows` map has **35** entries at `<sha>`". The line number of
+#: this match is the finding location, so the reader lands on the sentence that needs editing.
+EXEMPTION_COUNT_LINE = re.compile(r"`workflows` map has \*\*(?P<count>\d+)\*\* entries")
 
 #: The composite action that OWNS the ordered agent-leg preflight (issue #798): JEV #238,
 #: shell-keys #358, routing-smoke #407 and the REDACTED-transcript upload #359. A bot leg calls
@@ -656,6 +663,52 @@ def check_workflow_run_coverage(root: Path = REPO_ROOT) -> list[dict]:
     return out
 
 
+def check_security_exemption_count(root: Path = REPO_ROOT) -> list[dict]:
+    """The documented exemption count is the fixture's count, not a hand-typed memory (#3168).
+
+    `docs/SECURITY.md` tells the reader which red runs are deliberately unwatched. At
+    `11681f11b4b1d28a79764fdb25c8d13bf228af2e` it said exactly one workflow was exempt while the
+    roster held 35; both `make check-workflows` and `make check-docs` stayed green on the wrong
+    sentence. The fixture is the roster of record, so a count that disagrees with it — or a count
+    sentence that has vanished from the page — is a finding at the page, with the sentence's line
+    number when it still exists.
+    """
+    doc = root / SECURITY_DOC
+    if not doc.exists():
+        return []                       # a fixture tree with no documented claim to check
+    lines = doc.read_text().splitlines()
+    match = next(((i, m) for i, line in enumerate(lines)
+                  if (m := EXEMPTION_COUNT_LINE.search(line)) is not None), None)
+    roster = len(_exemptions(root))
+    if match is None:
+        return [{
+            "key": "security-exemption-count-missing",
+            "title": f"ci: {SECURITY_DOC} states no exemption count",
+            "evidence": (
+                f"`{SECURITY_DOC}` no longer carries the `workflows` map count sentence, while "
+                f"`{EXEMPTIONS}` holds {roster} workflow(s). Delete the claim and no reader can "
+                f"tell which red runs are deliberately unwatched; restore the sentence and keep it "
+                f"equal to the fixture count."
+            ),
+            "where": SECURITY_DOC,
+        }]
+    line, count = match[0] + 1, int(match[1].group("count"))
+    if count == roster:
+        return []
+    return [{
+        "key": f"security-exemption-count-mismatch/{SECURITY_DOC}:{line}",
+        "title": (f"ci: {SECURITY_DOC}:{line} documents {count} exemption(s), fixture has "
+                  f"{roster}"),
+        "evidence": (
+            f"`{SECURITY_DOC}` line {line} documents {count} exempted workflow(s) but "
+            f"`{EXEMPTIONS}` holds {roster}. The fixture is the roster of record: update the "
+            f"sentence to {roster} (or fix the fixture if it drifted) so a deliberately unwatched "
+            f"workflow is not presented as watched — issue #3168."
+        ),
+        "where": f"{SECURITY_DOC}:{line}",
+    }]
+
+
 def _on_triggers(lines: list[str]) -> list[str]:
     """The trigger keys under `on:` (the workflow's *event* surface), read from lines."""
 
@@ -1103,6 +1156,7 @@ def check_actor_guards(root: Path = REPO_ROOT) -> list[dict]:
 def findings(root: Path = REPO_ROOT) -> list[dict]:
     return (check_expressions(root) + check_newlines(root) + check_workflow_names(root)
             + check_workflow_run_refs(root) + check_workflow_run_coverage(root)
+            + check_security_exemption_count(root)
             + check_manual_only(root)
             + check_uses_job_keys(root) + check_scheduled_job_timeouts(root)
             + check_inline_agent_preflight(root) + check_scheduled_crons(root)
@@ -1116,7 +1170,8 @@ def render(items: list[dict]) -> str:
         return ("[workflows] OK: every YAML file parses, ends with a newline, names its workflow, "
                 "every `workflow_run` names the workflows it reacts to, every workflow's "
                 "completion is routed to a consumer, every manual-only workflow is dispatch-only "
-                "(#2293), every `pull_request` workflow carries a "
+                "(#2293), the documented exemption count equals the fixture roster (#3168), every "
+                "`pull_request` workflow carries a "
                 "judgement decision the verdict can name, no `uses:` job carries a job-level "
                 "key GitHub rejects at load time, every job of a schedule-triggered workflow "
                 "declares a `timeout-minutes` ceiling (#2317), every `on.schedule` cron fits "
@@ -1144,7 +1199,8 @@ def report(root: Path = REPO_ROOT) -> str:
         "every workflow declares a top-level `permissions:` block (never `write-all`), no workflow "
         "triggers on `pull_request_target`, and every outsider-reachable workflow carries the "
         "owner/collaborator/bot trigger guard or derives it from its guarded `workflow_run` roster "
-        "(#2526)",
+        "(#2526); the documented exemption count in `docs/SECURITY.md` matches the fixture roster "
+        "(#3168)",
     ]
     states = actor_guard_states(root)
     lines.append("[workflows] start surface (who can start each pipeline — owner clarification 2026-11-12):")

@@ -402,6 +402,70 @@ def test_a_pre_fix_full_string_exemption_is_stale_but_the_parsed_name_is_accepte
     assert corrected == [], cw.render(corrected)
 
 
+def _documented_count(root: Path, count: int | None) -> Path:
+    """Write the count sentence (or a page without it) into a fixture root."""
+    path = root / cw.SECURITY_DOC
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sentence = ("" if count is None else
+                f"its `workflows` map has **{count}** entries at `11681f11b`, counted as\n")
+    path.write_text("roster of record\n" + sentence + "one entry per workflow\n")
+    return path
+
+
+def test_a_drifted_documented_exemption_count_reddens_the_gate(tmp_path: Path):
+    """A hand-counted sentence that lags the fixture is a red, not a reader's discovery (#3168)."""
+
+    # Given a fixture with two exemptions but a page claiming three
+    root = _tree(tmp_path, a_bot=_reactor_workflow("watched — a bot"),
+                 watched=WORKFLOW_OK.replace("a-bot — does one thing", "watched — a bot"))
+    _exempt(root, "a-bot — reacts to a run", "watched — a bot")
+    _documented_count(root, 3)
+
+    # When  the gate reads the tree
+    items = cw.findings(root)
+    bad = [f for f in items if f["key"] == f"security-exemption-count-mismatch/{cw.SECURITY_DOC}:2"]
+
+    # Then  the finding sits on the sentence line and names BOTH counts
+    assert len(bad) == 1, cw.render(items)
+    assert bad[0]["where"] == f"{cw.SECURITY_DOC}:2", cw.render(items)
+    assert "3 exempted workflow(s)" in bad[0]["evidence"]
+    assert "`tests/fixtures/workflow-run-exemptions.json` holds 2" in bad[0]["evidence"]
+    assert cw.main(["check", "--root", str(root)]) == 1
+
+
+def test_a_missing_exemption_count_sentence_is_a_violation(tmp_path: Path):
+    """Deleting the claim is not a way to make the guard pass (#3168)."""
+
+    # Given a security page with no count sentence
+    root = _tree(tmp_path)
+    _exempt(root, "watched — a bot")
+    _documented_count(root, None)
+
+    # When  the rule runs
+    items = cw.check_security_exemption_count(root)
+
+    # Then  it is a finding at the page, never a silent pass
+    assert len(items) == 1, cw.render(items)
+    assert items[0]["key"] == "security-exemption-count-missing"
+    assert items[0]["where"] == cw.SECURITY_DOC
+
+
+def test_the_correct_exemption_count_is_green(tmp_path: Path):
+    """The guard passes when the documented count equals the fixture roster (#3168)."""
+
+    # Given a fixture with two exemptions and a page claiming two
+    root = _tree(tmp_path, a_bot=_reactor_workflow("watched — a bot"),
+                 watched=WORKFLOW_OK.replace("a-bot — does one thing", "watched — a bot"))
+    _exempt(root, "a-bot — reacts to a run", "watched — a bot")
+    _documented_count(root, 2)
+
+    # When  the gate reads the tree
+    # Then  no rule (including the new one) reports a violation
+    assert cw.findings(root) == [], cw.render(cw.findings(root))
+    assert cw.main(["check", "--root", str(root)]) == 0
+
+
+
 def test_a_workflow_may_not_watch_its_own_completion(tmp_path: Path):
     """A self-reference re-fires on its own completion — a loop, not a route."""
 

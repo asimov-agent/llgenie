@@ -1,0 +1,1 @@
+| 2026-11-29 | `check-workflows` now gates the documented exemption count in `docs/SECURITY.md` against `tests/fixtures/workflow-run-exemptions.json`, failing at the sentence line with both counts (and on a missing sentence) (#3168) | [2026-11-29-doc-exemption-count-gate-3168.md](agent-wiki/2026-11-29-doc-exemption-count-gate-3168.md) | #3168 |
