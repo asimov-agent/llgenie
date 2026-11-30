@@ -1214,11 +1214,16 @@ manifest profile appears as a standalone token in this subsection; the check is 
 | `llgenie-product-manager` | Sets priority, scope and acceptance on framed issues | Prioritized issues with acceptance criteria | Does not implement or merge | `llgenie-planner` |
 | `llgenie-status-keeper` | Records lane claims, TTLs and idle-capable lanes as a GitHub comment | Board-status comments | Does not dispatch or merge | `llgenie-planner` |
 
-**Sync direction (one-way):** `agents/<profile>/` in the tree is canonical; the live
-`$HOME/.hermes/profiles/<profile>/` copy is a one-way projection of it, never the source of a
-repo edit. The seam is `make sync-agent-profile` / `make check-agent-profiles` and
-`scripts/provision_agent_profiles.py --resolve` (see `agents/README.md`). Host-measured live-profile
-provenance is recorded as a dated note here; CI reads only the tree copy (#2135, #928).
+**Sync direction (provisioning vs repair):** `agents/<profile>/` in the tree is the canonical,
+reviewable copy; `make sync-agent-profile` / `scripts/provision_agent_profiles.py --resolve`
+provision the live `$HOME/.hermes/profiles/<profile>/` copy from it (see `agents/README.md`), and CI
+reads only the tree copy (#928). Provisioning is one-way, but the live copy can be the source of a
+repo edit: when it has grown past its tree file, the repair is a **live→tree fold by issue + PR under
+`agents/<profile>/`**, not a sync-back (#2135; merged examples #2334, #2336, #2342, #2373, #2388).
+Run the read-only `make sync-agent-profile PROFILE=<p> CHECK=1` (or `make check-agent-profiles`) to
+name the gap and its direction first — a bare tree→live sync would overwrite a live correction with
+a stale tree copy (#2084 measured tree 102,039 b against live 98,968 b with four live-only
+references). Host-measured live-profile provenance is recorded as dated notes here.
 
 **How a change flows (collaboration edges):** planner inbox → business analyst (frame) → product
 manager (scope/acceptance) → architect (design) → implementer / documentation-maintainer /
