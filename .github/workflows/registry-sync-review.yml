@@ -13,12 +13,14 @@ name: registry-sync-review — a GREEN registry-sync PR is reviewed into ONE age
 #                  way this lane starts. The run is cheap when nothing is green (the brief exits
 #                  `action=skip` before any secret is spent, and no issue is filed for the same
 #                  store twice).
-# Flow: guard -> make registry-review-brief (deterministic, offline: the PR's checks + the VRAM
-#       selection table) -> only when `action=review`: agent image + shell-key proof + Hermes leg
-#       (make registry-sync-review, writes registry-review.md) -> make registry-review-publish
-#       (ONE issue labelled agent:implement, keyed by the store's generated_utc).
+# Flow: guard -> make registry-review-brief (deterministic, offline: the PR's checks, the
+#       checked-out head matched to the PR's headRefOid, and the VRAM selection table) -> only
+#       when `action=review`: agent image + shell-key proof + Hermes leg (make registry-sync-review,
+#       writes registry-review.md) -> make registry-review-publish (ONE issue labelled
+#       agent:implement, keyed by the store's generated_utc). A mismatched checkout is
+#       `action=refuse` (non-zero) and never reaches the agent leg (#3338).
 # Never: never merges, never pushes, never edits the store/matrix/goldens, never files a second
-#        issue for a store that already has one, never reviews a red or pending PR.
+#        issue for a store that already has one, never reviews a red/pending PR or a mismatched tree.
 on:
   workflow_dispatch:
     inputs:
@@ -116,18 +118,29 @@ jobs:
           gh pr checkout "$branch"
           echo "head=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
 
-      # The deterministic half: is the sync PR green, and what does the store's trend list answer?
-      # No secret is read before this, so a skipped run costs nothing.
+      # The deterministic half: is the sync PR green, and does the store's trend list answer?
+      # No secret is read before this, so a skipped run costs nothing. A refused head match
+      # (#3338) still publishes its reason here and then fails the job; `set -e` would have
+      # swallowed both before the Report step could name them.
       - name: Brief — the sync PR's checks and the VRAM selection table
         id: brief
         run: |
-          set -euo pipefail
-          out=$(make registry-review-brief REPO="$REPO")
+          set -uo pipefail
+          out=$(make registry-review-brief REPO="$REPO" 2>&1)
+          rc=$?
           printf '%s\n' "$out"
           action=$(printf '%s\n' "$out" | sed -n 's/^action=//p' | tail -1)
+          reason=$(printf '%s\n' "$out" | sed -n 's/^reason=//p' | tail -1)
           findings=$(printf '%s\n' "$out" | sed -n 's/^findings=//p' | tail -1)
-          echo "action=${action:-skip}" >> "$GITHUB_OUTPUT"
-          echo "findings=${findings:-0}" >> "$GITHUB_OUTPUT"
+          {
+            echo "action=${action:-skip}"
+            echo "reason=${reason:-}"
+            echo "findings=${findings:-0}"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::registry-review-brief refused (rc=$rc): ${reason:-no reason printed}"
+            exit "$rc"
+          fi
 
       # Everything below needs the model key: keep it behind the brief's decision.
       - name: Resolve the agent image (GHCR :latest, the tag publish points at the content hash)
@@ -189,8 +202,11 @@ jobs:
             echo "### registry-sync-review"
             echo ""
             echo "- sync PR green: ${{ steps.brief.outputs.action || 'not reached' }}"
+            echo "- brief reason: ${{ steps.brief.outputs.reason || 'n/a' }}"
             echo "- findings: ${{ steps.brief.outputs.findings || 'n/a' }}"
             echo "- issue: ${{ steps.publish.outputs.result || 'none filed' }}"
             echo ""
-            echo "A run with no green sync PR files nothing. The bot never merges and never pushes."
+            echo "A run with no green sync PR files nothing. A run whose checkout does not match the"
+            echo "green PR's head refuses with action=refuse and files nothing. The bot never merges"
+            echo "and never pushes."
           } >> "$GITHUB_STEP_SUMMARY"

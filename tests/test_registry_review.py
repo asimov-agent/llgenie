@@ -298,6 +298,63 @@ def test_a_refused_review_body_write_names_the_issue_the_endpoint_and_the_capabi
     assert not [c for c in calls if c[:1] == ["api"] and c[-1] == ".body"]
 
 
+def _green_sync_gh(head_sha: str):
+    """A fake `gh` answering one OPEN green `chore/registry-sync` PR at `head_sha`."""
+    def fake(args, ok_codes=(0,)):
+        if args[:2] == ["pr", "list"]:
+            return json.dumps([{"number": 12, "url": "https://example/pull/12",
+                                "title": "chore(registry): x", "headRefOid": head_sha,
+                                "mergeStateStatus": "BLOCKED"}])
+        if args[:2] == ["pr", "checks"]:
+            return json.dumps([{"bucket": "pass", "name": "ci-unit", "state": "SUCCESS",
+                                "link": "l"}])
+        return "[]"
+    return fake
+
+
+def test_a_swallowed_sync_checkout_refuses_instead_of_reviewing_main(monkeypatch, tmp_path):
+    """#3338: a green PR at head H with the job checked out elsewhere MUST NOT say review."""
+    # Given  a green sync PR at one sha and a checkout still sitting on main's store
+    pr_head = "75f103ce18e42830d0a98f3be33b68436235eded"
+    checkout = "1acfd50fed43a33eb56b4696eea28287d019a415"
+    store = tmp_path / "models.json"
+    store.write_text(json.dumps(STORE))
+    monkeypatch.setattr(RR, "run_gh", _green_sync_gh(pr_head))
+    monkeypatch.setattr(RR, "_full_rev", lambda: checkout, raising=False)
+    out = tmp_path / "review-in.md"
+
+    # When   the brief runs on that tree
+    code = RR.brief(store, "asimov-agent/llgenie", RR.BRANCH, str(out))
+
+    # Then   it exits non-zero, emits NO action=review, and names both shas + the branch
+    assert code != 0
+    text = out.read_text()
+    assert text.startswith("action=refuse\n")
+    assert "action=review" not in text
+    for token in (pr_head, checkout, RR.BRANCH, "gh pr checkout"):
+        assert token in text, token
+
+
+def test_a_matching_green_sync_head_still_reviews(monkeypatch, tmp_path):
+    """The legitimate case is untouched: the checked-out green PR's store is reviewed."""
+    # Given  a green sync PR whose head IS the checked-out tree
+    pr_head = "75f103ce18e42830d0a98f3be33b68436235eded"
+    store = tmp_path / "models.json"
+    store.write_text(json.dumps(STORE))
+    monkeypatch.setattr(RR, "run_gh", _green_sync_gh(pr_head))
+    monkeypatch.setattr(RR, "_full_rev", lambda: pr_head, raising=False)
+    out = tmp_path / "review-in.md"
+
+    # When   the brief runs
+    code = RR.brief(store, "asimov-agent/llgenie", RR.BRANCH, str(out))
+
+    # Then   the store table is still rendered under action=review, rc=0
+    assert code == 0
+    text = out.read_text()
+    assert text.startswith("action=review\n")
+    assert "Slow Model → vLLM (90.0 t/s)" in text
+
+
 def test_the_review_names_the_store_change_report_instead_of_repeating_it(monkeypatch):
     """The diff index (#704) is linked, not restated: one issue, one objective."""
     # Given  an open change issue carrying the store's change marker
