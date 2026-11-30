@@ -24,7 +24,8 @@ The route decision lives HERE, in a stdlib-only, no-LLM script (unit-testable, l
     (issue #555).
   * Route B — no pushable PR (a red main push, a red scheduled bot run, a red publish job): file
     exactly ONE issue whose title names the workflow plus the failing job, and whose body carries
-    the failing job, its step, and a tail of the failing log (`gh run view RUNID --log-failed`).
+    the failing job, its step, and the failing step's error from the job log
+    (`gh run view RUNID --log-failed`, with post-job cleanup removed — issue #3475).
     Dedupe with a body marker `<!-- run-fixer: WORKFLOW/STEP -->` (the failing STEP, not the run
     sha — a class-level key, so N runs of one broken gate collapse into one issue, issue #2076),
     searched with `gh issue list --search ... in:body`. If an OPEN issue already carries that
@@ -200,8 +201,33 @@ TRUSTED_FORK = "andyholst"
 #: owner PAT was refused `403 … /dispatches` (run `42442836444`, issue #2091).
 TOKEN_ENV = "GH_TOKEN"
 
-#: How many lines of the failing log tail to carry in the issue body.
+#: How many lines of the failing step's error context to carry in the issue body. Post-job cleanup
+#: (artifact upload, `Post job cleanup`, Node deprecation) is removed before the cap (issue #3475).
 LOG_TAIL_LINES = 40
+
+#: A line that carries the FAILING STEP's error, not a step name or a job verdict. The reactor's
+#: tracker asks the implementer to name the class from this line, so it must be in the quoted tail
+#: (issue #3475; measured absent from #3466's tracker at run 46377552508 / job 141711818998).
+_STEP_ERROR_RE = re.compile(
+    r"##\[error\]"
+    r"|make: \*\*\*.*Error\s+\d+"
+    r"|\bError\s+\d+\b"
+    r"|\bviolation\(s\)\b"
+    r"|\bTraceback\b|\bAssertionError\b|\bException\b"
+    r"|\bFAILED\b",
+    re.IGNORECASE,
+)
+
+#: Lines that GitHub emits AFTER the failing step: artifact upload, `Post job cleanup`, git config
+#: and Node deprecation. They used to crowd the last 40 lines out of the tracker's Technical tail.
+_POST_JOB_CLEANUP_RE = re.compile(
+    r"Post job cleanup|successfully uploaded|Beginning upload|Finalizing artifact|Uploaded bytes"
+    r"|Artifact (?:name|download URL|ID|id)|With the provided path|DeprecationWarning|is deprecated"
+    r"|Cleaning up orphan processes|Evaluate and set job outputs"
+    r"|\[command\](/usr/bin/git|/usr/bin/git |/bin/sh)|safe\.directory|extraheader|submodule foreach"
+    r"|##\[endgroup\]",
+    re.IGNORECASE,
+)
 
 #: The conclusion of a LATER run on the same branch that proves an earlier failure is no longer live
 #: (issue #565). Anything else (a later failure, a cancellation) leaves the failure standing.
@@ -348,7 +374,14 @@ def failing_jobs(run: dict) -> list[dict]:
 
 
 def failing_log_tail(repo: str, run_id: int, job_id: int | None) -> str:
-    """A tail of the failing log for one job, or a loud note when it cannot be read."""
+    """The failing step's error from one job's log, or a loud note when it cannot be read.
+
+    A raw last-N-lines tail is NOT a cause: when the failing step is followed by artifact upload,
+    `Post job cleanup` and Node deprecation, those lines fill the tail and the error is gone
+    (issue #3475, measured on #3466). Prefer the `##[group]Run ...` block holding the last error
+    line, else a bounded window around it, and drop post-job cleanup before the cap. A log with no
+    detectable error keeps the old raw-tail behaviour; nothing here changes routing or filing.
+    """
     if not job_id:
         return "(no job id to read a log for)"
     out = _gh_soft(["run", "view", str(run_id), "--repo", repo, "--log-failed",
@@ -356,7 +389,28 @@ def failing_log_tail(repo: str, run_id: int, job_id: int | None) -> str:
     if out is None:
         return "(the failing log could not be read)"
     lines = [l for l in out.splitlines() if l.strip()]
-    return "\n".join(lines[-LOG_TAIL_LINES:])
+    raw_tail = "\n".join(lines[-LOG_TAIL_LINES:])
+    errors = [i for i, line in enumerate(lines)
+              if _STEP_ERROR_RE.search(line) and not _POST_JOB_CLEANUP_RE.search(line)]
+    if not errors:
+        return raw_tail
+    last = errors[-1]
+    # A bounded window around the LAST error (the failing step's cause), never the file's tail.
+    start = max(0, last - LOG_TAIL_LINES + 1)
+    # If the step's `##[group]Run ...` marker is inside that window, cut to it: only that step's
+    # lines belong in the tracker, not the preceding step's successful output.
+    for i in range(last, start - 1, -1):
+        if "##[group]" in lines[i]:
+            start = i
+            break
+    end = last + 1
+    # A make failure is usually followed by the runner's `##[error]Process completed ...` line;
+    # keep those adjacent error lines too, but stop before the first cleanup line.
+    while end < len(lines) and len(lines[start:end]) < LOG_TAIL_LINES and \
+            _STEP_ERROR_RE.search(lines[end]) and not _POST_JOB_CLEANUP_RE.search(lines[end]):
+        end += 1
+    picked = [line for line in lines[start:end] if not _POST_JOB_CLEANUP_RE.search(line)]
+    return "\n".join(picked[-LOG_TAIL_LINES:]) or raw_tail
 
 
 def _pr_comments(repo: str, pr: int) -> list[dict]:
@@ -640,7 +694,7 @@ def issue_body(run: dict, job: dict, log_tail: str, marker: str,
     else:
         acceptance = [
             f"the failure CLASS this tracker names — `{workflow}/{step or '(none named)'}` from the "
-            "failing step's logged error in the Technical tail, not the job name `{job_name}` — is "
+            "failing step's logged error quoted in the Technical tail, not the job name `{job_name}` — is "
             "fixed, so a symptom re-run of one job cannot tick this box".format(job_name=job_name),
             "the recurrence is prevented: a negative-control test that FAILS on the pre-fix tree and "
             "PASSES on the fix proves the guard now holds this class (it cannot be re-triggered by "
@@ -709,7 +763,8 @@ def issue_body(run: dict, job: dict, log_tail: str, marker: str,
             f"**head sha:** `{(run.get('headSha') or '')[:12]}`",
             f"**failing job:** `{job_name}`",
             f"**failing step:** `{step or '(none named)'}`",
-            f"Failing log tail (`gh run view {run_id_disp} --log-failed`):",
+            f"Failing step error quoted from the failed job's log (post-job cleanup omitted; "
+            f"`gh run view {run_id_disp} --log-failed`):",
             "",
             "```",
             log_tail,

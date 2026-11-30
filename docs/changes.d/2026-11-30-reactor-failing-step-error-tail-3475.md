@@ -1,0 +1,1 @@
+| 2026-11-30 | The run-failure reactor's tracker now quotes the failing step's `##[error]` / `make: ***` line instead of 40 lines of artifact upload and post-job cleanup, so its own failure-class criterion can be met from the issue body | [2026-11-30-reactor-failing-step-error-tail-3475.md](agent-wiki/2026-11-30-reactor-failing-step-error-tail-3475.md) | #3475 |
