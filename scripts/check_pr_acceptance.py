@@ -14,6 +14,11 @@ the measured tree sha (`proven: <command> rc=<n> <sha>`). A fold/sync tick that 
 sync-check with no run id and no rc+sha is not re-verifiable from the issue thread alone, so the gate
 reds it as `tick-unprovable` rather than trusting the text (#1784/#1819 class).
 
+A tick's head comparison is a PROVENANCE claim, not a string match (issue #2288/#3108, refined
+#3265): a head bound as evidence (`head=`, `live_head=`, `at head`, or the `rc=<n> <sha>` pair)
+must equal the measured head or be its ancestor; a sha merely mentioned in prose inside the
+marker cannot launder a proof measured at an unrelated head.
+
 Commands:
     check_pr_acceptance.py check   exit non-zero when a PR's closed issue carries unticked
                                   `## Acceptance criteria`, when the PR body ticks a criterion the
@@ -188,6 +193,18 @@ MEASURED_AT = re.compile(r"\b(?:re-)?measured\s+at\s+(?:head\s+)?([0-9a-f]{7,40}
 #: PLACEHOLDER)` one — the blob sha satisfied GIT_SHA and the stub rode the squash onto `main`. Such a
 #: clause is an unfinished stamp, never evidence, whatever run token or sha sits inside it (#3075).
 DRAFT_STUB = re.compile(r"\b(?:PLACEHOLDER|HEADSHA|MAINSHA)\b")
+#: A sha BOUND as a proof head inside `(proven: …)` (issue #3265). `GIT_SHA` alone is too weak:
+#: it also matches a sha mentioned in PROSE (e.g. "rebased onto <live sha> but not re-measured"),
+#: and `_proven_head_current` then accepted a proof that was never measured at the live head.
+#: Only an explicit `head=<sha>` / `live_head=<sha>` / `at head <sha>` flag or the measurement pair
+#: `rc=<n> <sha>` binds a sha as evidence; the sanctioned #3108 "flag it in the marker" escape uses
+#: exactly these forms. Green runs are judged by their LIVE head separately (`green_heads`), never
+#: by a token in the marker.
+PROVEN_HEAD_REF = re.compile(
+    r"\b(?:(?:live[_-]?head|proven[_-]?head|head)\s*[:=]\s*|\bat\s+head\s+|"
+    r"rc\s*=?\s*[^\s;)]+\s+)([0-9a-f]{7,40})\b",
+    re.IGNORECASE,
+)
 #: Run conclusions that prove NOTHING (issue #2288): a cited run is evidence only when it concluded
 #: `success`. Measured roster: 11 ticks on closed issues cited 4 runs that ended failure/cancelled —
 #: the old rule accepted a run token without ever asking how the run ended.
@@ -307,6 +324,20 @@ def _is_ancestor_sha(candidate: str, rev_sha: str, cwd: Path) -> bool:
     except (proc.ProcError, OSError):
         return False
     return r.returncode == 0
+
+
+def _bound_proof_heads(ref: str, run_ids: "set[str] | None" = None) -> set[str]:
+    """The shas a `(proven: …)` marker BINDS as proof heads (issue #3265).
+
+    `GIT_SHA` finds every hex-shaped token in a clause, including an incidental sha in prose
+    ("rebased onto <live sha>, not re-run"). Such a token is not a measurement: letting it
+    satisfy `_proven_head_current` laundered both a stale command+`rc`+`sha` proof and a green
+    run from a non-ancestor head. Only the structured forms in `PROVEN_HEAD_REF` count. Run ids
+    are decimal and can be hex-shaped, so they are subtracted from the token set.
+    """
+    ids = {str(i) for i in (run_ids or set())}
+    return {m.group(1).lower() for m in PROVEN_HEAD_REF.finditer(str(ref or ""))
+            if m.group(1).lower() not in ids}
 
 
 def _proven_head_current(named: set[str], rev_sha: str,
@@ -663,12 +694,12 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
             cited = cited_run_ids(ref)  # canonical AND prose spellings (#3253)
             if cited and run_lookup is not None:
                 run_ids = {str(r) for r in cited}
-                # #3357/#3359: labels are not measurements. A `head=<sha>` / `live_head=<sha>`
-                # token pasted into the marker after a rebase must not stand in for the run's
-                # actual head; only a measured-at clause can name another proof head.
+                # Union of #3357/#3359 and #3265: a run's LIVE head is the primary proof; an
+                # explicit measurement clause or a STRUCTURED bound token (`at head <sha>`,
+                # `rc=<n> <sha>`, `head: <sha>`) is additional proof. A bare `head=`/`live_head=`
+                # label is NOT a measurement and cannot relabel a run measured elsewhere.
                 labels = {m.group(1).lower() for m in LABELLED_HEAD.finditer(ref)}
-                named = {mm.group(1).lower() for mm in GIT_SHA.finditer(ref)
-                         if mm.group(1) not in run_ids and mm.group(1).lower() not in labels}
+                named = {h for h in _bound_proof_heads(ref, run_ids) if h not in labels}
                 measured_at = {m.group(1).lower() for m in RUN_MEASURED_AT.finditer(ref)}
                 reds: list[tuple[int, str, str]] = []
                 unreadable: list[int] = []
@@ -752,9 +783,12 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
                                 f"`(proven: …)` cites a green run measured at "
                                 f"{', '.join(h[:12] for h in stale[:4]) or 'an unrelated head'} — "
                                 f"none of the proof heads equals the current head {rev_sha[:12]} "
-                                f"or an ancestor of it (#2288/#3108/#3359). Re-measure at "
-                                f"{rev_sha[:12]}; an appended `head=`/`live_head=` label is not "
-                                f"a measurement."
+                                f"or an ancestor of it (#2288/#3108/#3265/#3359). Re-measure at "
+                                f"{rev_sha[:12]}; an appended `head=`/`live_head=` label is not a "
+                                f"measurement (#3357), but a structured bound token "
+                                f"(`at head <sha>`, `rc=<n> <sha>`, `head: <sha>`) or an explicit "
+                                f"`measured at head <sha>` clause does carry proof — a sha merely "
+                                f"mentioned in prose never does (#3265)."
                             ),
                             "where": f"#{issue}",
                         })
@@ -791,6 +825,23 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
                             f"none equal to the current head {rev_sha[:12]} or an ancestor of it "
                             f"(#2288/#3108). Re-measure at the live head — an appended `head=<sha>` "
                             f"label is not a measurement (#3359)."
+                        ),
+                        "where": f"#{issue}",
+                    })
+                # No run cited (a command+rc+sha tick): the head-token drift rule stays local.
+                bound_named = _bound_proof_heads(ref)
+                if bound_named and not _proven_head_current(bound_named, rev_sha, is_ancestor):
+                    out.append({
+                        "key": "tick-stale-head-unflagged",
+                        "blocking": True,
+                        "title": "ci: a ticked criterion's proof names a head other than the current one",
+                        "evidence": (
+                            f"acceptance item {pos} (\u201c{text[:80]}\u201d) is `- [x]` and its "
+                            f"`(proven: …)` names head(s) {', '.join(sorted(bound_named))[:4]}, none equal to "
+                            f"the current head {rev_sha[:12]} or an ancestor of it "
+                            f"(#2288/#3108). Re-measure at the live head or flag it in the marker "
+                            f"with a BOUND head token (`head=`/`live_head=`/`at head`/`rc=<n> <sha>`); "
+                            f"a sha merely mentioned in prose does not flag it (#3265)."
                         ),
                         "where": f"#{issue}",
                     })
