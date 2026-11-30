@@ -1431,9 +1431,12 @@ nothing) removes the worktree and local branch a merged PR left behind, and it d
 the PR, never from ancestry — this repository squash-merges, so a branch tip is never an
 ancestor of `main` and `git branch --merged` reports the work unmerged forever. A branch is
 prunable only when it is the head of a MERGED PR whose merge commit is on the base.
-Everything else is a KEEP with its reason printed: an open or closed PR, no PR at all, a
-merge commit not on the base, the main checkout, the worktree the run is executing in, and a
-dirty worktree. Two shapes needed the branch and the directory reconciled: a worktree git
+Anything the plan does not prune is reported with its reason as either a KEEP or a SKIP: a
+KEEP covers an open or closed PR, no PR at all, a merge commit not on the base, the main
+checkout, the worktree the run is executing in, and a dirty worktree; a SKIP is a registered
+worktree whose directory has vanished — already gone, so nothing is deleted and the run ends
+with a `skipped N vanished` count. Two shapes needed the branch and the directory reconciled: a
+worktree git
 reports as **detached** carries no branch name, so the plan indexes detached worktrees by
 their HEAD commit and adopts exactly one parked on the prunable branch's tip (issue #570),
 removing the directory before the branch; and a `git branch -D` refusal, the only authority
