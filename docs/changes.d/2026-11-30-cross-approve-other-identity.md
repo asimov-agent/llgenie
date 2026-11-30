@@ -1,0 +1,1 @@
+| 2026-11-30 | the auto-approve sweeper approves a concluded-green pull request as the other of andyholst and asimov-agent | [2026-11-30-cross-approve-other-identity.md](agent-wiki/2026-11-30-cross-approve-other-identity.md) | #3407 |
