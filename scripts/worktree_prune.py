@@ -38,6 +38,12 @@ test run leaves `root:root` files inside it, so the delete fails on `Permission 
 is reported as a **leftover** — its path, the reason, and the one command that clears it — the branch is
 deleted anyway, and the run exits 0. Where a container engine answers, `apply()` deletes the debris
 through it as root (the engine that created the files) and retries the removal once (issue #759).
+
+The inverse state is handled too: a worktree still REGISTERED in `git worktree list` whose directory
+has VANISHED is already removed. `plan()` reports it as a **skip** naming the path and touches nothing;
+`is_dirty()` never chdir's `git status` into a missing path. That is what used to raise
+`FileNotFoundError` and abort the owner's `CONFIRM=1` sweep at `make: *** Error 1` (issue #3334). The
+owner-only CONFIRM gate and the ahead-of-main protection are unchanged.
 """
 from __future__ import annotations
 
@@ -115,7 +121,7 @@ class Decision:
     """What the prune decided about one local branch, and why."""
 
     branch: str
-    action: str  # "prune" | "keep"
+    action: str  # "prune" | "keep" | "skip" (skip = a registered worktree whose directory has vanished, #3334)
     reason: str
     pr: int | None = None
     path: str | None = None
@@ -276,7 +282,15 @@ def is_ancestor(oid: str, base: str, cwd: str | None = None) -> bool:
 
 
 def is_dirty(path: str, cwd: str | None = None) -> bool:
-    """Does the worktree hold a change git would lose? Unknown counts as dirty (fail safe)."""
+    """Does the worktree hold a change git would lose? Unknown counts as dirty (fail safe).
+
+    A registered worktree whose directory has VANISHED has no uncommitted work to lose, and `git
+    status` cannot be chdir'd into a missing path — the `_git` subprocess seam raises
+    `FileNotFoundError`, which aborted the whole prune at `plan()` (issue #3334). Treat a missing
+    directory as clean; `plan()` reports the vanished entry as SKIPPED before `apply()` acts on it.
+    """
+    if not os.path.isdir(path):
+        return False
     result = _git(["status", "--porcelain"], cwd=path, check=False)
     if result.returncode != 0:
         return True
@@ -529,6 +543,19 @@ def plan(
                 candidates = detached_by_head.get(tip) or []
                 if len(candidates) == 1:
                     tree = candidates[0]
+        if tree is not None and not os.path.isdir(tree.path):
+            # A registered worktree whose directory has vanished is already removed: report and skip,
+            # never chdir into or remove its missing path (issue #3334). Every dangerous case was
+            # already filtered above — an open PR/issue or an ahead-of-base head is kept before we
+            # get here — so skipping touches only work whose head is safe to leave alone.
+            decisions.append(Decision(
+                branch,
+                "skip",
+                f"registered worktree {tree.path} has vanished; treated as already removed and skipped",
+                pr=number,
+                path=tree.path,
+            ))
+            continue
         if tree is not None and main_checkout is not None and tree.path == main_checkout:
             decisions.append(Decision(branch, "keep", "checked out in the repository's main checkout", pr=number))
             continue
@@ -629,6 +656,8 @@ def render(outcome: Outcome, *, dry: bool, base: str) -> list[str]:
         if decision.prunable:
             where = f" worktree={decision.path}" if decision.path else ""
             lines.append(f"{TAG} {'would prune' if dry else 'prune'} {decision.branch} — {decision.reason}{where}")
+        elif decision.action == "skip":
+            lines.append(f"{TAG} skip {decision.branch} — {decision.reason}")
         else:
             lines.append(f"{TAG} keep {decision.branch} — {decision.reason}")
     for leftover in outcome.leftovers:
@@ -639,10 +668,12 @@ def render(outcome: Outcome, *, dry: bool, base: str) -> list[str]:
         lines.append(f"{TAG} removed origin/{branch} — merged and names no live PR")
     verb = "would prune" if dry else "pruned"
     worktree_count = sum(1 for d in outcome.decisions if d.prunable and d.path)
+    skipped = sum(1 for d in outcome.decisions if d.action == "skip")
+    skipped_note = f"; skipped {skipped} vanished" if skipped else ""
     leftovers = "" if (dry or not outcome.leftovers) else f"; {len(outcome.leftovers)} leftover(s)"
     lines.append(
         f"{TAG} {verb} {len(outcome.removed_branches) if not dry else sum(1 for d in outcome.decisions if d.prunable)} "
-        f"branches, {worktree_count} worktrees{leftovers}; kept {len(outcome.kept)} "
+        f"branches, {worktree_count} worktrees{leftovers}{skipped_note}; kept {len(outcome.kept)} "
         f"(base {base})"
     )
     return lines

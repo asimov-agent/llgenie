@@ -1,0 +1,1 @@
+| 2026-11-29 | a registered worktree whose directory has vanished is reported as a skip (path named) and the `CONFIRM=1` sweep exits 0, with the CONFIRM gate and ahead-of-main protection unchanged | [2026-11-29-worktree-prune-vanished-3334.md](agent-wiki/2026-11-29-worktree-prune-vanished-3334.md) | #3334 |
