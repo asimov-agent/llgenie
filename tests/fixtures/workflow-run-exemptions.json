@@ -17,6 +17,9 @@
     "all-pipelines — weekly sweep of every dispatchable pipeline (awaits each run, reports every disabled one)": {
       "reason": "Its only failure mode is a red in a pipeline it just dispatched, and THAT pipeline's own completion is already routed to the run-failure-reactor by its own event — so watching the umbrella would double-file every red it reports. The umbrella's red is the report itself: the full table names the failing workflow, the disabled list, and the sha swept. Routing it again (a second issue per failed swept pipeline) would spend the issue-bot's 3-a-day budget re-filing what the failing workflow already filed. The failure mode this workflow prevents — silent disabled/red pipelines — is exactly the state no consumer could route, which is why the report is the control (issue #1102)."
     },
+    "acceptance-writeback-reeval — refresh one stale acceptance check-run after a write-back (#3337)": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed]. This workflow's red is already a published check-run at the cited head plus an always-on Report naming the gate rc and check id, so re-routing its own completion would file a SECOND issue about a re-evaluation whose verdict is already on the PR. The exemption is lifted when the owner re-allows auto-routing."
+    },
     "auto-merge": {
       "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },

@@ -1,0 +1,1 @@
+| 2026-11-29 | a verdict-gated acceptance write-back now has a narrow `issues.edited` consumer: marker-only probe at an exact open-PR head, unchanged `check-pr-acceptance` re-evaluated there, one check-run posted via the manual re-judge path; unticked/non-ancestor heads stay red | [note](agent-wiki/2026-11-29-acceptance-writeback-reeval-3337.md) | #3337 |

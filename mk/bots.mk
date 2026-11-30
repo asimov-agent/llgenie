@@ -105,6 +105,15 @@ issue-dedup-apply: ## Apply dedup.md: retire the COPY with a comment citing the 
 	@test -n "$(COPY)" || { echo "Usage: make issue-dedup-apply COPY=<n> [FILE=dedup.md] [REPO=<owner/repo>] [DRY=1]"; exit 1; }
 	python3 scripts/issue_dedup.py apply $(if $(FILE),$(FILE),dedup.md) --copy $(COPY) --repo $(GH_REPO) $(if $(DRY),--dry,)
 
+acceptance-writeback-reeval-probe: # (internal) narrow #3337 consumer — decide whether an `issues.edited` body carries a verdict-gated write-back marker citing an open PR at that exact head; incidental edits answer eligible=no and drive no CI
+	python3 scripts/acceptance_writeback_reeval.py probe --issue-body "$(ISSUE_BODY)" --issue "$(ISSUE)" --repo "$(REPO)"
+
+acceptance-writeback-reeval-verdict: # (internal) narrow #3337 consumer — re-run make check-pr-acceptance at the write-back head with the LIVE PR body and write one check-run payload (no push, no rebase, no full CI fan-out, no gate weakening)
+	python3 scripts/acceptance_writeback_reeval.py verdict --issue "$(ISSUE)" --pr "$(PR)" --head "$(HEAD_SHA)" --repo "$(REPO)" --pr-body "$(PR_BODY)" --base "$(PR_BASE)" --cwd "$(CURDIR)" --out "$(CHECK_RUN_OUT)" --run-id "$(RUN_ID)"
+
+acceptance-writeback-reeval-rejudge: # (internal) narrow #3337 consumer — re-run ONLY the failed guard/scope jobs at the cited head and dispatch the manual ci-verdict re-judge; a red gate never reaches this target
+	python3 scripts/acceptance_writeback_reeval.py rejudge --head "$(HEAD_SHA)" --repo "$(REPO)"
+
 issue-bot-dispatch: ## The issue-implementer's dispatcher: bounded cap (3/day) -> pick one labeled/ready issue -> claim -> write issue.md + branch (REPO= issue-bot.yml sets it; FORCE_ISSUE= pins a manual run: live vehicle skips green with one skip-reason line, no vehicle at the cap fails loud with one refusal-reason line; DRY=1 previews)
 	python3 scripts/issue_implementer.py dispatch --repo "$(GH_REPO)" $(if $(FORCE_ISSUE),--force-issue $(FORCE_ISSUE),) $(if $(DRY),--dry,) $(if $(TODAY),--today $(TODAY),)
 # The orchestrator tick's dispatch producer (issue #1125). It measures the two facts the tick
