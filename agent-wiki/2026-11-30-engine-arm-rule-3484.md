@@ -1,4 +1,4 @@
-# Engine HOST skill arm rule matches SOUL.md (#3484)
+# Engine HOST skill arm rule matches SOUL.md (#3484, #3486)
 
 ## Change
 

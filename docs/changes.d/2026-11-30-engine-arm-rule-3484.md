@@ -1,1 +1,1 @@
-| 2026-11-30 | Engine HOST skill now arms auto-merge on an own finished PR, and a restored "never arm auto-merge" clause reds the semantic gate (#3484) | [2026-11-30-engine-arm-rule-3484.md](agent-wiki/2026-11-30-engine-arm-rule-3484.md) | #3484 |
+| 2026-11-30 | Engine HOST skill now arms auto-merge on an own finished PR, and a restored "never arm auto-merge" clause reds the semantic gate (#3484, #3486) | [2026-11-30-engine-arm-rule-3484.md](agent-wiki/2026-11-30-engine-arm-rule-3484.md) | #3484 / #3486 |
