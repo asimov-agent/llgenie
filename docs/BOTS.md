@@ -368,6 +368,8 @@ ends non-success instead of reporting a fix.
 <!-- bots-targets:begin -->
 | target | what it does (the Makefile's `##` help line) |
 |---|---|
+| `make acceptance-head-flag` | Dry-run: classify proven shas in BODY against HEAD and re-tick a stale sha only when the recorded command exits with the recorded rc (issue #3374). APPLY=1 rewrites BODY. Does not commit, push, or edit a pull request. |
+| `make acceptance-head-flag-install` | Copy scripts/acceptance_head_flag.py onto the host script paths (issue #3374). Host-only. The copies are mirrors of the tree file. |
 | `make agent-fetch` | Fetch one URL with the masked Firecrawl key and write its text to OUT=path (URL= required; runs INSIDE the agent image) |
 | `make agent-jev-preflight` | Prove the JEV engine is active in the agent image; every bot workflow runs it with NERVE_REQUIRE=1, so a job whose engine is off does not start. NERVE_GATE_SKIP_PROVIDER=1 skips the live provider call; the report is REDACTED before it prints (issue #359) |
 | `make agent-profiles-report` | Print every host-agent profile with its SOUL.md size, its skills and its standing rules, then every finding (issue #791) |
@@ -683,6 +685,8 @@ make profile-drift                                                   # host-only
 make profile-drift-alarm                                             # the SCHEDULED caller: file ONE issue on drift (#928)
 make check-tick-prompt                                               # host-only: reds when the live tick's jobs.json prompt diverges from agents/llgenie-planner/prompts/ (#2159)
 make check-cron-drift                                                # host-only: reds when a live planner cron prompt (auto-approve-merge db0a3e1a3d7c, auto-rebase-resolve 71c5192ebdba) diverges from agents/llgenie-planner/prompts/ (#2359)
+make acceptance-head-flag BODY=<file> HEAD=<sha>                      # dry-run: re-tick a stale proven sha only when its command still exits with the recorded rc (#3374); APPLY=1 rewrites the file and does not commit or push
+make acceptance-head-flag-install                                     # host-only: copy scripts/acceptance_head_flag.py onto ~/.hermes/scripts and the planner scripts dir (#3374)
 make check-ci-discipline                                             # CI (ci-unit): the schedule allow-list (both directions), the tests-only main pipeline, the Hermes agent-lane allow-list, and the durable AGENTS.md CI-discipline section are intact (#2701)
 make check-gh-json-fields                                            # CI (ci-unit): every `gh … --json` field name in scripts/ and the workflow shell lanes resolves against the allowlists captured live from the real CLI (#515)
 make ci-discipline-report                                            # what the discipline gate reads: every scheduled lane + its allow-list entry, every agent-lane user, the findings (never reds) (#2701)
@@ -691,6 +695,8 @@ make tester-fold-live PROFILE=llgenie-tester                         # host-only
 make skill-parity                                                     # host-only, READ-ONLY: report live↔tree skill drift (#1924)
 make check-skill-code-parity                                          # CI (ci-unit): every skill reference cites a real, suite-ran test and repo-owned symbol
 ```
+
+`make acceptance-head-flag` rewrites a stale `(proven: …)` sha in a local body file only when that command exits with the recorded rc (issue #3374). `make acceptance-head-flag-install` copies `scripts/acceptance_head_flag.py` onto the host script paths. Neither target commits, pushes, or edits a pull request.
 
 `make sync-agent-profile` (`scripts/agent_profile_sync.py`, stdlib only) writes each file the tree
 carries into the profile's home and **reads every one back**, the write-then-verify shape

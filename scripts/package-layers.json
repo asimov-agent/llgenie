@@ -141,6 +141,7 @@
       "test_clean"
     ],
     "Bots and automation": [
+      "acceptance_head_flag",
       "acceptance_writeback",
       "acceptance_writeback_reeval",
       "agent_image_profiles_check",

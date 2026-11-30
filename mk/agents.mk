@@ -44,6 +44,17 @@ profile-drift-alarm: ## The SCHEDULED caller for #928: run on a host with live p
 check-cron-drift: ## Fail when a live planner cron prompt (auto-approve-merge db0a3e1a3d7c, auto-rebase-resolve 71c5192ebdba) diverges from its versioned copy under agents/llgenie-planner/prompts/ (issue #2359) — host-only: a CI runner has no live jobs.json; exit 0 all identical, 1 any drift, 2 a read/missing failure (LIVE=; ROOT=), HOST-ONLY
 	@python3 scripts/check_cron_drift.py $(if $(LIVE),--live "$(LIVE)",) $(if $(ROOT),--root "$(ROOT)",)
 
+acceptance-head-flag: ## Dry-run: classify proven shas in BODY against HEAD and re-tick a stale sha only when the recorded command exits with the recorded rc (issue #3374). APPLY=1 rewrites BODY. Does not commit, push, or edit a pull request.
+	@python3 scripts/acceptance_head_flag.py $(if $(filter 1,$(APPLY)),--apply,) --body "$(BODY)" --head "$(HEAD)" $(if $(REPO),--repo "$(REPO)",)
+
+acceptance-head-flag-install: ## Copy scripts/acceptance_head_flag.py onto the host script paths (issue #3374). Host-only. The copies are mirrors of the tree file.
+	@for d in $(HOME)/.hermes/scripts $(HOME)/.hermes/profiles/llgenie-planner/scripts; do \
+	  mkdir -p "$$d"; \
+	  cp scripts/acceptance_head_flag.py "$$d/acceptance_head_flag.py"; chmod +x "$$d/acceptance_head_flag.py"; \
+	  echo "installed $$d/acceptance_head_flag.py"; \
+	done
+	@sha256sum scripts/acceptance_head_flag.py $(HOME)/.hermes/scripts/acceptance_head_flag.py $(HOME)/.hermes/profiles/llgenie-planner/scripts/acceptance_head_flag.py | awk '{print $$1}' | sort | uniq -c
+
 verify-lane-contract: ## Verify each live llgenie lane's SOUL commits to the behavioural contract (report line, never-merge, bookend, versioned-edit, own duty, communication + materialised skills) — host-only: a CI runner has no live ~/.hermes profiles; prints `N/13 lanes pass` and names FAIL lanes + the missing element (issue #2260)
 	@python3 scripts/verify_lane_contract.py
 

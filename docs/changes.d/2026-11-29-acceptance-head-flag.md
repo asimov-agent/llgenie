@@ -1,0 +1,1 @@
+| 2026-11-29 | A stale acceptance proof is re-ticked onto the head where its command still passes, and make acceptance-head-flag-install copies that helper onto the host | [2026-11-29-acceptance-head-flag.md](agent-wiki/2026-11-29-acceptance-head-flag.md) | #3374 |
