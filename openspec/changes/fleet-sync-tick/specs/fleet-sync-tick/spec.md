@@ -48,7 +48,7 @@ The tick MUST invoke `scripts/agent_profile_sync.py` without `--force`. A refusa
 
 ### Requirement: the host script is the repo file
 
-The tick MUST copy `scripts/fleet_sync_tick.py` onto the host script paths from the refreshed clone when that file is on the clone. Until the clone has it, the tick MUST copy the blob `origin/ci/fleet-sync-tick:scripts/fleet_sync_tick.py` when that fetch succeeds. A dirty worktree edit of the script MUST NOT be the source. The clone checkout MUST stay on its current branch.
+The tick MUST copy `scripts/fleet_sync_tick.py` onto the host script paths from the refreshed clone when that file is on the clone. Until the clone has it, the tick MUST fetch the fallback branch `ci/fleet-sync-tick` from the remote resolved by `canonical_remote(clone)` — the remote whose fetch URL contains `asimov-agent/llgenie`, whatever name the clone gives it — and copy that remote's blob when the fetch succeeds. The source label MUST be `f"{remote}/{branch}"`, naming the resolved remote rather than a literal `origin`. A fork named `origin` MUST NOT supply the installed bytes. A dirty worktree edit of the script MUST NOT be the source. The clone checkout MUST stay on its current branch.
 
 #### Scenario: main has the file
 
@@ -56,8 +56,14 @@ The tick MUST copy `scripts/fleet_sync_tick.py` onto the host script paths from 
 - **When** the tick installs the host copies
 - **Then** those copies match the clone file byte for byte
 
-#### Scenario: only the branch has the file
+#### Scenario: only the branch has the file and origin is canonical
 
-- **Given** the clone's tree has no `scripts/fleet_sync_tick.py` and `origin/ci/fleet-sync-tick` has one
+- **Given** the clone's tree has no `scripts/fleet_sync_tick.py`, the clone names the canonical remote `origin`, and the branch `ci/fleet-sync-tick` on that remote has the file
 - **When** the tick installs the host copies
-- **Then** those copies match that branch blob and the clone stays on `main`
+- **Then** those copies match that branch blob, the printed source label names the resolved remote (`origin`) and the branch, and the clone stays on `main`
+
+#### Scenario: a fork named origin cannot supply the fallback bytes
+
+- **Given** a clone whose `origin` fetch URL is a fork and whose `upstream` fetch URL contains `asimov-agent/llgenie`, with both remotes carrying `ci/fleet-sync-tick` holding different bytes and the clone's tree holding no `scripts/fleet_sync_tick.py`
+- **When** the tick installs the host copies
+- **Then** the installed bytes are the canonical `upstream` branch blob and never the fork blob, and the printed source label names `upstream` and `ci/fleet-sync-tick`
