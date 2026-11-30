@@ -50,8 +50,11 @@ def _fake_gh(tmp_path: Path, opts: dict | None = None):
     #: PRs whose `pr view --json comments` read fails hard (a real crash, not a no-checks answer).
     (tmp_path / "failcomments.json").write_text(json.dumps(opts.get("fail_comments_by_pr", [])))
     #: Per-PR staleness as the GitHub `compare` endpoint answers it (issue #2071): a map of
-    #: headRefName -> {"behind": bool}. A branch missing from the map answers "fresh".
+    #: headRefName -> {"behind": bool, "behind_by": int}. A branch missing from the map answers
+    #: "fresh". `behind_by` is the #3316 read-time column (default 3 for legacy fixtures).
     (tmp_path / "compare.json").write_text(json.dumps(opts.get("behind_by_branch", {})))
+    #: headRefOid -> check-run statuses at the LIVE head (#3316): a missing head has no runs.
+    (tmp_path / "runs.json").write_text(json.dumps(opts.get("runs_by_head", {})))
     #: headRefName values whose `compare` read must fail (a crashed read, issue #801).
     (tmp_path / "failcompare.json").write_text(json.dumps(opts.get("fail_compare_for", [])))
     gh = tmp_path / "gh"
@@ -122,19 +125,38 @@ elif args[:1] == ["api"]:
     # The payload carries the three fields the shared definition reads: merge_base_commit.sha,
     # base_commit.sha and behind_by. "behind" means merge_base != base tip.
     spec = args[1] if len(args) > 1 else ""
+    if "/check-runs" in spec:
+        # #3316: live check-runs at the LIVE head sha. Only non-completed statuses defer.
+        rf = here / "runs.json"
+        runs = json.loads(rf.read_text()) if rf.exists() else {{}}
+        sha = spec.split("/commits/")[-1].split("/")[0]
+        states = runs.get(sha, [])
+        print(json.dumps({{"total_count": len(states),
+                          "check_runs": [{{"status": s}} for s in states]}}))
+        sys.exit(0)
     head = spec.rsplit("...", 1)[-1] if "..." in spec else ""
+    raw_head = head
+    if len(head) == 40 and all(c in "0123456789abcdef" for c in head):
+        # A fork's head is compared by immutable SHA in the read-only #3316 scan: resolve it
+        # to the fixture's branch so the same compare fixture answers for either form.
+        prows = json.loads((here / "prs.json").read_text()) if (here / "prs.json").exists() else {{}}
+        match = next((p for p in prows if p.get("headRefOid") == head), None)
+        if match:
+            head = match.get("headRefName", head)
     broke = here / "failcompare.json"
-    if broke.exists() and head in json.loads(broke.read_text()):
+    if broke.exists() and raw_head in json.loads(broke.read_text()):
         sys.stderr.write("gh: Not Found (HTTP 404)\\\\n")
         sys.exit(1)
     cf = here / "compare.json"
     by_branch = json.loads(cf.read_text()) if cf.exists() else {{}}
-    behind = bool((by_branch.get(head) or {{}}).get("behind", False))
+    row = by_branch.get(head) or {{}}
+    behind = bool(row.get("behind", False))
+    behind_by = int(row.get("behind_by", 3 if behind else 0))
     tip = "a" * 40
     # A behind branch's merge-base is an OLDER commit; a fresh one's IS the tip.
     mb = ("0" * 40) if behind else tip
     print(json.dumps({{"merge_base_commit": {{"sha": mb}}, "base_commit": {{"sha": tip}},
-                       "behind_by": 3 if behind else 0, "ahead_by": 1, "status": "ahead"}}))
+                       "behind_by": behind_by, "ahead_by": 1, "status": "ahead"}}))
 else:
     print("")
 ''')
@@ -146,6 +168,8 @@ def _pr(num, state="BEHIND", *, draft=False, head="andyholst", repo=None, base="
         created="2026-10-01T00:00:00Z", title=None, mergeable=None):
     return {"number": num, "title": title or f"PR {num}", "isDraft": draft,
             "mergeStateStatus": state, "mergeable": mergeable, "headRefName": f"feat/{num}",
+            # The LIVE head sha (#3316): a brief written at an older sha must never be reported.
+            "headRefOid": f"{num:040d}",
             "headRepositoryOwner": {"login": head}, "createdAt": created, "baseRefName": base}
 
 
@@ -1802,3 +1826,122 @@ def test_the_pr_becomes_eligible_again_after_the_verdict_is_done(tmp_path, monke
     assert res["action"] == "rebase" and res["pr"] == 3272, res
     assert res["verdict_deferred"] == {} and res["deferred"] == [], res
 
+# ------------------------------------------------------------------------------------- #3316
+#: The workflow invokes the sweep with `OWN_FORK=andyholst` (rebase-bot.yml); the fixtures below
+#: use that fork head so the fork case (#3285) is exercised exactly as production reads it.
+STALE_SWEEP_BASE = ["--repo", f"{OWNER}/{NAME}", "--today", "2026-11-29",
+                    "--own-fork", "andyholst", "--unknown-attempts", "1", "--unknown-delay", "0"]
+
+
+def _stale_gh(tmp_path, *, behind_by=9, comments=None, runs=None):
+    pr = _pr(3296, "BLOCKED", mergeable="MERGEABLE")
+    return _fake_gh(tmp_path, {"prs": [pr],
+                               "behind_by_branch": {"feat/3296": {"behind": behind_by > 0,
+                                                                   "behind_by": behind_by}},
+                               "comments_by_pr": comments or {},
+                               "runs_by_head": runs or {},
+                               "nochecks": [3296]}), pr
+
+
+def test_stale_behind_readout_carries_read_time_fields_and_a_named_next_owner(tmp_path, capsys):
+    """One line, measured at read time: live head, behind-by, status, main sha, next owner/event."""
+    (gh, _log), pr = _stale_gh(tmp_path)
+    rb.main(["--gh", str(gh), *STALE_SWEEP_BASE])
+    lines = [l for l in capsys.readouterr().out.splitlines()
+             if l.startswith("deferred=stale-behind ")]
+    assert len(lines) == 1
+    fields = dict(part.split("=", 1) for part in lines[0].split()[2:] if "=" in part)
+    # The head is the LIVE headRefOid from the PR row, never a sha copied from a stale brief.
+    assert fields["head"] == pr["headRefOid"]
+    assert fields["behind"] == "9"
+    assert fields["mergeStateStatus"] == "BLOCKED"   # GraphQL state, not the decision's BEHIND
+    assert fields["main"] == "a" * 40                # compare's live base_commit.sha
+    assert fields["live-runs"] == "0"
+    assert fields["state"] == "OPEN"
+    assert fields["head-repo"] == "andyholst"       # fork case is explicit, never a push target
+    assert fields["next-owner"] == rb.STALE_NEXT_OWNER
+    assert fields["next-event"] == rb.STALE_NEXT_EVENT
+    assert fields["at"].endswith("Z")
+
+
+def test_fresh_pr_is_not_a_stale_behind_deferral(tmp_path, capsys):
+    """Negative control 1: behind_by=0 produces no readout even when the PR is BLOCKED."""
+    (gh, _log), _pr_row = _stale_gh(tmp_path, behind_by=0)
+    rb.main(["--gh", str(gh), *STALE_SWEEP_BASE])
+    assert "deferred=stale-behind" not in capsys.readouterr().out
+
+
+def test_live_bot_claim_suppresses_the_stale_behind_deferral(tmp_path, capsys):
+    """Negative control 2: a PR with a live bot-claim is owned, not stale-unowned."""
+    claim = _claim(bot="llgenie-issse-implementer", work="fix")
+    (gh, _log), _pr_row = _stale_gh(tmp_path, comments={"3296": [claim]})
+    rb.main(["--gh", str(gh), *STALE_SWEEP_BASE])
+    assert "deferred=stale-behind" not in capsys.readouterr().out
+
+
+def test_active_landing_task_suppresses_the_stale_behind_deferral(tmp_path, capsys):
+    """Negative control 3: a MERGEABLE PR with an active landing task is owned by that task."""
+    (gh, _log), _pr_row = _stale_gh(tmp_path)
+    rb.main(["--gh", str(gh), *STALE_SWEEP_BASE, "--landing-prs", "3296"])
+    assert "deferred=stale-behind" not in capsys.readouterr().out
+
+
+def test_a_live_check_run_at_the_head_suppresses_the_stale_behind_deferral(tmp_path, capsys):
+    """A head being decided by CI is not an unowned head: re-measure after it concludes."""
+    pr = _pr(3296, "BLOCKED", mergeable="MERGEABLE")
+    (gh, _log), _row = _stale_gh(tmp_path, runs={pr["headRefOid"]: ["in_progress", "completed"]})
+    rb.main(["--gh", str(gh), *STALE_SWEEP_BASE])
+    assert "deferred=stale-behind" not in capsys.readouterr().out
+
+
+def test_the_readout_never_feeds_the_rebase_decision(tmp_path):
+    """#1015: the sweep's rebase pick is unchanged by the readout; ownership still gates."""
+    owned = tmp_path / "owned"
+    owned.mkdir()
+    (without_gh, _), _pr_row = _stale_gh(tmp_path)
+    (with_claim_gh, _), _ = _stale_gh(owned, comments={"3296": [
+        _claim(bot="llgenie-issse-implementer", work="fix")]})
+    a = rb.sweep(str(without_gh), f"{OWNER}/{NAME}", today="2026-11-29", own_fork="andyholst")
+    b = rb.sweep(str(with_claim_gh), f"{OWNER}/{NAME}", today="2026-11-29", own_fork="andyholst")
+    # The stale line is a MEASUREMENT: it is emitted even for the PR this run picks, and the
+    # decision is still made by the old ownership/outcome path — never by the readout.
+    assert (a["action"], a["pr"]) == ("rebase", 3296)
+    assert len(a["deferred_stale"]) == 1
+    assert "deferred_stale" in b
+
+
+def test_fork_head_is_reported_by_immutable_sha_when_its_branch_is_not_in_the_base(tmp_path, capsys):
+    """#3285: a fork branch 404s in the base repo; its head SHA still measures and reports."""
+    gh, _log = _fake_gh(tmp_path, {"prs": [_pr(3285, "BLOCKED", mergeable="MERGEABLE",
+                                             head="andyholst")],
+                                   "behind_by_branch": {"feat/3285": {"behind": True,
+                                                                       "behind_by": 15}},
+                                   "fail_compare_for": ["feat/3285"],
+                                   "comments_by_pr": {}, "runs_by_head": {}, "nochecks": [3285]})
+    rb.main(["--gh", str(gh), *STALE_SWEEP_BASE])
+    lines = [l for l in capsys.readouterr().out.splitlines()
+             if l.startswith("deferred=stale-behind ")]
+    assert len(lines) == 1
+    fields = dict(part.split("=", 1) for part in lines[0].split()[2:] if "=" in part)
+    assert fields["head"] == f"{3285:040d}" and fields["head-repo"] == "andyholst"
+    assert fields["behind"] == "15"
+
+
+def test_readout_covers_prs_after_the_one_the_decision_picks(tmp_path, capsys):
+    """The decision returns at its pick; the readout must still see every later stale PR."""
+    older = _pr(3296, "BLOCKED", mergeable="MERGEABLE", created="2026-10-01T00:00:00Z")
+    newer = _pr(3281, "BLOCKED", mergeable="MERGEABLE", created="2026-10-02T00:00:00Z")
+    gh, _log = _fake_gh(tmp_path, {"prs": [newer, older],
+                                   "behind_by_branch": {"feat/3296": {"behind": True,
+                                                                       "behind_by": 9},
+                                                        "feat/3281": {"behind": True,
+                                                                      "behind_by": 11}},
+                                   "comments_by_pr": {}, "runs_by_head": {},
+                                   "nochecks": [3296, 3281]})
+    rb.main(["--gh", str(gh), *STALE_SWEEP_BASE])
+    out = capsys.readouterr().out
+    # Sorting by createdAt makes #3296 the pick; #3281 is NEVER reached by the decision loop,
+    # yet both must appear in the persisted readout — one line per qualifying PR.
+    assert "action=rebase" in out and "pr=3296" in out
+    assert len([l for l in out.splitlines() if l.startswith("deferred=stale-behind ")]) == 2
+    assert "#3281" in out and "#3296" in out

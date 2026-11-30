@@ -23,7 +23,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from proc import run_ok  # noqa: E402  the ONE subprocess policy seam (issue #797)
 
-FIRST_LINE = "[rebase-sweep {stamp}] dispatched={dispatched} rebased={rebased} deferred={deferred}"
+FIRST_LINE = ("[rebase-sweep {stamp}] dispatched={dispatched} rebased={rebased} "
+              "deferred={deferred} stale-behind={stale}")
+
+
+def stale_count(lines: list[str]) -> int:
+    """How many handed-over lines are self-contained stale-behind deferrals (#3316)."""
+    return sum(1 for line in lines if line.startswith("deferred=stale-behind "))
 
 
 def _gh(gh: str, args: list[str]) -> str:
@@ -38,10 +44,13 @@ def _gh(gh: str, args: list[str]) -> str:
 def summary(dispatched: int, rebased: int, lines: list[str]) -> list[str]:
     """Assemble the record body. Every line the lane hands over IS a deferral to the next run:
     the sweep's `deferred=#<n>` PRs and the picks that failed, so the deferred count is the
-    number of (deduped) lines. `dispatched = rebased + failed` is checked in main()."""
+    number of (deduped) lines. `dispatched = rebased + failed` is checked in main(). The first
+    line also carries the stale-behind count, so a reader sees how many PRs were deferred WITH a
+    named next owner/event rather than merely counted.
+    """
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     first = FIRST_LINE.format(stamp=stamp, dispatched=dispatched, rebased=rebased,
-                              deferred=len(lines))
+                              deferred=len(lines), stale=stale_count(lines))
     return [first, *lines]
 
 
