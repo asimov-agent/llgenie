@@ -122,7 +122,8 @@ def test_gate_exits_2_when_live_job_missing(tmp_path):
 
 def test_gate_reds_when_a_sweeper_is_paused(tmp_path):
     prompts = {"llgenie-auto-approve-merge.md": "## approve\nrun the merge recheck\n",
-               "llgenie-auto-rebase-resolve.md": "## rebase\nmeasure behind, dispatch conflicts\n"}
+               "llgenie-auto-rebase-resolve.md": "## rebase\nmeasure behind, dispatch conflicts\n",
+               "llgenie-fleet-sync-tick.md": "## sync\nfast-forward a clean worktree\n"}
     root = _mkroot(tmp_path, prompts)
     lf = tmp_path / "jobs.json"
     live = _live_file(prompts)
