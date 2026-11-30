@@ -172,6 +172,12 @@ DRAFT_STUB = re.compile(r"\b(?:PLACEHOLDER|HEADSHA|MAINSHA)\b")
 #: `success`. Measured roster: 11 ticks on closed issues cited 4 runs that ended failure/cancelled —
 #: the old rule accepted a run token without ever asking how the run ended.
 RED_CONCLUSIONS = frozenset({"failure", "cancelled", "timed_out", "startup_failure", "startup_error"})
+#: A `head=<sha>` / `live_head=<sha>` token is a LABEL, not a measurement. For a run-cited tick the
+#: proof head is the cited run's own `head_sha`, optionally backed by an explicit measured-at
+#: clause; a label pasted after a rebase cannot carry an old proof across it (#3357/#3359).
+LABELLED_HEAD = re.compile(r"\b(?:live_)?head\s*=\s*([0-9a-f]{7,40})\b", re.IGNORECASE)
+RUN_MEASURED_AT = re.compile(
+    r"\b(?:re-)?measured\s+at\s+(?:head\s+)?([0-9a-f]{7,40})\b", re.IGNORECASE)
 
 
 def live_run_state(gh: str, repo: str, run_id: int,
@@ -618,7 +624,13 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
             cited = cited_run_ids(ref)  # canonical AND prose spellings (#3253)
             if cited and run_lookup is not None:
                 run_ids = {str(r) for r in cited}
-                named = {mm.group(1) for mm in GIT_SHA.finditer(ref) if mm.group(1) not in run_ids}
+                # #3357/#3359: labels are not measurements. A `head=<sha>` / `live_head=<sha>`
+                # token pasted into the marker after a rebase must not stand in for the run's
+                # actual head; only a measured-at clause can name another proof head.
+                labels = {m.group(1).lower() for m in LABELLED_HEAD.finditer(ref)}
+                named = {mm.group(1).lower() for mm in GIT_SHA.finditer(ref)
+                         if mm.group(1) not in run_ids and mm.group(1).lower() not in labels}
+                measured_at = {m.group(1).lower() for m in RUN_MEASURED_AT.finditer(ref)}
                 reds: list[tuple[int, str, str]] = []
                 unreadable: list[int] = []
                 unfinished: list[tuple[int, str]] = []
@@ -688,21 +700,22 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
                     })
                     continue
                 if green_heads:
-                    if rev_sha and not _proven_head_current(named, rev_sha, is_ancestor) \
-                            and not _proven_head_current(green_heads, rev_sha, is_ancestor):
-                        stale = sorted(green_heads | named)
+                    proof_heads = set(green_heads) | named | measured_at
+                    if rev_sha and proof_heads and not _proven_head_current(
+                            proof_heads, rev_sha, is_ancestor):
+                        stale = sorted(proof_heads)
                         out.append({
                             "key": "tick-stale-head-unflagged",
                             "blocking": True,
                             "title": "ci: a ticked criterion's proof belongs to a head other than the current one and does not flag the live head",
                             "evidence": (
                                 f"acceptance item {pos} (\u201c{text[:80]}\u201d) is `- [x]`, and its "
-                                f"`(proven: …)` pins the proof to "
-                                f"{', '.join(h[:12] for h in stale[:4]) or 'the cited green runs'} — "
-                                f"none of the named shas equals the current head {rev_sha[:12]} "
-                                f"or an ancestor of it (#2288/#3108). A proof measured at an unrelated "
-                                f"head does not survive a push: re-measure at {rev_sha[:12]}, or record "
-                                f"the live head alongside the old one inside the marker."
+                                f"`(proven: …)` cites a green run measured at "
+                                f"{', '.join(h[:12] for h in stale[:4]) or 'an unrelated head'} — "
+                                f"none of the proof heads equals the current head {rev_sha[:12]} "
+                                f"or an ancestor of it (#2288/#3108/#3359). Re-measure at "
+                                f"{rev_sha[:12]}; an appended `head=`/`live_head=` label is not "
+                                f"a measurement."
                             ),
                             "where": f"#{issue}",
                         })
