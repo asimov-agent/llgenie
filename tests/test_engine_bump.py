@@ -601,7 +601,7 @@ def test_final_generation_gate_verifies_before_it_regenerates(tmp_path, monkeypa
 
 def test_final_generation_gate_regenerates_once_when_the_manifest_lags(tmp_path, monkeypatch):
     """A bump whose last writes left containers/engines/binaries.json behind the
-    skill (the #3065 shape: probe read 0.40.16 from a 0.40.17 image) is caught
+    skill (the #3065 shape: probe read 0.40.16 from a 0.40.19 image) is caught
     by the gate, re-regenerated once, and the fix is reported (issue #3065)."""
 
     seen = []
