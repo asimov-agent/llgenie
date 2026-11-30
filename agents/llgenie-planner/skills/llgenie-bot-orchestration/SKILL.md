@@ -25,13 +25,21 @@ commands live in `references/auto-merge-approve-and-handle-throttle.md`. Before 
 
 **A procedure you author must be executable by the runner that will read it — and a green you did not cause is not a green.** A cron turn carries no agent tool surface (no `hindsight_recall`, no `message_agent`), so a step written as "call tool X" silently degrades into whatever substitute the model reaches for, defaults and all: a recall step ran a CLI that defaulted to port 8888, nothing listened, and the pass reported a healthy daemon as down on every run. Give every tool-dependent step a shell fallback with the host, port and path **pinned from the config that owns them**, plus a probe that separates "service down" from "command wrong" (`curl /health` succeeding while the call fails means the caller is wrong), and forbid the false negative in the step's own text. The same discipline applies to your own reporting: asserting the *absence* of text is not measuring a behaviour — pick a metric false before the work and true after it, and check the before state first, or a no-op reads as a delivered fix. Full rules in `references/orchestrator-tick-contract.md`.
 
-**Red PRs outrank the backlog, and an idle lane is a defect while one is unowned.** Measure every open PR's
-`baseRefOid` against the freshly-fetched tip *before* reading the issue backlog, and put every lane showing
-0 running tasks onto a specific red PR and a specific failing check — with the failing check's OWN log line
-quoted, never a status label. Dispatch onto a new issue only when no red PR lacks an owner, and correct a lane
-parked on backlog while an unowned red PR sits in its own domain in the same pass. A stale base is **one
-board-wide sweep against the sha fetched in this turn**, never N tasks and never a sha quoted in an older
-task title. The full ordered procedure is `references/orchestrator-tick-contract.md`.
+**Red PRs outrank the backlog, and an idle lane is a defect while a concluded red is unowned.** Measure every open PR's
+`baseRefOid` against the freshly-fetched tip *before* reading the issue backlog. A lane under 10 running cards
+takes the next unowned concluded red in its domain: one card per pull request, with that check's OWN log line
+quoted, never a status label. Zero running tasks is not the only gap. One running card does not finish the lane.
+`QUEUED` or `IN_PROGRESS` is not a failure. `check-pr-acceptance`, `check-pr-acceptance-body`, and
+`check-pr-commit-checkboxes` failing at that head are per-PR. Dispatch the owning lane onto that pull request
+(acceptance write-back goes to `llgenie-pr-reviever`; a unit or checkbox failure on the branch goes to the lane
+that owns the change). The lane fixes that same branch and pushes again. The planner does not tick a box and
+does not push `main`. Collapse to ONE tracker only when the log shows one shared gate that makes every per-PR
+edit fail the same way. Measured 2026-11-08: all open PRs redded `ci-verdict` because `ci-scope` published no
+scope decision. An unticked acceptance box or a unit failure on that branch is not that case. Dispatch onto a
+new issue only when no concluded red lacks an owner, and correct a lane parked on backlog while an unowned
+concluded red sits in its domain. A stale base is **one board-wide sweep against the sha fetched in this
+turn**, never N tasks and never a sha quoted in an older task title. The full ordered procedure is
+`references/orchestrator-tick-contract.md`.
 
 > Pointers: `references/board-work-cadence.md`, `references/merged-pr-stale-rebase-loop.md`, `references/merged-over-red-gate.md`, `references/actions-run-attempt-reconciliation.md`, `references/verifying-lane-claims.md`+`references/false-green-claim-check.md`+`references/red-signal-triage.md`, `references/board-binding-assignees-field.md`, `references/protected-instruction-write-approval.md`, `references/ci-gate-vs-live-pipeline.md`+`references/ceiling-config-verdict-vs-defect.md`, `references/pr-closing-gate.md`, `references/pr-body-hygiene.md`, `references/pr-head-location-and-base-gates.md`, `references/domain-ownership-dispatch.md` (mechanical-hygiene vs domain-verification split for automation batches; AND a "bump" workflow bumps existing items only — new-item discovery is `registry-sync` + gap-spawn + scaffold, owned by the specialist lane, never the bump workflow), `references/engine-domain-ownership.md` (the engine ROUTING table: a spawned gap issue carrying `component:engine` dispatches to `llgenie-engine-improver`; engine-bump gate-SCRIPT defects stay with the pipelines maintainer — #2270), `references/incident-closure-and-board-mutation.md`, `references/actions-job-log-reading-midrun.md`, `references/second-gate-stale-base-and-stuck-run.md`, `references/pipeline-verify-matrix.md`, `references/settled-run-void-vehicle.md`, `references/byte-identity-verification.md`, `references/auto-merge-approve-and-handle-throttle.md`, `references/orchestrator-tick-contract.md` (the tick is the fleet's only scheduler: probe a disabled tick / overdue `next_run` FIRST, the ordered pass, the failure-class table, stale-base treadmill), `references/host-lane-precedence-over-ci.md` (host lanes first; red CI is evidence, never a repair target), `references/lane-gap-audit.md` (silent no-ops, unrunnable output, un-retryable aborts), `references/pass-contract-and-sweep.md` (12+12 sweep, triggering is the act of the pass, loop-escape, empty-queue audit, propagation hub), `references/change-note-gate.md`, `references/change-proposal-task-gates.md`, `references/nerve-guard-ghost-loop.md`, `references/measurement-hygiene.md`, `references/never-pushed-lane-audit.md`, `references/concurrent-red-classification.md` (before dispatching a second vehicle, `comm -12` the open PRs' file
 sets — an all-`agents/*/SOUL.md` rule mirror collides with every open per-profile SOUL change; post a land order,
@@ -264,6 +272,10 @@ dispatch while a `bot-claim:` TTL is live.
   behind the worker cap and re-derive the same diagnosis N times. Such PRs legitimately carry **no linked issue**
   (`closesIssues: []`, empty label set) because the generator's umbrella issue is the tracker: an empty close target
   is not orphan work, and inventing a `closes #` for it is a fabricated link, not a fix.
+  This batch rule is for that generator class only. It does not cover `check-pr-acceptance`,
+  `check-pr-acceptance-body`, or `check-pr-commit-checkboxes`. Those fail per pull request. Dispatch one card
+  per open pull request, up to 10 on the owning lane. Same step name on thirty pull requests is thirty cards,
+  not one trail.
 
 - **When `message_agent` is not in the toolset (every cron pass), the host-bot channel is the kanban board**:
   `hermes kanban boards set-default-workdir default <repo>` once (a `worktree` task without it auto-blocks after
@@ -596,10 +608,13 @@ read as "logs unavailable" and get reported as an API limitation. `gh run view <
 the same direction: it refuses while the **run** is in flight even when the **job** has completed, so a finished
 failure looks unreadable. Get the job id from `gh api .../runs/<id>/jobs` and read that job's log directly.
 
-Why it matters at dispatch level: the log names the failing test, so **a board of red PRs can be one shared cause** —
-six stale assertions inherited from a merged change look like six independent lane bugs until one log read shows the
-same six names on every PR. When several PRs are red, read one log before briefing a single lane, and check whether the
-same failure reproduces on the default branch: a failure that exists there belongs to no PR and is fixed once.
+Why it matters at dispatch level: the log names the failing test, so **a board of red PRs can be one shared cause
+when the same assertion fails on the default branch**. Six stale assertions inherited from a merged change look like
+six independent lane bugs until one log read shows the same six names on every PR and on the default branch. A failure
+that exists on the default branch belongs to no PR and is fixed once. A failure that exists only on that pull request's
+head is that pull request's work: dispatch it, then the next one, while the lane is under 10. Do not stop after the
+first card because the check name matches. Read one log to classify. Do not brief one lane for the whole board unless
+the log shows the shared-gate case (`ci-scope` published no scope decision).
 
 **A log is evidence about the ref it ran on — name the branch, not just the sha.** A failing job read from
 `fix/whatever` says nothing about `main` until you check the tree the job ran against:

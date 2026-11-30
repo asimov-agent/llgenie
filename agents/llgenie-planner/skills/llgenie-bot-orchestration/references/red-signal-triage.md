@@ -354,6 +354,9 @@ of pre-existing. Say it explicitly — "this red is pre-existing at `<old-head>`
 introduced no regression" — so the lane does not burn a third rebase. The only two remedies are: prove the
 criterion and tick it via `acceptance_writeback` (reviewer-gated, #1644), or move it under `## Not covered`
 with a linked work item. A rebase is never the fix for an acceptance red.
+Each unticked acceptance box is that pull request's write-back. The reviewer may hold up to 10 such cards
+(`kanban.max_in_progress_per_profile`). One write-back card does not cover the other open pull requests.
+The planner does not tick the box.
 
 ## A `workflow_dispatch`-only workflow's reds are STALE until re-dispatched at the post-fix sha
 
@@ -499,9 +502,12 @@ gh api "repos/<o>/<r>/commits/$sha/check-runs?per_page=100" \
 
 Then pull each failing job's failing STEP (`--jq '.steps[]|select(.conclusion=="failure")|.name'`) — the step
 name, not the check name, assigns the bucket. A `ci-verdict` row is downstream of whatever actually broke; a
-`scope`+`guard` pair failing the SAME real step is ONE defect (see `pr-closing-gate.md` for the
+`scope`+`guard` pair failing the SAME real step is ONE defect on that one pull request (see `pr-closing-gate.md` for the
 `check-pr-acceptance` / `check-pr-closing` remedies), while `scope`+`guard` failing on *different* steps, or
-beside a null-conclusion row, is the cascade or mid-flight case. Never report two causes when one step name
+beside a null-conclusion row, is the cascade or mid-flight case. An unticked acceptance box or a unit failure
+on a different pull request's branch is per-PR, not that collapse. The board-wide collapse is the measured
+2026-11-08 case: every open pull request redded `ci-verdict` because `ci-scope` published no scope decision.
+Same step name on thirty heads, each with its own unticked box, is thirty cards. Never report two causes when one step name
 covers both rows, and never let a deferral's single cited reason stand in for the rollup.
 
 GraphQL `AutoMergeRequest` has **no** `commitHead` field — requesting it returns `undefinedField`.
@@ -689,8 +695,11 @@ done
 If the heads are uniformly stale while `mergeStateStatus` is uniformly `BLOCKED`, the reds are not defects:
 `check-pr-base` ("HEAD is NOT cut from origin/main") reds `linux/unit`, which reds the run, which makes
 `ci-verdict` red, which makes the state `BLOCKED`. **One rebase clears the whole set** — do not dispatch a
-fix per gate name. Verify the diagnosis by reading the failing STEP of one PR: a stale base shows
-`check-pr-base` while every other gate in that job never evaluates.
+fix per gate name, and only when the failing step is `check-pr-base` and the head does not contain the
+just-fetched `origin/main`. Verify the diagnosis by reading the failing STEP of one PR: a stale base shows
+`check-pr-base` while every other gate in that job never evaluates. Once the head contains that sha, a concluded
+`check-pr-acceptance`, `check-pr-acceptance-body`, `check-pr-commit-checkboxes`, or unit failure is that pull
+request's work. Dispatch one card per pull request. Do not call the class owned because one card is already running.
 
 Corollary for automation: a sweep that classifies on `mergeStateStatus` alone (`BEHIND`/`DIRTY`) will pass
 over every stale-and-red PR forever, reporting `success` with `rebased: 0`. That is a code defect for the
