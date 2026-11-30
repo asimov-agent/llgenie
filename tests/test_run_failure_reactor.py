@@ -31,7 +31,7 @@ def gh_stub(tmp_path: Path, run: dict, prs: list[dict], comments: dict | None = 
             checks: dict | None = None, commits: dict | None = None,
             rest: dict | None = None, fork_prs: dict | None = None,
             pr_meta: dict | None = None, newer_runs: list[dict] | None = None,
-            dispatch_error: str | None = None) -> Path:
+            dispatch_error: str | None = None, log_failed: str | None = None) -> Path:
     """A `gh` that answers the shapes the reactor uses, and logs every argv.
 
     `run` is the `gh run view --json` object; `prs` is the REST `pull_requests` array; `comments`
@@ -41,7 +41,8 @@ def gh_stub(tmp_path: Path, run: dict, prs: list[dict], comments: dict | None = 
     message headlines (the fix-bot attempt counter); `newer_runs` is the branch's `gh run list`
     answer, which is what decides whether a failure was superseded (issue #565); `dispatch_error` is
     the stderr `gh workflow run` answers instead of dispatching, with a non-zero exit (the API's
-    refusal of a dispatch credential, issue #2086).
+    refusal of a dispatch credential, issue #2086); `log_failed` is the exact `--log-failed` answer,
+    for a log whose cause precedes post-job cleanup (issue #3475).
     """
     bin_dir = tmp_path / "bin"; bin_dir.mkdir(exist_ok=True)
     scenario = tmp_path / "scenario.json"
@@ -50,7 +51,8 @@ def gh_stub(tmp_path: Path, run: dict, prs: list[dict], comments: dict | None = 
                                     "checks": checks or {}, "commits": commits or {},
                                     "rest": rest or {}, "fork_prs": fork_prs or {},
                                     "pr_meta": pr_meta or {}, "newer_runs": newer_runs or [],
-                                    "dispatch_error": dispatch_error}))
+                                    "dispatch_error": dispatch_error,
+                                    "log_failed": log_failed}))
     log = tmp_path / "gh-calls"
     log.write_text("")
     gh = bin_dir / "gh"
@@ -71,7 +73,7 @@ if a[0] == "api":
     print(json.dumps(rest))
 elif a[:2] == ["run", "view"]:
     if "--log-failed" in a:
-        print("line1\\nline2\\nline3\\nline4\\nline5")
+        print(sc.get("log_failed") or "line1\\nline2\\nline3\\nline4\\nline5")
     else:
         print(json.dumps(sc["run"]))
 elif a[:2] == ["run", "list"]:
@@ -869,3 +871,66 @@ def test_this_legs_fake_refuses_the_513_author_association_request(tmp_path):
     )
     assert boom.returncode == 1
     assert 'Unknown JSON field: "authorAssociation"' in boom.stderr
+
+
+# ---------------------------------------------------------------------------
+# issue #3475: the tracker's Technical tail must carry the failing step's error
+# ---------------------------------------------------------------------------
+def cleanup_heavy_log() -> str:
+    """The #3466 log shape: the real cause, then >40 lines of post-job cleanup."""
+    stamp = "2026-11-30T08:21:2{}.0000000Z"
+    step = "guard\tmake check-pr-acceptance\t"
+    cleanup_step = "guard\tUNKNOWN STEP\t"
+    lines = [
+        step + stamp.format(0) + " ##[group]Run make check-pr-acceptance",
+        step + stamp.format(0) + " [check-pr-acceptance] measuring criteria against head fd1323690868",
+        step + stamp.format(1) + " [check-pr-acceptance] 5 violation(s) · 0 non-red (proven-awaiting-writer / gate-circular)",
+        step + stamp.format(2) + " make: *** [mk/gates.mk:161: check-pr-acceptance] Error 1",
+        step + stamp.format(3) + " ##[error]Process completed with exit code 2.",
+        step + stamp.format(4) + " ##[endgroup]",
+        cleanup_step + stamp.format(5) + " with:",
+        cleanup_step + stamp.format(5) + "   name: ci-scope-decision",
+        cleanup_step + stamp.format(5) + "   path: /home/runner/work/_temp/ci-scope-decision.json",
+        cleanup_step + stamp.format(5) + " ##[endgroup]",
+        cleanup_step + stamp.format(6) + " [DEP0040] DeprecationWarning: The `punycode` module is deprecated.",
+    ]
+    lines += [cleanup_step + stamp.format(7) + f" Uploaded bytes {i} of 542" for i in range(30)]
+    lines += [
+        cleanup_step + stamp.format(8) + " Artifact ci-scope-decision has been successfully uploaded! Final size is 542 bytes.",
+        cleanup_step + stamp.format(9) + " Post job cleanup.",
+        cleanup_step + stamp.format(9) + " [command]/usr/bin/git config --global --add safe.directory /home/runner/work/llgenie/llgenie",
+        cleanup_step + stamp.format(9) + " Evaluate and set job outputs",
+        cleanup_step + stamp.format(9) + " Cleaning up orphan processes",
+        cleanup_step + stamp.format(9) + " [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized.",
+    ]
+    return "\n".join(lines)
+
+
+def test_failing_log_tail_surfaces_the_failing_step_error_over_cleanup(monkeypatch):
+    # NEGATIVE CONTROL (issue #3475): the raw last 40 lines are all artifact/cleanup noise, so the
+    # pre-fix `lines[-LOG_TAIL_LINES:]` tail omits the cause the tracker asks the implementer to read.
+    log = cleanup_heavy_log()
+    monkeypatch.setattr(reactor, "_gh_soft", lambda args: log)
+    tail = reactor.failing_log_tail("asimov-agent/llgenie", 46377552508, 141711818998)
+    assert "[check-pr-acceptance] 5 violation(s)" in tail, tail
+    assert "make: *** [mk/gates.mk:161: check-pr-acceptance] Error 1" in tail, tail
+    assert "##[error]Process completed with exit code 2." in tail, tail
+    for cleanup in ("Post job cleanup", "successfully uploaded", "DeprecationWarning",
+                    "Cleaning up orphan processes"):
+        assert cleanup not in tail, cleanup
+    assert len([l for l in tail.splitlines() if l.strip()]) <= reactor.LOG_TAIL_LINES
+
+
+def test_a_filed_tracker_quotes_the_failing_step_error_not_cleanup(tmp_path):
+    # End-to-end: the filed tracker's own Technical section must carry the error, not cleanup.
+    log = gh_stub(tmp_path, failed_run(job="guard", job_id=141711818998), [],
+                  log_failed=cleanup_heavy_log())
+    r = run_reactor(tmp_path, ["--repo", f"{OWNER}/llgenie", "--run-id", "123"])
+    assert r.returncode == 0, r.stdout + r.stderr
+    creates = [l for l in log.read_text().splitlines() if l.startswith("issue create")]
+    assert len(creates) == 1, creates
+    technical = _body_of(creates[0]).split("## Technical", 1)[1]
+    assert "make: *** [mk/gates.mk:161: check-pr-acceptance] Error 1" in technical, technical
+    assert "##[error]Process completed with exit code 2." in technical, technical
+    assert "Post job cleanup" not in technical, technical
+    assert "successfully uploaded" not in technical, technical
