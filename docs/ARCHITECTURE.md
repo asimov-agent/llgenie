@@ -1413,7 +1413,12 @@ Coordination lives in the tree, not in the workflows: `scripts/bot_claims.py` sa
 is already working a subject, `scripts/rebase_bot_sweep.py` (`make rebase-bot-sweep`) and
 `scripts/fix_bot_sweep.py` decide the one PR a sweep acts on, `scripts/issue_cleaner.py`
 (`make issue-cleaner-scan` / `make issue-cleaner-apply`) finds an open issue a PR merged
-into main already implemented. `scripts/orchestrator_tick.py` (`make orchestrator-tick`, issue
+into main already implemented. The rebase sweep also emits, before its decision loop's first
+pick, one read-only `deferred=stale-behind #<n>` line per unowned PR at least 5 commits behind
+main with no live `bot-claim`, active landing task or in-flight check-run, each carrying a named
+`next-owner` / `next-event` into the persisted sweep artifact with `stale-behind=N` on its first
+line (#3316 at d0d2cc7ea7); the lines never push, and #1015 still governs rebases.
+`scripts/orchestrator_tick.py` (`make orchestrator-tick`, issue
 #1125) is the dispatch producer that fills the gaps those sweeps do not cover (a `DIRTY`/
 `CONFLICTING` PR, an `agent:implement` issue a bot has claimed but whose run ended): it measures
 the facts, appends each delta to an append-only outbox **before** the state advances and fsyncs
