@@ -14,8 +14,9 @@ cron `llgenie-fleet-sync-tick` runs that copy with --no-agent. Each run then:
    truncated tree or a live file newer than the tree is refused by that script and
    reported, not overwritten.
 4. Copies this script onto the host paths from the refreshed clone when the file is
-   on that tree. Until it is, copies the blob origin/ci/fleet-sync-tick carries, so
-   the host runs the repo file. A dirty working-tree edit is never the source.
+   on that tree. Until it is, copies the blob the canonical remote's branch carries
+   — the remote whose URL is `asimov-agent/llgenie`, whatever the clone names it —
+   so the host runs the repo file. A dirty working-tree edit is never the source.
 
 Stdout is one stable line per action. Nothing is reset, force-pushed, or merged.
 """
@@ -195,11 +196,13 @@ def script_bytes(repo: Path, clone: Path) -> tuple[bytes | None, str]:
         return clone_path.read_bytes(), "clone"
     branch = script_branch()
     if branch:
-        fetched = git(clone, "fetch", "origin", branch)
+        remote = canonical_remote(clone)
+        fetched = git(clone, "fetch", remote, branch)
         if fetched.returncode == 0:
-            blob = _blob(clone, f"origin/{branch}")
+            ref = f"{remote}/{branch}"
+            blob = _blob(clone, ref)
             if blob is not None:
-                return blob, f"origin/{branch}"
+                return blob, ref
     if (repo / ".git").exists() and not _script_dirty(repo):
         blob = _blob(repo, "HEAD")
         if blob is not None:
