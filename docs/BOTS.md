@@ -640,6 +640,10 @@ name resolved and each skill's content is in the prompt the model receives. It r
 
 ### The host agents' SOUL and skills live under `agents/` (issue #791)
 
+How the thirteen lanes, the five planner cron jobs, and a red pull request fit
+together is [`docs/BOT-FLEET.md`](BOT-FLEET.md) (issue #3470). This file stays the
+target catalog.
+
 The fleet's **host** agents are not CI legs. They are Hermes profiles on the owner's machine, and
 **all 13 of them** are tree-versioned under `agents/` — one directory per profile, mirroring the
 layout Hermes reads — plus `manifest.json` naming the profiles the tree is the source of truth for.

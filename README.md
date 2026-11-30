@@ -16,6 +16,7 @@ on how it works. The references it points at:
 | [`docs/TESTING.md`](docs/TESTING.md) | the test suite's one rule: no skips and no `xfail`, how the guard enforces it in the exit status, and how a tracked defect is recorded so its removal is forced |
 | [`docs/ENGINES.md`](docs/ENGINES.md) | one inference server per engine: how each image is built, tested and published, and which llama.cpp build this card gets |
 | [`docs/BOTS.md`](docs/BOTS.md) | the automation: which bot does what, its cron slot, the skills its legs run under, where secrets go, and every CI/verification target |
+| [`docs/BOT-FLEET.md`](docs/BOT-FLEET.md) | how the thirteen Hermes lanes, the five planner cron jobs, and a red pull request fit together |
 | [`docs/SCANNERS.md`](docs/SCANNERS.md) | the security scanners: one immutable Wolfi image per scanner (digest-pinned base, exact version, content-hash tag), how to bump one, and the gate that keeps `digests.json` true |
 | [`docs/SCANS.md`](docs/SCANS.md) | the vulnerability scans: which scanner runs from which pinned image, the daily-only triggers, the failure policy, the floor the scan compiles into the pins, and the SBOM/SARIF outputs |
 | [`docs/SECURITY.md`](docs/SECURITY.md) | what is pinned and how it is updated: every GitHub Action at a full commit SHA, the gate that enforces it, and the documented update path |

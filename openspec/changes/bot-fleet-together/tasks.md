@@ -1,0 +1,4 @@
+- [x] 1. `docs/BOT-FLEET.md` names the thirteen profiles, the five cron ids, and the rebase, review, approve order.
+- [x] 2. `README.md` and `docs/BOTS.md` link that page.
+- [x] 3. The page records the 2026-11-30 drift measurement and points at `make check-tick-prompt` and `make check-cron-drift`.
+- [x] 4. The page states the approve rule and the rebase cancel-in-progress rule.
