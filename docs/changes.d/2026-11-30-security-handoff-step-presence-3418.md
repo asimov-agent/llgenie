@@ -1,0 +1,1 @@
+| 2026-11-30 | check-security-scan now sees deletion of the published-image handoff and finding-filing steps with negative-control coverage (#3418) | [2026-11-30-security-handoff-step-presence-3418.md](agent-wiki/2026-11-30-security-handoff-step-presence-3418.md) | #3418 |
