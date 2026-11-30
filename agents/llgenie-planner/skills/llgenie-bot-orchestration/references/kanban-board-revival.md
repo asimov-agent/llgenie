@@ -36,8 +36,12 @@ Revive before you report a single lane as idle.
   `Spawned: 0` is therefore NOT proof nothing happened. Confirm by re-reading
   `hermes kanban list --json` and watching `ready` → `running`; report the status transition, not
   the dispatch return.
-- Global worker cap (5 observed): a ready card that stays `ready` after dispatch is a capacity
-  answer — it spawns when a running card finishes. Report the unblock condition; do not re-dispatch.
+- Each lane may run 10 workers (`kanban.max_in_progress_per_profile: 10`). The host cap is
+  `kanban.max_in_progress: 130` (13 llgenie lanes × 10). Dispatch with `hermes kanban dispatch`
+  and no `--max` flag. A ready card that stays `ready` after that dispatch is a capacity answer:
+  it spawns when that lane is under 10 and the host is under 130. `memory_pressure=critical`
+  spawns nothing and is a memory deferral, not a cap of 5. Report the unblock condition; do not
+  re-dispatch.
 
 ## Why it matters
 

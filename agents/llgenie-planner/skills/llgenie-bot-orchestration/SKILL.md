@@ -231,13 +231,20 @@ dispatch while a `bot-claim:` TTL is live.
   task on `spawn_failed`; the `worktree:<path>` variant silently **ignores the path** and cuts a fresh `wt/<task>`
   branch off main — a second vehicle for an issue that already has one. Verify with
   `git -C .worktrees/<task> rev-parse --abbrev-ref HEAD` immediately after dispatch, not after the lane reports.
-- **There is a global worker cap (5 observed).** `Spawned: 0` with a task left `ready` is a capacity answer, not a
-  failure: `hermes kanban stats` shows the running count and the per-assignee split. But `Spawned: 0` is ALSO
-  not proof nothing happened — workers can claim the ready cards in the interval between a `--dry-run` (which
+- **Each llgenie lane may run 10 workers.** The host sets `kanban.max_in_progress_per_profile: 10` and
+  `kanban.max_in_progress: 130` (13 lanes × 10). That explicit pair replaces the unset memory-derived ceiling
+  of 8. Dispatch with `hermes kanban dispatch` and no
+  `--max` flag. A `--max 5` call treats five running workers as a full board and parks every other lane.
+  `Spawned: 0` with a task left `ready` is a capacity answer, not a failure: `hermes kanban stats` shows the
+  running count and the per-assignee split. A lane under 10 may take another card. A lane already at 10 stays
+  `ready` until one of its own workers finishes. The host stops new spawns only at 130 running, or when the
+  dispatcher reports `memory_pressure=critical` (that is memory, not a cap of 5). `Spawned: 0` is ALSO not
+  proof nothing happened — workers can claim the ready cards in the interval between a `--dry-run` (which
   reported `Spawned: N (dry)`) and the real `dispatch`, leaving the cards `running` while the execute call returns 0.
   Confirm by re-reading `hermes kanban list --json` and watching `ready`→`running`; report the status transition,
-  never the dispatch return. Report a still-`ready` card with its unblock condition ("spawns when a running card
-  finishes"); do not re-dispatch. Full board-revival procedure: `references/kanban-board-revival.md`.
+  never the dispatch return. Report a still-`ready` card with its unblock condition ("spawns when this lane is
+  under 10 and the host is under 130"); do not re-dispatch. Full board-revival procedure:
+  `references/kanban-board-revival.md`.
 - **A board full of `blocked` cards is often capacity parked behind gates that no longer exist.** Before reporting
   any lane idle, resolve each blocked card's target issue (`gh issue view <n> --json state`); `MERGED`/`CLOSED`
   means the work landed — `hermes kanban complete <task> --result "issue merged on main; card stale"` to free the
@@ -262,7 +269,7 @@ dispatch while a `bot-claim:` TTL is live.
   `hermes kanban boards set-default-workdir default <repo>` once (a `worktree` task without it auto-blocks after
   two `spawn_failed`), then `hermes kanban create "<title>" --body-file <brief> --assignee <profile>
   --workspace worktree --branch <branch> --created-by llgenie-planner --idempotency-key llgenie-issue-<n>`,
-  `--parent <task>` to gate a dependent issue, and `hermes kanban dispatch --max 5`. A delivery is landing only
+  `--parent <task>` to gate a dependent issue, and `hermes kanban dispatch` with no `--max` flag. A delivery is landing only
   when the task reads `running` *and* its worktree shows edits: `git -C <repo>/.worktrees/<task> status --porcelain`.
   `kanban runs <task>` tails the *first* attempt, so a stale `spawn_failed` diagnostic sits above a healthy run.
 - **Every dispatch starts with the preflight**: the `main` sha you measured, plus "open a fresh worktree off
