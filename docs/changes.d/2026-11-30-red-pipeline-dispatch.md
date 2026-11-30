@@ -1,0 +1,1 @@
+| 2026-11-30 | the planner tick dispatches each concluded red pipeline to its owning lane, up to 10 cards, and collapses to one tracker only when the log shows one shared gate | [2026-11-30-red-pipeline-dispatch.md](agent-wiki/2026-11-30-red-pipeline-dispatch.md) | #3395 |

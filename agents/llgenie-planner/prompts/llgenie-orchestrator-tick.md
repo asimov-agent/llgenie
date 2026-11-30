@@ -81,9 +81,18 @@ STEP 4 — RED PRs OUTRANK THE BACKLOG (section B). Apply this before any other 
       green the arm is waiting on (#2069: green+armed at cc72588c, rebased, green lost, never merged).
   4f. UNARMED AND NOT GREEN -> the failing check owns it (step 5). Arming is premature; do not arm
       a red PR "so it merges when it goes green" — you will not know which check it waited on.
-  4g. If EVERY open PR reds the SAME check, that is ONE defect, not N. Name it and route it to that
-      check's tracker instead of dispatching per-PR fixes that cannot succeed. Measured 2026-11-08:
-      all 17 open PRs redded ci-verdict because ci-scope published no scope decision (#2156).
+  4g. A concluded FAILURE is that pull request's work. Read the job log, then dispatch the fix.
+      QUEUED or IN_PROGRESS is not a failure: leave it, and do not call the lane finished on it.
+      check-pr-acceptance, check-pr-acceptance-body, and check-pr-commit-checkboxes failing at
+      that head are per-PR. Dispatch the owning lane onto that pull request (acceptance
+      write-back → llgenie-pr-reviever; a unit or checkbox failure on the branch → the lane
+      that owns the change). The lane fixes that same branch and pushes again. The planner
+      does not tick a box and does not push main. Collapse to ONE tracker only when the log
+      shows one shared gate that makes every per-PR edit fail the same way. Measured
+      2026-11-08: all 17 open PRs redded ci-verdict because ci-scope published no scope
+      decision (#2156). An unticked acceptance box or a unit failure on that branch is not
+      that case. A lane may hold 10 such cards (kanban.max_in_progress_per_profile). A lane
+      under 10, with an unowned concluded red in its domain, is not finished.
       A red that is only a bot-fixable body stamp (check-pr-agents-line, check-pr-base ancestry)
       is METADATA: fix or dispatch the stamp, never park the PR on it.
 Quote: the per-PR table line you acted on, before and after your dispatch.
@@ -99,12 +108,12 @@ STEP 5 — PUT EVERY IDLE LANE ON A RED PR (section C). For each lane showing `<
       maintainer; acceptance write-back / verdict → llgenie-pr-reviever; evidence for an acceptance
       claim → llgenie-tester; engine pins / serving drift → llgenie-engine-improver (engine-domain map #2270: new-engine scaffold/params/rebuild AND engine-bump PR repair → engine-improver; a gate-SCRIPT defect in engine-bump.yml → ci-pipelines-maintainer, two-trails #2073); scan coverage
       / rule freshness → llgenie-security.
-  5d. Re-run `bash "$TB"` after dispatching and re-read section C. If ANY lane is still at 0 and an
-      open red PR in its own domain is unowned, THIS PASS IS NOT FINISHED — dispatch it out loud
-      as `BOT <name> · #<id> · …`.
+  5d. Re-run `bash "$TB"` after dispatching and re-read section C. A lane under 10 running cards
+      with an unowned concluded red in its domain means THIS PASS IS NOT FINISHED. One running
+      card does not finish the lane. Dispatch the next red out loud as `BOT <name> · #<id> · …`.
 Quote: the idle list before, and the running-per-lane list after.
-"It is someone else's PR", "it is waiting on a rebase", "that lane is busy" are never reasons to
-leave an idle lane idle.
+"It is someone else's PR", "it is waiting on a rebase", "that lane is busy", and "that lane
+already has one card" are never reasons to leave a concluded red unowned while the lane is under 10.
 
 STEP 6 — HOW TO DELEGATE. One command does the whole dispatch and proves it landed:
     export DG="$HOME/.hermes/profiles/llgenie-planner/bin/delegate.sh"
