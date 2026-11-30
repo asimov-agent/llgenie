@@ -218,7 +218,8 @@ REGISTRY_REVIEW_OUT ?= registry-review.md
 .PHONY: check-tick-prompt
 
 
-.PHONY: check-cron-drift acceptance-head-flag acceptance-head-flag-install cron-sweepers-resume
+.PHONY: check-cron-drift acceptance-head-flag acceptance-head-flag-install
+.PHONY: check-cron-drift cron-sweepers-resume
 
 
 .PHONY: verify-lane-contract
