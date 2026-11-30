@@ -80,6 +80,35 @@ def test_a_sha_that_is_not_a_commit_is_refused(repo: Path):
     assert items and "not a commit in this clone" in items[0]["detail"]
 
 
+def test_a_base_recorded_as_a_shorter_prefix_of_the_same_commit_passes(repo: Path):
+    """Issue #3350: prefix length is spelling, not identity — one commit satisfies #845.
+
+    The logged failure (run 46243919429, job 141286658136) was exactly this shape:
+    `AGENTS: 945fcb4f3` beside `BASE: 945fcb4f3c9b45089…`, two prefixes of one commit.
+    """
+    base = git(repo, "rev-parse", "main")
+    assert len(base) == 40
+    shorter = f"AGENTS: {base[:9]} 87255b 1302l\n\nBASE: {base} (== origin/main at open)\n"
+    assert hy.agents_line_findings(repo, "feature", base, shorter) == []
+
+
+def test_a_base_naming_a_different_commit_is_still_refused(tmp_path: Path):
+    """The #3350 fix must not turn the #845 pair into a rubber stamp."""
+    root = tmp_path / "two-main-commits"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(root)], check=True)
+    first = commit(root, "a.txt", "first")
+    second = commit(root, "b.txt", "second")          # main tip; both are ancestors of the head below
+    git(root, "checkout", "-q", "-b", "feature")
+    commit(root, "c.txt", "work")
+
+    text = (f"Closes #792.\n\nAGENTS: {first[:12]} 87255b 1302l\n\n"
+            f"BASE: {second} (== origin/main at open)\n\nBody.\n")
+    items = hy.agents_line_findings(root, "feature", "main", text)
+    assert [i["key"] for i in items] == ["base-line"]
+    assert "same origin/main commit" in items[0]["detail"]
+
+
 def test_a_range_with_one_bot_commit_is_a_bot_pr_even_beside_a_human_commit(repo: Path):
     """The hole: `all()` made a mixed range look human, so a bot body with no `AGENTS:` line passed."""
     (repo / "human.txt").write_text("human work\n")

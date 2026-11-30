@@ -592,7 +592,19 @@ def agents_line_findings(root: Path, head: str, base: str, body: str) -> list[di
             "detail": "no `BASE: <sha> (== origin/main at open)` line — run `make bot-preflight` and "
                       "record the base the PR was cut from, beside the `AGENTS:` line (issue #845)",
         }]
-    if mb.group(1) != sha:
+    # Issue #3350: compare COMMIT IDENTITY, not the literal spelling. `AGENTS:` may cite a short
+    # prefix (`945fcb4f3`) while `BASE:` carries the full sha (`945fcb4f3c9b4508…`); both name the
+    # same origin/main commit, which is what #845 actually asks for. The old string comparison
+    # reded that shape (logged in run 46243919429 / job 141286658136). A BASE resolving to a
+    # DIFFERENT commit still fails below, so the recording rule stays enforced.
+    base_resolved = _git(root, "rev-parse", "--verify", "--quiet", f"{mb.group(1)}^{{commit}}")
+    if base_resolved is None:
+        return [{
+            "key": "base-line",
+            "where": "PR body",
+            "detail": f"the `BASE:` line names {mb.group(1)}, which is not a commit in this clone",
+        }]
+    if base_resolved != resolved:
         return [{
             "key": "base-line",
             "where": "PR body",
