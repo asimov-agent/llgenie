@@ -4,11 +4,11 @@ description: "Use when installing FreeToken (big MoE on small GPUs; CUDA 13 acce
 engine: "FreeToken"
 id: freetoken
 repo: https://github.com/FlashML-org/FreeToken
-ref: v0.2.2
+ref: v0.2.3
 ref_kind: tag
-version: v0.2.2
-pinned: 5a73685b1a836f523c692c77b70152c01698ed8e
-verified: "2026-11-09"
+version: v0.2.3
+pinned: 94938a6a576926d384986fbe8cd7f1a4eb6d687e
+verified: "2026-11-30"
 license: Apache-2.0
 servable: true
 backends: [cuda, rocm]
