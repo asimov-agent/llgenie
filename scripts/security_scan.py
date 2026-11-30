@@ -50,6 +50,9 @@ except ImportError:
 REPO = Path(__file__).resolve().parent.parent
 RUNTIME = os.environ.get("RUNTIME") or "docker"
 DIGESTS = REPO / "containers" / "scanners" / "digests.json"
+#: The committed Semgrep pack whose `- id:` rule count must match `digests.json:semgrep.rules_count`
+#: (issue #3485). A constant so a test can point the real `check()` at a copied pack.
+SEMGREP_RULES = (REPO / "containers" / "scanners" / "semgrep" / "rules" / "default.yml")
 REFRESH_ATTEMPTS = (REPO / "containers" / "scanners" / "semgrep" / "refresh-attempts.json")
 POLICY = REPO / "data" / "security-policy.json"
 #: The workflow this module's policy protects. `check` reads its `on:` block: a scan that a pull
@@ -1267,6 +1270,20 @@ def hard_refresh_attempt_problems(
     return _unlanded_findings(digests_path, attempts_path, today)[1]
 
 
+def semgrep_rule_count(pack: Path) -> int:
+    """The committed pack's `- id:` rule count, using the refresh writer's own rule (#3485).
+
+    `digests.json:semgrep.rules_count` is produced by `scripts/semgrep_rules.py::rules_count`,
+    so parity measured by any other rule could green a pack stamped by a different count.
+    Imported lazily: reading a ref or a policy must not pay the refresh module's import cost.
+    """
+    try:  # package-relative first, then the flat scripts/ layout CI imports it with
+        from . import semgrep_rules as _sr
+    except ImportError:
+        import semgrep_rules as _sr  # type: ignore
+    return _sr.rules_count(pack.read_text(encoding="utf-8"))
+
+
 def check() -> int:
     """The policy, the digests and the workflow's triggers must be sane before a scan is trusted."""
     problems: list[str] = []
@@ -1334,7 +1351,7 @@ def check() -> int:
     if not sem.get("rules_sha"):
         problems.append("digests.json: `semgrep` has no `rules_sha` — the SAST rule set a scan "
                         "runs is not content-pinned (issue #1284)")
-    pack = REPO / "containers" / "scanners" / "semgrep" / "rules" / "default.yml"
+    pack = SEMGREP_RULES
     if not pack.is_file():
         problems.append("containers/scanners/semgrep/rules/default.yml is missing — the scan "
                         "would run an uncommitted rule set (issue #1284)")
@@ -1372,6 +1389,29 @@ def check() -> int:
     if not count:
         problems.append("digests.json: `semgrep` has no `rules_count` — the SAST rule set has no "
                         "parity target against upstream p/default (issue #2283)")
+    elif pack.is_file():
+        # Issue #3485: presence is not parity. A rule-set shrink that re-stamps `rules_sha`
+        # and `rules_captured_at` used to pass green while the scanner silently stopped
+        # seeing a vulnerability class. Count the committed pack with the SAME rule the
+        # refresh writer used to stamp `rules_count`, and name both numbers on a mismatch.
+        try:
+            recorded_count = int(str(count))
+        except ValueError:
+            problems.append(f"digests.json: `semgrep.rules_count` {count!r} is not an integer "
+                            "— it cannot be a parity target (issue #3485)")
+        else:
+            try:
+                actual_count = semgrep_rule_count(pack)
+            except (OSError, UnicodeDecodeError) as exc:
+                problems.append(f"{_display(pack)}: cannot count rules for parity: {exc} "
+                                "(issue #3485)")
+            else:
+                if actual_count != recorded_count:
+                    problems.append(
+                        f"digests.json: `semgrep.rules_count`={recorded_count} does not match "
+                        f"the committed {_display(pack)} actual rule count={actual_count} — "
+                        "a rule-set shrink or an unstamped re-pin changes what the scan sees; "
+                        "re-pin with `make semgrep-rules-refresh` (issue #3485)")
     # The freshness loop covers the WHOLE roster — Syft included, from its own entry (issue
     # #746 closes the #2708 baked-record path: a lagging cataloger used to be caught through
     # `grype.syft_version`; now it is caught exactly like a lagging CVE scanner, because the
