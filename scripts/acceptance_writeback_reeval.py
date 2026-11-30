@@ -15,7 +15,7 @@ or `scope` — the flip comes from the re-run, not from a relabelled row.
 Commands:
     probe --issue-body <file> --repo <repo> [--gh gh]
         Emit `issue=`, `head=`, `pr=` (or `eligible=no reason=...`) lines for an
-        `issues.edited` body carrying a `(proven: comment=…/head=<40sha> …)` write-back marker
+        `issues.edited` body carrying a `(proven: (comment|review)=…/head=<40sha> …)` write-back marker
         citing an OPEN PR at that exact head whose body closes the issue. A body without that
         marker is `eligible=no` — incidental issue edits drive nothing (#2293 stays manual-only).
 
@@ -43,10 +43,12 @@ import subprocess
 import time
 from pathlib import Path
 
-# A write-back marker, exactly the shape the verdict-gated writer emits. `comment=` is required:
-# a free-standing `head=<sha>` in prose is not proof of a write-back.
+# A write-back marker, exactly the shape the verdict-gated writer emits. The writer stamps
+# `(proven: <verdict-ref>)` where the ref names the proving verdict — `comment=<id>` (a review
+# comment) or `review=<id>` (a formal review) — plus the head it measured. Both are real
+# verdict-gated write-backs; a free-standing `head=<sha>` in prose is still not proof.
 MARKER = re.compile(
-    r"\(proven:[^)]*?comment=(\d+)[^)]*?head=([0-9a-f]{40})[^)]*\)", re.I | re.S)
+    r"\(proven:[^)]*?(?:comment|review)=(\d+)[^)]*?head=([0-9a-f]{40})[^)]*\)", re.I | re.S)
 CLOSES = re.compile(r"\b(?:closes?|fixes?|resolves?)\s+#(\d+)\b", re.I)
 
 #: Diagnostic row only. Never named `guard`/`scope`: a new name cannot supersede the stale red
@@ -83,7 +85,7 @@ def probe_for_issue(body_file: str, issue: int, repo: str, gh: str = "gh") -> di
     marker = parse_writeback(body)
     if marker is None:
         return {"eligible": False, "issue": issue, "head": "", "pr": None,
-                "reason": "no (proven: comment=…/head=<sha>) write-back marker"}
+                "reason": "no (proven: (comment|review)=…/head=<sha>) write-back marker"}
     comment, head = marker
     rows = _gh(["api", f"repos/{repo}/pulls?state=open&per_page=100"], gh)
     if not isinstance(rows, list):
@@ -100,11 +102,11 @@ def probe_for_issue(body_file: str, issue: int, repo: str, gh: str = "gh") -> di
             candidates.append(int(row["number"]))
     if len(candidates) != 1:
         return {"eligible": True, "issue": issue, "head": head, "pr": None,
-                "reason": (f"marker comment={comment} head={head} matches {len(candidates)} OPEN PR(s) "
+                "reason": (f"marker verdict={comment} head={head} matches {len(candidates)} OPEN PR(s) "
                            "closing this issue — a non-ancestor/ambiguous head stays RED "
                            "(#2288/#3108)")}
     return {"eligible": True, "issue": issue, "head": head, "pr": candidates[0],
-            "reason": f"write-back comment={comment} at PR head {head}"}
+            "reason": f"write-back verdict={comment} at PR head {head}"}
 
 
 def verdict(issue: int, pr: int | None, head: str, repo: str, pr_body: str,

@@ -1082,7 +1082,7 @@ close). Since #2187, an unticked box whose PR carries a TRUSTED approve verdict 
 merge-path identity (`asimov-agent` owner PAT, `github-actions[bot]` APPROVER/job token) is the merger
 approving its own gate evidence and proves nothing (issue #2244), and the write-back that ticks the box
 (`acceptance_writeback`/`review_finalize`, #1644/#1808) is verdict-gated. Since #3337 that write-back
-has a NARROW consumer: an `issues.edited` body carrying `(proven: comment=…/head=<sha>)` citing an
+has a NARROW consumer: an `issues.edited` body carrying `(proven: (comment|review)=…/head=<sha>)` citing an
 open PR at that exact head re-runs this same gate at that head; when the gate is genuinely green it
 re-runs ONLY the failed `guard`/`scope` jobs there (`gh run rerun --failed`, same tree, never a full
 fan-out or a push) and dispatches the manual `ci-verdict` re-judge, so the stale red rows are replaced
@@ -2395,7 +2395,7 @@ from the pipeline that will run.
 <!-- dispatch-forms:begin -->
 | workflow | what the run does | dispatch inputs |
 |---|---|---|
-| `acceptance-writeback-reeval.yml` | refresh one stale acceptance check-run after a write-back (#3337) | `issue_number` (required, default `3321`) — The edited issue's number; its body must carry a (proven: comment=…/head=<sha>) write-back marker<br>`head_sha` (optional) — Optional: the exact cited head to re-evaluate (defaults to the marker's head)<br>`pr_number` (optional) — Optional: the open PR at that head (defaults to the PR the probe finds) |
+| `acceptance-writeback-reeval.yml` | refresh one stale acceptance check-run after a write-back (#3337) | `issue_number` (required, default `3321`) — The edited issue's number; its body must carry a (proven: comment=…/head=<sha>) or (proven: review=…/head=<sha>) write-back marker<br>`head_sha` (optional) — Optional: the exact cited head to re-evaluate (defaults to the marker's head)<br>`pr_number` (optional) — Optional: the open PR at that head (defaults to the PR the probe finds) |
 | `all-pipelines.yml` | weekly sweep of every dispatchable pipeline (awaits each run, reports every disabled one) | none — the sweep has nothing to parameterise: it sweeps every dispatchable workflow in the |
 | `architecture-bot.yml` | rewrites docs/ARCHITECTURE.md from the tree and opens a linked issue + PR (never merges) | `dry` (optional, default `false`) — Preview the issue and PR bodies this run would file, filing nothing<br>`doc` (optional, default `docs/ARCHITECTURE.md`) — Repository-relative markdown document to refresh |
 | `arms.yml` | fails when an open, mergeable, default-based PR is finished but carries no auto-merge (rule 16, #873) | none — it audits the whole board; a hand run just re-checks what the daily sweep checks. |

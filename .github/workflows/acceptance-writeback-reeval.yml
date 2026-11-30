@@ -6,7 +6,7 @@ run-name: acceptance-writeback-reeval — issue #${{ github.event.issue.number |
 #       the head and the PR). NO schedule, NO pull_request, NO workflow_run: this is one check-run
 #       re-evaluation, never a second CI fan-out and never the #2293 manual-only reactor.
 # Flow: guard (owner/collaborator/bot) -> make acceptance-writeback-reeval-probe (marker shape only:
-#       `(proven: comment=…/head=<40sha>)` citing an OPEN PR at that exact head) -> when eligible,
+#       `(proven: (comment|review)=…/head=<40sha>)` citing an OPEN PR at that exact head) -> when eligible,
 #       make acceptance-writeback-reeval-verdict (the UNCHANGED make check-pr-acceptance at that head
 #       with the LIVE PR body) -> ONLY when that gate is genuinely green, make
 #       acceptance-writeback-reeval-rejudge (re-run ONLY the failed guard/scope jobs at the SAME
@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       issue_number:
-        description: "The edited issue's number; its body must carry a (proven: comment=…/head=<sha>) write-back marker"
+        description: "The edited issue's number; its body must carry a (proven: comment=…/head=<sha>) or (proven: review=…/head=<sha>) write-back marker"
         required: true
         default: "3321"
       head_sha:

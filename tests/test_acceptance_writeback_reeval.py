@@ -39,6 +39,24 @@ def test_marker_shape_is_required(monkeypatch):
     assert got == (7258094957, HEAD)
 
 
+def test_review_verdict_marker_is_eligible(monkeypatch, tmp_path):
+    # Given  the real review-shaped write-back the reviewer emits (issue #3359: `review=<id>`
+    #        and the measured 40-hex head in one (proven:) suffix)
+    marker = (f"(proven: llgenie-pr-reviever review=6105410459 head={HEAD} "
+              f"pytest tests/test_check_pr_acceptance.py rc=0 {HEAD})")
+    assert RW.parse_writeback(marker) == (6105410459, HEAD)
+    # And   a prose-only proven suffix is still NOT a write-back
+    assert RW.parse_writeback(f"(proven: measured at {HEAD})") is None
+    body = tmp_path / "issue.md"
+    body.write_text("## Acceptance criteria\n- [x] 1 " + marker + "\n")
+    monkeypatch.setattr(RW, "_gh", lambda args, gh: _rows())
+    # When  that issues.edited event is probed
+    got = RW.probe_for_issue(str(body), 3321, "asimov-agent/llgenie")
+    # Then  the same vehicle is selected and the verdict id is named in the reason
+    assert got["eligible"] is True and got["pr"] == 3327 and got["head"] == HEAD
+    assert "verdict=6105410459" in got["reason"]
+
+
 def test_probe_finds_the_open_pr_at_the_exact_head(monkeypatch, tmp_path):
     # Given  a write-back marker at HEAD and exactly one OPEN PR closing the edited issue at HEAD
     body = tmp_path / "issue.md"

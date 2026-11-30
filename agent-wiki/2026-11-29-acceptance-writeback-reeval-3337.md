@@ -1,7 +1,11 @@
 # A verdict-gated acceptance write-back now re-judges its own red gate (#3337)
 
 Branch `fix/3337-acceptance-writeback-reeval`, cut from freshly fetched canonical main at
-`1acfd50fed43a33eb56b4696eea28287d019a415` (AGENTS.md 1602 lines / 109563 bytes). Closes #3337.
+`bcd262254b3bc72ee082e3d59ef5e738014b0256` (AGENTS.md 1602 lines / 109563 bytes). Closes #3337.
+Diagnostic-only head `324f8facf8eac49e4de136d81e06b5860d5db911` posted a distinct check-run;
+final head `6fd72db79369ab1bb40a037ba7e281913bea9e66` adds the re-judge half and the adjacent
+`closes #3337` the joined squash text lacked (guard job 141541710078 / run 46325026971, scope job
+141541752300 / run 46325026964).
 
 ## What was measured
 
@@ -17,7 +21,7 @@ rc=0 …)`; re-running the same gate with the live PR body printed
 ## What changed
 
 `scripts/acceptance_writeback_reeval.py` adds two narrow commands: `probe` accepts only an
-`issues.edited` body carrying `(proven: comment=…/head=<40sha>)` that cites an OPEN PR **at that exact
+`issues.edited` body carrying `(proven: (comment|review)=…/head=<40sha>)` that cites an OPEN PR **at that exact
 head** closing the edited issue (REST `/pulls` nests the sha under `head.sha`, a shape the probe
 handles); `verdict` re-runs the **unchanged** `make check-pr-acceptance` with the LIVE PR body at
 that head and writes one check-run payload, posted through the same `gh api -X POST check-runs` path
@@ -50,8 +54,11 @@ rc=0. A marker citing a non-ancestor head yields `conclusion=failure` naming #22
 hermetic tests pass in `llgenie/test:latest` (`python -m pytest --noconftest
 tests/test_acceptance_writeback_reeval.py -q` → 11 passed). Negative control: restoring the
 pre-fix script/workflow/mk/Makefile from HEAD while keeping the new tests gives
-`4 failed, 6 passed` (the re-judge API, newest-row selection, step guard and make target are all
-named), then `11 passed` after restore.
+`4 failed, 6 passed` then, after the re-judge half was added, `5 failed, 6 passed` when the full
+new test file is laid over the pre-fix tree while the fix tree stays `11 passed`. The live API read
+at the unchanged head selected only the two genuinely red runs (`46325026964` scope, `46325026971`
+guard). A pre-merge `workflow_dispatch` test of the new workflow is impossible: GitHub answers
+`HTTP 404: workflow ... not found on the default branch` until the PR lands.
 
 ## Gates
 
