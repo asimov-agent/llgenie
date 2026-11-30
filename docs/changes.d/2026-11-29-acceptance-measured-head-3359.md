@@ -1,0 +1,1 @@
+| 2026-11-29 | `check-pr-acceptance` now judges a command+rc tick by its measured clause, not an appended `head=` label; non-ancestor proofs stay blocking (#3359) | [2026-11-29-acceptance-measured-head-3359.md](agent-wiki/2026-11-29-acceptance-measured-head-3359.md) | #3359 |

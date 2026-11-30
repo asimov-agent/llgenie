@@ -180,6 +180,8 @@ JOB_CLAIM = re.compile(r"\b([A-Za-z0-9][\w /.+-]{0,60}?)\s+job\b", re.IGNORECASE
 #: with no `rc=` (or no sha) is not re-measurable from the issue thread alone (#1784/#1819 class).
 RC_SHA = re.compile(r"\brc(?:\s*=\s*|[\s(])\s*\S+\b")
 GIT_SHA = re.compile(r"\b([0-9a-f]{7,40})\b")
+#: The head a command+rc proof says it was MEASURED at, not a label appended to the marker (#3359).
+MEASURED_AT = re.compile(r"\b(?:re-)?measured\s+at\s+(?:head\s+)?([0-9a-f]{7,40})\b", re.IGNORECASE)
 #: Draft stub tokens a lane stamps into a proof clause before the measured proof exists, then
 #: forgets to replace. Measured on `main@53a56da90` (PR #3035 squash): a `(proven: gh api
 #: repos/…/blobs/<40-hex> rc=0 PLACEHOLDER)` clause x2 and a `(proven: rc=0, engine-build run at head
@@ -321,6 +323,19 @@ def _proven_head_current(named: set[str], rev_sha: str,
         return True
     return any(is_ancestor(c, rev_sha) for c in named if c)
 
+
+
+def _measured_heads(ref: str) -> set[str]:
+    """Heads the marker says a command+rc proof was MEASURED at (#3359).
+
+    `head=<sha>` and `live_head=<sha>` are labels, not measurements. Taking every sha in the ref
+    let a proof measured at a non-ancestor be relabelled to the live head and green the gate.
+    When the marker has no measured clause, every sha in it is the historical command+rc shape and
+    stays usable unchanged.
+    """
+    text = str(ref or "")
+    measured = {mm.group(1).lower() for mm in MEASURED_AT.finditer(text)}
+    return measured or {mm.group(1).lower() for mm in GIT_SHA.finditer(text)}
 
 
 def _requires_own_gate_verdict(criterion: str) -> bool:
@@ -760,18 +775,22 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
                     continue
                 continue
             if rev_sha:
-                # No run cited (a command+rc+sha tick): the head-token drift rule stays local.
-                named = {mm.group(1) for mm in GIT_SHA.finditer(ref)}
-                if named and not _proven_head_current(named, rev_sha, is_ancestor):
+                # No run cited (a command+rc+sha tick): judge the head the proof says it MEASURED
+                # at, never an appended `head=<sha>` label (#3359 / #2288 / #3108).
+                named = _measured_heads(ref)
+                if named and not all(
+                        _proven_head_current({candidate}, rev_sha, is_ancestor)
+                        for candidate in named):
                     out.append({
                         "key": "tick-stale-head-unflagged",
                         "blocking": True,
                         "title": "ci: a ticked criterion's proof names a head other than the current one",
                         "evidence": (
                             f"acceptance item {pos} (\u201c{text[:80]}\u201d) is `- [x]` and its "
-                            f"`(proven: …)` names head(s) {', '.join(sorted(named))[:4]}, none equal to "
-                            f"the current head {rev_sha[:12]} or an ancestor of it "
-                            f"(#2288/#3108). Re-measure at the live head or flag it in the marker."
+                            f"`(proven: …)` names measured head(s) {', '.join(sorted(named))[:4]}, "
+                            f"none equal to the current head {rev_sha[:12]} or an ancestor of it "
+                            f"(#2288/#3108). Re-measure at the live head — an appended `head=<sha>` "
+                            f"label is not a measurement (#3359)."
                         ),
                         "where": f"#{issue}",
                     })
