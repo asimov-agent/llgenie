@@ -1,0 +1,1 @@
+| 2026-11-30 | check-security-scan now fails closed on any non-daily trigger, with five named-event negative controls (#3441) | [2026-11-30-security-trigger-fail-closed-3441.md](agent-wiki/2026-11-30-security-trigger-fail-closed-3441.md) | #3441 |
