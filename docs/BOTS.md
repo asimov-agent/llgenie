@@ -1924,6 +1924,22 @@ make bot-verdict VERDICT=approve|changes HEAD=<full sha> RUN=<run id> REPO=asimo
 make bot-verdict-read REPO=asimov-agent/llgenie PR=<n> [HEAD=<sha>]   # what the merge gate would read
 ```
 
+**A write-back is claimed on the PR, not announced only in prose (#3272).** Before a trusted-verdict
+write-back the reviewer posts a machine-readable `bot-claim:` naming the `verdict` work, its `ttl=`
+deadline and the run/task id; immediately before writing it re-measures `headRefOid` and refuses a
+moved head; and it posts a `bot-done:` release when the verdict lands or is abandoned:
+
+```bash
+python3 scripts/bot_verdict.py claim --repo asimov-agent/llgenie --pr <n> --bot llgenie-pr-reviever --ttl 45 --run <run-or-task-id>
+python3 scripts/bot_verdict.py claim-check --repo asimov-agent/llgenie --pr <n> --head <full-sha> --bot llgenie-pr-reviever
+python3 scripts/bot_verdict.py done --repo asimov-agent/llgenie --pr <n> --bot llgenie-pr-reviever --what done
+```
+
+`claim-check` exits 2 when the head moved, no live claim from that bot holds, a later `bot-done:`
+released it, or `ttl=` elapsed. The `verdict` work value is added to the shared claim registry by
+sibling issue #3270; rebase-bot's use of the marker is #3271. The rule itself is stated in the
+reviewer's `agents/llgenie-pr-reviever/SOUL.md` and versioned in its skill body and reference (#3282).
+
 **The verdict is CALLED, never definition-only (issue #1550).** The producer shipped with no caller
 (`#852`'s `## Not covered`: *"No lane posts a verdict yet"*). The caller is `review-verdict.yml`,
 triggered on a submitted `pull_request_review`: it resolves the exact head the review judged and the
