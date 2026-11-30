@@ -1,0 +1,1 @@
+| 2026-11-30 | `make bot-preflight BODY=<file>` now surfaces CI's `check-pr-openspec-change` verdict via the gate's own function, so a bot PR with product code but no OpenSpec change and no `OPENSPEC:` body line is refused before push | [2026-11-30-openspec-change-preflight-3465.md](agent-wiki/2026-11-30-openspec-change-preflight-3465.md) | #3465 |

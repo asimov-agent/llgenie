@@ -29,6 +29,14 @@ lines, warns loudly when no body is supplied yet (the gate cannot read one it do
 silent for a human-only / non-`is_bot_pr` range. Every verdict names #792/#845 and the contract
 location `scripts/check_pr_hygiene.py:518`.
 
+Since #3465 the target ALSO surfaces the OpenSpec-presence gate (issues #1807/#3050): a bot PR
+whose final diff adds no `openspec/changes/<name>/` file and whose body names no ACTIVE change
+(`OPENSPEC: <name>`) is redded in CI by `make check-pr-openspec-change`. The #3462 shape was a PR
+that DID add the change first, lost that diff when a sibling PR landed the same dir on main, and
+opened with no `OPENSPEC:` body line. The preflight reuses `check_pr_hygiene.pr_openspec_change_findings`
+over the would-be body, so a lane hears the verdict before pushing. Same contract as the other body
+gates: refuse with a body, WARN without one, silent for a docs-only/human-only range.
+
 Never a silent proceed: a checkout that cannot be brought to `origin/main` (dirty, or diverged with
 commits both ways) is an error naming the paths, not a warning.
 
@@ -354,6 +362,31 @@ def render_agents_base_findings(items: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def openspec_change_verdict(root: Path, head: str, base: str, body: str) -> list[dict]:
+    """The #1807 findings a would-be bot PR body carries — the CI gate's own function, imported.
+
+    `make check-pr-openspec-change` reads the LIVE PR body in CI. A producer that only runs
+    `make bot-preflight` never hears the verdict: #3462 preflighted green, added the change dir,
+    then lost that part of its diff when #3463 landed the same dir on `main`, and opened with no
+    `OPENSPEC:` body line. Reuse `check_pr_hygiene.pr_openspec_change_findings` (not a restated copy)
+    over the would-be body here, so the remedy is available before the push.
+    """
+    from check_pr_hygiene import pr_openspec_change_findings  # noqa: PLC0415  (local import keeps preflight standalone)
+    return pr_openspec_change_findings(root, head, base, body)
+
+
+def render_openspec_change_findings(items: list[dict]) -> str:
+    """One line per #1807 finding, naming the CI gate and the two accepted remedies."""
+    lines = []
+    for it in items:
+        lines.append(f"  - {it.get('detail', it.get('key', 'openspec-change'))}")
+        lines.append("    (issue #1807; CI gate: `make check-pr-openspec-change` — add a file under "
+                     "`openspec/changes/<name>/` with `make openspec-new NAME=<name>`, or add a "
+                     "`OPENSPEC: <name>` line naming an ACTIVE change the PR implements against; "
+                     "#3050: end that line after the name)")
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="bot_preflight", description=__doc__)
     p.add_argument("--root", default=str(REPO_ROOT))
@@ -454,6 +487,20 @@ def main(argv: list[str] | None = None) -> int:
                   "check-pr-agents-line` will red it (issue #792/#845; contract "
                   "scripts/check_pr_hygiene.py:518):", file=sys.stderr)
             print(render_agents_base_findings(agents_findings), file=sys.stderr)
+        # #3465: surface the OpenSpec-presence verdict a bot PR body will meet in CI (#1807).
+        openspec_findings = openspec_change_verdict(root, "HEAD", args.base, body)
+        if openspec_findings and args.body_file:
+            print("[bot-preflight] REFUSED: the PR body names no OpenSpec change and the diff adds "
+                  "none — CI `make check-pr-openspec-change` will red it (issue #1807):",
+                  file=sys.stderr)
+            print(render_openspec_change_findings(openspec_findings), file=sys.stderr)
+            return 1
+        if openspec_findings:
+            print("[bot-preflight] WARN: a bot PR implementing product code must add an "
+                  "`openspec/changes/<name>/` change or name an ACTIVE one with `OPENSPEC: <name>` "
+                  "or CI `make check-pr-openspec-change` will red it (issue #1807; gate: "
+                  "scripts/check_pr_hygiene.py:518):", file=sys.stderr)
+            print(render_openspec_change_findings(openspec_findings), file=sys.stderr)
         return 0
     except PreflightError as exc:
         print(f"[bot-preflight] REFUSED: {exc}", file=sys.stderr)

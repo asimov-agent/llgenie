@@ -1,0 +1,5 @@
+# 2026-11-30 — the OpenSpec-presence verdict moves into preflight
+
+Issue #3465. Run `46382147090`, job `141723557879`, head `fbb14b30f17d949a724bb6af13c722ff9495c0b4` reddened PR #3462 at `make check-pr-openspec-change` with the AGENTS change-first error. The change dir the PR originally added (`fleet-sync-tick`) had landed on `main` through a sibling PR, so the PR's own diff no longer carried it, and its body had no `OPENSPEC: <name>` line. Reproduced locally at that head with a base that already carried the change: the same quoted error, rc 2.
+
+Fix: `scripts/bot_preflight.py` now calls `check_pr_hygiene.pr_openspec_change_findings` — CI's own entry point — over the prospective body. A supplied non-compliant body is refused with the gate name, issue #1807 and both remedies; no body yet is a loud WARN; docs-only and human-only ranges stay silent. Six new tests in `tests/test_bot_preflight.py` fail on the pre-fix tree (5 with `AttributeError`) and pass on the fixed one. No change to the CI gate itself; no worktree pruned; no merge or push to `main`.
