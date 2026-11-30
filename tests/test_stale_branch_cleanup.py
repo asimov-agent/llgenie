@@ -130,7 +130,8 @@ def test_unreachable_commits_are_reported_not_deleted(tmp_path):
     out = _run(["--repo", "asimov-agent/llgenie", "--apply"], bindir)
     assert out.returncode == 0, out.stderr
     assert "KEEP fix/456-unmerged" in out.stdout
-    assert "unreachable" in out.stdout
+    assert sbc.RESIDUE_LABEL in out.stdout
+    assert "owner disposition required" in out.stdout
     assert "applied: 0 deleted" in out.stdout
 
 
@@ -153,7 +154,7 @@ def test_default_branch_never_touched(tmp_path):
                                 default="develop")
     out = _run(["--repo", "asimov-agent/llgenie", "--apply"], bindir)
     assert out.returncode == 0, out.stderr
-    assert "main" not in out.stdout or "KEEP" in out.stdout
+    assert "KEEP main@" not in out.stdout and "KEEP develop@" not in out.stdout
     assert "WOULD-DELETE main" not in out.stdout
     assert "applied: 0 deleted" in out.stdout
 
@@ -323,3 +324,176 @@ def test_persistent_empty_branch_list_read_still_reds(tmp_path):
     assert out.returncode != 0, f"persistent empty read must still red, got rc=0:\n{out.stdout}"
     assert "branch-list read failed" in out.stdout or "branch-list read failed" in out.stderr
     assert "0 would be deleted" not in out.stdout
+
+
+# --- issue #3448: different-PR delivery proof and named unproved residue -----------------------
+
+_TIP = "a" * 40
+_MAIN_PROOF_SHA = "c" * 40
+_VEHICLE_BRANCH = "agent/issue-2131-second-vehicle"
+_VEHICLE_COMMIT = {"sha": _MAIN_PROOF_SHA,
+                   "commit": {"message": "Merge pull request #2854 from fix/2131-work (#2131)"}}
+
+
+def _proof_gh(tmp_path: Path, *, branches: list[dict], prs: dict[str, str] | None = None,
+              compare: str = "ahead", age_days: int = 10,
+              main_commits: list[dict] | None = None,
+              paths: dict[str, list[str]] | None = None) -> str:
+    """A `gh` that answers the delivery-proof reads with a controllable main corpus and path map."""
+    prs = prs or {}
+    main_commits = main_commits or []
+    paths = paths or {}
+    date = (datetime.now(timezone.utc).replace(tzinfo=None)
+            - __import__("datetime").timedelta(days=age_days)).isoformat()
+    lines = [
+        "import json, sys",
+        "def out(x): print(x); sys.exit(0)",
+        "args = sys.argv[1:]",
+        "if args[:2] == ['repo', 'view']:",
+        "    out('main')",
+        "if args[:2] == ['pr', 'list']:",
+        "    head = args[args.index('--head') + 1]",
+        "    state = PRS.get(head, 'NONE')",
+        "    if args[args.index('--state') + 1] == 'open':",
+        "        out('[{\"number\": 1, \"state\": \"OPEN\"}]') if state == 'OPEN' else out('[]')",
+        "    out(json.dumps([{'number': 1, 'state': state}])) if state in ('MERGED', 'CLOSED') else out('[]')",
+        "if args[:1] == ['api']:",
+        "    ep = next(a for a in args[1:] if a.startswith('repos/'))",
+        "    if 'branches?' in ep:",
+        "        out(json.dumps(BRANCHES))",
+        "    if '/protection' in ep:",
+        "        sys.stderr.write('gh: Not Found (HTTP 404)\\n'); sys.exit(1)",
+        "    if '--jq' in args and '.commit.committer.date' in args:",
+        "        out(DATE)",
+        "    if 'commits?' in ep:",
+        "        out(json.dumps(MAIN_COMMITS))",
+        "    if 'compare/' in ep:",
+        "        out(CSTAT)",
+        "    if '/commits/' in ep:",
+        "        sha = ep.rsplit('/', 1)[-1]",
+        "        out(json.dumps({'files': [{'filename': p} for p in PATHS.get(sha, [])]}))",
+        "    sys.exit(0)",
+        "sys.exit(1)",
+    ]
+    script = (f"BRANCHES={branches!r}\nPRS={prs!r}\nDATE={date!r}\n"
+              f"MAIN_COMMITS={main_commits!r}\nCSTAT={compare!r}\nPATHS={paths!r}\n"
+              + "\n".join(lines) + "\n")
+    return _write_gh(tmp_path, script)
+
+
+def test_branch_delivered_through_a_different_pr_is_proved(tmp_path):
+    """# Given an aged agent/issue-<n> branch with no PR of its own and its tip ahead of main.
+
+    # When a main commit names the issue and changes a path changed by that tip,
+    # Then the report proves delivery under the other PR vehicle and prints no residue row.
+    """
+    branches = [{"name": _VEHICLE_BRANCH, "commit": {"sha": _TIP}}]
+    bindir = _proof_gh(
+        tmp_path, branches=branches, prs={_VEHICLE_BRANCH: "NONE"}, compare="ahead",
+        main_commits=[_VEHICLE_COMMIT],
+        paths={_TIP: ["scripts/stale_branch_cleanup.py"],
+               _MAIN_PROOF_SHA: ["scripts/stale_branch_cleanup.py"]},
+    )
+    out = _run(["--repo", "asimov-agent/llgenie", "--age-days", "3"], bindir)
+    assert out.returncode == 0, out.stderr
+    assert f"WOULD-DELETE {_VEHICLE_BRANCH}@{_TIP[:8]}" in out.stdout, out.stdout
+    assert ("issue #2131 delivered via main commit " + _MAIN_PROOF_SHA[:8]
+            + " (shared path scripts/stale_branch_cleanup.py)") in out.stdout, out.stdout
+    assert f"KEEP {_VEHICLE_BRANCH}" not in out.stdout, out.stdout
+    assert "unreachable — kept (commits not in main, PR NONE)" not in out.stdout
+    assert "residue: 0 " + sbc.RESIDUE_LABEL in out.stdout, out.stdout
+    assert "0 deleted" in out.stdout and "DELETED" not in out.stdout, out.stdout
+
+
+def test_open_pr_with_delivery_proof_is_never_a_candidate(tmp_path):
+    """# Given an aged issue branch with an open PR even when main-commit proof is available.
+
+    # When the report runs with --apply,
+    # Then it stays a live vehicle, is not residue, and nothing is deleted.
+    """
+    branches = [{"name": _VEHICLE_BRANCH, "commit": {"sha": _TIP}}]
+    bindir = _proof_gh(
+        tmp_path, branches=branches, prs={_VEHICLE_BRANCH: "OPEN"}, compare="ahead",
+        main_commits=[_VEHICLE_COMMIT],
+        paths={_TIP: ["scripts/stale_branch_cleanup.py"],
+               _MAIN_PROOF_SHA: ["scripts/stale_branch_cleanup.py"]},
+    )
+    out = _run(["--repo", "asimov-agent/llgenie", "--apply"], bindir)
+    assert out.returncode == 0, out.stderr
+    assert f"KEEP {_VEHICLE_BRANCH}@{_TIP[:8]}" in out.stdout
+    assert "live vehicle (OPEN) — kept" in out.stdout
+    assert "WOULD-DELETE" not in out.stdout, out.stdout
+    assert "applied: 0 deleted" in out.stdout, out.stdout
+    assert "residue: 0 " + sbc.RESIDUE_LABEL in out.stdout, out.stdout
+
+
+def test_younger_than_threshold_branch_with_proof_is_never_a_candidate(tmp_path):
+    """# Given a branch younger than the 3-day threshold whose issue is named on main.
+
+    # When the report runs with --apply,
+    # Then it is kept as young, never a candidate or residue, and nothing is deleted.
+    """
+    branches = [{"name": _VEHICLE_BRANCH, "commit": {"sha": _TIP}}]
+    bindir = _proof_gh(
+        tmp_path, branches=branches, prs={_VEHICLE_BRANCH: "NONE"}, compare="ahead",
+        age_days=1, main_commits=[_VEHICLE_COMMIT],
+        paths={_TIP: ["scripts/stale_branch_cleanup.py"],
+               _MAIN_PROOF_SHA: ["scripts/stale_branch_cleanup.py"]},
+    )
+    out = _run(["--repo", "asimov-agent/llgenie", "--age-days", "3", "--apply"], bindir)
+    assert out.returncode == 0, out.stderr
+    assert f"KEEP {_VEHICLE_BRANCH}@{_TIP[:8]}" in out.stdout
+    assert "younger than 3d — kept" in out.stdout
+    assert "WOULD-DELETE" not in out.stdout, out.stdout
+    assert "applied: 0 deleted" in out.stdout, out.stdout
+    assert "residue: 0 " + sbc.RESIDUE_LABEL in out.stdout, out.stdout
+
+
+def test_issue_number_without_shared_path_is_named_residue(tmp_path):
+    """# Given a main commit that names the issue but changes no path the tip changed.
+
+    # When the report runs,
+    # Then the branch is named unproved residue with an owner note, never a candidate.
+    """
+    branches = [{"name": _VEHICLE_BRANCH, "commit": {"sha": _TIP}}]
+    bindir = _proof_gh(
+        tmp_path, branches=branches, prs={_VEHICLE_BRANCH: "NONE"}, compare="ahead",
+        main_commits=[_VEHICLE_COMMIT],
+        paths={_TIP: ["scripts/stale_branch_cleanup.py"],
+               _MAIN_PROOF_SHA: ["docs/other.md"]},
+    )
+    out = _run(["--repo", "asimov-agent/llgenie", "--age-days", "3"], bindir)
+    assert out.returncode == 0, out.stderr
+    assert f"KEEP {_VEHICLE_BRANCH}@{_TIP[:8]}" in out.stdout
+    assert sbc.RESIDUE_LABEL in out.stdout
+    assert "no delivery proof for issue #2131 in main commits" in out.stdout
+    assert "owner disposition required" in out.stdout
+    assert "residue: 1 " + sbc.RESIDUE_LABEL in out.stdout, out.stdout
+    assert "0 deleted" in out.stdout and "WOULD-DELETE" not in out.stdout, out.stdout
+
+
+def test_no_issue_number_branch_is_residue_with_owner_disposition(tmp_path):
+    """# Given an aged ahead-of-main branch with no PR and no issue-number vehicle.
+
+    # When the report runs,
+    # Then the residue row states that its disposition belongs to the owner.
+    """
+    branch = "probe/839-audit"
+    branches = [{"name": branch, "commit": {"sha": _TIP}}]
+    bindir = _proof_gh(tmp_path, branches=branches, prs={branch: "NONE"}, compare="ahead",
+                       main_commits=[])
+    out = _run(["--repo", "asimov-agent/llgenie", "--age-days", "3"], bindir)
+    assert out.returncode == 0, out.stderr
+    assert f"KEEP {branch}@{_TIP[:8]}" in out.stdout
+    assert sbc.RESIDUE_LABEL in out.stdout
+    assert "no issue-number vehicle — owner disposition required" in out.stdout
+    assert "residue: 1 " + sbc.RESIDUE_LABEL in out.stdout, out.stdout
+    assert "0 deleted" in out.stdout and "WOULD-DELETE" not in out.stdout, out.stdout
+
+
+def test_issue_number_predicate_needs_a_whole_token(tmp_path):
+    """A stray `issue-2131abc` substring is not an issue-number vehicle."""
+    assert sbc._issue_number(_VEHICLE_BRANCH) == "2131"
+    assert sbc._issue_number("fix/issue2131") == "2131"
+    assert sbc._issue_number("probe/issue-2131abc") is None
+    assert sbc._issue_number("probe/839-audit") is None

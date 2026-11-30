@@ -1,0 +1,1 @@
+| 2026-11-30 | the stale-branch report proves delivery through a different PR vehicle and names unproved residue with a count, sha, age and an owner note, keeping every deletion consent-gated | [2026-11-30-stale-branch-delivery-proof.md](agent-wiki/2026-11-30-stale-branch-delivery-proof.md) | #3448 |

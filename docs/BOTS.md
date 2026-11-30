@@ -2645,9 +2645,14 @@ make check-stalled-jobs  # name a run whose jobs DID instantiate but where one j
 #     "Cannot cancel a workflow run that is completed") are named GHOST. Neither bucket counts toward
 #     the episode, files an issue, or reddens the lane; only LIVE squat (orphan-queued runs whose jobs
 #     never instantiated, and job-expiry residue still inside 24h) does.
-make stale-branch-cleanup  # delete non-main remote branches that are >=3 days old AND fully delivered (issue #1344),
-                           #   REPORTING (never deleting) a branch with an open PR or commits origin/main lacks;
-                           #   default report-only, APPLY=1 deletes, AGE_DAYS= overrides the 3-day threshold
+make stale-branch-cleanup  # report non-main remote branches >=3 days old (issues #1344, #3448);
+                           #   a branch is delivered when a same-name PR merged/closed, its tip is
+                           #   behind main, OR positive proof names its issue in a main commit that
+                           #   changes a path the tip changed (delivery under a DIFFERENT PR vehicle);
+                           #   an unproved ahead-of-main/no-PR branch is named unproved-residue with
+                           #   a count, sha, age and an owner-disposition note — never auto-deleted;
+                           #   REPORTING never deletes a branch with an open PR or one younger than 3d;
+                           #   default report-only, APPLY=1 deletes, AGE_DAYS= overrides the threshold
 make ci-frozen-reaper      # cancel + re-run a run stuck `in_progress` past its threshold on an OPEN PR only
                            # (a run still advancing, younger than the 15m grace, or with no open PR is left
                            # alone; the evidence comment names the owner BEFORE any cancel): THRESHOLD=90m,

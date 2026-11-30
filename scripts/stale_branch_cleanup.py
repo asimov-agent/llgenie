@@ -10,9 +10,13 @@ Safety predicate (a branch is deleted ONLY when BOTH hold):
   * no open PR names that head ref, AND
   * every commit on it is already in `origin/main` (the tip is behind/identical via the compare
     endpoint) OR its PR is MERGED/CLOSED — a squash-merged branch tip is never an ancestor, so the PR
-    state is what recognises it as delivered.
-A branch with an open PR, or with commits `origin/main` does not have and no merged/closed PR, is
-REPORTED, never deleted. `main` and any protected branch are never touched.
+    state is what recognises it as delivered — OR there is POSITIVE proof of delivery under a
+    different PR vehicle: the issue number in the branch name is named by a commit already on main
+    AND that commit changes a path changed by the branch tip (issue #3448).
+A branch with an open PR, or with commits `origin/main` does not have and no proof of delivery, is
+REPORTED as the named `unproved-residue` class (ahead-of-main / no-PR / no-delivery-proof) with an
+explicit owner-disposition note, never deleted. `main` and any protected branch are never touched.
+The 16 no-issue-number branches are an OWNER disposition: reported, never auto-deleted.
 
 Default is report-only (lists the would-delete set, exits 0, never mutates). Deletion happens only when
 APPLY=1 is passed. Every deletion logs branch, tip sha, age, and the evidence.
@@ -24,6 +28,7 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import json
+import re
 import subprocess
 import sys
 
@@ -119,6 +124,64 @@ def _delivered(repo: str, default: str, tip: str, pr_state: str) -> tuple[bool, 
     return False, f"commits not in {default}, PR {pr_state}"
 
 
+# Issue #3448: an `agent/issue-<n>-*` second vehicle carries its issue number in the branch name,
+# while the work itself shipped through a differently-named PR. An issue number ALONE is not proof;
+# require a commit on main that names the number AND changes a path changed by the branch tip.
+_ISSUE_NUMBER_RE = re.compile(r"(?:^|[^0-9a-z])issue[-_]?(\d+)(?:[^0-9a-z]|$)", re.IGNORECASE)
+RESIDUE_LABEL = "unproved-residue (ahead-of-main / no-PR / no-delivery-proof)"
+
+
+def _issue_number(branch: str) -> str | None:
+    """The issue number carried by a second-vehicle branch name, if any."""
+    match = _ISSUE_NUMBER_RE.search(branch)
+    return match.group(1) if match else None
+
+
+def _commit_paths(repo: str, sha: str) -> set[str]:
+    """Changed paths of a commit via the API; an unreadable commit yields no proof (never an error)."""
+    rc, out = _gh(["api", f"repos/{repo}/commits/{sha}"])
+    if rc != 0 or not out.strip():
+        return set()
+    try:
+        files = json.loads(out).get("files") or []
+        return {f["filename"] for f in files if isinstance(f, dict) and f.get("filename")}
+    except (ValueError, AttributeError, TypeError):
+        return set()
+
+
+def _main_commits(repo: str, default: str) -> list:
+    """Commits already on the default branch, used as the delivery-proof corpus.
+
+    A failed supplementary read yields no proof (the branch stays residue); it never turns into an
+    empty branch list or a clean deletion sweep — the branch-list read itself stays strict.
+    """
+    return _paged_json(f"repos/{repo}/commits?sha={default}&per_page=100", strict=False)
+
+
+def _different_vehicle_proof(repo: str, branch: str, tip: str, main_commits: list) -> tuple[bool, str]:
+    """Positive proof only: issue number named on main + at least one shared changed path."""
+    issue = _issue_number(branch)
+    if not issue:
+        return False, "no issue-number vehicle"
+    number_re = re.compile(rf"(?<!\d)#?{re.escape(issue)}(?!\d)")
+    named = []
+    for commit in main_commits:
+        if not isinstance(commit, dict):
+            continue
+        message = (commit.get("commit") or {}).get("message", "")
+        if number_re.search(message or ""):
+            named.append(commit.get("sha", ""))
+    if not named:
+        return False, f"no main commit names issue #{issue}"
+    tip_paths = _commit_paths(repo, tip)
+    for sha in named[:5]:
+        shared = sorted(tip_paths & _commit_paths(repo, sha))
+        if shared:
+            return True, (f"issue #{issue} delivered via main commit {sha[:8]} "
+                          f"(shared path {shared[0]})")
+    return False, f"main commit names issue #{issue} but no shared changed path"
+
+
 def _delete(repo: str, branch: str) -> tuple[int, str]:
     return _gh(["api", "--method", "DELETE", "-X", "DELETE",
                 f"repos/{repo}/git/refs/heads/{branch}"])
@@ -138,6 +201,8 @@ def main(argv: list[str] | None = None) -> int:
     rc, defout = _gh(["repo", "view", repo, "--json", "defaultBranchRef",
                       "--jq", ".defaultBranchRef.name"])
     default = (defout or "main").strip() if rc == 0 else "main"
+    # Issue #3448: one read of main's commit corpus serves every branch's different-vehicle proof.
+    main_commits = _main_commits(repo, default)
 
     labels = {"main": "default"}
     try:
@@ -154,6 +219,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     candidates: list[dict] = []
     reported: list[dict] = []
+    residue: list[dict] = []
     deleted = 0
     denied = 0
 
@@ -181,11 +247,25 @@ def main(argv: list[str] | None = None) -> int:
 
         pr_state = _pr_state(repo, name)
         delivered, evidence = _delivered(repo, default, sha, pr_state)
+        # Positive proof through a DIFFERENT PR vehicle is checked only when this head has no live
+        # PR and its own commits are not already on main. An open PR is never proved away (#3448).
+        if not delivered and pr_state != "OPEN":
+            proved, proof = _different_vehicle_proof(repo, name, sha, main_commits)
+            if proved:
+                delivered, evidence = True, proof
         has_open = pr_state == "OPEN"
-        if has_open or not delivered:
+        if has_open:
             reported.append({"branch": name, "sha": sha[:8], "age_days": age,
-                             "disposition": f"live vehicle ({pr_state}) — kept"
-                             if has_open else f"unreachable — kept ({evidence})"})
+                             "disposition": f"live vehicle ({pr_state}) — kept"})
+            continue
+        if not delivered:
+            issue = _issue_number(name)
+            note = (f"no delivery proof for issue #{issue} in main commits" if issue else
+                    "no issue-number vehicle — owner disposition required (retire or supersede by PR)")
+            row = {"branch": name, "sha": sha[:8], "age_days": age,
+                   "disposition": f"{RESIDUE_LABEL}; owner disposition required: {note}"}
+            reported.append(row)
+            residue.append(row)
             continue
 
         candidates.append({"branch": name, "sha": sha[:8], "age_days": age, "evidence": evidence})
@@ -201,6 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.apply:
         print(f"report-only: {len(candidates)} would be deleted, 0 deleted, "
               f"{len(reported)} kept")
+        print(f"residue: {len(residue)} {RESIDUE_LABEL}")
         return 0
 
     for c in candidates:
@@ -214,6 +295,7 @@ def main(argv: list[str] | None = None) -> int:
             denied += 1
 
     print(f"applied: {deleted} deleted, {denied} failed, {len(reported)} kept")
+    print(f"residue: {len(residue)} {RESIDUE_LABEL}")
     return 0
 
 
