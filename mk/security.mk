@@ -106,6 +106,12 @@ security-issues-reconcile: ## Reconcile closed scan-evidence issues a merged PR'
 check-security-issues: ## CI: fail when the issue policy/label roster/marker disagree (issue_severities not a subset of fail_on, a missing label, a marker that does not round-trip) (issue #716)
 	python3 scripts/security_issues.py check
 
+security-nofix-rollup: ## File/update ONE SHA-named rollup issue listing every no-fixed-version advisory with its image and owner file (REPORTS=dir, SLUG=owner/name, RUN_URL=<run link>, SHA=<head sha>, DRY=1 previews; issue #3319)
+	python3 scripts/security_issues.py rollup-nofix $(if $(REPORTS),--reports "$(REPORTS)",) --repo "$(if $(SLUG),$(SLUG),asimov-agent/llgenie)" --run-url "$(RUN_URL)" --sha "$(SHA)" $(if $(DRY),--dry,)
+
+security-findings-ownership: ## Observe OPEN severity:high findings with no comment/PR/milestone and claim each with its republish VEHICLE=<issue/PR URL> (SLUG=owner/name, SHA=<head sha>, DRY=1 previews; issue #3319)
+	python3 scripts/security_issues.py ownership --repo "$(if $(SLUG),$(SLUG),asimov-agent/llgenie)" --vehicle "$(VEHICLE)" --sha "$(SHA)" $(if $(DRY),--dry,)
+
 security-bot-pick: ## Print the ONE auto-fixable issue the remediation bot would take, and what it would edit (issue #717)
 	python3 scripts/security_bot.py select --repo "$(if $(SLUG),$(SLUG),asimov-agent/llgenie)"
 

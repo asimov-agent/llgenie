@@ -113,7 +113,9 @@ never on a `pull_request`, whose findings belong to the PR) turns the reports in
   never opens a duplicate;
 - **labels**: `security`, `vulnerability`, `severity:critical` / `severity:high`,
   `component:python` / `component:container` / `component:code`, and `auto-fixable` when the
-  scanner names a fixed version — every label is created (with colour and description) on first use;
+  scanner names a fixed version — or `no-fix-available` when it does not (issue #3319: a no-fix
+  advisory is TRACKED, never promised to the bot); every label is created (with colour and
+  description) on first use;
 - **body**: advisory id and scanner, affected package, current → fixed, severity, the run link,
   the suggested action, and a `Not covered` section;
 - **clearing**: an advisory the scanner no longer reports is commented with the run that cleared it
@@ -138,12 +140,20 @@ clearing comment on one it genuinely no longer does. Genuine pipeline clears are
 | `make security-issues SLUG=owner/name RUN_URL=<link>` | create/update/close through `gh` |
 | `make security-issues-reconcile SLUG=owner/name RUN_URL=<link> SHA=<head sha> [DRY=1]` | never let a merged PR's bare `closes #N` clear a scan-evidence box — re-opens a still-reported finding or posts the run id + sha clearing comment (issue #1693) |
 | `make check-security-issues` | **The gate** (inside `make ci-unit`): `issue_severities` empty or not a subset of `fail_on`, a missing label, or a marker that does not round-trip fails |
+| `make security-nofix-rollup SLUG=owner/name REPORTS=<dir> RUN_URL=<link> SHA=<head sha> [DRY=1]` | file/update ONE SHA-named rollup issue listing every no-fixed-version advisory with its image and owner file — the #3319 backfill, no gate change |
+| `make security-findings-ownership SLUG=owner/name VEHICLE=<issue/PR URL> SHA=<head sha> [DRY=1]` | observe OPEN `severity:high` findings with no comment/PR/milestone and claim each with a concrete republish vehicle and owner file (#3319) |
+
+`require_fix` in `data/security-policy.json` restricts bump floors and the gate to advisories that
+name a fixed version. It no longer hides an advisory from the tracker: `no-fix-available` carries
+the exposure, and `security_bumps.py` remains the only place a floor is derived (#3319).
 
 ## The remediation bot
 
 `.github/workflows/security-bot.yml` runs `make security-bot`, which is `scripts/security_bot.py`:
 
-1. **select** the oldest open issue carrying `security` + `vulnerability` + `auto-fixable`;
+1. **select** the oldest open issue carrying `security` + `vulnerability` + `auto-fixable`,
+   skipping `component:container` findings it cannot place — those are republish decisions and
+   are named as skipped in the output (#3319);
 2. **parse** the package and `current -> fixed` out of the body the issuer wrote (#716) — a body
    without those lines is refused, never guessed;
 3. **edit the one line that owns the pin** (`tools/requirements.in` / `requirements-dev.in`). A

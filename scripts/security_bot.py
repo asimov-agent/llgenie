@@ -76,14 +76,28 @@ def _gh(args: list[str], repo: str) -> subprocess.CompletedProcess:
 
 
 def select(repo: str) -> dict | None:
-    """The ONE issue this run takes: oldest open issue carrying every select label."""
+    """The ONE issue this run takes: oldest candidate we can actually place (issue #3319).
+
+    `auto-fixable` promises a pin edit. A `component:container` finding is a published-image
+    republish decision with no editable pin in this tree — selecting it parks the queue on an
+    issue the bot refuses at `apply_plan` (#3189). Skip it by label, and name it in the plan
+    output so the next reader knows why the older issue was passed over.
+    """
     res = _gh(["issue", "list", "--state", "open", "--limit", "100", "--json",
                "number,title,body,labels,createdAt"], repo)
     if res.returncode != 0:
         raise SystemExit(f"[security-bot] cannot list issues: {res.stderr.strip()}")
     wanted = set(SELECT_LABELS)
-    candidates = [issue for issue in json.loads(res.stdout or "[]")
-                  if wanted <= {l["name"] for l in issue.get("labels") or []}]
+    candidates = []
+    for issue in json.loads(res.stdout or "[]"):
+        labels = {l["name"] for l in issue.get("labels") or []}
+        if not wanted <= labels:
+            continue
+        if "component:container" in labels:
+            print(f"[security-bot] #{issue['number']}: skipped — container finding has no "
+                  "editable pin; republish is a human/owner decision (issue #3319)")
+            continue
+        candidates.append(issue)
     if not candidates:
         return None
     return sorted(candidates, key=lambda i: (i.get("createdAt") or "", i["number"]))[0]
@@ -271,6 +285,9 @@ def check(root: Path = REPO) -> int:
     for rel in PIN_SOURCES:
         if rel.endswith(".txt"):
             problems.append(f"{rel}: compiled files must never be a bot edit target")
+    if si.NOFIX_LABEL in SELECT_LABELS:
+        problems.append(f"the bot selects `{si.NOFIX_LABEL}`: a no-fix advisory must stay "
+                        "tracked but never be promised a pin edit (issue #3319)")
     if "container" not in " ".join(PIN_SOURCES):
         pass  # container findings are refused by design (see apply_plan)
     if problems:
