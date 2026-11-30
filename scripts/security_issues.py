@@ -50,6 +50,15 @@ SCAN_EVIDENCE_ACCEPTANCE = "the next scan closes this issue with the run that cl
 #: The comment the pipeline's own clear loop posts. Its ABSENCE on a closed scan-evidence issue is
 #: the distinguishing signal that the issue was closed by a merged PR's reference, not by a scan.
 CLEAR_COMMENT = "No longer reported by the latest scan"
+#: An advisory with NO fixed version is real exposure but must never promise a bot fix (issue #3319).
+#: It is tracked under this label, never under `auto-fixable`; `security_bumps.py` applies
+#: `require_fix` to the same reports independently, so no floor is derived from it.
+NOFIX_LABEL = "no-fix-available"
+#: The idempotency marker of the one rollup issue that carries the historical no-fix advisories
+#: detected before this label existed. SHA-named so a reader knows which report it measured.
+ROLLUP_MARKER = "<!-- security-nofix-rollup: {sha} -->"
+#: The claim a lane posts on an orphaned severity:high finding, naming its republish vehicle.
+OWNERSHIP_MARKER = "<!-- security-ownership-claim: {sha}:{number} -->"
 #: The labels every issue carries, and the colour/description each is created with.
 LABELS: dict[str, tuple[str, str]] = {
     "security": ("b60205", "A vulnerability or a supply-chain finding"),
@@ -61,6 +70,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "component:container": ("5319e7", "A container image or a Dockerfile base"),
     "component:code": ("0e8a16", "Application code, SAST or IaC (a file rule, not a dependency pin)"),
     "auto-fixable": ("0e8a16", "The scanner names a fixed version the bot can apply"),
+    NOFIX_LABEL: ("d876e3", "A reported advisory with no fixed version — tracked, not bot-fixable"),
 }
 
 
@@ -114,13 +124,21 @@ def component_of(package: str, source: str, image: str = "") -> str:
 
 def labels_for(severity: str, component: str, fixable: bool) -> list[str]:
     labels = ["security", "vulnerability", f"severity:{severity}", component]
+    # A no-fix advisory is TRACKED, never offered to the bot: the label is the promise, so the two
+    # are mutually exclusive (issue #3319). `require_fix` still governs bump floors elsewhere.
     if fixable:
         labels.append("auto-fixable")
+    else:
+        labels.append(NOFIX_LABEL)
     return labels
 
 
 def issue_findings(reports: Path = REPORTS, policy: dict | None = None) -> list[Finding]:
-    """Every finding that must become an issue: severity in `issue_severities`, fix when required."""
+    """Every finding that must become an issue: severity in `issue_severities`.
+
+    `require_fix` no longer hides a finding (issue #3319): it decides the bump floor in
+    `security_bumps.py`, while this module tracks the exposure under `no-fix-available`.
+    """
     pol = policy or ss.policy()
     wanted = {str(s).lower() for s in pol.get("issue_severities") or ["critical", "high"]}
     out: list[Finding] = []
@@ -132,10 +150,11 @@ def issue_findings(reports: Path = REPORTS, policy: dict | None = None) -> list[
         # (a secret's fix is removal and rotation; a semgrep finding's is editing the matched code; a
         # misconfig finding's is editing the matched IaC), so `require_fix` must not suppress them
         # from the tracker either (issues #1283, #1554, #2234).
-        if (pol.get("require_fix") and not item["fixed"]
-                and item.get("source") not in (ss.SECRET_SOURCE, ss.SEMGREP_SOURCE,
-                                               ss.MISCONFIG_SOURCE)):
-            continue
+        # An advisory with no fixed version is still real exposure (issue #3319). `require_fix`
+        # governs the BUMP FLOORS, which `security_bumps.py` derives from these same reports with
+        # its own check; it must never make a detected advisory invisible to the tracker. The
+        # labels_for() below gives it `no-fix-available` and withholds `auto-fixable`, so this
+        # visibility does not widen the gate or promise a bot fix.
         advisory = item.get("id") or "unknown"
         package = item.get("package") or "unknown"
         finding = Finding(
@@ -420,9 +439,16 @@ def set_labels(repo: str, number: int, labels: list[str]) -> None:
     # The label set is RECONCILED, not only added (issue #3036). A finding that arrives with a
     # different component than the open issue already carries — the measured case is an agent-image
     # finding first filed untagged as `component:python` (#3025) — must not keep routing to the lane
-    # that has nothing to move. `component:*` is the only family this removes; the marker, severity
-    # and `auto-fixable` labels are never stripped here.
+    # that has nothing to move. `component:*` and the two mutually-exclusive fix-promise labels
+    # are the only families this removes; the marker and severity labels are never stripped here.
     stale = sorted(lab for lab in have if lab.startswith("component:") and lab not in labels)
+    # The fix promises are reconciled too (issue #3319). An advisory that once named a fixed
+    # version but no longer does must lose `auto-fixable`, or the bot keeps selecting an issue it
+    # cannot place; conversely a newly fixable finding must lose `no-fix-available`.
+    for promise in ("auto-fixable", NOFIX_LABEL):
+        if promise in have and promise not in labels:
+            stale.append(promise)
+    stale = sorted(set(stale))
     for label in stale:
         res = _gh_api(["-X", "DELETE", f"repos/{repo}/issues/{number}/labels/{label}"])
         if res.returncode != 0:
@@ -617,6 +643,170 @@ def dry(findings: list[Finding]) -> int:
     return 0
 
 
+def nofix_findings(reports: Path = REPORTS, policy: dict | None = None) -> list[Finding]:
+    """The no-fixed-version advisories that need a tracked, non-gating presence (#3319)."""
+    return [f for f in issue_findings(reports, policy) if not f.fixed]
+
+
+def rollup_body(findings: list[Finding], run_url: str = "", sha: str = "") -> str:
+    """The one backfill issue: every no-fix advisory with the image and the file that owns it."""
+    rows: list[str] = []
+    for finding in findings:
+        owner = ss.image_owner(finding.image) or {}
+        owner_file = str(owner.get("owner") or "NO OWNER in containers/scanned-images.json")
+        rows.append(
+            f"{finding.advisory} / `{finding.package}` `{finding.current}` in "
+            f"`{finding.image or 'the working tree'}` — owner: {owner_file}")
+    return issue_body.render(
+        marker=ROLLUP_MARKER.format(sha=sha or "unknown-sha"),
+        problem=(f"{len(findings)} no-fixed-version HIGH/CRITICAL advisories were detected but "
+                 "the old `require_fix=true` filter kept them off the tracker (issue #3319)."),
+        why=("A detected advisory with no upstream fix is still exposure in the image this "
+             "repository publishes. Invisible, it can never be accepted, rebased onto a patched "
+             "base or republished by an owner."),
+        how=[
+            "Read each row's owner file (the `containers/scanned-images.json` entry of the image "
+            "the scan measured) and decide: rebuild from a patched base, drop the package, or "
+            "record an explicit acceptance.",
+            "Republish the image and let the next daily scan re-measure the digest named on each "
+            "row; the rollup is a backfill of the historical report, not a scanner verdict.",
+            "New no-fix advisories are filed by `make security-issues` with the "
+            "`no-fix-available` label — tracked, never `auto-fixable`, never a bump floor.",
+        ],
+        benefit=("Every detected no-fix advisory is visible with an owning file, while "
+                 "`make security-bumps-plan` still derives floors only from advisories that name "
+                 "a fixed version."),
+        acceptance=[
+            f"all {len(findings)} advisories below appear in the tracker with an owning image/file",
+            "the next published digest no longer reports them, or an owner records acceptance",
+            "no gate was widened: `fail_on`, `pr_fail_on` and `enforce_events` are unchanged",
+        ],
+        technical=[
+            f"**Run:** {run_url or '(local `make security-scan-all`)'}",
+            f"**Measured sha:** `{sha or 'unknown'}`",
+            f"**Count:** {len(findings)} no-fix advisories in this report",
+            *rows,
+        ],
+        not_covered=[
+            "The syft registry root cause of the aborted image scan is #2967, not this rollup.",
+            "Advisories with a fixed version are filed individually and are the only bump inputs.",
+        ],
+    )
+
+
+def rollup(findings: list[Finding], repo: str, run_url: str = "", sha: str = "",
+           dry: bool = False) -> int:
+    """Create/update the ONE rollup issue; never closes anything (the daily `apply` still does)."""
+    body = rollup_body(findings, run_url, sha)
+    if dry:
+        print(body)
+        print(f"[security-issues] DRY: rollup of {len(findings)} no-fix advisory/advisories; "
+              "nothing written")
+        return 0
+    res = _gh(["issue", "list", "--label", NOFIX_LABEL, "--state", "open", "--limit", "100",
+               "--json", "number,body"], repo)
+    if res.returncode != 0:
+        raise SystemExit(f"[security-issues] cannot list rollup issues: {res.stderr.strip()}")
+    found = [i for i in json.loads(res.stdout or "[]")
+             if "security-nofix-rollup:" in (i.get("body") or "")]
+    for label, (colour, description) in LABELS.items():
+        _gh(["label", "create", label, "--color", colour, "--description", description,
+             "--force"], repo)
+    title = f"security(no-fix): {len(findings)} advisories with no fixed version @{(sha or 'local')[:10]}"
+    if found:
+        number = int(found[0]["number"])
+        res = _gh(["issue", "edit", str(number), "--body", body], repo)
+        if res.returncode != 0:
+            raise SystemExit(f"[security-issues] rollup update failed: {res.stderr.strip()}")
+        set_labels(repo, number, ["security", "vulnerability", "severity:high",
+                                  "component:container", NOFIX_LABEL])
+        print(f"[security-issues] rollup updated: #{number} with {len(findings)} no-fix advisory/advisories")
+    else:
+        res = _gh(["issue", "create", "--title", title, "--body", body], repo)
+        if res.returncode != 0:
+            raise SystemExit(f"[security-issues] rollup create failed: {res.stderr.strip()}")
+        number = int(res.stdout.strip().rstrip("/").rsplit("/", 1)[-1])
+        set_labels(repo, number, ["security", "vulnerability", "severity:high",
+                                  "component:container", NOFIX_LABEL])
+        print(f"[security-issues] rollup created: #{number} with {len(findings)} no-fix advisory/advisories")
+    return 0
+
+
+def _comment_bodies(repo: str, number: int) -> str:
+    res = _gh_api([f"repos/{repo}/issues/{number}/comments", "--jq",
+                   "[.[].body] | join(\"\\n\")"])
+    if res.returncode != 0:
+        raise SystemExit(f"[security-issues] cannot read comments of #{number}: "
+                         f"{res.stderr.strip()}")
+    raw = (res.stdout or "").strip()
+    try:
+        parsed = json.loads(raw) if raw else ""
+    except json.JSONDecodeError:
+        return raw
+    if isinstance(parsed, list):
+        return "\n".join(str(c.get("body") or "") for c in parsed)
+    return str(parsed)
+
+
+def _open_high(repo: str) -> list[dict]:
+    query = f'repo:{repo} is:issue is:open label:"severity:high"'
+    res = _gh_api(["-X", "GET", "search/issues", "-f", f"q={query}", "-f", "per_page=100",
+                   "--jq", "{total_count: .total_count, items: [.items[] | "
+                           "{number, title, comments, milestone, pull_request, labels: [.labels[].name]}]}"])
+    if res.returncode != 0:
+        raise SystemExit(f"[security-issues] cannot search OPEN severity:high issues: "
+                         f"{res.stderr.strip()}")
+    return list(json.loads(res.stdout or "{}").get("items") or [])
+
+
+def ownership(repo: str, vehicle: str, sha: str = "", dry: bool = False) -> tuple[list[dict], int]:
+    """Observe OPEN HIGH findings with no comment/PR/milestone and claim each with its fix path.
+
+    The observation is the tracked artefact (#3319): an orphan is not merely counted, it is
+    claimed with the concrete republish vehicle so the next reader has a fix path. Idempotent by
+    the SHA+issue marker in an existing comment. (`dry` reads the tracker and prints, never writes.)
+    """
+    if not vehicle:
+        raise SystemExit("[security-issues] ownership requires --vehicle (an issue/PR URL)")
+    orphans = [i for i in _open_high(repo)
+               # a no-fix ROLLUP is not a finding: it carries severity:high only so a reader can
+               # find it, and already names every advisory's owner (#3319).
+               if NOFIX_LABEL not in (i.get("labels") or [])
+               and not i.get("comments") and not i.get("milestone") and not i.get("pull_request")]
+    claimed = 0
+    for issue in orphans:
+        number = int(issue["number"])
+        marker = OWNERSHIP_MARKER.format(sha=sha or "unknown-sha", number=number)
+        if marker in _comment_bodies(repo, number):
+            print(f"[security-issues] #{number} already claimed at {sha or 'unknown sha'}")
+            continue
+        body = "\n".join([
+            marker,
+            "",
+            f"**CLAIM @ `{sha or 'unknown sha'}`** — this OPEN `severity:high` finding had "
+            "zero comments, no linked PR and no milestone when observed.",
+            f"**Fix path:** the finding lives in a published image; republish that image from its "
+            f"owning file (`containers/agent/Dockerfile` for the agent cell) after the package is "
+            f"patched, then let the next scan judge the new digest.",
+            f"**Republish vehicle:** {vehicle}",
+            "",
+            "Re-measure: `gh api 'search/issues?q=repo:" + repo +
+            "+is:issue+is:open+label:%22severity:high%22'` and read each issue's "
+            "`comments`/`pull_request`/`milestone`.",
+        ])
+        if dry:
+            print(f"[security-issues] DRY claim #{number}: {issue.get('title') or ''}")
+            continue
+        res = _gh(["issue", "comment", str(number), "--body", body], repo)
+        if res.returncode != 0:
+            raise SystemExit(f"[security-issues] cannot claim #{number}: {res.stderr.strip()}")
+        claimed += 1
+        print(f"[security-issues] claimed #{number} with vehicle {vehicle}")
+    print(f"[security-issues] ownership: {len(orphans)} orphan(s) observed, {claimed} claimed"
+          + (" (DRY)" if dry else ""))
+    return orphans, claimed
+
+
 def check() -> int:
     """The label roster and the policy must be sane before an issue is filed."""
     problems: list[str] = []
@@ -634,6 +824,17 @@ def check() -> int:
             problems.append(f"LABELS has no `{component}`")
     if "auto-fixable" not in LABELS:
         problems.append("LABELS has no `auto-fixable`: the remediation bot has nothing to select")
+    if NOFIX_LABEL not in LABELS:
+        problems.append(f"LABELS has no `{NOFIX_LABEL}`: a no-fix advisory would be invisible "
+                        "(issue #3319)")
+    if "auto-fixable" in labels_for("high", "component:container", False):
+        problems.append("a finding with no fixed version is labelled `auto-fixable` — the bot "
+                        "would promise a fix it cannot apply (issue #3319)")
+    if ROLLUP_MARKER.format(sha="abc123") not in rollup_body(
+            [Finding(advisory="CVE-1", package="runc", current="1", fixed="", severity="high",
+                     source="trivy", image="ghcr.io/o/r/agent:latest@sha256:" + "ab" * 32)],
+            "https://github.com/o/r/actions/runs/1", "abc123"):
+        problems.append("the no-fix rollup marker does not round-trip through its body (issue #3319)")
     # The marker is the idempotency key: it must round-trip through MARKER_RE.
     # A semgrep SAST finding's package is `path:line`; the marker holds it like any other package.
     for source, advisory, package in (("trivy", "CVE-1", "numpy"), ("grype", "GHSA-1", "openssl"),
@@ -654,16 +855,29 @@ def check() -> int:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("command", choices=("plan", "apply", "check", "reconcile"))
+    ap.add_argument("command", choices=("plan", "apply", "check", "reconcile",
+                                        "rollup-nofix", "ownership"))
     ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
     ap.add_argument("--reports", default=str(REPORTS))
     ap.add_argument("--run-url", default=os.environ.get("SECURITY_RUN_URL", ""))
     ap.add_argument("--sha", default=os.environ.get("GITHUB_SHA", ""),
                     help="the head sha the scan ran at — named in the clearing comment (issue #1693)")
-    ap.add_argument("--dry", action="store_true", help="print what reconcile would do, mutate nothing")
+    ap.add_argument("--dry", action="store_true", help="print what a write would do, mutate nothing")
+    ap.add_argument("--vehicle", default=os.environ.get("SECURITY_VEHICLE", ""),
+                    help="issue/PR URL that owns the republish, for the `ownership` claim")
     args = ap.parse_args(argv)
     if args.command == "check":
         return check()
+    if args.command == "rollup-nofix":
+        findings = nofix_findings(Path(args.reports))
+        if not args.repo:
+            raise SystemExit("[security-issues] set --repo (or $GITHUB_REPOSITORY) to file a rollup")
+        return rollup(findings, args.repo, args.run_url, args.sha, dry=args.dry)
+    if args.command == "ownership":
+        if not args.repo:
+            raise SystemExit("[security-issues] set --repo (or $GITHUB_REPOSITORY) to observe the tracker")
+        ownership(args.repo, args.vehicle, args.sha, dry=args.dry)
+        return 0
     findings = issue_findings(Path(args.reports))
     if args.command == "plan":
         return dry(findings)

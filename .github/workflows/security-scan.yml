@@ -165,6 +165,12 @@ jobs:
         # target resolves its current pinned tag through scripts/engine_image.py and is addressed by
         # the registry digest. The image-*.json reports join the tree reports below: the verdict
         # step applies one policy, and security-issues files image findings named by ref@digest.
+        # A failure here (measured: the syft registry index case of #2967) used to SKIP every step
+        # below — coverage, verdict, tagged issues, and the LAST step — leaving an aborted run with
+        # no verdict for its sha (issue #3319). Capture it instead: the LAST step names the cause
+        # `scan-step-failed`, distinct from `finding-red`, with the run/job id.
+        id: images
+        continue-on-error: true
         run: make security-scan-images
 
       - name: make security-published-reports (fold the publish-time engine-image reports into this run — issue #3157)
@@ -281,13 +287,16 @@ jobs:
         # A published-image coverage gap (issue #3157) raises here too: a published cell whose scan
         # never reached this run is an unmeasured artifact, not a clean result — but the findings
         # that DID arrive are still filed above.
-        if: always() && (steps.verdict.outcome == 'failure' || steps.freshness.outcome == 'failure' || steps.structure.outcome == 'failure' || steps.coverage.outcome == 'failure' || steps.published_reports.outcome == 'failure')
+        if: always() && (steps.verdict.outcome == 'failure' || steps.freshness.outcome == 'failure' || steps.structure.outcome == 'failure' || steps.coverage.outcome == 'failure' || steps.published_reports.outcome == 'failure' || steps.images.outcome == 'failure')
         run: |
+          if [ "${{ steps.images.outcome }}" = "failure" ]; then
+            echo "::error::scan-step-failed: make security-scan-images aborted in run ${{ github.run_id }} job ${{ github.job }} (syft registry index case #2967) — the reports that arrived were still judged and filed below; this red is a failed scan STEP, not finding-red."
+          fi
           if [ "${{ steps.structure.outcome }}" = "failure" ]; then
             echo "::error::make check-security-scan found a stale semgrep rule pack (rule-recency floor) — refresh the committed pack with make semgrep-rules-refresh; the scans, tagged issues and bump PR above still ran (issue #3256)."
           fi
           if [ "${{ steps.verdict.outcome }}" = "failure" ]; then
-            echo "::error::security-verdict gated this run — the tagged issues were filed and the floor bump PR was regenerated before this step; see the verdict log above for the findings."
+            echo "::error::finding-red: security-verdict gated this run — the tagged issues were filed and the floor bump PR was regenerated before this step; see the verdict log above for the findings."
           fi
           if [ "${{ steps.freshness.outcome }}" = "failure" ]; then
             echo "::error::scanner-freshness found a scanner pin lagging the newest build the live Wolfi index publishes, past the grace window (issue #2709) — bump the scanner Dockerfile ARG and run make scanner-digests; the scans above still ran and their issues still filed."

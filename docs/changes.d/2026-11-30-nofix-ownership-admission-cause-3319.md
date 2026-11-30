@@ -1,0 +1,1 @@
+| 2026-11-30 | #3319: no-fix advisories tracked (87 rows in #3456), aborted image scan defers red with named cause, 75 orphaned findings claimed via republish vehicle #3455 | [2026-11-30-nofix-ownership-admission-cause-3319.md](agent-wiki/2026-11-30-nofix-ownership-admission-cause-3319.md) | #3319 |

@@ -1477,6 +1477,28 @@ def check() -> int:
         problems.append(
             f"{_display(WORKFLOW)}: the final `steps.verdict.outcome == 'failure'` step lost "
             "`exit 1` — a gated verdict would leave the run green (issue #3347)")
+    # An aborted image-scan step used to skip coverage, verdict, issue filing AND this final raise
+    # (#3319): the run went red with no verdict for its sha. Capture that outcome instead, and
+    # name which kind of red it is — `finding-red` (policy gated) vs `scan-step-failed` (a step
+    # aborted, root cause #2967) — with the run/job id a reader can open.
+    image_step = next((block for block in re.split(r"(?m)^      - name:", workflow)
+                       if re.search(r"(?m)^\s+(?:run:\s*)?make security-scan-images\s*$", block)), "")
+    if not image_step:
+        problems.append(f"{_display(WORKFLOW)}: no `make security-scan-images` step (issue #3319)")
+    else:
+        if not re.search(r"(?m)^\s+id:\s+images\s*$", image_step):
+            problems.append(f"{_display(WORKFLOW)}: the image-scan step has no `id: images`, "
+                            "so its failure cannot be named by the LAST step (issue #3319)")
+        if not re.search(r"(?m)^\s+continue-on-error:\s+true\s*$", image_step):
+            problems.append(f"{_display(WORKFLOW)}: `make security-scan-images` must be captured "
+                            "with `continue-on-error: true`, or a failed scan step skips "
+                            "coverage, verdict and the LAST step (issue #3319)")
+    if raise_step:
+        for needle in ("steps.images.outcome == 'failure'", "::error::scan-step-failed:",
+                       "finding-red", "${{ github.run_id }}", "${{ github.job }}"):
+            if needle not in raise_step:
+                problems.append(f"{_display(WORKFLOW)}: the LAST step must carry `{needle}` so "
+                                "finding-red and scan-step-failed are distinguishable (issue #3319)")
     if problems:
         print(f"[security-scan] {len(problems)} problem(s):")
         for item in problems:

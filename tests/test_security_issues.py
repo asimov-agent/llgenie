@@ -128,8 +128,13 @@ def test_only_policy_severities_become_issues(tmp_path):
     assert [f.advisory for f in findings] == ["CVE-1", "CVE-2"]
 
 
-def test_a_finding_without_a_fix_gets_no_issue(tmp_path):
-    """`require_fix` keeps an unfixable advisory out of the new-issue flow (it stays in the report)."""
+def test_a_finding_without_a_fix_still_gets_a_non_gating_issue(tmp_path):
+    """#3319: `require_fix` decides bump floors, not visibility — a CRITICAL with no fix is tracked.
+
+    It must carry `no-fix-available` and NEVER `auto-fixable`, so it is visible to an owner but
+    never promised to the remediation bot. (The previous contract — no issue at all — is the
+    coverage gap this issue closes.)
+    """
 
     # Given a CRITICAL with no fixed version
     payload = {"Results": [{"Vulnerabilities": [
@@ -139,8 +144,10 @@ def test_a_finding_without_a_fix_gets_no_issue(tmp_path):
     # When  issues are selected
     findings = si.issue_findings(_reports(tmp_path, payload), POLICY)
 
-    # Then  nothing is filed, because nobody can act on it
-    assert findings == []
+    # Then  it is tracked as no-fix-available, but is not offered to the bot
+    assert len(findings) == 1
+    assert si.NOFIX_LABEL in findings[0].labels
+    assert "auto-fixable" not in findings[0].labels
 
 
 def test_a_committed_secret_becomes_an_issue_despite_no_fix(tmp_path):
