@@ -162,3 +162,54 @@ def test_a_dirty_script_is_not_the_host_source(tmp_path: Path, monkeypatch):
     line = tick.install_script(fleet, clone, [dest])
     assert line == "SCRIPT-NOT-ON-MAIN", line
     assert not dest.exists()
+
+
+def test_fallback_fetches_canonical_bytes_when_origin_is_a_fork(tmp_path: Path):
+    """A fork named origin must never become the source of the installed host script.
+
+    Both remotes carry the branch with different bytes; the clone's main has no
+    script, so only the fallback can supply it. The bytes installed must be the
+    canonical remote's, and the source label must name that remote. Restoring the
+    hard-coded `git fetch origin` makes the bytes assertion fail naming both blobs.
+    """
+    # The paths end in the real remote suffixes so canonical_remote() resolves by
+    # URL, exactly as it does on a host clone — no monkeypatch of that function.
+    canonical = tmp_path / "asimov-agent" / "llgenie"
+    canonical.parent.mkdir(parents=True, exist_ok=True)
+    _repo(canonical)
+    fork = tmp_path / "andyholst" / "llgenie"
+    fork.parent.mkdir(parents=True, exist_ok=True)
+    _clone(canonical, fork)
+    _git(fork, "config", "user.email", "tick@example.com")
+    _git(fork, "config", "user.name", "tick")
+
+    canonical_bytes = b"print('CANONICAL')\n"
+    fork_bytes = b"print('FORK')\n"
+
+    _git(canonical, "checkout", "-b", "ci/fleet-sync-tick")
+    (canonical / "scripts").mkdir()
+    (canonical / "scripts" / "fleet_sync_tick.py").write_bytes(canonical_bytes)
+    _git(canonical, "add", "scripts/fleet_sync_tick.py")
+    _git(canonical, "commit", "-m", "canonical branch script")
+    _git(canonical, "checkout", "main")
+
+    _git(fork, "checkout", "-b", "ci/fleet-sync-tick")
+    (fork / "scripts").mkdir()
+    (fork / "scripts" / "fleet_sync_tick.py").write_bytes(fork_bytes)
+    _git(fork, "add", "scripts/fleet_sync_tick.py")
+    _git(fork, "commit", "-m", "fork branch script")
+    _git(fork, "checkout", "main")
+
+    fleet = tmp_path / "fleet"
+    _clone(fork, fleet)
+    _git(fleet, "remote", "add", "upstream", str(canonical))
+    assert tick.canonical_remote(fleet) == "upstream"
+    assert not (fleet / "scripts" / "fleet_sync_tick.py").exists()
+
+    dest = tmp_path / "host" / "fleet_sync_tick.py"
+    line = tick.install_script(fleet, fleet, [dest])
+    assert dest.read_bytes() == canonical_bytes, (
+        f"canonical={canonical_bytes!r} fork={fork_bytes!r} "
+        f"installed={dest.read_bytes()!r} line={line}"
+    )
+    assert "upstream/ci/fleet-sync-tick" in line, line
