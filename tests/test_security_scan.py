@@ -438,18 +438,18 @@ def test_check_refuses_a_policy_that_gates_a_push(tmp_path, monkeypatch):
 
 
 def test_check_refuses_an_empty_or_unknown_enforce_events(tmp_path, monkeypatch):
-    """An empty list can never gate; an unknown event is a typo, not a policy."""
+    """An empty list can never gate; an unknown event is a typo; a known-but-unadmitted event reds."""
 
-    # Given an empty list, then an unknown event
-    for enforce in ([], ["scheduel"]):
+    # Given an empty list, an unknown event, and a known event that is not admitted
+    for enforce in ([], ["scheduel"], ["schedule", "issues"]):
         bad = {"fail_on": ["critical"], "pr_fail_on": [], "issue_severities": ["critical"],
                "enforce_events": enforce}
-        path = tmp_path / f"policy-{len(enforce)}-{enforce[0] if enforce else 'none'}.json"
+        path = tmp_path / f"policy-{len(enforce)}-{'-'.join(enforce) if enforce else 'none'}.json"
         path.write_text(ss.json.dumps(bad), encoding="utf-8")
         monkeypatch.setattr(ss, "POLICY", path)
 
         # When  the gate runs
-        # Then  it fails
+        # Then  it fails: a policy that cannot gate, a typo, and a non-admitted event (#738)
         assert ss.check() == 1, enforce
 
 
@@ -467,6 +467,52 @@ def test_the_scan_is_never_a_pr_or_push_check(tmp_path, monkeypatch):
     # Then  it fails, and the triggers it read are the ones it complains about
     assert ss.triggers(workflow.read_text()) == {"push", "pull_request", "schedule"}
     assert ss.check() == 1
+
+
+@pytest.mark.parametrize("event", (
+    "pull_request_target", "pull_request_review", "merge_group", "workflow_run", "issue_comment",
+))
+def test_a_new_gating_trigger_is_refused_fail_closed(tmp_path, monkeypatch, capsys, event):
+    """A newly wired gating event reds the gate; the old two-name deny list let it through (#3441)."""
+
+    # Given the real workflow with one non-admitted event injected into its `on:` block
+    text = (REPO / ".github/workflows/security-scan.yml").read_text(encoding="utf-8")
+    assert event not in ss.triggers(text)
+    path = tmp_path / f"security-scan-{event}.yml"
+    path.write_text(text.replace("on:\n", f"on:\n  {event}:\n", 1), encoding="utf-8")
+    monkeypatch.setattr(ss, "WORKFLOW", path)
+
+    # When  the gate reads that workflow
+    rc = ss.check()
+    out = capsys.readouterr().out
+
+    # Then  it fails fail-closed, naming the injected event and the own-pipeline rule
+    assert rc == 1
+    assert event in ss.triggers(path.read_text(encoding="utf-8"))
+    assert f"`{event}:` trigger must not exist" in out
+    assert "issue #738" in out
+    assert "OK:" not in out
+
+
+def test_the_real_workflow_stays_inside_the_admitted_trigger_set(tmp_path, monkeypatch, capsys):
+    """Green baseline: admitted triggers pass; the OK line certifies no rejected trigger."""
+
+    # Given an unmodified copy of the real workflow
+    text = (REPO / ".github/workflows/security-scan.yml").read_text(encoding="utf-8")
+    path = tmp_path / "security-scan.yml"
+    path.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(ss, "WORKFLOW", path)
+
+    # When  the gate reads it
+    rc = ss.check()
+    out = capsys.readouterr().out
+
+    # Then  it passes, the triggers are a SUBSET of the admitted set (#3441),
+    # And   the success line no longer names the read triggers as expected
+    assert rc == 0
+    assert ss.triggers(text) <= ss.ADMISSIBLE_TRIGGERS
+    assert "the workflow triggers only on" not in out
+    assert "admitted events" in out
 
 
 def test_the_scanner_runs_as_the_invoking_user(tmp_path, monkeypatch):

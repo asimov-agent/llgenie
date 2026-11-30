@@ -60,8 +60,11 @@ WORKFLOW = REPO / ".github" / "workflows" / "security-scan.yml"
 #: and the publish-time scans still die in an expiring log. `check` refuses either missing half.
 ENGINE_WORKFLOW = REPO / ".github" / "workflows" / "engine-build.yml"
 PUBLISHED_ARTIFACT_PREFIX = "published-scan-"
-#: The events that must NEVER gate. A policy that names one of them is refused by `check`.
-NEVER_GATING = ("push", "pull_request")
+#: The ONLY events allowed to fire this pipeline (issue #738). Admission is fail-closed: `check`
+#: refuses any trigger or enforcement event outside this set, so a newly wired gating event
+#: (`pull_request_target`, `merge_group`, `workflow_run`, …) cannot slip past a two-name deny
+#: list (issue #3441). A subset check — not equality — keeps unrelated additions harmless.
+ADMISSIBLE_TRIGGERS = frozenset({"schedule", "workflow_dispatch"})
 KNOWN_EVENTS = ("schedule", "workflow_dispatch", "push", "pull_request", "issues", "release")
 REPORTS = Path(os.environ.get("SECURITY_REPORTS") or (REPO / "security-reports"))
 #: What a scan runs by DEFAULT: the three scanners that need no account, no token and no telemetry.
@@ -1276,19 +1279,23 @@ def check() -> int:
     for event in sorted(enforce):
         if event not in KNOWN_EVENTS:
             problems.append(f"security-policy.json: `{event}` in `enforce_events` is not a known event")
-        if event in NEVER_GATING:
-            problems.append(f"security-policy.json: `{event}` in `enforce_events` — a scan must "
-                            "never gate a push or a pull request (issue #738)")
+        if event not in ADMISSIBLE_TRIGGERS:
+            problems.append(f"security-policy.json: `{event}` in `enforce_events` is not an "
+                            "admitted event — only " + ", ".join(sorted(ADMISSIBLE_TRIGGERS)) +
+                            " may gate this daily pipeline (issue #738; #3441)")
     workflow = WORKFLOW.read_text(encoding="utf-8") if WORKFLOW.is_file() else ""
     if not workflow:
         problems.append(f"{_display(WORKFLOW)} is missing: the pipeline this policy protects "
                         "cannot be checked")
     else:
         fired = triggers(workflow)
-        for event in NEVER_GATING:
-            if event in fired:
-                problems.append(f"{_display(WORKFLOW)}: `{event}:` trigger must not exist — "
-                                "the scan is its own daily pipeline (issue #738)")
+        # Fail closed (#3441): the old two-name deny list let any NEW gating event through. Check
+        # the fired set as a SUBSET of the admitted set and name every extra event, so an added
+        # `pull_request_target:`/`merge_group:`/`workflow_run:`/… reds without another code edit.
+        for event in sorted(fired - ADMISSIBLE_TRIGGERS):
+            problems.append(f"{_display(WORKFLOW)}: `{event}:` trigger must not exist — only "
+                            f"{', '.join(sorted(ADMISSIBLE_TRIGGERS))} may fire this pipeline "
+                            "(issue #738; #3441)")
     for key in ("fail_on", "issue_severities"):
         values = pol.get(key)
         if not values:
@@ -1486,7 +1493,8 @@ def check() -> int:
           f"enforce_events={sorted(enforce)} require_fix={pol.get('require_fix')}, "
           f"{len(ALL_TOOLS)} pinned scanner refs "
           f"(sweep: {', '.join(ALL_TOOLS)}; one image per tool, Syft included (issue #746); no secret needed; "
-          f"the workflow triggers only on {', '.join(sorted(triggers(workflow))) or 'nothing'})")
+          f"the workflow's triggers stay within the {len(ADMISSIBLE_TRIGGERS)} admitted events "
+          "(issue #738; #3441))")
     return 0
 
 
