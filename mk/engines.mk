@@ -304,6 +304,12 @@ check-engine-source: ## CI: fail if a cell claims a source build (prebuilt=false
 check-engine-capabilities: ## CI: every engine→arch and engine→format claim in the tree (skill backends/formats, params variants, ternary tensor routing) is a docs-cited subset of data/engine-capabilities.json (issue #1214)
 	python3 scripts/check_engine_capabilities.py check
 
+check-engine-docs: ## CI: every capability-mapper engine has a row in the docs/ENGINES.md Servable/Backends table (mapper subset of docs, never exact equality, issue #3444)
+	python3 scripts/check_engine_capabilities.py check-docs
+
+engine-docs-report: ## Print the mapper-vs-docs engine census from docs/ENGINES.md (issue #3444), never fails
+	python3 scripts/check_engine_capabilities.py report-docs
+
 engine-capabilities-report: ## Print the docs-cited engine capacity census (data/engine-capabilities.json) and every mismatch, never fails
 	python3 scripts/check_engine_capabilities.py report
 
