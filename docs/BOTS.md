@@ -133,6 +133,12 @@ its measured t/s. It reports `slower-than-class` (the named server is not the fa
 class), `no-engine` (a listed model no image can run), `unmeasured` (a named server with no figure) and
 `empty-tier` (a card that lists nothing).
 
+Before either outcome, `brief()` checks the checkout against the open sync PR: when the full
+checked-out HEAD differs from that PR's `headRefOid` — a `gh pr checkout` swallowed under
+`continue-on-error` — it emits `action=refuse` / rc=2, names both shas and files nothing: no review
+table, no agent leg and no issue (#3338). `refuse` is a third path, distinct from `skip` (no green
+PR) and `review` (green PR with a matching head); all three are deterministic and offline.
+
 The one agent leg runs under `.hermes/skills/registry-sync-review/SKILL.md` and writes `registry-review.md`
 only: the issue title and a body in this repository's issue shape, quoting the measured numbers. Then
 `make registry-review-publish` files ONE issue labelled `agent:implement`, keyed by the store's
