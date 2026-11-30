@@ -1,0 +1,1 @@
+| 2026-11-30 | `check-pr-acceptance` judges a run-cited tick by the cited run's measured head, not an appended `head=`/`live_head=` label; non-ancestor green runs stay blocking (#3359 rule extended to run proof) | [2026-11-30-acceptance-run-proof-measured-head-3357.md](agent-wiki/2026-11-30-acceptance-run-proof-measured-head-3357.md) | #3357 |

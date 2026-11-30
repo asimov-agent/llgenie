@@ -1033,15 +1033,53 @@ def test_tick_with_green_run_at_the_measured_head_is_clean():
     assert findings == []
 
 
-def test_tick_stale_proven_but_ref_names_the_live_head_is_clean():
-    """The sanctioned alternative: a proof pinned elsewhere that FLAGS the live head inside the
-    marker (the spec's escape hatch) passes the stale class."""
+def test_run_proof_relabelled_with_live_head_is_red():
+    """Negative control (#3357): a green run measured elsewhere cannot be relabelled clean.
+
+    Before the fix this test's predecessor asserted `findings == []` — the laundering the guard
+    now refuses. Restoring the pre-fix script makes this test fail with zero findings.
+    """
     body = _issue(ticked=[1], total=1).replace(
         "run=42191377162", f"run=42191377162 live_head={_MEASURED}")
     findings = g.acceptance_verdict(
         body, _pr("closes #1000"), 1000,
         run_lookup=lambda rid: ("completed", "success", _ELSEWHERE), rev_sha=_MEASURED)
-    assert findings == []
+    stale = [f for f in findings if f["key"] == "tick-stale-head-unflagged" and f["blocking"]]
+    assert stale, [f["key"] for f in findings]
+    assert _ELSEWHERE[:12] in stale[0]["evidence"]
+    assert "`live_head=`" in stale[0]["evidence"]
+
+
+def test_run_proof_with_a_stale_label_but_green_at_live_head_is_clean():
+    """A correct live-head proof stays green even if the marker carries an old label."""
+    body = _issue(ticked=[1], total=1).replace(
+        "run=42191377162", f"run=42191377162 head=abc1234")
+    findings = g.acceptance_verdict(
+        body, _pr("closes #1000"), 1000,
+        run_lookup=lambda rid: ("completed", "success", _MEASURED), rev_sha=_MEASURED)
+    assert findings == [], [f["key"] for f in findings]
+
+
+def test_run_proof_measured_at_an_ancestor_with_a_live_label_is_clean(tmp_path):
+    """The #3108 ancestor rule still holds for a run-cited tick after a push."""
+    hist, base, head, _sibling = _git_history(tmp_path)
+    body = _issue(ticked=[1], total=1).replace(
+        "run=42191377162", f"run=42191377162 live_head={head}")
+    findings = g.acceptance_verdict(
+        body, _pr("closes #1000"), 1000,
+        run_lookup=lambda rid: ("completed", "success", base), rev_sha=head,
+        ancestor_lookup=lambda c, h: g._is_ancestor_sha(c, h, hist))
+    assert findings == [], [f["key"] for f in findings]
+
+
+def test_run_proof_with_an_explicit_remeasured_clause_is_clean():
+    """The sanctioned escape is a MEASUREMENT clause, not a bare head label."""
+    body = _issue(ticked=[1], total=1).replace(
+        "run=42191377162", f"run=42191377162 re-measured at head {_MEASURED}")
+    findings = g.acceptance_verdict(
+        body, _pr("closes #1000"), 1000,
+        run_lookup=lambda rid: ("completed", "success", _ELSEWHERE), rev_sha=_MEASURED)
+    assert findings == [], [f["key"] for f in findings]
 
 
 def test_tick_without_a_run_citing_a_head_that_moved_is_red():
