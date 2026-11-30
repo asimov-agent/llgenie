@@ -40,7 +40,8 @@ dispatch with the same measured facts multiple times (stale tip, no rebase owed,
 loop — stop replying, anchor the agreed facts on the vehicle, and only re-touch the lane when its stated next event
 lands (CI concluding, ms flipping dirty). Dispatches that cite a stale base/tip NAME are the common trigger: base
 and parent are different facts, re-measure the canonical tip each pass, never instruct a rebase onto a base that is
-the PR's current parent (that's already a no-op; #1015 rebase only on real conflict). A lane re-litigating an issue
+the PR's current parent (that's already a no-op; the current rule targets a `main`-based head that does not contain the
+just-fetched `origin/main`, including `BEHIND`, not only a real conflict). A lane re-litigating an issue
 that is ALREADY CLOSED (`gh api …/issues/<n> --jq '.state,.state_reason,.closed_at'`) while its own open
 `agent:implement` claim sits untouched is deflecting: one final evidence-complete close (state/reason/closed_at +
 the resolving merge sha + re-run the gate yourself on a canonical archive) plus a redirect to the active vehicle,

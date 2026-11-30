@@ -16,17 +16,23 @@ gh api repos/<o>/<r>/commits/<head>/check-runs --jq \
 
 A PR's base decides WHICH lane owns its conflict state:
 
-- **base = `main` + `CONFLICTING/DIRTY`** → genuinely the rebase lane's job (rebase onto current main,
-  union/drop additions, one `--force-with-lease` push + freeze, ``cleared-to-MERGEABLE is a stop``).
+- **base = `main` + head not containing the just-fetched `origin/main`** (`CONFLICTING/DIRTY` or
+  `BEHIND`, including when the PR is otherwise clean) → genuinely the rebase lane's job (rebase onto
+  current main, union/drop additions, one `--force-with-lease` push + freeze,
+  ``cleared-to-MERGEABLE is a stop``); a head already containing that sha is already-clean. Drafts,
+  `do-not-merge`, engine-chore bumps (`chore/engine-bump-*`) and stacked non-main bases stay excluded;
+  never rebase through a live run.
 - **base = another open PR's branch** (a stacked child) → NOT the rebase lane's work. Its `DIRTY` is
   base-advance from the parent's own rebase, not a defect. It retargets/re-bases when the **parent**
-  lands; rebasing it against main now is chasing a moving base and risks a `#1015`-forbidden re-work.
+  lands; rebasing it against main now is chasing a moving base — stacked non-main bases stay
+  excluded under the current rule.
   The parent merge is the unlock — put it on that lane, not the sweep.
 - **base = `main` + `MERGEABLE`/`BLOCKED`** → not a conflict; it is the owner-approval gate
   (bot identity cannot approve, so it waits on the user). Do not re-dispatch a rebase for it.
 
 So the scan's first step is to **bucket by base**: the genuinely-actionable set is only
-`base=main ∧ CONFLICTING`. Stacked children are reported as retarget-when-parent-lands, never handed
+`base=main ∧ head does not contain the just-fetched origin/main` (`CONFLICTING/DIRTY` or `BEHIND`).
+Stacked children are reported as retarget-when-parent-lands, never handed
 to the rebase lane.
 
 ## Extend the live task, never re-spawn it

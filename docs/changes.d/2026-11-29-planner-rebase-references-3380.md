@@ -1,0 +1,1 @@
+| 2026-11-29 | Planner orchestration references state rebase-when-behind, not conflict-only (issue #3380) | [2026-11-29-planner-rebase-references-3380.md](agent-wiki/2026-11-29-planner-rebase-references-3380.md) | #3380 |
