@@ -474,7 +474,7 @@ ends non-success instead of reporting a fix.
 | `make rebase-bot` | Rebase ONE PR onto main (agent-resolved conflicts), verify the structure, then push --force-with-lease to the PR's head remote. Never merges. Needs PR=/HEAD_BRANCH= [HEAD_REPO=] [DRY=1] |
 | `make rebase-bot-abort` | Abort a stopped rebase and return the tree to main, so the next decision in the same run starts clean (issue #462) |
 | `make rebase-bot-agent` | Ask Hermes to resolve a stopped rebase (the conflict prompt arrives on STDIN); runs INSIDE the agent image; the transcript is REDACTED before it prints (issue #359). The caller grants/restores checkout ownership around this leg (issue #3258) |
-| `make rebase-bot-sweep` | Which ONE open PR needs rebasing (BEHIND/DIRTY against main): prints action/pr/head_* and the reason for every pass-over (TARGET_PR=<n> aims the decision at that PR only, #2446) |
+| `make rebase-bot-sweep` | Which ONE open PR needs rebasing (BEHIND/DIRTY against main): prints action/pr/head_* and the reason for every pass-over (TARGET_PR=<n> aims the decision at that PR only, #2446); before the first pick also emits read-only deferred=stale-behind lines for unowned PRs at least 5 behind, copied verbatim into the persisted artifact with stale-behind=N (#3316 at d0d2cc7ea7efa14e92641ceed5b1e7b745120737) |
 | `make reclaim-tmp-worktrees` | Host: reclaim /tmp worktree and probe-tree debris that is provably safe to delete — a tree is removed only when it is clean AND its HEAD is an ancestor of origin/main AND idle >= MIN_IDLE_MIN (issue #2141); DRY=1 by default and deletes/pins NOTHING (DRY=0 to act), FORCE=1 drops the on-main + idle tests but NEVER the dirty refusal and pins every novel head as refs/reclaimed/<name> before forced removal; SCAN_ROOT=/REPO=/MIN_IDLE_MIN=/BASE=/FORCE= override; root-owned leftovers are reported with the `sudo rm -rf <path>` remedy, never retried |
 | `make registry-change-report` | Print what the working-tree vendored registry changed vs HEAD (models, engines, contract keys, derived tables) |
 | `make registry-review-brief` | Is the sync PR green, and does the store name the highest-t/s server per card? -> registry-review-in.md (prints action=review\|skip and the findings count; read-only; REPO= picks the repo) |
@@ -1267,6 +1267,21 @@ before it produced any output: the guard says so rather than recording zeros it 
   never touches a branch. If the rebase bot and the fix-bot ever do collide, the fix-bot's plain
   fast-forward push and this bot's `--force-with-lease` mean the **second one is rejected loudly**:
   nothing is clobbered in either direction.
+- **A third deferral class is an unowned, stale-behind PR** (issue #3316, at `d0d2cc7ea7`). Before
+  the decision loop's first pick, the sweep scans every open PR and emits one read-only
+  `deferred=stale-behind #<n> state=OPEN head=<sha> behind=<n> mergeStateStatus=<s> main=<sha>
+  live-runs=<n> head-repo=<r> at=<ts> next-owner=llgenie-ci-pipelines-maintainer
+  next-event=next-main-move` line for each qualifying PR. Four suppressing seams keep the line
+  honest: the PR must be at least `STALE_BEHIND_MIN = 5` commits behind, carry no live
+  `bot-claim:`, belong to no active landing task, and have no check-run in flight at its head; an
+  unreadable answer is `None` and never becomes a deferral. The scan re-measures a fork's head by
+  immutable sha and reports it — it never pushes to a different remote. These lines only read:
+  they never claim, post, push or feed the decision, and `rebase-bot.yml` copies them verbatim
+  into the persisted sweep artifact with `stale-behind=N` on its first line, so the named next
+  owner and next event travel with the readout. Nothing is rebased for staleness alone: #1015
+  still governs. The behaviour's own record is the existing
+  `agent-wiki/2026-11-29-stale-behind-readout-3316.md` note and its `docs/changes.d/` row; this
+  paragraph names the output class in the governing contract, it does not restate that change.
 - **A conflicted PR has NO checks, and that is an answer rather than a crash** (issue #801). A
   `DIRTY` PR gets no CI run at all — GitHub cannot build a merge ref for it — so
   `gh pr checks <n> --json state` exits **1** with `no checks reported on the '<branch>' branch`
