@@ -349,6 +349,13 @@ timestamp. Run ids from that window may be culled by GitHub after hours (head-re
 event is the durable proof.
 
 
+## Sweep push-proof and state-guard mechanics (issue #3500; full why in `pitfalls.md`)
+
+- **Prove a push from INSIDE the canonical clone, never from the scratch cwd.** `git -C <canonical-clone> ls-remote <remote> refs/heads/<branch>` must equal the rebased `HEAD`. An empty scoped ref from a non-repo cwd is a broken measurement (the `fatal: not a git repository` is hidden by `2>/dev/null`), not a mismatch: retry with the full `git -C <clone> ls-remote <remote>` listing and cross-check `gh api repos/<o>/<r>/pulls/<n> --jq .head.sha` before declaring one. This mistake produced 28 false `lsremote-mismatch` verdicts in the 2026-11-30 sweep after 28 successful lease pushes; never re-push on it.
+- **Normalise `.state` case at the boundary.** `gh api …/pulls/<n> --jq '.state'` is lowercase `open`/`closed`; `gh pr view --json state` is `OPEN`/`MERGED`/`CLOSED`. Uppercase the REST value (or compare case-insensitively) before the state-first `MERGED`/`CLOSED` guard, or every PR is skipped and the sweep reports a false empty queue.
+- **Never use `git cherry` as the post-rebase safety check.** A regenerated `CHANGES.md` changes the patch-id and prints a false `+`; compare the CONTENT of every file the branch changed (`git diff --name-only <merge-base(main,old)> <old>`), allowing only generated `CHANGES.md` to differ. Full rule and measured cost: `references/pitfalls.md`, section "Sweep-script measurement pitfalls".
+
+
 ## A merged PR reports as MERGED — it has no mergeable, armed, or draft
 
 All three fields are alive-PR concepts, and a merged PR has none of them: `gh pr view` on a merged
