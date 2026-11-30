@@ -41,7 +41,7 @@ tester-fold-live: ## Enumerate a described live host-agent lane's files against 
 profile-drift-alarm: ## The SCHEDULED caller for #928: run on a host with live profiles, file ONE issue on drift (exit 2 = could not compare, 3 = drift)
 	@python3 scripts/profile_drift_alarm.py --file-issue
 
-check-cron-drift: ## Fail when a live planner cron prompt (auto-approve-merge db0a3e1a3d7c, auto-rebase-resolve 71c5192ebdba) diverges from its versioned copy under agents/llgenie-planner/prompts/ (issue #2359) — host-only: a CI runner has no live jobs.json; exit 0 all identical, 1 any drift, 2 a read/missing failure (LIVE=; ROOT=), HOST-ONLY
+check-cron-drift: ## Fail when a live planner cron prompt diverges from its versioned copy under agents/llgenie-planner/prompts/; checks EVERY CRON_JOBS row — auto-approve-merge db0a3e1a3d7c, auto-rebase-resolve 71c5192ebdba, fleet-sync-tick 79ab6036c411 (3 jobs at #3453; third added by #3363), never a hand-kept allowlist (issue #2359, #3361, #3363) — host-only: a CI runner has no live jobs.json; exit 0 all identical, 1 any drift, 2 a read/missing failure (LIVE=; ROOT=), HOST-ONLY
 	@python3 scripts/check_cron_drift.py $(if $(LIVE),--live "$(LIVE)",) $(if $(ROOT),--root "$(ROOT)",)
 
 acceptance-head-flag: ## Dry-run: classify proven shas in BODY against HEAD and re-tick a stale sha only when the recorded command exits with the recorded rc (issue #3374). APPLY=1 rewrites BODY. Does not commit, push, or edit a pull request.
