@@ -691,11 +691,7 @@ A work product that is only comments is not a verifiable change — land the rec
   nothing. Blob equality against a single source is insufficient (a file can match the remote AND a stale base
   at once, or match neither while still being older); the decisive test is the line-set subset, and a file
   that is byte-identical to an ancestor upstream is "older", not unique even when it matches no current source.
-- **Rebase only when the PR is actually `CONFLICTING` (issue #1015).** Do not rebase onto every `main` move —
-  let `main` advance under the PR until a merge needs it; a license covers *what*, the conflict decides
-  *when*. Fetch / pull latest asimov-agent/llgenie `main` is still mandatory before any work, with an explicit
-  refspec or the API — never a quoted sha, and the local `origin/main` branch is a shadow that goes stale
-  (`refs/heads/origin/main` read `6d9fef1d` while the API's real main was `6b8fafcf`).
+- **Rebase a `main`-based pull request when it is `BEHIND` or `CONFLICTING` (owner 2026-11-29; the conflict-only clause of #1015 is superseded).** A head that does not contain the just-fetched `origin/main` is rebased onto that sha. A head that already contains it is left alone. Fetch / pull latest asimov-agent/llgenie `main` is still mandatory before any work, with an explicit refspec or the API — never a quoted sha, and the local `origin/main` branch is a shadow that goes stale (`refs/heads/origin/main` read `6d9fef1d` while the API's real main was `6b8fafcf`).
 - **When workflows are disabled**, read their states first: `disabled_manually` is a deliberate pause, not a
   defect. A disabled workflow cannot be dispatched and its runs cannot be re-run, so the resume order is
   enable → verify with `enforce=report` → schedule. Detail: `references/fleet-pause-and-resume.md`.
