@@ -16,6 +16,11 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 import scripts.engine_pins as ep  # noqa: E402
 
+#: The installer detector for the INDEPENDENT raw-surface enumerator below (issue #3494).
+#: Deliberately local: a `_EBUILD_SKIP` filter reintroduced in ep.installer_lines() must
+#: make the coverage test red, not quietly shrink the denominator it is measured against.
+_RAW_INSTALLER = re.compile(r"(?:\bpip\b|\buv\b).*?(?:install|--index-url|--no-deps)")
+
 
 def _params(tmp_path: Path, install_lines: list[str]) -> Path:
     """A single-variant params fixture in the real parameters dir shape."""
@@ -163,6 +168,28 @@ def _empty_declarations(tmp_path: Path) -> Path:
     return path
 
 
+def _raw_install_lines(params_dir: Path, source_root: Path) -> set[tuple[str, str, str]]:
+    """Every pip/uv installer line in a params tree, whatever its prefix (#3494).
+
+    Independent of ep.installer_lines(): no skip tokens, no shared filter. A prefixed
+    installer that the gate drops is still in this set, so containment goes red.
+    """
+    out: set[tuple[str, str, str]] = set()
+    for path in sorted(params_dir.glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for variant_id, variant in (data.get("variants") or {}).items():
+            if not isinstance(variant, dict):
+                continue
+            for line in variant.get("install") or []:
+                if isinstance(line, str) and _RAW_INSTALLER.search(line):
+                    try:
+                        source = str(path.relative_to(source_root))
+                    except ValueError:
+                        source = str(path)
+                    out.add((source, variant_id, line))
+    return out
+
+
 def _check_output(monkeypatch, params: Path, reports: Path, declarations: Path) -> tuple[int, str]:
     import io
     from contextlib import redirect_stdout
@@ -180,9 +207,9 @@ def test_every_committed_install_line_is_classified(tmp_path, monkeypatch):
     """# Given the committed engine params at the fixing head.
     # When engine_pins.check() classifies every pip/uv install line.
     # Then all lines fall inside the exact-pin inventory or the tracked declaration subset,
-    # and the OK line names the classified/total count (no 6-of-21 silent green)."""
+    # and the OK line names the classified/total count (no 6-of-27 silent green)."""
     lines = ep.installer_lines()
-    assert len(lines) >= 21, f"expected the full committed installer set, got {len(lines)}"
+    assert len(lines) >= 27, f"expected the full committed installer set, got {len(lines)}"
     declared, err = ep.load_declarations()
     assert err == "", err
     inv = {(r["source"], r["variant"], r["pin"]) for r in ep.inventory()}
@@ -196,6 +223,34 @@ def test_every_committed_install_line_is_classified(tmp_path, monkeypatch):
     assert f"{len(lines)}/{len(lines)} install line(s) classified" in out, out
 
 
+def test_every_raw_install_line_is_classified(tmp_path, monkeypatch):
+    """The denominator must be the raw pip/uv surface, not a skip-filtered subset (#3494)."""
+    params = REPO / "containers" / "engines" / "params"
+
+    # Given every pip/uv installer line in the committed params, enumerated without the gate's filters
+    raw = _raw_install_lines(params, REPO)
+    assert len(raw) >= 27, f"expected the full raw installer surface, got {len(raw)}"
+
+    # When the gate's own surface and its two classification sources are read
+    by_line = {(i["source"], i["variant"], i["line"]): i["pin"]
+               for i in ep.installer_lines()}
+    pins = {(i["source"], i["variant"], i["pin"]) for i in ep.installer_lines() if i["pin"]}
+    declared, err = ep.load_declarations()
+    assert err == "", err
+
+    # Then every raw line is visible to the gate and carried by a pin or an owned declaration
+    assert raw <= set(by_line), f"lines hidden from the gate: {raw - set(by_line)}"
+    for key in raw:
+        pin = by_line.get(key)
+        classified = (key[0], key[1], pin) in pins if pin else key in declared
+        assert classified, f"unclassified raw installer line: {key}"
+
+    # And the gate reports the full raw count as its denominator, not a filtered 21
+    rc, out = _check_output(monkeypatch, params, tmp_path / "never", ep.DECLARATIONS)
+    assert rc == 0, out
+    assert f"{len(raw)}/{len(raw)} install line(s) classified" in out, out
+
+
 def test_unlisted_install_line_reds_the_gate_with_cell_and_line(tmp_path, monkeypatch):
     """# Given a params cell with one new install line that is neither inventoried nor declared.
     # When the real check() runs on that fixture tree.
@@ -207,6 +262,33 @@ def test_unlisted_install_line_reds_the_gate_with_cell_and_line(tmp_path, monkey
     assert rc == 1, out
     assert "unclassified engine install line" in out, out
     assert f"engine.json/cpu: {line}" in out, out
+
+
+def test_cd_prefixed_unlisted_install_line_reds_the_gate(tmp_path, monkeypatch):
+    """A cd /opt prefix must not hide an otherwise unclassified installer (#3494)."""
+    bare = "uv pip install --system --break-system-packages newly-unlisted-prefixed-package"
+
+    # Given the same unclassified installer verbatim, prefixed as the six skipped lines were
+    prefixed = f"cd /opt/llgenie/src/probe && {bare}"
+    params = _params(tmp_path, [prefixed])
+    declarations = _empty_declarations(tmp_path)
+
+    # When the real check() runs with no declaration covering either line
+    prefix_rc, prefix_out = _check_output(monkeypatch, params.parent,
+                                          tmp_path / "never", declarations)
+    params.write_text(json.dumps({
+        "engine": "Fixture", "variants": {"cpu": {"install": [bare], "env": {}}},
+    }), encoding="utf-8")
+    bare_rc, bare_out = _check_output(monkeypatch, params.parent,
+                                      tmp_path / "never", declarations)
+
+    # Then both controls red with the same verdict — the prefix cannot suppress the finding
+    assert prefix_rc == 1, prefix_out
+    assert "unclassified engine install line" in prefix_out, prefix_out
+    assert f"engine.json/cpu: {prefixed}" in prefix_out, prefix_out
+    assert bare_rc == 1, bare_out
+    assert "unclassified engine install line" in bare_out, bare_out
+    assert f"engine.json/cpu: {bare}" in bare_out, bare_out
 
 
 def test_removing_an_exact_pin_reds_the_gate(tmp_path, monkeypatch):
@@ -260,7 +342,7 @@ def test_declarations_are_tracked_and_name_the_unpinned_lines(tmp_path, monkeypa
     assert tracked.returncode == 0, f"{rel} is not tracked: {tracked.stderr.strip()}"
     declared, err = ep.load_declarations()
     assert err == "", err
-    assert len(declared) >= 15, f"expected the 15 declared lines, got {len(declared)}"
+    assert len(declared) >= 21, f"expected the 21 declared lines, got {len(declared)}"
     unpinned = {(i["source"], i["variant"], i["line"]) for i in ep.installer_lines() if not i["pin"]}
     assert unpinned <= declared, f"undeclared unpinned lines: {unpinned - declared}"
     raw = (REPO / rel).read_text(encoding="utf-8")
