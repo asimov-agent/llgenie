@@ -769,6 +769,42 @@ def test_criterion_about_a_product_guard_is_NOT_gate_circular():
     assert [f["key"] for f in findings] == ["acceptance-unchecked"], [f["key"] for f in findings]
 
 
+def test_run_fixer_tracker_self_ci_criteria_are_GATE_CIRCULAR_not_unchecked():
+    # SABOTAGE / negative-control for issue #3402: the run-fixer tracker (run_failure_reactor.py)
+    # emits six criteria; items 3 and 5 demand the fixing PR be green on the very guard job this
+    # acceptance gate runs in. On the PRE-FIX tree both stay `acceptance-unchecked` (blocking), so
+    # a PR closing any run-fixer tracker reddens its own gate. After the fix both are `gate-circular`
+    # and non-blocking. Exact template wording is used so a drift in the reactor's phrasing reds too.
+    issue = ("## Problem\n\nrun-fixer tracker\n\n## Acceptance criteria\n\n"
+             "- [x] criterion 1 is proven  (proven: reviewer=llgenie-pr-reviever comment=1 head=abc123 run=42191377162)\n"
+             "- [ ] job id `141535957132` (the failing job this tracker names) is green in the "
+             "fixing PR's CI run — the guard firing on that job id is what this tracker watches\n"
+             "- [ ] the PR that fixes it is green in CI on the same job that failed (supporting evidence)\n"
+             "\n## Technical\n\n- t\n")
+    pr = _pr("closes #1000")
+
+    # When the acceptance gate judges a PR closing that tracker
+    findings = g.acceptance_verdict(issue, pr, 1000)
+
+    # Then both circular criteria are reported gate-circular, never blocking / acceptance-unchecked
+    keys = [f["key"] for f in findings]
+    assert keys == ["gate-circular", "gate-circular"], keys
+    assert all(not f.get("blocking", True) for f in findings), "gate-circular must not red the close"
+    assert "acceptance-unchecked" not in keys
+
+
+def test_a_run_fixer_criterion_for_a_non_gate_job_stays_unchecked():
+    # negative control: "green in CI" for a job that is NOT the gate's own is a real, peer-provable
+    # criterion — the new shape recognition must not swallow it (guards against an over-broad regex).
+    issue = ("## Problem\n\nx\n\n## Acceptance criteria\n\n"
+             "- [ ] the published-engine image is green in CI on the linux unit job (supporting evidence)\n"
+             "\n## Technical\n\n- t\n")
+    pr = _pr("closes #1000")
+    findings = g.acceptance_verdict(issue, pr, 1000)
+    assert [f["key"] for f in findings] == ["acceptance-unchecked"], [f["key"] for f in findings]
+    assert all(f.get("blocking", True) for f in findings)
+
+
 def test_gate_circular_yields_to_the_out_of_scope_exemption():
     # The PR-body `## Not covered` + linked `#<n>` seam (the dispatch's primary escape) still wins
     # over the classification: a gate-circular criterion declared out of scope is not a finding at all.
