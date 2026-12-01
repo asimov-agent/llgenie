@@ -106,6 +106,7 @@ def test_every_moved_target_is_declared_in_agents_mk():
 
     Later agent-domain targets (e.g. `agent-rule-sync`, #3379) belong in this file
     too. Assert the one direction that matters: every required target is declared.
+    The same floor covers later additions such as `cron-sweepers-resume` (#3372).
     A legitimate addition cannot red this gate; a target that disappears still
     fails here, naming it.
     """
