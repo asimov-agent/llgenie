@@ -6,8 +6,8 @@ id: llama.cpp
 repo: https://github.com/ggml-org/llama.cpp
 ref: master
 ref_kind: branch
-pinned: 239242322dc24e8c15a458b1beae5064e3358cf8
-verified: "2026-11-23"
+pinned: 779b413a673d8c05b3be7c7108bf5d5e45841f9b
+verified: "2026-11-30"
 license: MIT
 servable: true
 backends: [cuda, rocm, vulkan, metal, cpu]
