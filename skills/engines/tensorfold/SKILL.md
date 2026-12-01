@@ -4,11 +4,11 @@ description: "Use when installing TensorFold (MLX on Apple Silicon, or CUDA sm_8
 engine: "TensorFold"
 id: tensorfold
 repo: https://github.com/ashhart/TensorFold
-ref: v1.3.4
+ref: v1.3.7
 ref_kind: tag
-version: v1.3.4
-pinned: 950c50fe7ba2332421c337d1f26d6bca09f16a55
-verified: "2026-11-23"
+version: v1.3.7
+pinned: 7ad9c1456bec75fa340b44d6e6c27fcea43f538c
+verified: "2026-11-30"
 license: Apache-2.0
 servable: true
 backends: [metal, cuda]
