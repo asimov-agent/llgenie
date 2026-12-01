@@ -275,7 +275,9 @@ dispatch while a `bot-claim:` TTL is live.
   This batch rule is for that generator class only. It does not cover `check-pr-acceptance`,
   `check-pr-acceptance-body`, or `check-pr-commit-checkboxes`. Those fail per pull request. Dispatch one card
   per open pull request, up to 10 on the owning lane. Same step name on thirty pull requests is thirty cards,
-  not one trail.
+  not one trail. `check-pr-closing` is on that same list. Each pass runs
+  `python3 "$HOME/.hermes/profiles/llgenie-planner/bin/red_head_dispatch.py" --apply`
+  and keeps every row. Do not replace that table with one tracker. A card whose pull request has merged is completed with the merge sha.
 
 - **When `message_agent` is not in the toolset (every cron pass), the host-bot channel is the kanban board**:
   `hermes kanban boards set-default-workdir default <repo>` once (a `worktree` task without it auto-blocks after
@@ -964,8 +966,16 @@ Deferring is a decision you make and record; a PR left open under the old premis
 
 ## Stalled workers: a corpse looks exactly like a busy lane
 
-`running` means the pid is alive, nothing more. `last_heartbeat_at`, and the `state.db` mtime, both read fresh for a worker idle for hours — the heartbeat write touches them whether or not any work exists; `max_runtime_seconds` is only printed into the worker's prompt and nothing enforces it. Measure **log-mtime** age + CPU delta + process age together, and act with `kanban reclaim` (which frees the slot **and** kills the worker) — never a raw signal, which the gateway lifecycle guard refuses and which is unsafe from inside its own process tree. A churn cap is mandatory. And before reclaiming in a loop, decide whether it is **one stuck task** or **a saturated runtime**: a single gateway pegged at ~97 % CPU with hundreds of threads makes every lane turn stall, and reclaiming then only wins a ~30-minute window before the same turns re-stall — report that as a capacity finding for the owner, not as a fix. Full procedure: `references/stalled-worker-detection.md`.
+`running` means the pid is alive, nothing more. `last_heartbeat_at`, and the `state.db` mtime, both read fresh for a worker idle for hours — the heartbeat write touches them whether or not any work exists; the gateway enforces `max_runtime_seconds` and blocks the card when the run passes the limit. Measure **log-mtime** age + CPU delta + process age together, and act with `kanban reclaim` (which frees the slot **and** kills the worker) — never a raw signal, which the gateway lifecycle guard refuses and which is unsafe from inside its own process tree. A churn cap is mandatory. And before reclaiming in a loop, decide whether it is **one stuck task** or **a saturated runtime**: a single gateway pegged at ~97 % CPU with hundreds of threads makes every lane turn stall, and reclaiming then only wins a ~30-minute window before the same turns re-stall — report that as a capacity finding for the owner, not as a fix. Full procedure: `references/stalled-worker-detection.md`.
+
+## A runtime block stays on the lane
+
+A blocked `red-head` or `check-pr-` card whose last error is a runtime kill or `managed_worker_failed` returns to ready on the same assignee. The tick runs `ci_failure_requeue.py --apply`. A READ-ONLY MIRROR and the owner-only required_status_checks card stay blocked.
 
 ## Never claim a fleet-wide change landed off a metric that was already true
 
 A dispatch "to all lanes" looks successful while nothing has happened. Before you report it as done, measure the baseline **before** the action and quote `before → after`; check the target's **mtime** (content can be accidentally correct, an mtime cannot be accidentally recent); and grep for the **replacement** as well as the absence of the bad string (zero bad and zero good means the file never had either). A fan-out that exits non-zero is **unconfirmed, not delivered** — its receipt may hold a delivery id and no outcome, and filling that gap with a coincidentally-zero metric is the same error wearing a different hat. Fleet-wide conventions also live in shared skills copied per profile, so fix source **and** every copy, exclude `.archive/`, and leave `scripts/*.py` alone. Full procedure: `references/fleet-change-verification.md`.
+
+## A same-card GGUF size bump is not a re-render
+
+When `ci-hf-live` names `cuda/48/32` and `rocm/48/32` only because `smallest GGUF is N GB` changed and the host budget stayed the same, do not dispatch `make render-trend-list-matrix`. Make status 2 files only when `build/trend-staleness-drift.json` exists. Exit 2 with no handoff stays red. A filing failure stays exit 3. The vehicle is issue #3498 and PR #3499. Do not open a second PR, tick a box, merge, or push main. `references/same-card-gguf-size-bump.md`.

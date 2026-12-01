@@ -12,5 +12,8 @@ Flow (rebase is llgenie-pr-merge-conflict's job — you dispatch, never rebase/f
 5. If the PR's owning lane is another lane (not rebase), still route the rebase to llgenie-pr-merge-conflict per host-lane precedence (#2073) — rebase/force-push is that lane's.
 6. Record ONCE per run on the rolling record tracker issue #2652 (open, never closed): first line exactly "[rebase-sweep <UTC-stamp>] dispatched=N rebased=N deferred=N", then the rebase card ids and the origin/main sha per dispatched PR.
 7. Never rebase/force-push any branch yourself; do not cancel a run by hand; the lane's rebase push is allowed to supersede an in-progress run; never prune a worktree; do not open branches/PRs (dispatch, not implementer).
+8. Already-clean is not done while the head is red on `check-pr-acceptance`, `check-pr-acceptance-body`, `check-pr-commit-checkboxes`, or `check-pr-closing`. Those four checks are one card per pull request. The same make target is not a shared gate. Run, and keep every row it prints:
+    python3 "$HOME/.hermes/profiles/llgenie-planner/bin/red_head_dispatch.py" --apply
+    Do not replace that table with one tracker. A card whose pull request has merged is completed with the merge sha. The planner does not tick a box and does not push main. The rebase lane does not stop at already-clean while those reds are unowned.
 
 Report one line: dispatched=N PRs (list #, card id) at origin/main <sha>; skipped=N (engine-chore); already-clean=N.

@@ -227,7 +227,7 @@ measure the sweep's real cron rate and cancellation share — commands in
   `autoMergeRequest,reviewDecision` printed `armed=0` for all 18 PRs — authoritative-looking and false.
   `gh pr view` and `gh pr list` agree *when asked for the right fields*.
 - **`last_heartbeat_at` reads 0 minutes old for a worker idle 2.5 h.** It is a timer, not work.
-  `max_runtime_seconds` is only printed into the worker's prompt; nothing enforces it. Use
+  The gateway enforces `max_runtime_seconds` and blocks a card that runs past the limit. A `red-head` or `check-pr-` card stays on its lane. Use
   `log-mtime age + CPU delta + process age` together (`stalled-worker-detection.md`).
 - **A red check-run attached to `main` may describe a PR's head.** Compare `headSha` to the fetched tip
   before reporting a main red.

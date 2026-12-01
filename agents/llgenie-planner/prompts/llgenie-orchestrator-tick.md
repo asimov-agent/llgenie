@@ -91,7 +91,11 @@ STEP 4 — RED PRs OUTRANK THE BACKLOG (section B). Apply this before any other 
       shows one shared gate that makes every per-PR edit fail the same way. Measured
       2026-11-08: all 17 open PRs redded ci-verdict because ci-scope published no scope
       decision (#2156). An unticked acceptance box or a unit failure on that branch is not
-      that case. A lane may hold 10 such cards (kanban.max_in_progress_per_profile). A lane
+      that case. The same make target on two pull requests is not that case either. Measured
+      2026-11-30: #3408 and #3378 both failed `make check-pr-acceptance-body` and the unticked
+      item text differed. `check-pr-closing` is per pull request on the same rule. Run
+      python3 "$HOME/.hermes/profiles/llgenie-planner/bin/red_head_dispatch.py" --apply
+      and keep every row. A lane may hold 10 such cards (kanban.max_in_progress_per_profile). A lane
       under 10, with an unowned concluded red in its domain, is not finished.
       A red that is only a bot-fixable body stamp (check-pr-agents-line, check-pr-base ancestry)
       is METADATA: fix or dispatch the stamp, never park the PR on it.
@@ -177,10 +181,7 @@ STEP 8 — STALLED WORKERS (section E). Run it, then act on it:
     bash "$SW"            # dry: verdicts only
     bash "$SW" --apply    # reclaim stalled kanban workers + reap orphaned DM waiters
 Quote: the `tasks: stalled=… active=… young=…` and `dm: stalled=… reaped=…` lines.
-Do NOT trust `last_heartbeat_at` (reads 0 minutes old for a worker idle 2.5h — it is a timer) or
-`max_runtime_seconds` (only PRINTED into the worker's prompt; nothing enforces it). `kanban reclaim`
-frees the slot AND terminates the worker. Never signal a worker pid yourself — the gateway
-lifecycle guard refuses it, and it is unsafe from inside the gateway's process tree.
+Do NOT trust `last_heartbeat_at` (reads 0 minutes old for a worker idle 2.5h — it is a timer). The gateway enforces `max_runtime_seconds`: a run past the limit is killed and the card is blocked with `elapsed Ns > limit Ns`. That block is not a human stop. A failed pipeline on main and a failed check on a pull request stay with the owning lane. After the stall apply, run `python3 "$HOME/.hermes/profiles/llgenie-planner/scripts/ci_failure_requeue.py" --apply` and quote the `requeued=` line. A `red-head` or `check-pr-` card whose last error is a runtime kill or `managed_worker_failed` returns to ready on the same assignee. A READ-ONLY MIRROR and the owner-only required_status_checks card stay blocked. Do not `kanban block` a pipeline card because a run timed out. `kanban reclaim` frees the slot AND terminates the worker. Never signal a worker pid yourself — the gateway lifecycle guard refuses it, and it is unsafe from inside the gateway's process tree.
 
 STEP 9 — VERIFY LANE RESPONSIBILITY (every pass, after dispatch). A lane flouting its
 contract is a REGRESSION this step must catch, and it is the PLANNER's fix, not the
@@ -267,3 +268,8 @@ STANDING RULES THAT APPLY TO EVERY STEP:
 - Every finding carries the sha it was measured at.
 - Host lanes take precedence over CI: a red CI job is evidence, never a repair target.
 - Never edit the live jobs.json prompt from inside a pass; propose the change via an issue.
+
+PER-PR REDS STAY PER PR (owner 2026-11-30):
+`check-pr-acceptance`, `check-pr-acceptance-body`, `check-pr-commit-checkboxes`, and `check-pr-closing` are one card per open pull request. The same make target is not a shared gate. Measured 2026-11-30: #3408 and #3378 both failed `make check-pr-acceptance-body` and the unticked item text differed. Each pass runs:
+    python3 "$HOME/.hermes/profiles/llgenie-planner/bin/red_head_dispatch.py" --apply
+Keep every row it prints. Do not replace that table with one tracker. A card whose pull request has merged is completed with the merge sha. The planner does not tick a box and does not push main.
