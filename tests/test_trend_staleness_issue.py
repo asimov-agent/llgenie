@@ -198,3 +198,63 @@ def test_fresh_read_files_nothing_even_without_dry(monkeypatch, fake_repo):
     monkeypatch.setattr(tsi.tlm, "staleness_read", lambda: (0, []))
     assert tsi.main(["open", "--repo", "asimov-agent/llgenie"]) == 0
     assert fake_repo.calls == [], "fresh means GitHub is not touched at all"
+
+
+# --- the gate mode (#3700): the ci-hf-live battery contract, owned by Python ---
+
+
+def test_gate_tickets_drift_and_exits_zero(monkeypatch, fake_drift, fake_repo):
+    """The recurring failure (run 46753089757): make flattens the drift's exit 1 to 2, so the
+    step reddened without ticketing. The gate tickets the drift and the battery stays green."""
+    rc = tsi.main(["gate", "--repo", "asimov-agent/llgenie"])
+    assert rc == 0, f"a ticketed drift must never redden the battery: {fake_repo.calls}"
+    assert len(fake_repo.posts()) == 1, "the gate must file the drift refresh issue"
+    body = json.loads(fake_repo.posts()[0][1]["input"])["body"]
+    assert tsi.drift_fingerprint(DRIFT) in body.splitlines()[0], \
+        "the filed issue must carry the dedupe marker on its first line"
+
+
+def test_gate_reads_the_live_trending_exactly_once(monkeypatch, tmp_path, fake_repo):
+    """One decision needs one read; a second live read is where the HF 429 blips land (#3057)."""
+    reads = []
+
+    def _read():
+        reads.append(1)
+        return (1, list(DRIFT))
+
+    monkeypatch.setattr(tsi.tlm, "staleness_read", _read)
+    assert tsi.main(["gate", "--repo", "asimov-agent/llgenie"]) == 0
+    assert len(reads) == 1, f"the gate must not re-read the trending: {reads}"
+
+
+def test_gate_green_when_fresh(monkeypatch, fake_repo):
+    monkeypatch.setattr(tsi.tlm, "staleness_read", lambda: (0, []))
+    assert tsi.main(["gate", "--repo", "asimov-agent/llgenie"]) == 0
+    assert fake_repo.calls == [], "fresh means GitHub is not touched at all"
+
+
+def test_gate_reds_on_unreadable_read(monkeypatch, fake_repo, capsys):
+    monkeypatch.setattr(tsi.tlm, "staleness_read", lambda: (2, []))
+    assert tsi.main(["gate", "--repo", "asimov-agent/llgenie"]) == 2
+    assert "could not run" in capsys.readouterr().err, "an unreadable read is named, never silent"
+    assert fake_repo.calls == [], "a read that could not run files nothing"
+
+
+def test_gate_loud_on_filing_failure(monkeypatch, fake_drift):
+    class DeadGh:
+        def __call__(self, cmd, timeout=None, **kwargs):
+            raise RuntimeError("gh is down")
+
+    monkeypatch.setattr(tsi.proc, "run_checked", DeadGh())
+    assert tsi.main(["gate", "--repo", "asimov-agent/llgenie"]) == 3, \
+        "named drift without a landed issue is exit 3, never green"
+
+
+def test_gate_forgives_drift_when_the_ticket_is_already_open(monkeypatch, fake_drift):
+    """The steady state: exactly one open staleness issue exists (#2901); repeats stay green."""
+    fingerprint = tsi.drift_fingerprint(DRIFT)
+    marker_body = f"{tsi.MARKER_PREFIX} {fingerprint} -->\n\n## Problem\n…"
+    fake = FakeGh([{"number": 3544, "title": tsi.TITLE, "body": marker_body}])
+    monkeypatch.setattr(tsi.proc, "run_checked", fake)
+    assert tsi.main(["gate", "--repo", "asimov-agent/llgenie"]) == 0
+    assert not fake.posts(), "an already-open marker issue must suppress a second filing"

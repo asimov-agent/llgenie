@@ -148,21 +148,19 @@ def test_the_battery_step_carries_the_pin_patience_window_with_job_headroom():
 
 
 def test_trend_staleness_step_files_from_the_named_drift_and_never_dies_with_exit_2():
-    """issue #3057: run 45366360390 named a 4-cell drift (exit 1, the ticketed path) and the
-    step still concluded with the unreadable-read code 2, filing nothing — the filing path
-    re-read the live trending. The step now guards the filing call: the check's named drift is
-    consumed from the handoff, and a filing failure is named and re-raised as 3. The check's
-    own unreadable exit-2 branch stays loud."""
+    """issues #3057, #3700: run 46753089757 named a live drift and the step still died with
+    the unreadable-read code 2, filing nothing — GNU Make wraps ANY recipe failure with
+    exit 2, so the step's `rc == 1` drift branch was unreachable and every drift reddened
+    the battery unticketed. The contract now lives in Python (`make trend-freshness-gate`):
+    drift is ticketed and forgiven (0); only 2 (unreadable read) and 3 (failed filing) are
+    loud. Re-implementing the branching in bash is the defect this pins out."""
     step = _text().split("- name: Trend matrix staleness", 1)
     assert len(step) == 2, "the trend staleness step is gone from ci-hf-live.yml"
     body = step[1].split("\n      - name:", 1)[0]
-    assert "make check-trend-list-fresh || rc=$?" in body, "the check must land its code, not die mid-step"
-    assert 'if [ "$rc" -eq 1 ]; then' in body, "a named drift must take the ticketed branch"
-    assert "make trend-staleness-issue || rc=$?" in body, \
-        "the filing call must be guarded — an ungated make is what passed exit 2 through the step (#3057)"
-    assert "build/trend-staleness-drift.json" in body, \
-        "the step must name the handoff the check writes and the producer files from (#3057)"
-    assert "exit 3" in body and "trend-staleness-issue FAILED" in body, \
-        "a filing failure must be named and land as 3, never as 2"
-    assert 'elif [ "$rc" -ne 0 ]; then' in body and 'exit "$rc"' in body, \
-        "the check's own unreadable read (exit 2) stays loud, never green"
+    assert "make trend-freshness-gate" in body, \
+        "the step must delegate the freshness contract to the gate target (#3700)"
+    assert 'if [ "$rc" -eq 1 ]' not in body, \
+        "GNU Make can never return 1 for a failed recipe — an rc==1 branch is dead code (#3700)"
+    assert "make check-trend-list-fresh || rc=$?" not in body, \
+        "the step must not re-branch make's flattened exit code in bash (#3700)"
+    assert "#3700" in body, "the step must name the issue that fixed the dead branch"

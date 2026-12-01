@@ -71,7 +71,7 @@ SERVER_BIN_STAMP := $(HOME)/.llgenie/server.bin.path
 	check-push-target install-push-guard \
 	install-prism-cuda install-upstream-cuda install-prism-metal install-upstream-metal \
 	sync-registry check-registry skills-validate engine-list engine-hardware engine-plan engine-check engine-install engine-detect engine-smoke test-engine test-engine-serve ci-engine-images build-engine-base check-engine-base-cache build-engines generate-build-engine-params test-engine-image push-engine test-published-engine	check-engine-cache-namespace test-install-published engine-launchers test-built-engine test-uninstalled engine-capability-serve registry-cache-orphans registry-cache-gc engine-alias-move engine-pins-await \
-		sync-quant-catalog check-quant-catalog render-trend-list-matrix check-trend-list-matrix check-trend-list-fresh trend-staleness-issue render-engine-skill-gap check-engine-skill-gap \
+		sync-quant-catalog check-quant-catalog render-trend-list-matrix check-trend-list-matrix check-trend-list-fresh trend-staleness-issue trend-freshness-gate render-engine-skill-gap check-engine-skill-gap \
 	render-vram-scope-view check-vram-scope-view \
 	engine-gate-report engine-skill-gap engine-skill-gap-md spawn-engine-skill-issues post-merge-live-check engine-skill-scaffold registry-change-report sync-change-issue registry-review-brief registry-sync-review registry-review-publish sync-strata-models check-strata-models check-strata-models-live check-wiring wiring-report check-secret-output secret-output-report \
 	secret-scan secret-scan-history secret-scan-self-test \

@@ -16,7 +16,9 @@ tick; the open issue is what a re-render closes.
 Exit codes: 0 = fresh, or filed, or already filed; 2 = the staleness read could not
 run; 3 = the read disagreed but the issue did not land (a loud failure, mirroring
 the queued-run alarm's delivery contract — an alarm whose report did not land is
-never green).
+never green). The `gate` mode (#3700) is the ci-hf-live battery contract: one live
+read, drift ticketed and forgiven with 0 — GNU Make's exit-2 wrapping can never
+misclassify a drift as an unreadable read again.
 """
 from __future__ import annotations
 
@@ -161,12 +163,70 @@ def open_drift_issues(repo: str) -> list[dict]:
     return [i for i in found if any(MARKER_PREFIX in line for line in str(i.get("body") or "").splitlines()[:3])]
 
 
+def file_drift(repo: str, cells: list[dict], kind: str) -> int:
+    """Land the refresh issue for named cells: 0 = filed or already open, 3 = did not land.
+
+    `kind` is "DRY"/"REPORT" for a print-only pass (touches GitHub in NO way, not even
+    the dedupe read) and "FILE" for the real delivery.
+    """
+    fingerprint = drift_fingerprint(cells)
+    body = render_issue(cells, fingerprint)
+    if kind in ("DRY", "REPORT"):
+        print(f"[trend-staleness-issue] {kind} — would file in {repo}:\n"
+              f"TITLE: {TITLE}\nLABEL: {LABEL}\n{body}")
+        return 0
+    try:
+        existing = open_drift_issues(repo)
+    except Exception as exc:
+        # A dedupe read that cannot run must not file blind (a duplicate is the defect
+        # the marker exists to prevent) and must not look green either: loud exit 3.
+        print(f"[trend-staleness-issue] FAIL dedupe read failed: {exc}. "
+              "Refusing to file; no issue landed.", file=sys.stderr)
+        return 3
+    if existing:
+        nums = ", ".join(f"#{i['number']}" for i in existing)
+        print(f"[trend-staleness-issue] already open for this producer: {nums}; no new issue filed "
+              f"(drift fingerprint {fingerprint}).")
+        return 0
+
+    payload = json.dumps({"title": TITLE, "body": body, "labels": [LABEL]})
+    try:
+        out = proc.run_checked(["gh", "api", "--method", "POST", f"repos/{repo}/issues",
+                                "--input", "-"], input=payload, timeout=60)
+        made = json.loads(out)
+    except Exception as exc:
+        print(f"[trend-staleness-issue] DELIVERY FAILED: refresh issue did not land: {exc}",
+              file=sys.stderr)
+        return 3
+    print(f"[trend-staleness-issue] filed refresh issue #{made.get('number')} "
+          f"({made.get('html_url')}) for drift fingerprint {fingerprint}.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("mode", choices=["report", "open"])
+    ap.add_argument("mode", choices=["report", "open", "gate"])
     ap.add_argument("--repo", default="asimov-agent/llgenie")
     ap.add_argument("--dry", action="store_true", help="print the issue that would be filed; file nothing")
     ns = ap.parse_args(argv)
+
+    if ns.mode == "gate":
+        # #3700: the battery contract lives in Python because GNU Make wraps ANY recipe
+        # failure with exit 2 — a workflow step can never tell a drift (python exit 1)
+        # from an unreadable read (python exit 2), so the drift branch of the inline bash
+        # was unreachable and every drift reddened ci-hf-live unticketed. One live read:
+        # drift is ticketed and forgiven (0); only an unreadable read (2) or a filing
+        # failure (3) reddens the battery.
+        rc, cells = tlm.staleness_read()
+        if rc == 0:
+            return 0
+        if rc != 1:
+            print(f"[trend-freshness-gate] FAIL the staleness read could not run (exit {rc}); "
+                  "a read that cannot run is never green (#2901).", file=sys.stderr)
+            return 2
+        print(f"[trend-freshness-gate] {len(cells)} cell(s) drifted: ticketing the drift "
+              "instead of reddening the battery (#3700).")
+        return file_drift(ns.repo, cells, "DRY" if ns.dry else "FILE")
 
     handoff = named_drift()
     if handoff is not None:
@@ -186,39 +246,8 @@ def main(argv: list[str] | None = None) -> int:
             print("[trend-staleness-issue] nothing to file: the fixture agrees with the live trending.")
             return 0
 
-    fingerprint = drift_fingerprint(cells)
-    body = render_issue(cells, fingerprint)
-    if ns.dry or ns.mode == "report":
-        # A print-only pass touches GitHub in NO way — not even the dedupe read.
-        print(f"[trend-staleness-issue] {'DRY' if ns.dry else 'REPORT'} — would file in {ns.repo}:\n"
-              f"TITLE: {TITLE}\nLABEL: {LABEL}\n{body}")
-        return 0
-    try:
-        existing = open_drift_issues(ns.repo)
-    except Exception as exc:
-        # A dedupe read that cannot run must not file blind (a duplicate is the defect
-        # the marker exists to prevent) and must not look green either: loud exit 3.
-        print(f"[trend-staleness-issue] FAIL dedupe read failed: {exc}. "
-              "Refusing to file; no issue landed.", file=sys.stderr)
-        return 3
-    if existing:
-        nums = ", ".join(f"#{i['number']}" for i in existing)
-        print(f"[trend-staleness-issue] already open for this producer: {nums}; no new issue filed "
-              f"(drift fingerprint {fingerprint}).")
-        return 0
-
-    payload = json.dumps({"title": TITLE, "body": body, "labels": [LABEL]})
-    try:
-        out = proc.run_checked(["gh", "api", "--method", "POST", f"repos/{ns.repo}/issues",
-                                "--input", "-"], input=payload, timeout=60)
-        made = json.loads(out)
-    except Exception as exc:
-        print(f"[trend-staleness-issue] DELIVERY FAILED: refresh issue did not land: {exc}",
-              file=sys.stderr)
-        return 3
-    print(f"[trend-staleness-issue] filed refresh issue #{made.get('number')} "
-          f"({made.get('html_url')}) for drift fingerprint {fingerprint}.")
-    return 0
+    kind = "DRY" if ns.dry else "REPORT" if ns.mode == "report" else "FILE"
+    return file_drift(ns.repo, cells, kind)
 
 
 if __name__ == "__main__":

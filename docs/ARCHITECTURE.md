@@ -887,11 +887,13 @@ tuple byte-equal to the 51-line recipe it replaced (issue #2675, #800 criterion 
 `ci-unit` is a one-line wrapper, `--dry-run` prints the plan, and
 `tests/test_ci_unit_stage.py` pins the order.
 
-`.github/workflows/ci-hf-live.yml` files a named trend drift from its own handoff:
-`build/trend-staleness-drift.json` names the cells, `make trend-staleness-issue` files the
-refresh issue from those names rather than re-reading live trending, and a filing failure is
-re-raised as exit 3 instead of the unreadable exit 2 that had already named the drift
-(issues #3057, #3079).
+`.github/workflows/ci-hf-live.yml` decides trend staleness in one Python call, not in bash:
+`make trend-freshness-gate` (`scripts/trend_staleness_issue.py gate`, issue #3700) performs the
+single live read, files the drift named in `build/trend-staleness-drift.json` from that read, and
+forgives it (exit 0); exit 2 only when the read could not run and exit 3 only when the issue did
+not land. The inline bash that ran before it branched on `rc == 1`, which GNU Make can never
+return for a failed recipe — every live drift took the unreadable-read path and reddened the
+battery unticketed (measured at run 46753089757; issues #2901, #3057, #3079).
 
 The unit gate no longer races its own pipeline (issue #672). `tests/test_ci_publish_order.py`
 resolves the install plan and asks GHCR whether each cpu tag exists, which is true on `main`
