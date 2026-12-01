@@ -600,7 +600,9 @@ step is a make target, so the workflow, a developer and CI run the same command:
   `containers/scanners/semgrep/rules/default.yml` and `rules_captured_at` is not past the
   declared baseline, issue #1284), the gitleaks admission scanner is addressed by a pinned
   digest (issue #2235), and the workflow
-  carries **no** `pull_request:` / `push:` trigger. A scan that gated those events reddened
+  carries **no** trigger outside the admit-set (`schedule` + `workflow_dispatch`) — since #3441
+  it refuses any other `on:` trigger and any `enforce_events` member outside the set, naming every
+  extra event (issue #738; #3441). A scan that gated those events reddened
   the pipeline forever on pre-existing advisories (measured: run 40525155122 failed on
   `certifi`, `filelock` and `urllib3` — transitive pins nothing here bumps), so the trigger
   coming back is itself a finding.
@@ -632,7 +634,11 @@ step is a make target, so the workflow, a developer and CI run the same command:
 - `make security-verdict EVENT=<event> [ENFORCE=pr]` — applies the policy. `fail_on` is
   `critical` + `high`, `require_fix` is true (an advisory with no fixed version is recorded,
   never blocking), and `enforce_events` names the only events that may gate (`schedule`,
-  `workflow_dispatch`); any other event, and an explicit `ENFORCE=pr`, is report-only.
+  `workflow_dispatch`); any other event, and an explicit `ENFORCE=pr`, is report-only at runtime.
+  Since #3441, admission is stricter: a workflow carrying a non-daily trigger, or an
+  `enforce_events` member outside that set, is refused by `make check-security-scan` (exit 1,
+  naming every extra event / the offending member, issue #738; #3441) — an explicit `ENFORCE=pr`
+  is report-only, never an admission.
 - `make security-issues SLUG=… RUN_URL=…` — files or updates ONE tagged issue per
   (advisory, package), keyed by an HTML comment marker so a re-run updates instead of
   duplicating, and closes a finding that is no longer reported (`scripts/security_issues.py`,
@@ -786,7 +792,9 @@ trend matrix lives under `tests/fixtures/`:
   `enforce_events` (`schedule`, `workflow_dispatch`), `require_fix`, and
   `issue_severities`. `make security-verdict` applies it, `make security-issues` files from
   it, and `make check-security-scan` / `make check-security-issues` refuse a policy that
-  would gate a push or a pull request, or disagree with the label roster.
+  would gate any event outside the admit-set (`schedule`, `workflow_dispatch`) — any workflow
+  trigger or `enforce_events` member outside that set is refused with exit 1, naming every extra
+  event (issue #738; #3441) — or disagree with the label roster.
 - `data/strata_models.json` is written from Strata's `setup.py` at the skill's pinned
   commit (`make sync-strata-models`, which also vendors that pinned source — `setup.py`
   plus the `strata_control` import surface its module-level imports need, with a per-file

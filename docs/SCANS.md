@@ -17,7 +17,12 @@ same `make` targets.
 on every PR and every push made a pre-existing advisory red the pipeline forever. Measured: run
 40525155122 (a push) failed on `certifi`, `filelock` and `urllib3` — transitive pins nothing in the
 repository bumped. `make check-security-scan` now **fails** when either trigger is added back, and it
-also fails when `enforce_events` in `data/security-policy.json` names `push` or `pull_request`.
+also fails when `enforce_events` in `data/security-policy.json` names `push` or `pull_request` — since
+#3441, it fails for any trigger outside the admit-set, naming every extra event, and for any
+`enforce_events` member outside the set. Since #3441 the admit-set is `{schedule, workflow_dispatch}`:
+`make check-security-scan` admits only those two events, refuses a workflow carrying any other
+trigger (`push`, `pull_request`, `pull_request_target`, `merge_group`, `workflow_run`, …) with every
+extra event named, and refuses any `enforce_events` member outside the set (issue #738; #3441).
 
 **The scan also looks for a committed credential** (issue #1283). The same digest-pinned trivy image
 is asked for its `secret` ruleset too (`--scanners vuln,secret`), so a `ghp_`/`sk-…`/cloud key in a
@@ -51,10 +56,13 @@ The set of events that may fail the run is **data**, never a literal in a workfl
  "require_fix": true, "issue_severities": ["critical", "high"]}
 ```
 
-`enforce_events` names the ONLY events that can gate. Any other event — and an explicit `ENFORCE=pr`
-dispatch — is **report-only**: every finding is counted, printed, uploaded as SARIF and filed as an
-issue, and the run exits 0. `pr_fail_on` is the narrower set such a run would use; it is empty on
-purpose.
+`enforce_events` names the ONLY events that can gate. Runtime-wise, any other event — and an explicit
+`ENFORCE=pr` dispatch — is **report-only**: every finding is counted, printed, uploaded as SARIF and
+filed as an issue, and the run exits 0. Admission is different: since #3441, a workflow carrying a
+trigger outside the admitted set (`schedule`, `workflow_dispatch`) — or an `enforce_events` member
+outside that set — is **refused** by `make check-security-scan` (exit 1, naming every extra event /
+the offending member, issue #738; #3441), never run report-only. `pr_fail_on` is the narrower set
+such a run would use; it is empty on purpose.
 
 `require_fix: true` means an advisory with no fixed version is **recorded, never blocking** — it is
 work nobody can do today, and #716 decides which recorded findings become issues.
