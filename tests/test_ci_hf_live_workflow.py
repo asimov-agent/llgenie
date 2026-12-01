@@ -164,3 +164,6 @@ def test_trend_staleness_step_files_from_the_named_drift_and_never_dies_with_exi
     assert "make check-trend-list-fresh || rc=$?" not in body, \
         "the step must not re-branch make's flattened exit code in bash (#3700)"
     assert "#3700" in body, "the step must name the issue that fixed the dead branch"
+    assert "GH_TOKEN: ${{ github.token }}" in body, \
+        "the gate files through gh, which exits 4 without GH_TOKEN in its env — the step " \
+        "must carry the job token or every drift reddens the battery unticketed (#4987)"

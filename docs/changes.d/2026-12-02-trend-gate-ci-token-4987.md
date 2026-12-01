@@ -1,0 +1,1 @@
+| 2026-12-02 | the trend-freshness-gate step in `ci-hf-live` carries `GH_TOKEN: ${{ github.token }}` — without it `gh` exits 4, drift is never ticketed and the battery reddens (#4987, PR #4988) | [2026-12-02-trend-gate-ci-token-4987.md](agent-wiki/2026-12-02-trend-gate-ci-token-4987.md) | #4987 |
