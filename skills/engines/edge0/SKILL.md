@@ -6,8 +6,8 @@ id: edge0
 repo: https://github.com/Edge0-AI/Edge0
 ref: main
 ref_kind: branch
-pinned: 2e5d284983e3f286a0ef8c94947e6c9db2c86eb3
-verified: "2026-11-23"
+pinned: 31cd70cf741bb6d041ab6e19400525f894297154
+verified: "2026-11-30"
 license: MIT
 servable: true
 backends: [cuda]
