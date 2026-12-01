@@ -143,6 +143,9 @@ check-trend-list-fresh: ## CI(#2901): fail when the committed trend matrix disag
 trend-staleness-issue: ## CI(#2901): when the staleness read disagrees, file ONE open refresh issue naming the cells and ordering make render-trend-list-matrix (REPO=…, DRY=1 prints instead of filing)
 	python3 scripts/trend_staleness_issue.py open --repo "$(GH_REPO)" $(if $(DRY),--dry,)
 
+trend-freshness-gate: ## CI(#3700): the ci-hf-live battery step — one live staleness read; drift is ticketed and forgiven (0), an unreadable read is loud (2), a failed filing is loud (3). Replaces the inline bash that branched on rc==1, an exit code GNU Make can never return for a failed recipe.
+	python3 scripts/trend_staleness_issue.py gate --repo "$(GH_REPO)" $(if $(DRY),--dry,)
+
 render-vram-scope-view: ## Rewrite tests/fixtures/vram-scope-view.json from scope_models(registry, DEFAULT_VRAM_RANGE) on the vendored registry — the committed default-band view (issue #227)
 	python3 scripts/vram_scope_view.py
 

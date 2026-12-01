@@ -362,6 +362,7 @@ make check-trend-list-fresh    # CI: LIVE staleness read of that file against th
                               # by cell (issue #2901): a disagreement names every stale cell and exits 1;
                               # an unreadable read exits 2. ci-hf-live runs it and files the refresh issue
 make trend-staleness-issue     # CI: file ONE open, marker-deduped refresh issue for a disagreement
+make trend-freshness-gate      # CI(#3700): the ci-hf-live staleness step in one call — drift ticketed and forgiven (0), unreadable read (2) or failed filing (3) loud
                               # (issue #2901), ordering make render-trend-list-matrix; DRY=1 prints it
 make render-vram-scope-view    # rewrite tests/fixtures/vram-scope-view.json: the committed default-band
                               # (8-48 GB) view of the vendored registry, from scope_models(registry)
