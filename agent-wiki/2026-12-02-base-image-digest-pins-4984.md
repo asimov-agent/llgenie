@@ -1,4 +1,4 @@
-# Base images get digest-pinned upstream refs (issue #4984, PR #5008)
+# Base images get digest-pinned upstream refs (issue #4984, PR #5013)
 
 **What was measured.** The four shared base images (`llgenie/base-cpu`, `base-cuda`,
 `base-rocm`, `base-vulkan`) each have three published versions, all created before
@@ -22,8 +22,9 @@ so `apt-get upgrade -y` never sees a newer Ubuntu.
 - `make check-base-pins` is hermetic (no container) and is registered in
   `scripts/ci_unit.py`'s `MAKE_SEQUENCE`, so a base ref cannot drift back to a floating tag.
 
-**Status.** `pytest tests/test_base_pins.py` 8 passed; `make refresh-base-pins` pinned all
+**Status.** `pytest tests/test_base_pins.py` 9 passed; `make refresh-base-pins` pinned all
 four refs (`ubuntu:24.04` `sha256:261d8cb462e9`, cuda devel `sha256:5dc1bca23d05`, cuda
 runtime `sha256:6a0e31b59e70`, rocm `sha256:ffd8ac00ca6c`); `make generate-engine-params`
-rewrote 29 Dockerfiles with the new base tags. Rebuilding and republishing the fleet stays
-with the CI engine lanes.
+rewrote 29 Dockerfiles with the new base tags and now reports 0 changes, so the committed
+files match the pins. PR #5013 ships the mechanism only: the dependency re-pin is #5011 and
+the fleet rebuild/republish is #5012, both linked from #4984.
