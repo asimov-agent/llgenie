@@ -479,7 +479,7 @@ structure, never a verbatim overwrite, and the copy can hold the WRONG lane's ru
 profile→repo copy drops those and reds `check_agent_skills` (the profile skill is written for the agent
 without the extra headers; the repo copy is the CI-validated artifact). Before trusting the repo copy,
 verify its `## Rules` carry THIS lane's contract — a stale copy can hold a different style lane's rule
-(a tester-style "arm auto-merge when done" where this lane never arms), which misleads every reviewer
+(a tester-style arm rule that contradicts this lane's SOUL.md), which misleads every reviewer
 the moment they read it. Keep the repo copy's structure, add the missing producer/workflow facts into
 the section that covers them, and re-run `make check-agent-skills` + its test to green before the PR.
 
@@ -541,11 +541,13 @@ host state, not a repo change, and it is what stops the next write landing in th
 
 - **"Is this test hermetic?" — trace the CALL, not the imports.** `tests/test_trend_list_matrix.py` imports no `http`/`urlopen`, yet `tlm.trend_rows()` → `_no_fit_reason` → `gguf_weights` → `_hub_json` makes a live Hub GET per case (disk-cached `HUB_CACHE_TTL=3600s`, so a cold CI runner hits the Hub and a warm local cache hides it). "No network import" proves nothing when a helper does the network — follow `trend_rows`/`fits`/`_no_fit_reason` down to `_hub_json`/`hub_open`. A golden regenerated against live data is CURRENT, not DURABLE; say so in any tick evidence (hermeticity is #1020/#1067).
 
-- **Never merge, and never arm auto-merge — everything is the owner's decision.** No squash, no merge
-  by hand, no `gh pr merge --auto`, no push to `main`. This lane stops at a reviewable PR; a "done"
-  rewrite is a ready-for-review PR, never a merged `main`. (Owner directive 2026-10-29; this lane holds
-  merge AND arm for the owner — it does not arm the way tester-style lanes do. A finished, unarmed PR
-  waits for the owner, which is this lane's explicit contract.)
+- **Arm auto-merge on completion of YOUR OWN PR — never hand-merge, never arm a peer's PR.** No
+  squash, no merge by hand, no push to `main`; the squash is owner-gated and executed by the
+  `auto-merge` workflow. The last push is the trigger for an own PR:
+  `gh pr merge <n> --squash --auto`, then read `autoMergeRequest` back — exit code is not the fact,
+  and `null` means NOT armed. Skip the arm for a draft, a `do-not-merge` label, a base other than
+  `main` or an owner-forbidden PR. `agents/llgenie-engine-improver/SOUL.md:11-14,94` is the
+  authority; a finished PR left unarmed until a human intervenes is the #935 failure mode.
 - **Rebase only when actually conflicting (owner rule #1015).** Do not rebase a PR onto every `main`
   move; keep its merged baseline and rebase only on a real conflict. `git fetch upstream main` before
   any work stays, with an explicit refspec — never the ambiguous `origin/main` shadow. On a co-owned
