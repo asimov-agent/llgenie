@@ -1,5 +1,5 @@
 {
-  "note": "Published images the security lane scans BY DIGEST (issue #2706). An `engine`+`variant` entry resolves its CURRENT pinned tag through scripts/engine_image.py at scan time; a `ref` entry is scanned as named. The registry index digest is read per scan and the scanner runs against `ref@sha256:...` — no stale digest literals live here. The image scan flows through the same security-verdict policy and security-issues path as the tree scans; the lane gates only its own events (data/security-policy.json), never a merge. The OTHER published engine x variant cells are not listed here: the engine-build lane scans each at publish time and hands its digest-tagged reports to the daily lane as named artifacts (issue #3157); the daily lane folds them into this same verdict/issues path so every published image is judged, including ones absent from this allow-list (#3036).",
+  "note": "Published images the security lane scans BY DIGEST (issue #2706). An `engine`+`variant` entry resolves its CURRENT pinned tag through scripts/engine_image.py at scan time; a `ref` entry is scanned as named. The registry index digest is read per scan and the scanner runs against `ref@sha256:...` \u2014 no stale digest literals live here. The image scan flows through the same security-verdict policy and security-issues path as the tree scans; the lane gates only its own events (data/security-policy.json), never a merge. The OTHER published engine x variant cells are not listed here: the engine-build lane scans each at publish time and hands its digest-tagged reports to the daily lane as named artifacts (issue #3157); the daily lane folds them into this same verdict/issues path so every published image is judged, including ones absent from this allow-list (#3036). The `owners` roster is separate from this allow-list: it names, for every engine x variant cell of `make engine-build-matrix`, the file that publishes that image, so a publish-time finding has a file a reviewer can change (issue #4985).",
   "images": [
     {
       "name": "agent",
@@ -17,5 +17,142 @@
     "name": "fixture-alpine-315",
     "ref": "docker.io/library/alpine:3.15.1",
     "note": "Deliberately known-vulnerable base image for the loud image-scan proof (`make security-scan-fixture`): scanned report-only into security-reports-fixture/, never filed as issues, never gating. The target FAILS when the fixture produces no findings."
-  }
+  },
+  "owners": [
+    {
+      "engine": "edge0",
+      "variant": "cuda",
+      "owner": "containers/engines/dockerfiles/edge0/Dockerfile.cuda (the pin comes from containers/engines/params/edge0.json)"
+    },
+    {
+      "engine": "freetoken",
+      "variant": "cuda",
+      "owner": "containers/engines/dockerfiles/freetoken/Dockerfile.cuda (the pin comes from containers/engines/params/freetoken.json)"
+    },
+    {
+      "engine": "freetoken",
+      "variant": "rocm",
+      "owner": "containers/engines/dockerfiles/freetoken/Dockerfile.rocm (the pin comes from containers/engines/params/freetoken.json)"
+    },
+    {
+      "engine": "litert",
+      "variant": "cpu",
+      "owner": "containers/engines/dockerfiles/litert/Dockerfile.cpu (the pin comes from containers/engines/params/litert.json)"
+    },
+    {
+      "engine": "llama.cpp",
+      "variant": "cpu",
+      "owner": "containers/engines/dockerfiles/llama.cpp/Dockerfile.cpu (the pin comes from containers/engines/params/llama.cpp.json)"
+    },
+    {
+      "engine": "llama.cpp",
+      "variant": "cuda",
+      "owner": "containers/engines/dockerfiles/llama.cpp/Dockerfile.cuda (the pin comes from containers/engines/params/llama.cpp.json)"
+    },
+    {
+      "engine": "llama.cpp",
+      "variant": "rocm",
+      "owner": "containers/engines/dockerfiles/llama.cpp/Dockerfile.rocm (the pin comes from containers/engines/params/llama.cpp.json)"
+    },
+    {
+      "engine": "llama.cpp",
+      "variant": "vulkan",
+      "owner": "containers/engines/dockerfiles/llama.cpp/Dockerfile.vulkan (the pin comes from containers/engines/params/llama.cpp.json)"
+    },
+    {
+      "engine": "llama.cpp-laurentzuijdwijk",
+      "variant": "cpu",
+      "owner": "containers/engines/dockerfiles/llama.cpp-laurentzuijdwijk/Dockerfile.cpu (the pin comes from containers/engines/params/llama.cpp-laurentzuijdwijk.json)"
+    },
+    {
+      "engine": "llama.cpp-laurentzuijdwijk",
+      "variant": "rocm",
+      "owner": "containers/engines/dockerfiles/llama.cpp-laurentzuijdwijk/Dockerfile.rocm (the pin comes from containers/engines/params/llama.cpp-laurentzuijdwijk.json)"
+    },
+    {
+      "engine": "llama.cpp-laurentzuijdwijk",
+      "variant": "vulkan",
+      "owner": "containers/engines/dockerfiles/llama.cpp-laurentzuijdwijk/Dockerfile.vulkan (the pin comes from containers/engines/params/llama.cpp-laurentzuijdwijk.json)"
+    },
+    {
+      "engine": "llama.cpp-prism",
+      "variant": "cpu",
+      "owner": "containers/engines/dockerfiles/llama.cpp-prism/Dockerfile.cpu (the pin comes from containers/engines/params/llama.cpp-prism.json)"
+    },
+    {
+      "engine": "llama.cpp-prism",
+      "variant": "vulkan",
+      "owner": "containers/engines/dockerfiles/llama.cpp-prism/Dockerfile.vulkan (the pin comes from containers/engines/params/llama.cpp-prism.json)"
+    },
+    {
+      "engine": "mlx",
+      "variant": "cpu",
+      "owner": "containers/engines/dockerfiles/mlx/Dockerfile.cpu (the pin comes from containers/engines/params/mlx.json)"
+    },
+    {
+      "engine": "mlx",
+      "variant": "cuda",
+      "owner": "containers/engines/dockerfiles/mlx/Dockerfile.cuda (the pin comes from containers/engines/params/mlx.json)"
+    },
+    {
+      "engine": "ollama",
+      "variant": "cpu",
+      "owner": "containers/engines/dockerfiles/ollama/Dockerfile.cpu (the pin comes from containers/engines/params/ollama.json)"
+    },
+    {
+      "engine": "ollama",
+      "variant": "cuda",
+      "owner": "containers/engines/dockerfiles/ollama/Dockerfile.cuda (the pin comes from containers/engines/params/ollama.json)"
+    },
+    {
+      "engine": "ollama",
+      "variant": "rocm",
+      "owner": "containers/engines/dockerfiles/ollama/Dockerfile.rocm (the pin comes from containers/engines/params/ollama.json)"
+    },
+    {
+      "engine": "ollama",
+      "variant": "vulkan",
+      "owner": "containers/engines/dockerfiles/ollama/Dockerfile.vulkan (the pin comes from containers/engines/params/ollama.json)"
+    },
+    {
+      "engine": "sglang",
+      "variant": "cuda",
+      "owner": "containers/engines/dockerfiles/sglang/Dockerfile.cuda (the pin comes from containers/engines/params/sglang.json)"
+    },
+    {
+      "engine": "sglang",
+      "variant": "rocm",
+      "owner": "containers/engines/dockerfiles/sglang/Dockerfile.rocm (the pin comes from containers/engines/params/sglang.json)"
+    },
+    {
+      "engine": "strata",
+      "variant": "cuda",
+      "owner": "containers/engines/dockerfiles/strata/Dockerfile.cuda (the pin comes from containers/engines/params/strata.json)"
+    },
+    {
+      "engine": "strata",
+      "variant": "rocm",
+      "owner": "containers/engines/dockerfiles/strata/Dockerfile.rocm (the pin comes from containers/engines/params/strata.json)"
+    },
+    {
+      "engine": "surogate",
+      "variant": "cuda",
+      "owner": "containers/engines/dockerfiles/surogate/Dockerfile.cuda (the pin comes from containers/engines/params/surogate.json)"
+    },
+    {
+      "engine": "tensorfold",
+      "variant": "cuda",
+      "owner": "containers/engines/dockerfiles/tensorfold/Dockerfile.cuda (the pin comes from containers/engines/params/tensorfold.json)"
+    },
+    {
+      "engine": "tensorrt-llm",
+      "variant": "cuda",
+      "owner": "containers/engines/dockerfiles/tensorrt-llm/Dockerfile.cuda (the pin comes from containers/engines/params/tensorrt-llm.json)"
+    },
+    {
+      "engine": "vllm",
+      "variant": "cpu",
+      "owner": "containers/engines/dockerfiles/vllm/Dockerfile.cpu (the pin comes from containers/engines/params/vllm.json)"
+    }
+  ]
 }

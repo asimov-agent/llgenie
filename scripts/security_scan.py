@@ -17,6 +17,7 @@ Commands (driven by make, never by hand):
     scan-published    the just-built ENGINE/ARCH image by its pushed digest   (engine-build lane)
     scan-fixture      known-vulnerable fixture image, report-only proof       make security-scan-fixture
     coverage          every published engine x variant reaches the verdict    make security-scan-coverage
+    check-roster      every published cell names an owner file to fix it     make check-scanned-roster
     collect-published fold publish-time scan artifacts into the reports dir   make security-published-reports
     verdict [--mode]  apply data/security-policy.json               make security-verdict [MODE=pr]
     findings          print every finding in one normalised shape   (diagnostics)
@@ -700,7 +701,71 @@ def image_owner(ref: str, manifest: dict | None = None) -> dict | None:
             candidate = str(entry.get("ref") or "")
         if candidate and candidate.split("@", 1)[0] == named:
             return entry
+    # Not in the scan allow-list: the publish lane scanned this image (issue #3157), so answer from
+    # the owners roster rather than leaving the finding with no file to change (issue #4985).
+    engine, variant = _engine_variant_of_ref(named)
+    for entry in (manifest or scanned_images()).get("owners") or []:
+        if str(entry.get("engine") or "") == engine and str(entry.get("variant") or "") == variant:
+            return entry
     return None
+
+
+def _engine_variant_of_ref(named: str) -> tuple[str, str]:
+    """`(engine, variant)` of a `<registry>/<name>:<hash>-<variant>` ref, or ("", "").
+
+    The registry path's last segment is the engine and the tag's trailing `-<variant>` is the
+    variant — the shape `scripts/engine_image.py` builds for every published cell.
+    """
+    name_part, _, tag = named.partition(":")
+    engine = name_part.rsplit("/", 1)[-1]
+    variant = tag.rpartition("-")[2]
+    return engine, variant
+
+
+def owner_roster(manifest: dict | None = None) -> dict[tuple[str, str], dict]:
+    """The `owners` roster keyed by `(engine, variant)` (issue #4985)."""
+    out: dict[tuple[str, str], dict] = {}
+    for entry in (manifest or scanned_images()).get("owners") or []:
+        engine, variant = str(entry.get("engine") or ""), str(entry.get("variant") or "")
+        if engine and variant:
+            out[(engine, variant)] = entry
+    return out
+
+
+def roster_gaps(manifest: dict | None = None) -> list[str]:
+    """Published matrix cells with no owner entry, or an owner that names no file in the tree."""
+    manifest = manifest or scanned_images()
+    roster = owner_roster(manifest)
+    gaps: list[str] = []
+    for engine, variant in sorted(published_cells()):
+        entry = roster.get((engine, variant))
+        if not entry:
+            gaps.append(f"{engine}/{variant}: no owners entry")
+            continue
+        owner = str(entry.get("owner") or "")
+        path = owner.split(" ", 1)[0]
+        if not owner:
+            gaps.append(f"{engine}/{variant}: owner is empty")
+        elif not (REPO / path).is_file():
+            gaps.append(f"{engine}/{variant}: owner names {path}, which is not in the tree")
+    return gaps
+
+
+def check_roster() -> int:
+    """Print the owner census; red while a published image has nobody to fix it (issue #4985)."""
+    gaps = roster_gaps()
+    roster = owner_roster()
+    print(f"[security-scan] owner roster: {len(roster)} entries cover "
+          f"{len(published_cells())} published engine x variant cells (issue #4985)")
+    if gaps:
+        for gap in gaps:
+            print(f"  MISSING OWNER: {gap}")
+        print("[security-scan] a finding inside an image nobody owns has no file to change, so it "
+             "cannot be fixed — name the owner (the Dockerfile or params file that publishes the "
+             "cell), never widen the scan allow-list to make the count green")
+        return 1
+    print("[security-scan] every published cell names an owner file")
+    return 0
 
 
 def resolve_scan_targets(manifest: dict | None = None) -> list[tuple[str, str]]:
@@ -1586,7 +1651,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("command",
                     choices=("ref", "sbom", "scan", "all", "scan-images", "scan-image",
                              "scan-published", "scan-fixture", "coverage", "collect-published",
-                             "verdict", "findings", "check", "freshness"))
+                             "verdict", "findings", "check", "freshness", "check-roster"))
     ap.add_argument("tool", nargs="?", default="")
     ap.add_argument("--mode", default="", choices=("", "full", "pr"),
                     help="force a mode; empty resolves it from --event via `enforce_events`")
@@ -1610,6 +1675,8 @@ def main(argv: list[str]) -> int:
         return scan_image_fixture()
     if args.command == "coverage":
         return check_coverage()
+    if args.command == "check-roster":
+        return check_roster()
     if args.command == "collect-published":
         staging = os.environ.get("PUBLISHED_STAGING") or ""
         if not staging:

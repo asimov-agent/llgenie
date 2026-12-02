@@ -65,6 +65,25 @@ def test_every_allowlist_entry_is_a_documented_non_live_path():
         assert not re.search(r"ghp_|github_pat_|sk-[A-Za-z0-9]{10,}", entry), entry
 
 
+def test_ghcr_engine_tags_are_allowlisted_and_a_live_key_shape_is_not():
+    """The tag of a published engine image is a build stamp, not a credential (issue #4985)."""
+    # Given the scanner's allowlist
+    text = CONFIG.read_text()
+    entry = re.search(r"'''\[0-9a-f\]\{8\}-\[0-9a-f\]\{8\}\(-\[a-z\]\+\)\?'''", text)
+    assert entry, "the scanner reds on the engine-tag shape it is meant to recognise"
+    shape = entry.group(0).strip("'")
+
+    # Then  every published engine tag is excused by it, in full
+    for tag in ("94938a6a-09b4bc0a-rocm", "31cd70cf-c338c096-cuda", "3b8d8789-f617e205-cuda"):
+        assert re.fullmatch(shape, tag), tag
+
+    # And a value that carries a provider prefix is never excused
+    for live in ("ghp_A1b2C3d4E5f6G7h8I9j0K1L2M3N4O5P6Q7R8",
+                 "github_pat_11a1b2c3d4e5f6g7h8",
+                 "sk-" + "a1b2c3d4e5f6g7h8i9j0k1l2"):
+        assert not re.fullmatch(shape, live), live
+
+
 def test_the_self_test_plants_a_value_without_committing_one():
     """The plant is built from parts, so this repository carries no credential-shaped literal."""
     # Given the self-test script's source

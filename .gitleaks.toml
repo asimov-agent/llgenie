@@ -32,3 +32,12 @@ regexes = [
   '''SENTINEL[a-zA-Z0-9]*''',            # the sentinels the bot-log tests inject
   '''jev-NEVER-PRINT-THIS[a-zA-Z0-9-]*''',  # the JEV preflight fixture's marker
 ]
+
+[[allowlists]]
+description = "published GHCR engine tags: the tag of an engine image is <8 hex>-<8 hex>-<variant>, a build stamp, not a credential (issue #4985)"
+regexes = [
+  # gitleaks' generic-api-key rule reads the value after an engine name ending in "token"
+  # (freetoken) as a high-entropy key. Every published engine tag is the source commit block
+  # plus the build block plus the variant, and no provider issues a key in this shape.
+  '''[0-9a-f]{8}-[0-9a-f]{8}(-[a-z]+)?''',
+]

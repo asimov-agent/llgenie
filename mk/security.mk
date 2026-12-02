@@ -72,6 +72,9 @@ security-scan-published: ## Scan the ENGINE/ARCH image this workspace just pushe
 	@test -n "$(ENGINE)" || { echo "Usage: make security-scan-published ENGINE=<id> ARCH=cpu|cuda|rocm|vulkan"; exit 1; }
 	python3 scripts/security_scan.py scan-published "$(ENGINE)/$(if $(ARCH),$(ARCH),cuda)"
 
+check-scanned-roster: ## CI: fail while a published engine x variant cell has no owner entry in containers/scanned-images.json, or an owner that names a file not in the tree (issue #4985)
+	python3 scripts/security_scan.py check-roster
+
 security-scan-coverage: ## CI: fail while any engine x variant the publish lane builds has no report in this run — a SUBSET assertion (published <= allow-list + uploaded publish artifacts), never an exact count; adding an engine needs no test edit (issue #3157)
 	python3 scripts/security_scan.py coverage
 

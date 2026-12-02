@@ -631,6 +631,11 @@ step is a make target, so the workflow, a developer and CI run the same command:
   the allow-list or a folded publish artifact. It is a SUBSET assertion, so adding an engine needs
   no test edit; a cell whose scan never reached the lane is named and reds it. No scan is skipped
   or weakened to make the number green.
+- `make check-scanned-roster` — the owner roster gate (issue #4985): every `(engine, variant)` cell
+  of `make engine-build-matrix` must have an entry in `containers/scanned-images.json`'s `owners`
+  array whose `owner` names a file in the tree, so a finding inside a publish-scanned image names the
+  Dockerfile or params file a reviewer can change. The roster is an ownership map, not the scan
+  allow-list: coverage above still counts only real scans.
 - `make security-verdict EVENT=<event> [ENFORCE=pr]` — applies the policy. `fail_on` is
   `critical` + `high`, `require_fix` is true (an advisory with no fixed version is recorded,
   never blocking), and `enforce_events` names the only events that may gate (`schedule`,
