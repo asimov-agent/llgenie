@@ -6,8 +6,8 @@ id: llama.cpp-prism
 repo: https://github.com/PrismML-Eng/llama.cpp
 ref: prism
 ref_kind: branch
-pinned: d12ca13bb9f2136c8e03bfceccf20b06d115fc52
-verified: "2026-11-23"
+pinned: 43f31f400c66dd44ce52a044119db77c271fed06
+verified: "2026-11-30"
 license: MIT
 servable: true
 backends: [cuda, rocm, vulkan, metal, cpu]
