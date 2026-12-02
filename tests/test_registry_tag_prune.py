@@ -6,11 +6,9 @@ version pages, and records the DELETE calls the GC run would make.
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import registry_tag_prune as rtp  # noqa: E402
+import scripts.registry_tag_prune as rtp
 
 
 def version(id_: str, created: str, tags: list[str]) -> dict:
