@@ -1,4 +1,4 @@
-# 2026-12-02 — the history secret scan reads the landing chain (#4992, PR #TBD)
+# 2026-12-02 — the history secret scan reads the landing chain (#4992, PR #4994)
 
 ## What was verified
 
