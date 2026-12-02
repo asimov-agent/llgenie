@@ -469,6 +469,7 @@ ends non-success instead of reporting a fix.
 | `make profile-drift` | Fail when a tree copy is a PREFIX of the live rulebook (issue #928) — host-only: a CI runner has no live profiles, so this is the one finding that needs a caller where they exist |
 | `make profile-drift-alarm` | The SCHEDULED caller for #928: run on a host with live profiles, file ONE issue on drift (exit 2 = could not compare, 3 = drift) |
 | `make publish-ci-images` | CI job ci-images: build + push the test and OpenSpec images ONLY when their hash tag is not on GHCR yet. The AGENT image is NOT here: the default GITHUB_TOKEN is denied "Create organization package" for a brand-new package (the first llgenie/agent publish), so it goes out through publish-agent-image.yml with the owner PAT, deliberately and by hand |
+| `make publish-scope-gates` | CI: publish one `scope/<gate>` check-run verdict per scope.yml gate, beside the aggregate `scope` row (scripts/ci_scope.py, issue #3354) — RESULTS=<path> holds gate=outcome lines, RUN_ID/HEAD_SHA/REPO name the head, RUN_URL is the details link; the target's exit status re-asserts the job's gate verdict |
 | `make push-engine` | Push ENGINE's image to GHCR only after its binary FILE answers the version/help flags it documents: <registry>/<name>:<pinned-hash-arch> and :<arch> (MOVING=0 publishes the pinned tag only — PR-scoped producer run, issue #178) |
 | `make queued-alarm` | Report jobs stuck in `queued` far too long (a runner that never picks them up, issue #254); COMMENT=1 delivers the report, DRY=1 previews it |
 | `make rebase-bot` | Rebase ONE PR onto main (agent-resolved conflicts), verify the structure, then push --force-with-lease to the PR's head remote. Never merges. Needs PR=/HEAD_BRANCH= [HEAD_REPO=] [DRY=1] |
@@ -1207,6 +1208,26 @@ ticks nothing. Both `ci.yml`'s `guard` job and `scope.yml`'s docs gate run it be
 `ci_scope.JOBS` table, so a red box reds the judged run → `ci-verdict` → auto-merge cannot arm. A push
 to main has no PR number and prints a `nothing to validate` note instead of failing. Implemented as
 issue #2352.
+
+`make publish-scope-gates` is the per-gate verdict publisher mounted as the last step of `scope.yml`
+(issue #3354). Before it, all ten `make check-*` gates ran as sequential steps of ONE job, so GitHub
+published ONE `scope` check-run and only the first failing gate was readable from
+`gh pr view <n> --json statusCheckRollup`; measured on the 20 PRs named in #3352 at `b6b404309`, 19
+were red across four DIFFERENT gates (15 acceptance, 2 closing, 1 acceptance-body, 1 openspec), all
+behind that one row. The publisher gives each gate its own named check-run — `scope/check-docs`,
+`scope/check-wiring`, `scope/check-issue-bodies`, `scope/check-pr-closing`,
+`scope/check-pr-acceptance-form`, `scope/check-pr-acceptance`, `scope/check-pr-acceptance-body`,
+`scope/check-pr-agents-line`, `scope/check-pr-sync-line`, `scope/check-pr-openspec-change` — each
+carrying the gate name, run id, and head sha in its output, beside the aggregate `scope` row the
+ruleset requires. No gate is removed, re-ordered or weakened: every gate step uses
+`continue-on-error: true` only to CAPTURE its outcome, and the publisher re-asserts that outcome as
+the job's own exit status (1 when any gate failed); a gate that never ran publishes `skipped`, never
+a green it did not prove. Posting is best-effort — a fork PR's read-only token cannot write
+check-runs, which must never be mistaken for a gate passing. `make publish-scope-gates RESULTS=<path>
+RUN_ID=<id> HEAD_SHA=<sha> REPO=<owner/repo> [RUN_URL=<url>]` reads `gate=outcome` lines; the guard
+in `tests/test_ci_scope.py` derives the gate list from `scope.yml` and REDS naming any gate whose
+publication line is missing. #3352 remains the mitigation for PRs already red; #3354 is the root
+contract fix. Implemented as issue #3354.
 
 #### Each write uses the token that can perform it (issue #430)
 

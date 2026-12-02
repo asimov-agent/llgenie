@@ -92,6 +92,10 @@ ci-scope: ## CI: classify a diff into the CI classes and jobs it selects (script
 	@test -n "$(BASE)" -o -n "$(ALL)" || { echo "Usage: make ci-scope BASE=<ref>|ALL=1 [DECISION=<path>]"; exit 1; }
 	python3 scripts/ci_scope.py $(if $(ALL),--all,--base "$(BASE)") --decision-out "$${DECISION:-}"
 
+publish-scope-gates: ## CI: publish one `scope/<gate>` check-run verdict per scope.yml gate, beside the aggregate `scope` row (scripts/ci_scope.py, issue #3354) — RESULTS=<path> holds gate=outcome lines, RUN_ID/HEAD_SHA/REPO name the head, RUN_URL is the details link; the target's exit status re-asserts the job's gate verdict
+	@test -n "$(RESULTS)" && test -n "$(RUN_ID)" && test -n "$(HEAD_SHA)" && test -n "$(REPO)" || { echo "Usage: make publish-scope-gates RESULTS=<path> RUN_ID=<id> HEAD_SHA=<sha> REPO=<owner/repo> [RUN_URL=<url>]"; exit 2; }
+	python3 scripts/ci_scope.py --publish-gates --results-file "$(RESULTS)" --run-id "$(RUN_ID)" --head-sha "$(HEAD_SHA)" --run-url "$(RUN_URL)" --repo "$(REPO)"
+
 ci-verdict: ## CI: hold a finished run to its published scope decision (scripts/ci_verdict.py, issue #1111) — a selected job that is skipped/cancelled/absent, or a run with no decision, is a FAILED verdict and a `ci-verdict` check-run on the head; a run a later run of the same workflow superseded is neutral, never success
 	@test -n "$(RUN_ID)" -o -n "$(JOBS)" || { echo "Usage: make ci-verdict RUN_ID=<id> [REPO=<owner/repo>] [CHECK_RUN_OUT=<path>] | make ci-verdict JOBS=<path> [DECISION=<path>] [HEAD_SHA=<sha>]"; exit 2; }
 	python3 scripts/ci_verdict.py --repo "$(GH_REPO)" --run-id "$(RUN_ID)" --jobs "$(JOBS)" --decision "$(DECISION)" --head-sha "$(HEAD_SHA)" --check-run-out "$(CHECK_RUN_OUT)"

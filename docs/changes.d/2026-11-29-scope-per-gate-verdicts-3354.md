@@ -1,0 +1,1 @@
+| 2026-11-29 | Published one named `scope/<gate>` check-run per scope gate beside the aggregate `scope` row, with gate/run/sha in each verdict and the job's blocking verdict re-asserted | [2026-11-29-scope-per-gate-verdicts-3354.md](agent-wiki/2026-11-29-scope-per-gate-verdicts-3354.md) | #3354 |
