@@ -2,12 +2,19 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 _PATH = Path(__file__).resolve().parents[1] / "agents/llgenie-planner/bin/red_head_dispatch.py"
+# Executing a shipped script writes __pycache__ beside it. The tree is what
+# sync-agent-profile copies, so a .pyc left here lands in the live profile and
+# the sync test then looks for a file the sync itself skipped.
+_prior_dwb = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
 _SPEC = importlib.util.spec_from_file_location("red_head_dispatch", _PATH)
 mod = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(mod)
+sys.dont_write_bytecode = _prior_dwb
 
 
 def test_body_is_not_classified_as_acceptance():
