@@ -1,0 +1,1 @@
+| 2026-12-02 | `make registry-tag-prune` reports superseded GHCR versions per package (dry by default; `GC=1` deletes), keeping the pinned tags, `:latest`/arch aliases, and the newest scanner-tool versions (#4986, PR #TBD) | [2026-12-02-registry-tag-prune-4986.md](agent-wiki/2026-12-02-registry-tag-prune-4986.md) | #4986 |
