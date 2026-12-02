@@ -9,6 +9,7 @@ LIVE issue body — see the fixing PR's acceptance criteria.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -171,8 +172,20 @@ def _head_rows(head: str, run: str = "111"):
     ]
 
 
+def _head_gh(rows):
+    """Serve the pre-#3423 fixture's check-runs plus the workflow file each run belongs to."""
+    def fake_gh(args, gh):
+        if "check-runs" in args[1]:
+            return rows
+        match = re.search(r"/actions/runs/(\d+)", args[1])
+        if match is not None and match.group(1) in ("111", "222", "999"):
+            return {"name": "CI", "path": ".github/workflows/ci.yml"}
+        raise AssertionError(f"unexpected gh call {args}")
+    return fake_gh
+
+
 def test_only_the_newest_red_gate_rows_are_selected(monkeypatch):
-    monkeypatch.setattr(RW, "_gh", lambda args, gh: _head_rows(HEAD))
+    monkeypatch.setattr(RW, "_gh", _head_gh(_head_rows(HEAD)))
     assert RW.failed_gate_runs(HEAD, "asimov-agent/llgenie") == ["111"]
 
 
@@ -185,7 +198,7 @@ def test_a_newer_green_gate_row_means_no_rerun(monkeypatch):
     rows.append({"name": "scope", "conclusion": "success",
                  "details_url": "https://github.com/asimov-agent/llgenie/actions/runs/222/job/10",
                  "id": 31, "started_at": "2026-11-29T22:30:00Z"})
-    monkeypatch.setattr(RW, "_gh", lambda args, gh: rows)
+    monkeypatch.setattr(RW, "_gh", _head_gh(rows))
     assert RW.failed_gate_runs(HEAD, "asimov-agent/llgenie") == []
 
 
@@ -196,9 +209,9 @@ def test_a_green_gate_rejudges_only_failed_jobs_then_dispatches_verdict(monkeypa
     def fake_gh(args, gh):
         if "check-runs" in args[1]:
             return _head_rows(HEAD)
-        if "/actions/runs/111" in args[1]:
+        if "status:.status" in str(args[-1]):
             return {"status": "completed", "conclusion": "success"}
-        raise AssertionError(f"unexpected gh call {args}")
+        return _head_gh(_head_rows(HEAD))(args, gh)
 
     class Result:
         returncode = 0
@@ -241,3 +254,125 @@ def test_red_gate_never_rejudges_and_diagnostic_row_cannot_supersede_the_gate(mo
                          "origin/main", ROOT, str(out))
     assert payload["conclusion"] == "failure" and "item 1" in payload["output"]["text"]
     assert payload["name"] == RW.CHECK_NAME
+
+
+# --- #3423: group guard/scope by (name, workflow file), not name alone -------------------------
+
+# The four gate rows MEASURED at PR #3414 head 2f4c8b799… (2026-11-30, check-runs API):
+#   guard  failure 01:37:27Z run 46335595205  .github/workflows/ci.yml
+#   guard  success 01:51:46Z run 46335595171  .github/workflows/holds.yml
+#   guard  success 02:03:40Z run 46335595204  .github/workflows/scope.yml
+#   scope  failure 02:17:35Z run 46335595204  .github/workflows/scope.yml
+# plus an older red CI guard from a dead run, to pin the no-double-rerun rule.
+MIXED_HEAD = "2f4c8b799000103ece19a7ad0a2301b3cf1a2fda"
+CI_RUN = "46335595205"
+HOLDS_RUN = "46335595171"
+SCOPE_RUN = "46335595204"
+STALE_RUN = "11111111111"
+_RUN_PATHS = {CI_RUN: "ci.yml", HOLDS_RUN: "holds.yml",
+              SCOPE_RUN: "scope.yml", STALE_RUN: "ci.yml"}
+
+
+def _mixed_gate_rows():
+    def row(name, conclusion, row_id, started, run):
+        return {"name": name, "conclusion": conclusion, "id": row_id,
+                "started_at": started, "completed_at": started,
+                "details_url": (f"https://github.com/asimov-agent/llgenie/actions/"
+                                f"runs/{run}/job/{row_id}")}
+    return [
+        row("scope", "failure", 141584421421, "2026-11-30T02:17:35Z", SCOPE_RUN),
+        row("guard", "success", 141575918290, "2026-11-30T01:51:46Z", HOLDS_RUN),
+        row("guard", "failure", 141575096404, "2026-11-30T01:37:27Z", CI_RUN),
+        row("guard", "success", 141575096280, "2026-11-30T02:03:40Z", SCOPE_RUN),
+        row("guard", "failure", 141000000001, "2026-11-30T01:00:00Z", STALE_RUN),
+        row("linux / unit", "success", 141576347505, "2026-11-30T01:45:00Z", CI_RUN),
+    ]
+
+
+def _mixed_gh(rows):
+    def fake_gh(args, gh):
+        if "check-runs" in args[1]:
+            return rows
+        match = re.search(r"/actions/runs/(\d+)", args[1])
+        if match is not None and match.group(1) in _RUN_PATHS:
+            path = _RUN_PATHS[match.group(1)]
+            return {"name": path.removesuffix(".yml"), "path": f".github/workflows/{path}"}
+        raise AssertionError(f"unexpected gh call {args}")
+    return fake_gh
+
+
+def test_mixed_workflow_guard_rows_keep_the_red_ci_guard(monkeypatch):
+    # Given the measured four-row head: a green guard from holds/scope is NEWER than the red CI
+    #       guard, and an older red CI guard from a dead run is also present
+    monkeypatch.setattr(RW, "_gh", _mixed_gh(_mixed_gate_rows()))
+    # When  the write-back re-eval selects failed gate runs by (name, workflow file)
+    selected = RW.failed_gate_runs(MIXED_HEAD, "asimov-agent/llgenie")
+    # Then  the red CI guard and the genuinely red scope run are selected, not []
+    assert selected == [SCOPE_RUN, CI_RUN], selected
+    # And   a newer bot guard from another workflow cannot supersede the CI guard, while the
+    #       strictly older red CI guard from the dead run is not re-run twice
+    assert STALE_RUN not in selected and HOLDS_RUN not in selected
+
+
+def test_mixed_workflow_rejudge_reruns_each_selected_run_once(monkeypatch):
+    # Given the same mixed-workflow head and a green acceptance gate
+    seen = []
+
+    def fake_gh(args, gh):
+        if "check-runs" in args[1]:
+            return _mixed_gate_rows()
+        match = re.search(r"/actions/runs/(\d+)", args[1])
+        if "status:.status" in str(args[-1]):
+            return {"status": "completed", "conclusion": "success"}
+        if match is not None and match.group(1) in _RUN_PATHS:
+            return {"name": "x", "path": f".github/workflows/{_RUN_PATHS[match.group(1)]}"}
+        raise AssertionError(f"unexpected gh call {args}")
+
+    class Result:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def fake_run(cmd, **kw):
+        seen.append(cmd)
+        return Result()
+
+    monkeypatch.setattr(RW, "_gh", fake_gh)
+    monkeypatch.setattr(RW, "run", fake_run)
+    monkeypatch.setattr(RW.time, "sleep", lambda _s: None)
+    # When  the consumer re-judges
+    got = RW.rejudge(MIXED_HEAD, "asimov-agent/llgenie", max_wait=1, poll=0)
+    # Then  only the two governing red runs are re-run, each once, failed jobs only
+    reruns = [c[3] for c in seen if c[:3] == ["gh", "run", "rerun"]]
+    assert reruns == [SCOPE_RUN, CI_RUN], reruns
+    assert all("--failed" in c for c in seen if c[:3] == ["gh", "run", "rerun"])
+    assert got["reruns"] == [SCOPE_RUN, CI_RUN] and STALE_RUN not in reruns
+
+
+def test_unresolvable_workflow_is_named_in_summary_and_never_rerun(monkeypatch, tmp_path):
+    # Given a red guard row whose workflow file cannot be resolved (failed run read)
+    ghost = "22222222222"
+    rows = [{"name": "guard", "conclusion": "failure", "id": 55,
+             "started_at": "2026-11-30T03:00:00Z", "completed_at": "2026-11-30T03:00:00Z",
+             "details_url": (f"https://github.com/asimov-agent/llgenie/actions/"
+                             f"runs/{ghost}/job/55")}]
+
+    def fake_gh(args, gh):
+        if "check-runs" in args[1]:
+            return rows
+        if ghost in args[1]:
+            return {"name": "", "path": ""}
+        raise AssertionError(f"unexpected gh call {args}")
+
+    monkeypatch.setattr(RW, "_gh", fake_gh)
+    monkeypatch.setattr(RW, "run", lambda cmd, **kw: (_ for _ in ()).throw(
+        AssertionError(f"no rerun may be guessed: {cmd}")))
+    # When  the re-eval reads that head
+    assert RW.failed_gate_runs(MIXED_HEAD, "asimov-agent/llgenie") == []
+    summary = tmp_path / "summary.md"
+    got = RW.rejudge(MIXED_HEAD, "asimov-agent/llgenie", summary_file=str(summary))
+    # Then  nothing is re-run, and the named reason is in the job summary
+    assert got == {"reruns": [], "verdict": "none"}
+    text = summary.read_text()
+    assert "guard row 55" in text
+    assert "workflow file unresolvable" in text and "not re-running on a guess" in text

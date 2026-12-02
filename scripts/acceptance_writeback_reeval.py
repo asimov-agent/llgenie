@@ -27,9 +27,13 @@ Commands:
         `conclusion=success`. The gate's own rc is never rewritten or suppressed.
 
     rejudge --head <sha> --repo <repo> [--gh gh] [--max-wait <seconds>]
-        Re-run ONLY the failed `guard`/`scope` jobs of the newest red rows at that head, wait
-        bounded for their completion, then dispatch the manual `ci-verdict` re-judge. Never called
-        for a red gate: an unticked box or a non-ancestor head keeps its red row untouched.
+        Re-run ONLY the failed `guard`/`scope` jobs of the governing red rows at that head, grouped
+        by (job name, workflow file) exactly as `head_check_rows` groups them — a newer green
+        `guard` from `holds`/`scope.yml` cannot hide the red `guard` from `ci.yml`. Wait bounded for
+        their completion, then dispatch the manual `ci-verdict` re-judge. Never called for a red
+        gate: an unticked box or a non-ancestor head keeps its red row untouched. Rows whose
+        workflow file cannot be resolved are never re-run on a guess; the named reason is written
+        to `$GITHUB_STEP_SUMMARY`.
 
 The workflow posts that payload; no secret is read in this module.
 """
@@ -42,6 +46,8 @@ import re
 import subprocess
 import time
 from pathlib import Path
+
+import head_check_rows  # noqa: E402 - tests/conftest.py puts scripts/ on the one import root
 
 # A write-back marker, exactly the shape the verdict-gated writer emits. The writer stamps
 # `(proven: <verdict-ref>)` where the ref names the proving verdict — `comment=<id>` (a review
@@ -139,52 +145,107 @@ def verdict(issue: int, pr: int | None, head: str, repo: str, pr_body: str,
     return payload
 
 
-def failed_gate_runs(head: str, repo: str, gh: str = "gh") -> list[str]:
-    """Run ids of the newest governing RED `guard`/`scope` rows at this exact head (never repeats).
+def _workflow_file(repo: str, row: dict, cache: dict, gh: str) -> str:
+    """The workflow FILE basename that posted a row, ``""`` when the run cannot be read.
 
-    `head_check_rows` collapses a head's rows by (name, workflow file) and lets only the newest
-    concluded row govern; mirror that ordering here so a stale red from an old attempt cannot
-    cause a second, unnecessary re-run when a newer green row already exists. Rows whose
-    `details_url` cannot name a run are ignored — an unknown run is never re-run on a guess.
+    Mirrors `ci_verdict.workflow_of` (the run id in `details_url` names the workflow file, never the
+    check-run's own name): nearly every workflow has a job called `guard`, so the name alone is not
+    an identity. A failed run read resolves to ``""`` — `head_check_rows` then never supersedes and
+    never is superseded, so a red is never cleared on a guess.
+    """
+    m = _RUN_ONLY.search(str(row.get("details_url") or ""))
+    if m is None:
+        return ""
+    run_id = m.group(1)
+    if run_id not in cache:
+        try:
+            info = _gh(["api", f"repos/{repo}/actions/runs/{run_id}",
+                        "--jq", "{name:.name, path:.path}"], gh)
+        except (RuntimeError, ValueError, TypeError):
+            info = {}
+        cache[run_id] = (str(info.get("path") or "").rsplit("/", 1)[-1]
+                         if isinstance(info, dict) else "")
+    return cache[run_id]
+
+
+def gate_run_selection(head: str, repo: str, gh: str = "gh") -> dict:
+    """The governing red `guard`/`scope` runs at this exact head, grouped like every other reader.
+
+    `head_check_rows.superseded_ids` is the ONE collapse `ci_verdict.unjudged_reds` and
+    `auto_merge.failing_checks` use: a group is (job name, workflow FILE), and only the newest
+    concluded row of that group governs. Copying that rule here is what stops a newer green
+    `guard` from `holds`/`scope.yml` from hiding the red `guard` from `ci.yml` at the same head
+    (issue #3423, measured on PR #3414 head `2f4c8b79`). Rows with no resolvable workflow file
+    are never re-run on a guess and are returned as named reasons for the job summary.
     """
     rows = _gh(["api", f"repos/{repo}/commits/{head}/check-runs?per_page=100",
                 "--jq", "[.check_runs[] | {name:.name, conclusion:.conclusion, "
-                        "details_url:.details_url, id:.id, started_at:.started_at}]"], gh)
+                        "details_url:.details_url, id:.id, started_at:.started_at, "
+                        "completed_at:.completed_at}]"], gh)
     if not isinstance(rows, list):
         raise RuntimeError("head check-run listing is not a list; refusing to guess a run")
-    newest: dict[str, tuple[tuple[str, int], str, str]] = {}
+    cache: dict[str, str] = {}
+
+    def file_of(row: dict) -> str:
+        return _workflow_file(repo, row, cache, gh)
+
+    superseded = head_check_rows.superseded_ids(rows, RED_CONCLUSIONS, file_of)
+    run_ids: set[str] = set()
+    unresolved: list[str] = []
     for row in rows:
         if not isinstance(row, dict) or str(row.get("name") or "") not in GATE_JOBS:
             continue
-        conclusion = str(row.get("conclusion") or "").lower()
-        # Mirror `head_check_rows`: only the NEWEST CONCLUDED row of each name governs. A newer
-        # green row has already replaced the stale reds; re-running the old run would be wasteful.
-        if conclusion not in RED_CONCLUSIONS | {"success", "skipped", "neutral"}:
+        conclusion = str(row.get("conclusion") or "").strip().lower()
+        if conclusion not in RED_CONCLUSIONS:
+            continue
+        rid = head_check_rows.row_sort_id(row)
+        name = str(row.get("name"))
+        label = f"{name} row {rid if rid >= 0 else 'id-less'}"
+        if rid >= 0 and rid in superseded:
+            print(f"[acceptance-writeback] superseded gate row (not re-run): {label} at "
+                  f"{head[:10]} — a newer concluded row of the same name and workflow file owns it")
+            continue
+        path = file_of(row)
+        if not path:
+            unresolved.append(f"{label} at {head[:10]}: workflow file unresolvable — "
+                              "not re-running on a guess")
             continue
         m = _RUN_ONLY.search(str(row.get("details_url") or ""))
         if m is None:
+            unresolved.append(f"{label} at {head[:10]} (workflow {path}): no Actions run id "
+                              "in details_url — not re-running on a guess")
             continue
-        try:
-            rid_no = int(str(row.get("id") or "-1"))
-        except ValueError:
-            rid_no = -1
-        stamp = (str(row.get("started_at") or ""), rid_no)
-        name = str(row.get("name"))
-        if name not in newest or stamp > newest[name][0]:
-            newest[name] = (stamp, m.group(1), conclusion)
-    return sorted({rid for _, rid, conclusion in newest.values()
-                   if conclusion in RED_CONCLUSIONS})
+        run_ids.add(m.group(1))
+    return {"run_ids": sorted(run_ids), "unresolved": unresolved}
+
+
+def failed_gate_runs(head: str, repo: str, gh: str = "gh") -> list[str]:
+    """Run ids of the governing RED `guard`/`scope` rows at this exact head (never repeats)."""
+    return gate_run_selection(head, repo, gh)["run_ids"]
 
 
 def rejudge(head: str, repo: str, gh: str = "gh", *, max_wait: int = 600,
-            poll: int = 15) -> dict:
+            poll: int = 15, summary_file: str = "") -> dict:
     """Re-run ONLY the failed gate jobs at `head`, then dispatch a manual ci-verdict re-judge.
 
     The head is never pushed or rebased: `gh run rerun --failed` re-evaluates the SAME tree.
     A bounded poll lets the verdict wait for the re-run instead of judging stale job rows; after
-    the bound the auto `workflow_run` verdict still judges the completed re-run.
+    the bound the auto `workflow_run` verdict still judges the completed re-run. A row whose
+    workflow file cannot be resolved is NEVER re-run on a guess, and its named reason is written
+    to `summary_file` (GitHub's `$GITHUB_STEP_SUMMARY`) as well as the job log.
     """
-    runs = failed_gate_runs(head, repo, gh)
+    selection = gate_run_selection(head, repo, gh)
+    runs = selection["run_ids"]
+    for reason in selection["unresolved"]:
+        print(f"[acceptance-writeback] skipped gate row: {reason}")
+    if summary_file and selection["unresolved"]:
+        try:
+            with open(summary_file, "a", encoding="utf-8") as handle:
+                handle.write("\n### acceptance-writeback: gate rows NOT re-run\n\n")
+                for reason in selection["unresolved"]:
+                    handle.write(f"- {reason}\n")
+        except OSError as exc:
+            print(f"[acceptance-writeback] could not write job summary {summary_file}: {exc}")
     if not runs:
         print("[acceptance-writeback] no failed gate row at the cited head — nothing to re-judge")
         return {"reruns": [], "verdict": "none"}
@@ -260,7 +321,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{key}={d.get(key, '')}")
         return 0
     if a.cmd == "rejudge":
-        result = rejudge(a.head, a.repo, a.gh, max_wait=a.max_wait)
+        result = rejudge(a.head, a.repo, a.gh, max_wait=a.max_wait,
+                         summary_file=os.environ.get("GITHUB_STEP_SUMMARY", ""))
         for rid in result["reruns"]:
             print(f"rerun={rid}")
         print(f"verdict={result['verdict']}")

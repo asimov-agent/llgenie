@@ -1,0 +1,1 @@
+| 2026-11-30 | the acceptance write-back re-eval groups guard/scope rows by workflow file so a newer bot guard cannot hide the red CI guard | [2026-11-30-reeval-guard-workflow-identity.md](agent-wiki/2026-11-30-reeval-guard-workflow-identity.md) | #3423 |
