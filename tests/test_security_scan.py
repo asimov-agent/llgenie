@@ -1214,6 +1214,125 @@ def test_check_reds_a_pin_with_no_rules_count(tmp_path, monkeypatch):
     assert "rules_count" in buf.getvalue()
 
 
+def _parity_tree(tmp_path, monkeypatch, *, pack_mutator=None, recorded_count=None):
+    """Point the real `check()` at a copied pack + digests with a re-stamped sha (#3485).
+
+    Only the pack and digests are relocated; the policy, workflows and scanned-image
+    manifest still come from the shipped tree. The real counting helper and the real
+    `check()` run unchanged.
+    """
+    text = ss.SEMGREP_RULES.read_text(encoding="utf-8")
+    if pack_mutator is not None:
+        text = pack_mutator(text)
+    pack = tmp_path / "default.yml"
+    pack.write_text(text, encoding="utf-8")
+    recorded = json.loads(ss.DIGESTS.read_text(encoding="utf-8"))
+    recorded["semgrep"]["rules_sha"] = hashlib.sha256(pack.read_bytes()).hexdigest()
+    if recorded_count is not None:
+        recorded["semgrep"]["rules_count"] = recorded_count
+    digests_file = tmp_path / "digests.json"
+    digests_file.write_text(json.dumps(recorded), encoding="utf-8")
+    monkeypatch.setattr(ss, "SEMGREP_RULES", pack)
+    monkeypatch.setattr(ss, "DIGESTS", digests_file)
+    return pack, recorded["semgrep"]["rules_count"]
+
+
+def _drop_one_rule(text):
+    """Remove one whole `- id:` rule block, leaving the rest of the pack untouched."""
+    lines = text.splitlines(keepends=True)
+    start = next(i for i, line in enumerate(lines) if line.startswith("- id: "))
+    end = start + 1
+    while end < len(lines) and (lines[end].startswith(" ") or not lines[end].strip()):
+        end += 1
+    return "".join(lines[:start] + lines[end:])
+
+
+def _add_one_rule(text):
+    """Append one well-formed `- id:` rule — the shape a legitimate refresh would add."""
+    return (text + "- id: test.local.parity.extension\n"
+            "  pattern: parity_probe(...)\n"
+            "  message: parity extension probe\n")
+
+
+def test_check_reds_a_shrunk_pack_with_restamped_sha(tmp_path, monkeypatch):
+    """A rule block removed with the sha re-stamped but the count left stale must RED (#3485)."""
+
+    # Given a copied pack with one rule block removed and `rules_sha` re-stamped to its bytes
+    before = ss.semgrep_rule_count(ss.SEMGREP_RULES)
+    _pack, recorded_count = _parity_tree(tmp_path, monkeypatch, pack_mutator=_drop_one_rule)
+    assert int(recorded_count) == before
+
+    # When  the admission gate runs
+    import io
+    from contextlib import redirect_stdout
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = ss.check()
+
+    # Then  it fails and names both the recorded and the actual rule count
+    assert rc == 1
+    out = buf.getvalue()
+    assert "rules_count" in out, out
+    assert str(recorded_count) in out and str(before - 1) in out, out
+
+
+def test_check_reds_a_non_integer_rules_count(tmp_path, monkeypatch):
+    """A non-empty but non-numeric `rules_count` is not a parity target and must RED (#3485)."""
+
+    # Given a copied digests.json whose `rules_count` cannot be parsed as an integer
+    _parity_tree(tmp_path, monkeypatch, recorded_count="not-a-number")
+
+    # When  the admission gate runs
+    import io
+    from contextlib import redirect_stdout
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = ss.check()
+
+    # Then  it fails naming the offending value
+    assert rc == 1
+    out = buf.getvalue()
+    assert "rules_count" in out and "not-a-number" in out, out
+
+
+def test_check_green_on_a_restamped_extension(tmp_path, monkeypatch):
+    """A legitimate added rule with BOTH sha and count re-stamped must stay GREEN (#3485)."""
+
+    # Given a copied pack with one extra rule and both `rules_sha` and `rules_count` re-stamped
+    before = ss.semgrep_rule_count(ss.SEMGREP_RULES)
+    _parity_tree(tmp_path, monkeypatch, pack_mutator=_add_one_rule,
+                 recorded_count=str(before + 1))
+
+    # When  the admission gate runs
+    import io
+    from contextlib import redirect_stdout
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = ss.check()
+
+    # Then  parity holds and no problem is named (parity, not a fixed roster)
+    assert rc == 0, buf.getvalue()
+    assert "rules_count" not in buf.getvalue(), buf.getvalue()
+
+
+def test_check_green_on_unmodified_parity_tree(tmp_path, monkeypatch):
+    """The shipped pack and count agree, so the new assertion leaves the tree green (#3485)."""
+
+    # Given a copied pack + digests with the shipped sha and count (no mutation at all)
+    _parity_tree(tmp_path, monkeypatch)
+
+    # When  the admission gate runs
+    import io
+    from contextlib import redirect_stdout
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = ss.check()
+
+    # Then  the parity assertion does not red
+    assert rc == 0, buf.getvalue()
+    assert "rules_count" not in buf.getvalue(), buf.getvalue()
+
+
 def test_check_green_when_pack_within_recency_baseline(tmp_path, monkeypatch):
     """The committed pack is within the recency floor (issue #2283): the current digests.json
     records a recent rules_captured_at, so the gate stays green without a stale-pack red."""
