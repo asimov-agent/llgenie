@@ -465,6 +465,14 @@ def _missing_verdict(engine: str, variant: str, ref: str, state: str, job: str,
                 f"after {waited} minutes with no runner: this is the runner queue, not a bad tag. "
                 f"{ref} has not been published yet; re-run this job once the engine-image cells have "
                 f"started, and do not change the pin.")
+    if ei.registry_unreachable(reason):
+        # Issue #5015: the probe never got an answer from the registry. Absence of the tag
+        # is not proven, so the line must not read as a publish gap.
+        return (f"[install] FAIL {engine}/{variant}: UNREACHABLE — the registry never answered for "
+                f"{ref} ({reason}), so the probe cannot classify {waited} minutes of failures as a "
+                f"missing tag; this is transport, not a publish gap (issue #5015). Producer cell "
+                f"{job or 'unreadable'} reads {state or 'no state'} "
+                f"({conclusion or 'no conclusion'}); re-run the wait before touching a pin.")
     if state == "failed":
         return (f"[install] FAIL {engine}/{variant}: NOT FOUND — the producer cell {job} concluded "
                 f"{conclusion or 'unsuccessfully'}, so {ref} was never published "
@@ -511,7 +519,7 @@ def wait_published(arch: str, only: list[str] | None = None,
     while missing:
         still = []
         for engine, variant, ref in missing:
-            digest, err = ei._digest_http(ref)
+            digest, err = ei.probe_digest(ref)
             if digest:
                 print(f"[install] published {ref}", flush=True)
             else:

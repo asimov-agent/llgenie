@@ -200,6 +200,74 @@ def test_post_move_digest_mismatch_reds(capsys):
     assert "MOVED" not in out
 
 
+def test_the_verification_probe_retries_a_blip(capsys, monkeypatch):
+    """Issue #5015: the default post-move probe is the retrying classifier, not a one-shot read.
+
+    With no probe seam the mover verifies through `engine_image.probe_digest`, so a tag that
+    answers on the third attempt verifies and prints MOVED — the blip never reaches the FAIL path.
+    `ENGINE_PROBE_BACKOFF=0` keeps the retry loop hermetic.
+    """
+    monkeypatch.setenv("ENGINE_PROBE_BACKOFF", "0")
+    engine, variant, suffix, target = _cell()
+    ran, _probes, puts, run, _probe, put = _recorder(PIN)
+    seen, tries = [], {"n": 0}
+
+    def flaky(ref):
+        seen.append(ref)
+        tries["n"] += 1
+        if tries["n"] <= 2:
+            return "", "registry unreachable: ConnectionResetError connection reset"
+        return PIN, ""
+
+    # `engine_alias_move` binds the bare `engine_image` module; patch THAT object, not
+    # the `scripts.engine_image` alias the test file imports (two module objects, #1101).
+    monkeypatch.setattr(am.ei, "_digest_http", flaky)
+    rc = am.move_alias(engine, variant, suffix, PIN, registry=REGISTRY, run=run, put=put)
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert tries["n"] == 4, (
+        f"the target verified on attempt 3 and the canonical :latest on the 4th, made {tries['n']}"
+    )
+    assert "MOVED" in out and "INCONCLUSIVE" not in out
+
+
+def test_an_unanswered_verification_probe_is_inconclusive(capsys, monkeypatch):
+    """Issue #5015: an accepted PUT whose probe never answered is never called a digest mismatch."""
+    monkeypatch.setenv("ENGINE_PROBE_BACKOFF", "0")
+    engine, variant, suffix, target = _cell()
+    ran, probes, puts, run, probe, put = _recorder(PIN)
+
+    def dead(ref):
+        return "", "registry unreachable: timed out"
+
+    monkeypatch.setattr(am.ei, "_digest_http", dead)
+    rc = am.move_alias(engine, variant, suffix, PIN, registry=REGISTRY, run=run, put=put)
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "INCONCLUSIVE" in out and "unreachable" in out
+    assert "post-move digest" not in out, "an unanswered probe is not a digest mismatch"
+    assert "MOVED" not in out
+
+
+def test_the_canonical_latest_probe_is_inconclusive_on_a_blip(capsys, monkeypatch):
+    """Issue #5015: the same rule guards the canonical `:latest` re-verification."""
+    monkeypatch.setenv("ENGINE_PROBE_BACKOFF", "0")
+    engine, variant, suffix, target = _cell()
+    ran, _probes, _puts, run, _probe, put = _recorder(PIN)
+
+    def probe_by_ref(ref):
+        if ref.endswith(":latest"):
+            return "", "registry unreachable: timed out"
+        return PIN, ""
+
+    monkeypatch.setattr(am.ei, "_digest_http", probe_by_ref)
+    rc = am.move_alias(engine, variant, suffix, PIN, registry=REGISTRY, run=run, put=put)
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "INCONCLUSIVE" in out and ":latest" in out and "never answered" in out
+    assert "post-move digest" not in out
+
+
 def test_malformed_digest_is_refused_before_any_registry_call(capsys):
     engine, variant, suffix, _ = _cell()
     ran, probes, puts, run, probe, put = _recorder(PIN)

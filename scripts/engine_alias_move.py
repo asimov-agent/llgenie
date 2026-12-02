@@ -145,7 +145,9 @@ def move_alias(engine: str, variant: str, suffix: str, digest: str,
     pin digest. A malformed contract is refused (exit 2) before any registry call.
     """
     registry = registry if registry is not None else ei.REGISTRY
-    probe = probe if probe is not None else ei._digest_http
+    # Issue #5015: verify through the retrying classifier, not a raw one-shot read —
+    # a transport blip after a successful PUT must not read as a failed move.
+    probe = probe if probe is not None else ei.probe_digest
 
     for name, value in (("ENGINE", engine), ("VARIANT", variant),
                         ("SUFFIX", suffix), ("DIGEST", digest)):
@@ -209,6 +211,13 @@ def move_alias(engine: str, variant: str, suffix: str, digest: str,
         return 1
     ad, aerr = probe(target)
     if ad != digest:
+        if ei.registry_unreachable(aerr):
+            # Issue #5015: the PUT was accepted and the probe never answered — that is
+            # an unreachable registry, not a digest mismatch.
+            print(f"[alias-move] INCONCLUSIVE {target}: the manifest PUT was accepted but "
+                  f"the post-move probe never answered ({aerr}); the move is unverified, "
+                  f"not a digest mismatch (issue #5015)")
+            return 1
         print(f"[alias-move] FAIL {target}: post-move digest is {ad or aerr}, "
               f"not the committed {digest}")
         return 1
@@ -233,6 +242,13 @@ def move_alias(engine: str, variant: str, suffix: str, digest: str,
         return 1
     ld, lerr = probe(latest)
     if ld != digest:
+        if ei.registry_unreachable(lerr):
+            # Issue #5015: same rule as the variant tag — an unanswered probe is a
+            # transport blip, not proof that :latest carries the wrong digest.
+            print(f"[alias-move] INCONCLUSIVE {latest}: the manifest PUT was accepted but "
+                  f"the post-move probe never answered ({lerr}); the move is unverified, "
+                  f"not a digest mismatch (issue #5015)")
+            return 1
         print(f"[alias-move] FAIL {latest}: post-move digest is {ld or lerr}, "
               f"not the committed {digest}")
         return 1
