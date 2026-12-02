@@ -151,6 +151,8 @@ def test_the_three_targets_exist_and_name_real_inputs():
     # And the history scan still uses the pinned image + config directly (it reads .git, not a tree)
     assert "ghcr.io/gitleaks/gitleaks@sha256:" in mk
     assert "--config /repo/.gitleaks.toml" in mk and "--redact" in mk
+    assert "--log-opts \"HEAD --first-parent\"" in mk, \
+        "the history scan must be scoped to the landing chain of the head, not every ref (#4992)"
     assert "python3 scripts/secret_scan_self_test.py" in mk
 
     # And the history scan refuses a worktree instead of reporting an unread history
@@ -258,3 +260,9 @@ def test_self_test_proves_the_history_path_not_only_the_tree():
     assert "_git(repo, \"commit\", \"-qm\", \"remove value from HEAD\")" in src
     # Both halves are asserted, so neither exit code can be stuck.
     assert "clean.returncode != 0" in src and "caught.returncode == 0" in src
+    # And the scope control (issue #4992): the landing-chain scan ignores a side branch, the
+    # unscoped scan of the same repo still finds it — both directions are asserted.
+    assert "_scope_control" in src and "leak-side" in src, \
+        "the self-test never proves side-branch commits are out of scope (#4992)"
+    assert "--log-opts" in src, "the self-test must use the landing-chain scope (#4992)"
+    assert "scope=None" in src, "the self-test never compares scoped against unscoped"

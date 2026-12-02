@@ -11,6 +11,9 @@ It also proves the HISTORY half (issue #3170), which the working-tree scan canno
 temporary git repository it commits the fake value, commits its removal so HEAD is clean, and then
 requires `gitleaks git` (the exact command `make secret-scan-history` runs) to fail while the clean
 tree at HEAD passes `gitleaks dir`. Without that pair, a wired history step could be a false green.
+It then proves the SCOPE of that history scan (issue #4992): a credential planted on a side branch
+that never merges into HEAD must not red the landing-chain scan (`--log-opts "HEAD --first-parent"`)
+while the unscoped scan still finds it — the verdict reads what landed, not which refs are open.
 
 Nothing is written into the repository: the plants live under a temp dir, are removed in a `finally`,
 and the value is never printed (a scanner's output is redacted, and this script prints only the
@@ -47,11 +50,15 @@ def _scan(docker: str, target: Path) -> subprocess.CompletedProcess:
         capture_output=True, text=True, timeout=300)
 
 
-def _git_scan(docker: str, repo: Path) -> subprocess.CompletedProcess:
-    """The history scan: the same `git /repo` invocation `_secret-scan-history` uses."""
+def _git_scan(docker: str, repo: Path, scope: str | None = "HEAD --first-parent") -> subprocess.CompletedProcess:
+    """The history scan: the same `git /repo` invocation `_secret-scan-history` uses. `scope=None`
+    runs gitleaks unscoped (every ref), which is what the scope control compares against."""
+    opts = ["git", "/repo", "--config", "/repo/.gitleaks.toml"]
+    if scope:
+        opts += ["--log-opts", scope]
     return subprocess.run(  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
-        [docker, "run", "--rm", "-v", f"{repo}:/repo:rw", "-w", "/repo", GITLEAKS_IMAGE,
-         "git", "/repo", "--config", "/repo/.gitleaks.toml", "--redact", "--no-banner", "--exit-code", "1"],
+        [docker, "run", "--rm", "-v", f"{repo}:/repo:rw", "-w", "/repo", GITLEAKS_IMAGE] + opts +
+        ["--redact", "--no-banner", "--exit-code", "1"],
         capture_output=True, text=True, timeout=300)
 
 
@@ -111,6 +118,43 @@ def _history_control(docker: str) -> int:
     return 0
 
 
+def _scope_control(docker: str) -> int:
+    """Prove the landing-chain scope in both directions (issue #4992): a credential committed on a
+    side branch that never merges into HEAD must NOT red the scoped scan, while the unscoped scan
+    of the same repository must still red it. A gate that silently scanned every ref would pass
+    this control in reverse; a gate that scanned nothing would fail the unscoped leg."""
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp) / "scope-repo"
+        repo.mkdir()
+        _git(repo, "init", "-q", "-b", "main")
+        _git(repo, "config", "user.name", "self-test")
+        _git(repo, "config", "user.email", "self-test@example.invalid")
+        (repo / ".gitleaks.toml").write_bytes(CONFIG.read_bytes())
+        (repo / "clean.txt").write_text("nothing here\n")
+        _git(repo, "add", ".gitleaks.toml", "clean.txt")
+        _git(repo, "commit", "-q", "-m", "clean base")
+
+        _git(repo, "checkout", "-q", "-b", "leak-side")
+        (repo / "leaked.env").write_text(f"GITHUB_TOKEN={PLANT}\n")
+        _git(repo, "add", "leaked.env")
+        _git(repo, "commit", "-q", "-m", "side branch plant, never landed")
+        _git(repo, "checkout", "-q", "main")
+
+        scoped = _git_scan(docker, repo)
+        if scoped.returncode == 0:
+            unscoped = _git_scan(docker, repo, scope=None)
+            if unscoped.returncode == 0:
+                print("[secret-scan-self-test] FATAL: the unscoped scan missed the side-branch plant — "
+                      "the scanner itself is broken, so the scope assertion proves nothing.", file=sys.stderr)
+                return 1
+            print(f"[secret-scan-self-test] scope control OK: the side-branch plant is out of the "
+                  f"landing chain (scoped exit 0) and still found unscoped (exit {unscoped.returncode})")
+            return 0
+        print("[secret-scan-self-test] FATAL: the scoped landing-chain scan flagged a commit that "
+            "never landed on HEAD — the scope is not the landing chain (issue #4992).", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="A planted credential must be caught by the scanner.")
     ap.add_argument("--docker", default="docker", help="the container runtime to use (default: docker)")
@@ -143,8 +187,12 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print("[secret-scan-self-test] OK: the planted credential is caught and the clean tree is green.")
 
-    # The history path is the half the working-tree scan cannot prove (issue #3170).
-    return _history_control(args.docker)
+    # The history path is the half the working-tree scan cannot prove (issue #3170), and the scope
+    # control proves the history scan reads the landing chain and nothing else (issue #4992).
+    rc = _history_control(args.docker)
+    if rc:
+        return rc
+    return _scope_control(args.docker)
 
 
 if __name__ == "__main__":
