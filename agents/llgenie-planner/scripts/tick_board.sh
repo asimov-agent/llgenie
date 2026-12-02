@@ -31,7 +31,10 @@
 #                 sections C and D read it instead of hermes kanban list.
 #   KANBAN_DB     read-only SQLite path of the kanban board (default $HOME/.hermes/kanban.db);
 #                 section D reads task_runs.profile from it for the mis-profiled-run check.
-#                 Ignored when KANBAN_RUNS_JSON is set.
+#                 Ignored when KANBAN_RUNS_JSON is set. In a delegated shell it is
+#                 also the board snapshot source (issue #3421) — see below.
+#   HERMES_DELEGATED_CHILD_CONTEXT  when set, the CLI REFUSES `kanban list --json`;
+#                 sections C and D read the board from KANBAN_DB read-only instead.
 #   KANBAN_RUNS_JSON an alternative task_runs excerpt already in [{"task_id", "profile",
 #                 "status"}] shape; section D reads it instead of the DB (tests / replay).
 #   MAIN_OVERRIDE an alternative main sha for section B's staleness comparison
@@ -50,6 +53,33 @@ STALL_SWEEP="${STALL_SWEEP:-$HOME/.hermes/profiles/llgenie-planner/cache/scratch
 KANBAN_DB="${KANBAN_DB:-$HOME/.hermes/kanban.db}"
 JSON=0
 [ "${1:-}" = "--json" ] && JSON=1
+
+# Board snapshot for sections C/D (issue #3421). A delegated child shell cannot
+# call `hermes kanban list --json`: the CLI refuses it, and the primary path below
+# discards stderr, which used to leave KANBAN_SRC empty and print an all-zero
+# board. Read the SAME board through the existing KANBAN_JSON seam from KANBAN_DB,
+# strictly read-only, in the CLI's shape. A missing/unreadable DB is an empty
+# board — never a fabricated busy one. Normal shells keep the CLI primary.
+kanban_board_from_db() {
+  KANBAN_DB="$KANBAN_DB" python3 - <<'PY'
+import json, os, sqlite3
+db = os.environ["KANBAN_DB"]
+rows = []
+try:
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    rows = [
+        {"id": r[0], "assignee": r[1], "status": r[2],
+         "title": r[3], "created_by": r[4]}
+        for r in con.execute(
+            "SELECT id, assignee, status, title, created_by FROM tasks"
+        )
+    ]
+    con.close()
+except Exception:
+    rows = []
+print(json.dumps(rows))
+PY
+}
 
 # A section header, numbered as the ACs specify.
 say() { printf '\n===== %s =====\n' "$*"; }
@@ -127,7 +157,15 @@ print('  board-wide sweep, not N tasks. A DIRTY PR has no CI run at all.')
 
 # --- C. LANES: running count per lane, idle named ---------------------------
 say "C. LANES (running counts per lane -- any 0 non-planner lane is idle)"
-if [ -n "${KANBAN_JSON:-}" ]; then KANBAN_SRC=$(cat "$KANBAN_JSON"); else KANBAN_SRC=$("$HERMES_BIN" kanban list --json 2>/dev/null); fi
+if [ -n "${KANBAN_JSON:-}" ]; then
+  KANBAN_SRC=$(cat "$KANBAN_JSON")
+elif [ -n "${HERMES_DELEGATED_CHILD_CONTEXT:-}" ]; then
+  # #3421: the CLI refuses this call in a delegated shell; read the board
+  # read-only from KANBAN_DB instead of printing a false all-zero board.
+  KANBAN_SRC=$(kanban_board_from_db)
+else
+  KANBAN_SRC=$("$HERMES_BIN" kanban list --json 2>/dev/null)
+fi
 printf '%s' "$KANBAN_SRC" | python3 -c "
 import sys,json,collections
 try: d=json.load(sys.stdin)

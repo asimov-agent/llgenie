@@ -1,0 +1,1 @@
+| 2026-11-30 | The orchestrator tick reads the real board read-only from $HOME/.hermes/kanban.db in a delegated shell instead of printing an all-zero board (#3421) | [2026-11-30-tick-board-delegated-db-fallback-3421.md](agent-wiki/2026-11-30-tick-board-delegated-db-fallback-3421.md) | #3421 |
