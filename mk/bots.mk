@@ -318,6 +318,9 @@ monitor-triage-sweep: ## Re-read every OPEN run-failure-reactor issue against th
 fleet-sync-tick: ## Fast-forward the clean monitor clone, fast-forward ~/repository/git/llgenie when it has no tracked edits, and sync each llgenie-* profile from the tree with no --force (untracked files do not block it; a tracked edit or diverged worktree is reported and left; a truncated or newer live profile is refused by agent_profile_sync.py)
 	python3 scripts/fleet_sync_tick.py
 
+fleet-sync-tick-runner: ## Run the same fleet sync on a GitHub runner checkout (fast-forward this checkout when it is clean, fast-forward a runner-local fleet clone, sync each llgenie profile with no --force) and do not replace the host cron script copies (issue #3365)
+	python3 scripts/fleet_sync_tick.py --runner
+
 fleet-sync-tick-install: ## Install scripts/fleet_sync_tick.py byte-identically onto the host tick paths (~/.hermes/scripts and the planner scripts dir); the host copies are mirrors, never hand-edited
 	@for d in $(HOME)/.hermes/scripts $(HOME)/.hermes/profiles/llgenie-planner/scripts; do \
 	  mkdir -p "$$d"; \

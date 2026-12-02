@@ -31,7 +31,9 @@ from pathlib import Path
 CLONE_DEFAULT = Path.home() / ".hermes" / "checkouts" / "llgenie-main"
 REPO_DEFAULT = Path.home() / "repository" / "git" / "llgenie"
 PROFILES_DEFAULT = Path.home() / ".hermes" / "profiles"
-UPSTREAM = os.environ.get("LLGENIE_MONITOR_UPSTREAM", "https://github.com/asimov-agent/llgenie.git")
+def upstream() -> str:
+    """Clone URL. Read at call time so a runner test can point it at a local repo."""
+    return os.environ.get("LLGENIE_MONITOR_UPSTREAM", "https://github.com/asimov-agent/llgenie.git")
 SCRIPT_REL = "scripts/fleet_sync_tick.py"
 
 
@@ -118,7 +120,7 @@ def refresh(path: Path, *, clone_if_missing: bool) -> tuple[str, str]:
         if not clone_if_missing:
             return "fail", f"missing {path}"
         path.parent.mkdir(parents=True, exist_ok=True)
-        cloned = git(None, "clone", UPSTREAM, str(path), timeout=600)
+        cloned = git(None, "clone", upstream(), str(path), timeout=600)
         if cloned.returncode != 0:
             return "fail", detail(cloned)
     remote = canonical_remote(path)
@@ -256,6 +258,41 @@ def run(repo: Path, clone: Path, profiles: Path, *, do_profiles: bool, do_script
     return 0 if clone_action in ("current", "ff") else 1
 
 
+def seed_profiles(clone: Path, profiles: Path) -> None:
+    """Create an empty destination for every llgenie profile the checkout carries.
+
+    `profile_names` only syncs a profile whose live directory already exists.
+    A runner has no ~/.hermes home, so the destinations live under the runner
+    base and start empty. An empty destination cannot shrink a live file.
+    """
+    agents = clone / "agents"
+    if not agents.is_dir():
+        return
+    for path in sorted(agents.iterdir()):
+        if path.is_dir() and path.name.startswith("llgenie-"):
+            (profiles / path.name).mkdir(parents=True, exist_ok=True)
+
+
+def runner(checkout: Path, base: Path) -> int:
+    """The host tick's sync, on a runner, without replacing the host cron script.
+
+    Fast-forwards `checkout` when it is clean and behind `origin/main`, fast-forwards
+    a fleet clone under `base` (cloned from the upstream when missing), and syncs
+    each llgenie profile from the checkout with no `--force`. `do_script` stays false:
+    the host cron is what copies `scripts/fleet_sync_tick.py` onto ~/.hermes.
+    """
+    fleet = base / "fleet"
+    profiles = base / "profiles"
+    if not (fleet / ".git").exists():
+        base.mkdir(parents=True, exist_ok=True)
+        cloned = git(None, "clone", upstream(), str(fleet), timeout=600)
+        if cloned.returncode != 0:
+            print(f"WORKTREE-FAIL {detail(cloned)}")
+            return 1
+    seed_profiles(checkout, profiles)
+    return run(fleet, checkout, profiles, do_profiles=True, do_script=False)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--repo", type=Path, default=REPO_DEFAULT)
@@ -263,7 +300,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--profiles", type=Path, default=PROFILES_DEFAULT)
     p.add_argument("--no-profiles", action="store_true")
     p.add_argument("--no-script-sync", action="store_true")
+    p.add_argument("--runner", action="store_true",
+                   help="sync this checkout and a runner-local fleet clone; do not replace the host cron script")
+    p.add_argument("--runner-base", type=Path, default=None)
     args = p.parse_args(argv)
+    if args.runner:
+        base = args.runner_base or Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "llgenie-fleet-sync"
+        return runner(Path.cwd(), base)
     return run(args.repo, args.clone, args.profiles, do_profiles=not args.no_profiles,
                do_script=not args.no_script_sync, extra=host_extra_checkouts())
 

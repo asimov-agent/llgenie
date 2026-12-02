@@ -1,0 +1,1 @@
+| 2026-11-29 | A dispatch-only GitHub runner fast-forwards a clean fleet clone and syncs llgenie profiles with no --force, and does not replace the host cron script (no `on.schedule:` lane — CI-discipline allowlist #2701) | [2026-11-29-fleet-sync-runner.md](agent-wiki/2026-11-29-fleet-sync-runner.md) | #3365 |

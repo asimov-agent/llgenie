@@ -213,3 +213,39 @@ def test_fallback_fetches_canonical_bytes_when_origin_is_a_fork(tmp_path: Path):
         f"installed={dest.read_bytes()!r} line={line}"
     )
     assert "upstream/ci/fleet-sync-tick" in line, line
+
+def test_runner_fast_forwards_a_clean_fleet_and_leaves_a_dirty_one(tmp_path: Path, monkeypatch, capsys):
+    origin = tmp_path / "origin"
+    _repo(origin)
+    (origin / "agents" / "llgenie-demo").mkdir(parents=True)
+    (origin / "agents" / "llgenie-demo" / "SOUL.md").write_text("soul\n")
+    _git(origin, "add", "agents")
+    _git(origin, "commit", "-m", "profile")
+    checkout = tmp_path / "checkout"
+    _clone(origin, checkout)
+    monkeypatch.setenv("LLGENIE_MONITOR_UPSTREAM", str(origin))
+    base = tmp_path / "runner"
+    host_script = tmp_path / "host-script"
+    host_script.write_bytes(b"leave-me\n")
+    monkeypatch.setattr(tick, "host_copies", lambda: [host_script])
+
+    assert tick.runner(checkout, base) == 0
+    out = capsys.readouterr().out
+    assert "CLONE-CURRENT" in out or "CLONE-FF" in out
+    assert "WORKTREE-CURRENT" in out or "WORKTREE-FF" in out
+    assert "SCRIPT-" not in out
+    assert host_script.read_bytes() == b"leave-me\n"
+    fleet = base / "fleet"
+    assert (fleet / "README").read_text() == "one\n"
+
+    (origin / "README").write_text("two\n")
+    _git(origin, "add", "README")
+    _git(origin, "commit", "-m", "two")
+    (fleet / "local-note").write_text("keep\n")
+    assert tick.runner(checkout, base) == 0
+    out = capsys.readouterr().out
+    assert "WORKTREE-FF" in out
+    assert (fleet / "local-note").read_text() == "keep\n"
+    assert (fleet / "README").read_text() == "two\n"
+    assert (checkout / "README").read_text() == "two\n"
+    assert host_script.read_bytes() == b"leave-me\n"

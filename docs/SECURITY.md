@@ -73,10 +73,10 @@ or names no workflow (stale). It also fails when the documented `**N** entries` 
 from the `tests/fixtures/workflow-run-exemptions.json` roster, or when that count sentence is missing
 (#3168). A workflow whose red is *deliberately* a work item is exempted there
 with that reason written down. The roster of record is `tests/fixtures/workflow-run-exemptions.json`:
-its `workflows` map has **36** entries at `e42b613640d1b3f9fe2e9f8f9b271e39cc00453c`, counted as
+its `workflows` map has **37** entries at `dfc7a145676d87b9ad043ebc2fd2524ad4dd4f47`, counted as
 `len(json.load(open('tests/fixtures/workflow-run-exemptions.json'))['workflows'])` — one entry per
 workflow whose completion no `workflow_run` consumer watches, keyed by that workflow's exact
-top-level `name:` and carrying a `reason`. One of the 36 is the `security-scan` entry, whose findings
+top-level `name:` and carrying a `reason`. One of the 37 is the `security-scan` entry, whose findings
 `make security-issues` files and `security-bot` repairs (`docs/SCANS.md`). Route B would file a
 second, head-sha-scoped issue per push to `main`, which is why that exemption exists instead of a
 citation in the roster.
