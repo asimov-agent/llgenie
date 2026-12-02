@@ -1,0 +1,1 @@
+| 2026-12-02 | the security-scan lane stops re-verifying a scanner ref it built itself: a locally built deferral ref is remembered and verified through the deferral path, while a registry-served ref still has to match `digests.json` (#5005) | [2026-12-02-syft-deferral-reverify-5005.md](agent-wiki/2026-12-02-syft-deferral-reverify-5005.md) | #5005 |

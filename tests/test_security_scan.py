@@ -678,6 +678,7 @@ def _docker_stub(tmp_path: Path, monkeypatch, *, pull_ok: bool, build_ok: bool =
         encoding="utf-8")
     stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("DOCKER_STUB_LOG", str(log))
+    ss._DEFERRAL_BUILT.clear()  # a stub is a fresh run: no ref built in an earlier test is real here
     monkeypatch.setenv("DOCKER_STUB_INSPECT", "1" if inspect_ok else "0")
     monkeypatch.setenv("DOCKER_STUB_PULL", "1" if pull_ok else "0")
     monkeypatch.setenv("DOCKER_STUB_BUILD", "1" if build_ok else "0")
@@ -707,6 +708,35 @@ def test_a_published_image_is_pulled_and_used(tmp_path, monkeypatch):
     # Then  the ref is the digests file's and no build ran
     assert ref == ss.image_ref("trivy")
     assert not [l for l in log.read_text().splitlines() if '"build"' in l]
+
+
+def test_a_deferral_built_ref_is_not_re_verified_against_the_registry(tmp_path, monkeypatch):
+    """A ref built locally in this run is not in the registry, so a second resolution of it must
+    take the deferral path (issue #2518 + #2609), never the registry check.
+
+    Measured on run 46444723557: the Syft SBOM stage built `syft:1844da087d23` locally because the
+    tag is unpublished, the image-scan stage then found that same ref in the daemon and re-ran the
+    registry verification on it — `[security-scan] syft: the registry cannot answer for
+    ghcr.io/asimov-agent/llgenie/syft:1844da087d23` — which exited the lane before any published
+    image was scanned (mk/security.mk:62, Error 1).
+    """
+
+    # Given a docker whose pull fails, so the first resolution is a deferral build
+    log = _docker_stub(tmp_path, monkeypatch, pull_ok=False)
+    # ... and a registry that serves no index for syft (the unpublished-tag case)
+    monkeypatch.setenv("DOCKER_STUB_MANIFESTS", json.dumps({"syft": {}}))
+    ss._DEFERRAL_BUILT.clear()
+
+    # When  the same tool is resolved twice in one run
+    first = ss.ensure_image("syft")
+    monkeypatch.setenv("DOCKER_STUB_INSPECT", "1")  # the deferral put it in the daemon
+    second = ss.ensure_image("syft")
+
+    # Then  both resolutions return the pinned ref, and the second asks the registry nothing
+    assert first == second == ss.image_ref("syft")
+    lines = log.read_text().splitlines()
+    assert any('"build"' in line for line in lines)
+    assert not [line for line in lines if "buildx" in line and "syft" in line]
 
 
 def test_a_pull_miss_delegates_the_build_to_scanner_image_build(tmp_path, monkeypatch):
