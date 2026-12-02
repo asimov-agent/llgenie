@@ -1,4 +1,4 @@
-# 2026-12-02 — registry tag pruning reports before it deletes (#4986, PR #TBD)
+# 2026-12-02 — registry tag pruning reports before it deletes (#4986, PR #4989)
 
 ## What was verified
 
