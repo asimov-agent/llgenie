@@ -31,5 +31,8 @@ branch.
 ## Status
 
 Gates run locally on the branch: `check-registry`, `check-quant-catalog`,
-`check-trend-list-matrix`, `check-trend-list-fresh`, `skills-validate` all rc=0;
-81/81 cells fresh (fingerprint `8b5bb053568fd9f1`). Awaiting CI on the PR.
+`check-trend-list-matrix`, `check-trend-list-fresh`, `skills-validate`,
+`check-vram-scope-view` all rc=0; 81/81 cells fresh (fingerprint `8b5bb053568fd9f1`).
+The same re-pin had to re-render `tests/fixtures/vram-scope-view.json`: its
+`generated_utc` stamp lagged the registry it is derived from, which is the step
+that reddened `ci-unit` in run 46811705727 (step 7/55). Awaiting CI on the PR.

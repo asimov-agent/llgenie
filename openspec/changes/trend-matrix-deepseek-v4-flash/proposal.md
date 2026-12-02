@@ -22,6 +22,10 @@ as its own issue, not by re-running the lane.
   `tests/fixtures/readme-link-answers.json`, `tests/fixtures/trending-quant-catalog.json`
   and the `data/` mirrors are rewritten from the live Hub, so the committed matrix
   matches the live matrix cell by cell.
+- The derived `tests/fixtures/vram-scope-view.json` is re-rendered from the new
+  stamp: `ci-unit`'s `check-vram-scope-view` refuses a fixture whose
+  `generated_utc` predates the vendored registry (run 46811705727, step 7/55),
+  so a re-pin that leaves it behind reddens the battery for a second reason.
 - No gate, test, or engine behaviour changes. This is a data re-pin only.
 
 ## Impact

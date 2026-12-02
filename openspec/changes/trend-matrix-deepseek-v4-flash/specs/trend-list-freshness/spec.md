@@ -26,3 +26,17 @@ an acceptable re-pin.
 - **When** `make check-trend-list-matrix` replays `tests/fixtures/hub-snapshot.json`
 - **Then** the committed matrix equals `matrix()` on the vendored registry, and the
   fingerprint line names the registry stamp the matrix was rendered for
+
+### Requirement: a re-pin re-renders every fixture derived from the registry stamp
+
+A re-pin that moves the vendored registry stamp MUST also re-render the fixtures
+derived from it, including `tests/fixtures/vram-scope-view.json`, so no gate in
+`ci-unit` reddens on a fixture left behind by the same refresh.
+
+#### Scenario: the VRAM scope view follows the stamp
+
+- **Given** `check-vram-scope-view` compares the fixture's `generated_utc` with the
+  vendored registry's stamp
+- **When** the re-pin moves the stamp to `2026-11-27T21:39:02Z`
+- **Then** `make -s render-vram-scope-view` has been run and
+  `make -s check-vram-scope-view` exits 0 on the committed fixture

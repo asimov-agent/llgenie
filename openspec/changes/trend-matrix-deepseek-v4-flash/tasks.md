@@ -12,3 +12,6 @@
   trending build, fingerprint `8b5bb053568fd9f1` for registry
   `2026-11-27T21:39:02Z` — the fingerprint the failing `ci-hf-live` run computed
   live (46807885493)
+- [x] Re-render the derived VRAM scope view the registry stamp drives
+  (`make -s render-vram-scope-view` then `make -s check-vram-scope-view` exit 0;
+  the stale `2026-11-17T08:25:02Z` stamp is replaced by `2026-11-27T21:39:02Z`)
