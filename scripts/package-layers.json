@@ -32,6 +32,7 @@
       "pack_contract",
       "registry_cache_orphans",
       "registry_keys",
+      "registry_tag_prune",
       "serve_variant",
       "strata_models",
       "sync_registry",
