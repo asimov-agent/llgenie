@@ -156,6 +156,11 @@ jobs:
         run: bash scripts/surface_failure_tail.sh "$RUNNER_TEMP/quant-catalog.log" -- make check-quant-catalog LIVE=1
       - name: Trend matrix staleness vs the LIVE trending — drift FILES a deduped refresh issue, never silent (issues #2901, #3700)
         if: steps.debounce.outputs.skip != 'true'
+        env:
+          # issue #4987: the gate's filing leg shells out to gh; without GH_TOKEN the
+          # dedupe read exits 4 ("set the GH_TOKEN environment variable"), the gate
+          # refuses to file and exits 3, reddening the battery with no ticket.
+          GH_TOKEN: ${{ github.token }}
         run: |
           # #3700: the whole contract is Python (`make trend-freshness-gate`), not bash.
           # GNU Make wraps ANY recipe failure with exit 2, so the old `rc == 1` drift
