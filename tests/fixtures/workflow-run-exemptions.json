@@ -35,6 +35,9 @@
     "engine-bump-rebase — rebases every open engine-bump PR onto the latest main": {
       "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
+    "fleet-sync-runner — fast-forward a clean checkout and sync llgenie profiles": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing. The runner's own log names CLONE/WORKTREE/SYNC, and it never merges (issue #3365)."
+    },
     "holds — fails when a do-not-merge label names no resolving issue": {
       "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },

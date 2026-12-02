@@ -455,6 +455,9 @@ make fleet-sync-tick          # host: fast-forward the clean monitor clone, fast
 make fleet-sync-tick-install  # host: copy scripts/fleet_sync_tick.py byte-identically onto
                               # ~/.hermes/scripts and the planner scripts dir; the cron job
                               # llgenie-fleet-sync-tick runs that copy (issue #3361)
+make fleet-sync-tick-runner   # runner: the same fast-forward and profile sync, on this checkout
+                              # and a runner-local fleet clone, with no --force; it does not
+                              # replace the host cron script copies (issue #3365)
 ```
 
 Every check needs exactly one `make` path, and CI must be the one that runs it — so the
