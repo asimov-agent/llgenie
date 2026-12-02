@@ -426,6 +426,8 @@ make engine-source-report            # the census: source-built vs prebuilt cell
 make build-engine ENGINE=llama.cpp-prism                 # image for THIS machine's backend (cuda here)
 make build-engine ENGINE=llama.cpp-prism ARCH=rocm       # one image per backend: cpu | cuda | rocm | vulkan
 make build-engine-base BACKEND=cuda                      # shared toolchain base (CI publishes it)
+make refresh-base-pins                                   # resolve each upstream base ref to its registry digest into containers/base-pins.json (issue #4984)
+make check-base-pins                                     # CI: every base ref a base Dockerfile renders carries a digest pin (hermetic, issue #4984)
 make build-engine-vllm-cuda                              # per engine x arch shortcut: build-engine-<engine>-<arch>
 make build-engine-llama.cpp-prism-rocm
 make build-engines                                        # EVERY engine x variant, in parallel (JOBS=, default nproc; VERIFY=1 runs each built image's binary test)

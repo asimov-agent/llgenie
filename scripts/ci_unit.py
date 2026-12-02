@@ -46,6 +46,7 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make skills-validate REGISTRY=data/models.json UNSUPPORTED=data/unsupported-engines.json",
     "make check-engine-skill-gap",
     "make check-engine-params",
+    "make check-base-pins",  # added by issue #4984 (base-image digest pins)
     "make check-engine-coverage",
     "make check-engine-source",
     "make check-engine-capabilities",

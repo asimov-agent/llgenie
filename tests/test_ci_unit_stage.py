@@ -10,8 +10,10 @@ the entry point as `MAKE_SEQUENCE`; the target recipe became the thin wrapper
   additions since that capture — `make check-ci-discipline` (issue #2701), inserted
   after `make check-wiring`, `make check-gh-json-fields` (issue #515), inserted after
   `make check-ci-discipline`, `make check-engine-docs` (issue #3444), inserted after
-  `make check-engine-capabilities`, and `make check-agent-access` (issue #2923), inserted
-  after `make check-issue-bodies`;
+  `make check-engine-capabilities`, `make check-agent-access` (issue #2923), inserted after
+  `make check-issue-bodies`, `make check-base-pins` (issue #4984) inserted after
+  `make check-engine-params`, and `make check-conflict-markers` (issue #5040) inserted after
+  `make check-file-hygiene`;
 - `run` fail-fasts at the first failing sub-target and returns that sub-target's exit code;
 - `--dry-run` prints all planned commands and executes nothing;
 - the sub-makes run through the make binary make itself sets (`MAKE` env, fallback `make`),
@@ -67,6 +69,7 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make check-ci-discipline") + 1, "make check-gh-json-fields")  # issue #515 gh --json field guard
     expected.insert(expected.index("make check-engine-capabilities") + 1, "make check-engine-docs")  # issue #3444 docs coverage
     expected.insert(expected.index("make check-issue-bodies") + 1, "make check-agent-access")
+    expected.insert(expected.index("make check-engine-params") + 1, "make check-base-pins")  # issue #4984 base pins
     expected.insert(expected.index("make check-file-hygiene") + 1, "make check-conflict-markers")  # issue #5040 stray conflict markers
     assert list(ci_unit.MAKE_SEQUENCE) == expected
 
@@ -74,9 +77,9 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
 def test_sequence_targets_are_the_gate_roster_the_consumers_read():
     # When the target names are derived from the sequence
     targets = ci_unit.sequence_targets()
-    # Then they are the 51 base gates in execution order plus the #2701, #515, #2923 and
-    # #3444 additions, gate-classification-usable
-    assert len(targets) == 56
+    # Then they are the 51 base gates in execution order plus the #2701, #515, #2923, #3444,
+    # #5040 and #4984 additions, gate-classification-usable
+    assert len(targets) == 57
     assert targets[0] == "test-unit"
     for gate in ("check-wiring", "check-ci-discipline", "check-gh-json-fields",
                  "check-engine-capabilities", "check-engine-docs", "check-docs",
@@ -111,10 +114,10 @@ def test_dry_run_prints_all_planned_commands_and_executes_nothing(monkeypatch, c
     # When --dry-run is requested
     rc = ci_unit.main(["--dry-run"])
     out = capsys.readouterr().out.splitlines()
-    # Then all 56 planned commands (51 base + the #2701, #515, #2923, #3444 and #5040 gates) are
-    # printed, none executed
+    # Then all 57 planned commands (51 base + the #2701, #515, #2923, #3444, #5040 and #4984
+    # gates) are printed, none executed
     assert rc == 0
-    assert len(out) == 56
+    assert len(out) == 57
     assert out[0].endswith("test-unit")
 
 

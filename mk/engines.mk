@@ -370,6 +370,14 @@ build-engine-base: ## Build the shared toolchain base image for BACKEND (cpu|cud
 check-engine-base-cache: ## Prove each base image's buildx layer-cache ref is keyed by the base Dockerfile content hash (a base bump starts a fresh cache namespace, never the fixed `:buildcache`) — hermetic, no container; the same proof runs in the unit suite (`make test-unit`)
 	$(TEST_RUN) python -m pytest tests/test_engine_skills.py::test_build_base_uses_a_content_keyed_cache_ref -p no:cacheprovider -q
 
+refresh-base-pins: ## Resolve the digest each upstream base image currently serves into containers/base-pins.json, so a patched distro snapshot moves the content-addressed base tag (issue #4984)
+	python3 scripts/base_pins.py refresh
+
+check-base-pins: ## CI: every base ref a base Dockerfile renders carries a digest pin — an unpinned floating tag is how a frozen apt snapshot survives for months (issue #4984); hermetic
+	$(TEST_RUN) python -m pytest tests/test_base_pins.py -p no:cacheprovider -q
+
+.PHONY: refresh-base-pins check-base-pins
+
 
 build-engine: ## Build ENGINE's image for one backend from its generated Dockerfile (ARCH=cpu|cuda|rocm|vulkan; FORCE=1 = rebuild with --no-cache, ignoring the layer cache and a stale base; PUSH=1 = publish the hash tag, :<arch> and :latest)
 	@test -n "$(ENGINE)" || { echo "Usage: make build-engine ENGINE=<id> [ARCH=cpu|cuda|rocm|vulkan]"; exit 1; }
