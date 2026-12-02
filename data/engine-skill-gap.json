@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-11-17T08:25:02Z",
+  "generated_utc": "2026-11-27T21:39:02Z",
   "registry_engines": 50,
   "skills": 18,
   "shipped": [
@@ -265,6 +265,13 @@
       ]
     },
     {
+      "id": "qwen3.8-flash-next-125b-mlx-serve",
+      "name": "Qwen3.8-Flash-Next 125B (MLX-Serve 26.10.1)",
+      "engines": [
+        "mlx-serve"
+      ]
+    },
+    {
       "id": "bonsai-2-27b-mlx-fast",
       "name": "Bonsai 2 27B (mlx.fast)",
       "engines": [
@@ -287,27 +294,6 @@
       ]
     },
     {
-      "id": "qwen3.6-35b-a3b-mac-mini-m4-pro-flint",
-      "name": "Qwen3.6-35B-A3B (Mac mini M4 Pro, Flint head-to-head)",
-      "engines": [
-        "LM Studio"
-      ]
-    },
-    {
-      "id": "qwen3.6-35b-a3b-pt215-mps-m3-ultra",
-      "name": "Qwen3.6-35B-A3B (PyTorch 2.15 MPS, M3 Ultra)",
-      "engines": [
-        "PyTorch"
-      ]
-    },
-    {
-      "id": "qwen3.8-flash-next-125b-mlx-serve",
-      "name": "Qwen3.8-Flash-Next 125B (MLX-Serve 26.10.1)",
-      "engines": [
-        "mlx-serve"
-      ]
-    },
-    {
       "id": "qwen3-8-27b-aegis-rd1-2-lm-studio",
       "name": "Qwen3.8-27B (Aegis RD1.2 + LM Studio)",
       "engines": [
@@ -319,6 +305,20 @@
       "name": "Qwen3.8-27B (Apple Silicon long-context)",
       "engines": [
         "mlx-serve"
+      ]
+    },
+    {
+      "id": "qwen3.6-35b-a3b-mac-mini-m4-pro-flint",
+      "name": "Qwen3.6-35B-A3B (Mac mini M4 Pro, Flint head-to-head)",
+      "engines": [
+        "LM Studio"
+      ]
+    },
+    {
+      "id": "qwen3.6-35b-a3b-pt215-mps-m3-ultra",
+      "name": "Qwen3.6-35B-A3B (PyTorch 2.15 MPS, M3 Ultra)",
+      "engines": [
+        "PyTorch"
       ]
     },
     {
@@ -408,54 +408,6 @@
       ]
     },
     {
-      "id": "qwen3.8-35b-a3b",
-      "name": "Qwen3.8-35B-A3B",
-      "engines": [
-        "ExLlamaV3",
-        "llama.cpp"
-      ],
-      "unsupported": [
-        "ExLlamaV3"
-      ]
-    },
-    {
-      "id": "gemma-4-e4b",
-      "name": "Gemma 4 E4B",
-      "engines": [
-        "MLX",
-        "SonicBoom",
-        "llama.cpp"
-      ],
-      "unsupported": [
-        "SonicBoom"
-      ]
-    },
-    {
-      "id": "gemma-4-26b",
-      "name": "Gemma 4 26B",
-      "engines": [
-        "MLX",
-        "Ollama",
-        "llama.cpp",
-        "turbo-fieldfare"
-      ],
-      "unsupported": [
-        "turbo-fieldfare"
-      ]
-    },
-    {
-      "id": "qwen3.8-27b-twin-turbo",
-      "name": "Qwen3.8-27B Twin Turbo",
-      "engines": [
-        "DFlash2",
-        "TokenSpeed",
-        "llama.cpp"
-      ],
-      "unsupported": [
-        "TokenSpeed"
-      ]
-    },
-    {
       "id": "qwen3.8-flash-next-125b",
       "name": "Qwen3.8-Flash-Next 125B",
       "engines": [
@@ -500,17 +452,6 @@
       ]
     },
     {
-      "id": "qwen2.5-0.5b",
-      "name": "Qwen2.5-0.5B",
-      "engines": [
-        "SonicBoom",
-        "llama.cpp"
-      ],
-      "unsupported": [
-        "SonicBoom"
-      ]
-    },
-    {
       "id": "qwen3.6-35b-a3b",
       "name": "Qwen3.6-35B-A3B",
       "engines": [
@@ -542,6 +483,146 @@
       ]
     },
     {
+      "id": "gemma-4-e4b",
+      "name": "Gemma 4 E4B",
+      "engines": [
+        "MLX",
+        "SonicBoom",
+        "llama.cpp"
+      ],
+      "unsupported": [
+        "SonicBoom"
+      ]
+    },
+    {
+      "id": "qwen3.5-9b",
+      "name": "Qwen3.5 9B",
+      "engines": [
+        "MLX",
+        "Magnitude",
+        "Ollama",
+        "Rapid-MLX",
+        "llama.cpp",
+        "oMLX",
+        "uzu",
+        "vLLM"
+      ],
+      "unsupported": [
+        "Magnitude",
+        "Rapid-MLX",
+        "oMLX",
+        "uzu"
+      ]
+    },
+    {
+      "id": "ornith-1.5-9b",
+      "name": "Ornith 1.5 9B",
+      "engines": [
+        "Magnitude",
+        "llama.cpp"
+      ],
+      "unsupported": [
+        "Magnitude"
+      ]
+    },
+    {
+      "id": "qwen3.8-35b-a3b",
+      "name": "Qwen3.8-35B-A3B",
+      "engines": [
+        "ExLlamaV3",
+        "llama.cpp"
+      ],
+      "unsupported": [
+        "ExLlamaV3"
+      ]
+    },
+    {
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek-V4.1-Flash",
+      "engines": [
+        "MLX",
+        "Strata",
+        "llama.cpp",
+        "llama.cpp (hikicoder fork)",
+        "vLLM"
+      ],
+      "unsupported": [
+        "llama.cpp (hikicoder fork)"
+      ]
+    },
+    {
+      "id": "gemma-4-26b",
+      "name": "Gemma 4 26B",
+      "engines": [
+        "MLX",
+        "Ollama",
+        "llama.cpp",
+        "turbo-fieldfare"
+      ],
+      "unsupported": [
+        "turbo-fieldfare"
+      ]
+    },
+    {
+      "id": "qwen3.8-flash-next-125b-strix-halo-strata",
+      "name": "Qwen3.8-Flash-Next 125B on Strix Halo (Strata)",
+      "engines": [
+        "Slotstream",
+        "Strata"
+      ],
+      "unsupported": [
+        "Slotstream"
+      ]
+    },
+    {
+      "id": "qwen3.8-27b-twin-turbo",
+      "name": "Qwen3.8-27B Twin Turbo",
+      "engines": [
+        "DFlash2",
+        "TokenSpeed",
+        "llama.cpp"
+      ],
+      "unsupported": [
+        "TokenSpeed"
+      ]
+    },
+    {
+      "id": "gemma-4-26b-a4b",
+      "name": "Gemma 4 26B A4B",
+      "engines": [
+        "TensorFold",
+        "llama.cpp",
+        "turbo-fieldfare",
+        "vLLM"
+      ],
+      "unsupported": [
+        "turbo-fieldfare"
+      ]
+    },
+    {
+      "id": "qwen2.5-0.5b",
+      "name": "Qwen2.5-0.5B",
+      "engines": [
+        "SonicBoom",
+        "llama.cpp"
+      ],
+      "unsupported": [
+        "SonicBoom"
+      ]
+    },
+    {
+      "id": "qwen3-4b",
+      "name": "Qwen3-4B",
+      "engines": [
+        "Janas",
+        "MLX",
+        "vLLM"
+      ],
+      "unsupported": [
+        "Janas"
+      ]
+    },
+    {
       "id": "qwen3-8-27b",
       "name": "Qwen3.8-27B (Apple Silicon)",
       "engines": [
@@ -553,6 +634,17 @@
       "unsupported": [
         "LM Studio",
         "oMLX"
+      ]
+    },
+    {
+      "id": "qwopus3.6-35b-a3b-coder-mtp",
+      "name": "Qwopus3.6-35B-A3B-Coder-MTP",
+      "engines": [
+        "llama.cpp",
+        "strixite"
+      ],
+      "unsupported": [
+        "strixite"
       ]
     },
     {
@@ -590,6 +682,19 @@
       ]
     },
     {
+      "id": "qwen3.8-27b-mlx-serve-26.10.1",
+      "name": "Qwen3.8-27B (MLX-Serve 26.10.1, drafter on)",
+      "engines": [
+        "TensorFold",
+        "mlx-serve",
+        "oMLX"
+      ],
+      "unsupported": [
+        "mlx-serve",
+        "oMLX"
+      ]
+    },
+    {
       "id": "qwen3-8-flash-next-125b",
       "name": "Qwen3.8-Flash-Next 125B (Apple Silicon)",
       "engines": [
@@ -603,34 +708,22 @@
       ]
     },
     {
-      "id": "qwen3.5-9b",
-      "name": "Qwen3.5 9B",
+      "id": "glm-5.3-flash",
+      "name": "GLM-5.3-Flash",
       "engines": [
+        "ExLlamaV3",
+        "FreeToken",
         "MLX",
-        "Magnitude",
-        "Ollama",
-        "Rapid-MLX",
+        "Project Maya",
+        "TensorFold",
+        "glm-flash-lite",
         "llama.cpp",
-        "oMLX",
-        "uzu",
         "vLLM"
       ],
       "unsupported": [
-        "Magnitude",
-        "Rapid-MLX",
-        "oMLX",
-        "uzu"
-      ]
-    },
-    {
-      "id": "ornith-1.5-9b",
-      "name": "Ornith 1.5 9B",
-      "engines": [
-        "Magnitude",
-        "llama.cpp"
-      ],
-      "unsupported": [
-        "Magnitude"
+        "ExLlamaV3",
+        "Project Maya",
+        "glm-flash-lite"
       ]
     },
     {
@@ -657,28 +750,16 @@
       ]
     },
     {
-      "id": "deepseek-v4.1-flash",
-      "name": "DeepSeek-V4.1-Flash",
+      "id": "minicpm-v-4.7",
+      "name": "MiniCPM-V 4.7",
       "engines": [
+        "ExLlamaV3",
+        "ExLlamaV3 (ROCm fork)",
         "MLX",
-        "Strata",
-        "llama.cpp",
-        "llama.cpp (hikicoder fork)",
-        "vLLM"
+        "llama.cpp"
       ],
       "unsupported": [
-        "llama.cpp (hikicoder fork)"
-      ]
-    },
-    {
-      "id": "qwen3.8-flash-next-125b-strix-halo-strata",
-      "name": "Qwen3.8-Flash-Next 125B on Strix Halo (Strata)",
-      "engines": [
-        "Slotstream",
-        "Strata"
-      ],
-      "unsupported": [
-        "Slotstream"
+        "ExLlamaV3"
       ]
     },
     {
@@ -701,87 +782,6 @@
       ],
       "unsupported": [
         "llama.cpp (custom KV-streaming fork)"
-      ]
-    },
-    {
-      "id": "gemma-4-26b-a4b",
-      "name": "Gemma 4 26B A4B",
-      "engines": [
-        "TensorFold",
-        "llama.cpp",
-        "turbo-fieldfare",
-        "vLLM"
-      ],
-      "unsupported": [
-        "turbo-fieldfare"
-      ]
-    },
-    {
-      "id": "qwen3-4b",
-      "name": "Qwen3-4B",
-      "engines": [
-        "Janas",
-        "MLX",
-        "vLLM"
-      ],
-      "unsupported": [
-        "Janas"
-      ]
-    },
-    {
-      "id": "qwopus3.6-35b-a3b-coder-mtp",
-      "name": "Qwopus3.6-35B-A3B-Coder-MTP",
-      "engines": [
-        "llama.cpp",
-        "strixite"
-      ],
-      "unsupported": [
-        "strixite"
-      ]
-    },
-    {
-      "id": "qwen3.8-27b-mlx-serve-26.10.1",
-      "name": "Qwen3.8-27B (MLX-Serve 26.10.1, drafter on)",
-      "engines": [
-        "TensorFold",
-        "mlx-serve",
-        "oMLX"
-      ],
-      "unsupported": [
-        "mlx-serve",
-        "oMLX"
-      ]
-    },
-    {
-      "id": "glm-5.3-flash",
-      "name": "GLM-5.3-Flash",
-      "engines": [
-        "ExLlamaV3",
-        "FreeToken",
-        "MLX",
-        "Project Maya",
-        "TensorFold",
-        "glm-flash-lite",
-        "llama.cpp",
-        "vLLM"
-      ],
-      "unsupported": [
-        "ExLlamaV3",
-        "Project Maya",
-        "glm-flash-lite"
-      ]
-    },
-    {
-      "id": "minicpm-v-4.7",
-      "name": "MiniCPM-V 4.7",
-      "engines": [
-        "ExLlamaV3",
-        "ExLlamaV3 (ROCm fork)",
-        "MLX",
-        "llama.cpp"
-      ],
-      "unsupported": [
-        "ExLlamaV3"
       ]
     },
     {
@@ -841,10 +841,10 @@
       "variants": [],
       "models": [
         "qwen3.8-27b",
+        "qwen3.8-27b-dflash2-teksedge3090",
         "qwen3.8-27b-twin-turbo",
         "bonsai-2-9b",
         "muse-spark-open",
-        "qwen3.8-27b-dflash2-teksedge3090",
         "qwen3-8-27b",
         "qwen3.8-27b-coder390",
         "qwen3.8-27b-ipad-egpu-r9700"
@@ -871,8 +871,8 @@
       "variants": [],
       "models": [
         "qwen3.8-27b",
-        "qwen3.8-35b-a3b",
         "qwen3.8-flash-next-125b",
+        "qwen3.8-35b-a3b",
         "glm-5.3-flash",
         "minicpm-v-4.7"
       ],
@@ -922,8 +922,8 @@
         "rocm"
       ],
       "models": [
-        "deepseek-v4-flash",
         "qwen3.6-35b-a3b",
+        "deepseek-v4-flash",
         "glm-5.3-flash",
         "glm-5.2"
       ],
@@ -975,8 +975,8 @@
       "variants": [],
       "models": [
         "qwen3.6-35b-a3b",
-        "qwen3-30b-a3b",
         "qwen3-4b",
+        "qwen3-30b-a3b",
         "qwen3-next-80b-a3b"
       ],
       "top_engine": {
@@ -1032,8 +1032,8 @@
         "qwen3-8-27b",
         "qwen3.6-35b-a3b-kapitsa-m4-pro-mtp",
         "qwen3-6-35b-a3b",
-        "qwen3.6-35b-a3b-mac-mini-m4-pro-flint",
         "qwen3-8-27b-aegis-rd1-2-lm-studio",
+        "qwen3.6-35b-a3b-mac-mini-m4-pro-flint",
         "mellum-2-1-12b-a2-5b"
       ],
       "top_engine": {
@@ -1119,53 +1119,53 @@
       ],
       "models": [
         "qwen3.8-27b",
-        "gemma-4-e4b",
-        "gemma-4-26b",
-        "gemma-4-31b",
-        "alpie-seed-9b",
-        "gemma-4-e2b",
-        "lfm2.5-24b-a2b",
-        "bonsai-2-9b",
         "qwen3.8-flash-next-125b",
-        "bonsai-2-9b-apple-silicon-yukon",
-        "bonsai-2-4b",
         "bonsai-2-27b",
-        "muse-spark-open",
         "bonsai-2-2b",
         "qwen3.6-35b-a3b",
+        "gemma-4-e4b",
+        "qwen3.5-9b",
+        "deepseek-v4.1-flash",
+        "gemma-4-26b",
+        "gemma-4-e2b",
+        "gemma-4-31b",
+        "alpie-seed-9b",
+        "lfm2.5-24b-a2b",
+        "bonsai-2-9b",
+        "bonsai-2-9b-apple-silicon-yukon",
+        "bonsai-2-4b",
+        "muse-spark-open",
         "qwen3-1.7b-mlx-woodcock",
+        "qwen3-4b",
         "lfm2-5-24b-a2b",
         "qwen3-8-flash-next-125b",
-        "qwen3.5-9b",
-        "qwen3-30b-a3b",
-        "deepseek-v4.1-flash",
-        "qwen3.5-4b",
-        "nemotron-dory-4b",
-        "qwen3.5-35b-a3b",
-        "gpt-oss-20b",
-        "muse-spark-open-mlx-2-studio-tp",
-        "qwen3.5-122b-a10b",
-        "nanbeige4.3-33b",
-        "deepseek-v4.1-flash-1017",
-        "qwen3-4b",
         "bonsai-2-2b-phone",
         "glm-5.3-flash",
         "qwen3-30b",
+        "qwen3-30b-a3b",
         "qwen3-8b",
         "minicpm-v-4.7",
         "orbin-1.5-35b-moe",
         "laya-mlx-decision-models",
         "qwen3-14b",
+        "qwen3.5-4b",
         "qwen3.6-27b",
         "laguna-xs-2-1",
+        "nemotron-dory-4b",
         "ornith-1.5",
         "qwen3.8-27b-bonsai-2",
+        "qwen3.5-35b-a3b",
         "qwen3.8-27b-swift",
         "ravenx-conjecture-qwen3-8b-mlx",
+        "gpt-oss-20b",
         "youtu-parsing-omni",
+        "muse-spark-open-mlx-2-studio-tp",
         "bonsai-2-27b-mac-m4-max",
         "bonsai-2-9b-phone",
+        "qwen3.5-122b-a10b",
         "meta-llama-3-1-70b-q4-mlx",
+        "nanbeige4.3-33b",
+        "deepseek-v4.1-flash-1017",
         "bonsai-2-27b-mlx",
         "qwen2-vl-72b-instruct",
         "gemma-3-27b",
@@ -1174,30 +1174,30 @@
       ],
       "top_engine": {
         "cuda": [
+          "qwen3.5-9b",
           "gemma-4-26b",
           "alpie-seed-9b",
           "qwen3-1.7b-mlx-woodcock",
+          "qwen3-4b",
           "lfm2-5-24b-a2b",
           "qwen3-8-flash-next-125b",
-          "qwen3.5-9b",
-          "qwen3-30b-a3b",
-          "nemotron-dory-4b",
-          "qwen3.5-35b-a3b",
-          "gpt-oss-20b",
-          "muse-spark-open-mlx-2-studio-tp",
-          "qwen3.5-122b-a10b",
-          "nanbeige4.3-33b",
-          "deepseek-v4.1-flash-1017",
-          "qwen3-4b",
           "qwen3-30b",
+          "qwen3-30b-a3b",
           "minicpm-v-4.7",
           "orbin-1.5-35b-moe",
           "laya-mlx-decision-models",
           "laguna-xs-2-1",
+          "nemotron-dory-4b",
           "ornith-1.5",
+          "qwen3.5-35b-a3b",
           "ravenx-conjecture-qwen3-8b-mlx",
+          "gpt-oss-20b",
           "youtu-parsing-omni",
+          "muse-spark-open-mlx-2-studio-tp",
+          "qwen3.5-122b-a10b",
           "meta-llama-3-1-70b-q4-mlx",
+          "nanbeige4.3-33b",
+          "deepseek-v4.1-flash-1017",
           "qwen2-vl-72b-instruct",
           "gemma-3-27b",
           "qwen3-6-27b"
@@ -1209,25 +1209,25 @@
           "alpie-seed-9b",
           "lfm2.5-24b-a2b",
           "qwen3-1.7b-mlx-woodcock",
+          "qwen3-4b",
           "lfm2-5-24b-a2b",
           "qwen3-8-flash-next-125b",
-          "qwen3-30b-a3b",
-          "nemotron-dory-4b",
-          "qwen3.5-35b-a3b",
-          "gpt-oss-20b",
-          "muse-spark-open-mlx-2-studio-tp",
-          "qwen3.5-122b-a10b",
-          "nanbeige4.3-33b",
-          "deepseek-v4.1-flash-1017",
-          "qwen3-4b",
           "qwen3-30b",
+          "qwen3-30b-a3b",
           "minicpm-v-4.7",
           "orbin-1.5-35b-moe",
           "laya-mlx-decision-models",
           "laguna-xs-2-1",
+          "nemotron-dory-4b",
+          "qwen3.5-35b-a3b",
           "ravenx-conjecture-qwen3-8b-mlx",
+          "gpt-oss-20b",
           "youtu-parsing-omni",
+          "muse-spark-open-mlx-2-studio-tp",
+          "qwen3.5-122b-a10b",
           "meta-llama-3-1-70b-q4-mlx",
+          "nanbeige4.3-33b",
+          "deepseek-v4.1-flash-1017",
           "qwen2-vl-72b-instruct",
           "gemma-3-27b",
           "qwen3-6-27b"
@@ -1239,63 +1239,63 @@
           "alpie-seed-9b",
           "lfm2.5-24b-a2b",
           "qwen3-1.7b-mlx-woodcock",
+          "qwen3-4b",
           "lfm2-5-24b-a2b",
           "qwen3-8-flash-next-125b",
-          "qwen3-30b-a3b",
-          "nemotron-dory-4b",
-          "qwen3.5-35b-a3b",
-          "gpt-oss-20b",
-          "muse-spark-open-mlx-2-studio-tp",
-          "qwen3.5-122b-a10b",
-          "nanbeige4.3-33b",
-          "deepseek-v4.1-flash-1017",
-          "qwen3-4b",
           "qwen3-30b",
+          "qwen3-30b-a3b",
           "minicpm-v-4.7",
           "orbin-1.5-35b-moe",
           "laya-mlx-decision-models",
           "laguna-xs-2-1",
+          "nemotron-dory-4b",
+          "qwen3.5-35b-a3b",
           "ravenx-conjecture-qwen3-8b-mlx",
+          "gpt-oss-20b",
           "youtu-parsing-omni",
+          "muse-spark-open-mlx-2-studio-tp",
+          "qwen3.5-122b-a10b",
           "meta-llama-3-1-70b-q4-mlx",
+          "nanbeige4.3-33b",
+          "deepseek-v4.1-flash-1017",
           "qwen2-vl-72b-instruct",
           "gemma-3-27b",
           "qwen3-6-27b"
         ],
         "metal": [
+          "qwen3.6-35b-a3b",
           "gemma-4-e4b",
+          "qwen3.5-9b",
+          "deepseek-v4.1-flash",
           "gemma-4-26b",
           "gemma-4-31b",
           "alpie-seed-9b",
           "muse-spark-open",
-          "qwen3.6-35b-a3b",
           "qwen3-1.7b-mlx-woodcock",
+          "qwen3-4b",
           "lfm2-5-24b-a2b",
           "qwen3-8-flash-next-125b",
-          "qwen3.5-9b",
-          "qwen3-30b-a3b",
-          "deepseek-v4.1-flash",
-          "qwen3.5-4b",
-          "nemotron-dory-4b",
-          "qwen3.5-35b-a3b",
-          "gpt-oss-20b",
-          "muse-spark-open-mlx-2-studio-tp",
-          "qwen3.5-122b-a10b",
-          "nanbeige4.3-33b",
-          "deepseek-v4.1-flash-1017",
-          "qwen3-4b",
           "qwen3-30b",
+          "qwen3-30b-a3b",
           "qwen3-8b",
           "minicpm-v-4.7",
           "orbin-1.5-35b-moe",
           "laya-mlx-decision-models",
           "qwen3-14b",
+          "qwen3.5-4b",
           "laguna-xs-2-1",
+          "nemotron-dory-4b",
           "ornith-1.5",
+          "qwen3.5-35b-a3b",
           "qwen3.8-27b-swift",
           "ravenx-conjecture-qwen3-8b-mlx",
+          "gpt-oss-20b",
           "youtu-parsing-omni",
+          "muse-spark-open-mlx-2-studio-tp",
+          "qwen3.5-122b-a10b",
           "meta-llama-3-1-70b-q4-mlx",
+          "nanbeige4.3-33b",
+          "deepseek-v4.1-flash-1017",
           "qwen2-vl-72b-instruct",
           "gemma-3-27b",
           "qwen3-6-27b"
@@ -1306,25 +1306,25 @@
           "alpie-seed-9b",
           "lfm2.5-24b-a2b",
           "qwen3-1.7b-mlx-woodcock",
+          "qwen3-4b",
           "lfm2-5-24b-a2b",
           "qwen3-8-flash-next-125b",
-          "nemotron-dory-4b",
-          "qwen3.5-35b-a3b",
-          "gpt-oss-20b",
-          "muse-spark-open-mlx-2-studio-tp",
-          "qwen3.5-122b-a10b",
-          "nanbeige4.3-33b",
-          "deepseek-v4.1-flash-1017",
-          "qwen3-4b",
           "qwen3-30b",
           "minicpm-v-4.7",
           "orbin-1.5-35b-moe",
           "laya-mlx-decision-models",
           "laguna-xs-2-1",
+          "nemotron-dory-4b",
           "ornith-1.5",
+          "qwen3.5-35b-a3b",
           "ravenx-conjecture-qwen3-8b-mlx",
+          "gpt-oss-20b",
           "youtu-parsing-omni",
+          "muse-spark-open-mlx-2-studio-tp",
+          "qwen3.5-122b-a10b",
           "meta-llama-3-1-70b-q4-mlx",
+          "nanbeige4.3-33b",
+          "deepseek-v4.1-flash-1017",
           "qwen2-vl-72b-instruct",
           "gemma-3-27b",
           "qwen3-6-27b"
@@ -1341,8 +1341,8 @@
       "image": false,
       "variants": [],
       "models": [
-        "bonsai-2-9b",
         "bonsai-2-27b",
+        "bonsai-2-9b",
         "bonsai-2-27b-mlx-fast"
       ],
       "top_engine": {
@@ -1449,48 +1449,48 @@
       ],
       "models": [
         "qwen3.8-27b",
-        "gemma-4-26b",
         "qwen3.6-35b-a3b",
-        "qwen3.6-35b-a3b-kapitsa-m4-pro-mtp",
-        "qwen3-6-35b-a3b",
         "qwen3.5-9b",
         "nemotron-3.5-bolt-e4b",
-        "deepseek-r1-1.5b",
+        "gemma-4-26b",
+        "qwen3.6-35b-a3b-kapitsa-m4-pro-mtp",
+        "qwen3-6-35b-a3b",
         "qwen3-8b",
-        "qwen3-14b"
+        "qwen3-14b",
+        "deepseek-r1-1.5b"
       ],
       "top_engine": {
         "cuda": [
           "qwen3.6-35b-a3b-kapitsa-m4-pro-mtp",
           "qwen3-6-35b-a3b",
-          "deepseek-r1-1.5b",
           "qwen3-8b",
-          "qwen3-14b"
+          "qwen3-14b",
+          "deepseek-r1-1.5b"
         ],
         "rocm": [
           "qwen3.6-35b-a3b-kapitsa-m4-pro-mtp",
           "qwen3-6-35b-a3b",
-          "deepseek-r1-1.5b",
-          "qwen3-8b"
+          "qwen3-8b",
+          "deepseek-r1-1.5b"
         ],
         "vulkan": [
           "qwen3.6-35b-a3b-kapitsa-m4-pro-mtp",
           "qwen3-6-35b-a3b",
-          "deepseek-r1-1.5b",
-          "qwen3-8b"
+          "qwen3-8b",
+          "deepseek-r1-1.5b"
         ],
         "metal": [
+          "nemotron-3.5-bolt-e4b",
           "qwen3.6-35b-a3b-kapitsa-m4-pro-mtp",
           "qwen3-6-35b-a3b",
-          "nemotron-3.5-bolt-e4b",
           "deepseek-r1-1.5b"
         ],
         "cpu": [
           "qwen3.6-35b-a3b-kapitsa-m4-pro-mtp",
           "qwen3-6-35b-a3b",
-          "deepseek-r1-1.5b",
           "qwen3-8b",
-          "qwen3-14b"
+          "qwen3-14b",
+          "deepseek-r1-1.5b"
         ]
       },
       "id": "ollama"
@@ -1625,26 +1625,26 @@
       ],
       "models": [
         "qwen3.8-27b",
-        "lfm2.5-24b-a2b",
         "qwen3.8-flash-next-125b",
+        "lfm2.5-24b-a2b",
         "muse-spark-open",
-        "qwen3-0.6b",
-        "qwen3.8-27b-dgx-spark-sglang",
         "qwen3.8-27b-dgx-spark-sglang-nvfp4",
-        "qwen3.8-27b-dgx-spark-nvfp4-dflash2"
+        "qwen3.8-27b-dgx-spark-nvfp4-dflash2",
+        "qwen3-0.6b",
+        "qwen3.8-27b-dgx-spark-sglang"
       ],
       "top_engine": {
         "cuda": [
-          "qwen3-0.6b",
-          "qwen3.8-27b-dgx-spark-sglang",
           "qwen3.8-27b-dgx-spark-sglang-nvfp4",
-          "qwen3.8-27b-dgx-spark-nvfp4-dflash2"
+          "qwen3.8-27b-dgx-spark-nvfp4-dflash2",
+          "qwen3-0.6b",
+          "qwen3.8-27b-dgx-spark-sglang"
         ],
         "rocm": [
-          "qwen3-0.6b",
-          "qwen3.8-27b-dgx-spark-sglang",
           "qwen3.8-27b-dgx-spark-sglang-nvfp4",
-          "qwen3.8-27b-dgx-spark-nvfp4-dflash2"
+          "qwen3.8-27b-dgx-spark-nvfp4-dflash2",
+          "qwen3-0.6b",
+          "qwen3.8-27b-dgx-spark-sglang"
         ],
         "vulkan": [],
         "metal": [],
@@ -1792,44 +1792,44 @@
       "models": [
         "qwen3.8-27b",
         "qwen3.8-flash-next-125b",
-        "qwen3-8-27b",
-        "qwen3.8-27b-thinkingcap-tensorfold-1spark",
-        "thinkingcap-27b",
         "gemma-4-26b-a4b",
         "qwen3.8-27b-tensorfold-m3-ultra",
         "nemotron-3.5-lightning-30b-a3b",
+        "qwen3-8-27b",
         "qwen3.8-27b-mlx-serve-26.10.1",
         "cyber-frost-3.8-mlx",
+        "qwen3.8-27b-thinkingcap-tensorfold-1spark",
         "glm-5.3-flash",
-        "qwen3.8-27b-tensorfold-dflash2-macmini"
+        "qwen3.8-27b-tensorfold-dflash2-macmini",
+        "thinkingcap-27b"
       ],
       "top_engine": {
         "cuda": [
           "qwen3.8-27b",
-          "qwen3-8-27b",
-          "qwen3.8-27b-thinkingcap-tensorfold-1spark",
-          "thinkingcap-27b",
           "qwen3.8-27b-tensorfold-m3-ultra",
           "nemotron-3.5-lightning-30b-a3b",
+          "qwen3-8-27b",
           "qwen3.8-27b-mlx-serve-26.10.1",
           "cyber-frost-3.8-mlx",
+          "qwen3.8-27b-thinkingcap-tensorfold-1spark",
           "glm-5.3-flash",
-          "qwen3.8-27b-tensorfold-dflash2-macmini"
+          "qwen3.8-27b-tensorfold-dflash2-macmini",
+          "thinkingcap-27b"
         ],
         "rocm": [],
         "vulkan": [],
         "metal": [
           "qwen3.8-27b",
           "qwen3.8-flash-next-125b",
-          "qwen3-8-27b",
-          "qwen3.8-27b-thinkingcap-tensorfold-1spark",
-          "thinkingcap-27b",
           "qwen3.8-27b-tensorfold-m3-ultra",
           "nemotron-3.5-lightning-30b-a3b",
+          "qwen3-8-27b",
           "qwen3.8-27b-mlx-serve-26.10.1",
           "cyber-frost-3.8-mlx",
+          "qwen3.8-27b-thinkingcap-tensorfold-1spark",
           "glm-5.3-flash",
-          "qwen3.8-27b-tensorfold-dflash2-macmini"
+          "qwen3.8-27b-tensorfold-dflash2-macmini",
+          "thinkingcap-27b"
         ],
         "cpu": []
       },
@@ -1865,8 +1865,8 @@
       "variants": [],
       "models": [
         "qwen3.8-27b",
-        "qwen3.8-27b-twin-turbo",
-        "qwen3.8-flash-next-125b"
+        "qwen3.8-flash-next-125b",
+        "qwen3.8-27b-twin-turbo"
       ],
       "top_engine": {
         "cuda": [],
@@ -1985,54 +1985,54 @@
       ],
       "models": [
         "qwen3.8-27b",
-        "qwen3.8-35b-a3b",
+        "qwen3.8-flash-next-125b",
+        "bonsai-2-2b",
+        "qwen3.8-27b-dflash2-teksedge3090",
+        "qwen3.6-35b-a3b",
         "gemma-4-e4b",
+        "qwen3.5-9b",
+        "ornith-1.5-9b",
+        "qwen3.8-35b-a3b",
+        "nemotron-3.5-bolt-e4b",
+        "deepseek-v4.1-flash",
         "gemma-4-26b",
-        "gemma-4-31b",
         "gemma-4-e2b",
+        "gemma-4-31b",
+        "lfm3-1.7b",
         "lfm2.5-24b-a2b",
         "qwen3.8-27b-twin-turbo",
         "bonsai-2-9b",
-        "qwen3.8-flash-next-125b",
         "bonsai-2-4b",
-        "bonsai-2-2b",
-        "qwen3.8-27b-dflash2-teksedge3090",
+        "gemma-4-26b-a4b",
         "qwen2.5-0.5b",
-        "qwen3.6-35b-a3b",
+        "muse-glimmer-30b",
         "qwen3-235b-a22b",
+        "qwopus3.6-35b-a3b-coder-mtp",
         "qwen3.8-27b-coder390",
         "qwen3.6-35b-a3b-kapitsa-m4-pro-mtp",
         "qwen3-6-35b-a3b",
-        "qwen3.5-9b",
+        "qwen-3.6-27b",
         "qwen3.8-27b-radeon-pro-r9700",
-        "ornith-1.5-9b",
+        "glm-5.3-flash",
         "gemma-4-12b",
         "qwen3-30b-a3b",
+        "minicpm-v-4.7",
         "qwen3.8-27b-defiance-uncensored",
-        "nemotron-3.5-bolt-e4b",
-        "deepseek-v4.1-flash",
+        "qwen3-14b",
+        "qwen3.6-27b",
         "nemotron-dory-4b",
+        "qwen2.5-1.5b-instruct",
+        "qwen3.8-27b-swift",
         "raon-1-mini-preview",
         "qwen3.8-27b-qwen38-27b-9060xt-kvstream",
         "gpt-oss-20b",
         "nemotron-3.5-super-vl-120b",
-        "nemotron-3.5-bolt-74b-a9b",
-        "lfm3-1.7b",
-        "qwen3.8-flash-next-125b-4090-hybrid",
-        "qwen3.8-27b-ps5lm-native",
-        "gemma-4-26b-a4b",
-        "muse-glimmer-30b",
-        "qwopus3.6-35b-a3b-coder-mtp",
-        "qwen-3.6-27b",
-        "glm-5.3-flash",
-        "minicpm-v-4.7",
-        "qwen3-14b",
-        "qwen3.6-27b",
-        "qwen2.5-1.5b-instruct",
-        "qwen3.8-27b-swift",
         "qwen3-next-80b-a3b",
+        "nemotron-3.5-bolt-74b-a9b",
         "qwen3.5-0.8b",
         "qwen3.8-27b-ps5-llamacpp",
+        "qwen3.8-flash-next-125b-4090-hybrid",
+        "qwen3.8-27b-ps5lm-native",
         "qwen3-235b-a22b-strix-halo",
         "kolibri-1",
         "gemma-3-4b",
@@ -2041,34 +2041,34 @@
       ],
       "top_engine": {
         "cuda": [
-          "qwen3.8-35b-a3b",
           "gemma-4-e4b",
+          "ornith-1.5-9b",
+          "qwen3.8-35b-a3b",
+          "nemotron-3.5-bolt-e4b",
           "gemma-4-31b",
+          "lfm3-1.7b",
           "lfm2.5-24b-a2b",
           "qwen3.8-27b-twin-turbo",
-          "qwen2.5-0.5b",
-          "qwen3.8-27b-coder390",
-          "ornith-1.5-9b",
-          "gemma-4-12b",
-          "qwen3.8-27b-defiance-uncensored",
-          "nemotron-3.5-bolt-e4b",
-          "raon-1-mini-preview",
-          "qwen3.8-27b-qwen38-27b-9060xt-kvstream",
-          "nemotron-3.5-super-vl-120b",
-          "nemotron-3.5-bolt-74b-a9b",
-          "lfm3-1.7b",
-          "qwen3.8-flash-next-125b-4090-hybrid",
-          "qwen3.8-27b-ps5lm-native",
           "gemma-4-26b-a4b",
+          "qwen2.5-0.5b",
           "muse-glimmer-30b",
           "qwopus3.6-35b-a3b-coder-mtp",
+          "qwen3.8-27b-coder390",
           "qwen-3.6-27b",
+          "gemma-4-12b",
+          "qwen3.8-27b-defiance-uncensored",
           "qwen3.6-27b",
           "qwen2.5-1.5b-instruct",
           "qwen3.8-27b-swift",
+          "raon-1-mini-preview",
+          "qwen3.8-27b-qwen38-27b-9060xt-kvstream",
+          "nemotron-3.5-super-vl-120b",
           "qwen3-next-80b-a3b",
+          "nemotron-3.5-bolt-74b-a9b",
           "qwen3.5-0.8b",
           "qwen3.8-27b-ps5-llamacpp",
+          "qwen3.8-flash-next-125b-4090-hybrid",
+          "qwen3.8-27b-ps5lm-native",
           "qwen3-235b-a22b-strix-halo",
           "kolibri-1",
           "gemma-3-4b",
@@ -2076,35 +2076,35 @@
           "gpt-oss-120b"
         ],
         "rocm": [
-          "qwen3.8-35b-a3b",
-          "qwen3.8-27b-twin-turbo",
-          "qwen2.5-0.5b",
           "qwen3.6-35b-a3b",
-          "qwen3-235b-a22b",
-          "qwen3.8-27b-coder390",
           "ornith-1.5-9b",
-          "gemma-4-12b",
-          "qwen3.8-27b-defiance-uncensored",
+          "qwen3.8-35b-a3b",
           "nemotron-3.5-bolt-e4b",
-          "raon-1-mini-preview",
-          "qwen3.8-27b-qwen38-27b-9060xt-kvstream",
-          "nemotron-3.5-super-vl-120b",
-          "nemotron-3.5-bolt-74b-a9b",
           "lfm3-1.7b",
-          "qwen3.8-flash-next-125b-4090-hybrid",
-          "qwen3.8-27b-ps5lm-native",
+          "qwen3.8-27b-twin-turbo",
           "gemma-4-26b-a4b",
+          "qwen2.5-0.5b",
           "muse-glimmer-30b",
+          "qwen3-235b-a22b",
           "qwopus3.6-35b-a3b-coder-mtp",
+          "qwen3.8-27b-coder390",
           "qwen-3.6-27b",
           "glm-5.3-flash",
+          "gemma-4-12b",
+          "qwen3.8-27b-defiance-uncensored",
           "qwen3-14b",
           "qwen3.6-27b",
           "qwen2.5-1.5b-instruct",
           "qwen3.8-27b-swift",
+          "raon-1-mini-preview",
+          "qwen3.8-27b-qwen38-27b-9060xt-kvstream",
+          "nemotron-3.5-super-vl-120b",
           "qwen3-next-80b-a3b",
+          "nemotron-3.5-bolt-74b-a9b",
           "qwen3.5-0.8b",
           "qwen3.8-27b-ps5-llamacpp",
+          "qwen3.8-flash-next-125b-4090-hybrid",
+          "qwen3.8-27b-ps5lm-native",
           "qwen3-235b-a22b-strix-halo",
           "kolibri-1",
           "gemma-3-4b",
@@ -2112,35 +2112,35 @@
           "gpt-oss-120b"
         ],
         "vulkan": [
-          "qwen3.8-35b-a3b",
-          "qwen3.8-27b-twin-turbo",
-          "qwen2.5-0.5b",
           "qwen3.6-35b-a3b",
-          "qwen3-235b-a22b",
-          "qwen3.8-27b-coder390",
           "ornith-1.5-9b",
-          "gemma-4-12b",
-          "qwen3.8-27b-defiance-uncensored",
+          "qwen3.8-35b-a3b",
           "nemotron-3.5-bolt-e4b",
-          "raon-1-mini-preview",
-          "qwen3.8-27b-qwen38-27b-9060xt-kvstream",
-          "nemotron-3.5-super-vl-120b",
-          "nemotron-3.5-bolt-74b-a9b",
           "lfm3-1.7b",
-          "qwen3.8-flash-next-125b-4090-hybrid",
-          "qwen3.8-27b-ps5lm-native",
+          "qwen3.8-27b-twin-turbo",
           "gemma-4-26b-a4b",
+          "qwen2.5-0.5b",
           "muse-glimmer-30b",
+          "qwen3-235b-a22b",
           "qwopus3.6-35b-a3b-coder-mtp",
+          "qwen3.8-27b-coder390",
           "qwen-3.6-27b",
           "glm-5.3-flash",
+          "gemma-4-12b",
+          "qwen3.8-27b-defiance-uncensored",
           "qwen3-14b",
           "qwen3.6-27b",
           "qwen2.5-1.5b-instruct",
           "qwen3.8-27b-swift",
+          "raon-1-mini-preview",
+          "qwen3.8-27b-qwen38-27b-9060xt-kvstream",
+          "nemotron-3.5-super-vl-120b",
           "qwen3-next-80b-a3b",
+          "nemotron-3.5-bolt-74b-a9b",
           "qwen3.5-0.8b",
           "qwen3.8-27b-ps5-llamacpp",
+          "qwen3.8-flash-next-125b-4090-hybrid",
+          "qwen3.8-27b-ps5lm-native",
           "qwen3-235b-a22b-strix-halo",
           "kolibri-1",
           "gemma-3-4b",
@@ -2148,33 +2148,33 @@
           "gpt-oss-120b"
         ],
         "metal": [
+          "qwen3.8-27b-dflash2-teksedge3090",
+          "ornith-1.5-9b",
           "qwen3.8-35b-a3b",
+          "lfm3-1.7b",
           "lfm2.5-24b-a2b",
           "qwen3.8-27b-twin-turbo",
-          "qwen3.8-27b-dflash2-teksedge3090",
+          "gemma-4-26b-a4b",
           "qwen2.5-0.5b",
+          "muse-glimmer-30b",
           "qwen3-235b-a22b",
+          "qwopus3.6-35b-a3b-coder-mtp",
           "qwen3.8-27b-coder390",
+          "qwen-3.6-27b",
           "qwen3.8-27b-radeon-pro-r9700",
-          "ornith-1.5-9b",
           "gemma-4-12b",
           "qwen3.8-27b-defiance-uncensored",
+          "qwen3.6-27b",
+          "qwen2.5-1.5b-instruct",
           "raon-1-mini-preview",
           "qwen3.8-27b-qwen38-27b-9060xt-kvstream",
           "nemotron-3.5-super-vl-120b",
-          "nemotron-3.5-bolt-74b-a9b",
-          "lfm3-1.7b",
-          "qwen3.8-flash-next-125b-4090-hybrid",
-          "qwen3.8-27b-ps5lm-native",
-          "gemma-4-26b-a4b",
-          "muse-glimmer-30b",
-          "qwopus3.6-35b-a3b-coder-mtp",
-          "qwen-3.6-27b",
-          "qwen3.6-27b",
-          "qwen2.5-1.5b-instruct",
           "qwen3-next-80b-a3b",
+          "nemotron-3.5-bolt-74b-a9b",
           "qwen3.5-0.8b",
           "qwen3.8-27b-ps5-llamacpp",
+          "qwen3.8-flash-next-125b-4090-hybrid",
+          "qwen3.8-27b-ps5lm-native",
           "qwen3-235b-a22b-strix-halo",
           "kolibri-1",
           "gemma-3-4b",
@@ -2183,34 +2183,34 @@
         ],
         "cpu": [
           "qwen3.8-27b",
-          "qwen3.8-35b-a3b",
-          "gemma-4-26b",
-          "qwen3.8-27b-twin-turbo",
-          "qwen2.5-0.5b",
-          "qwen3.8-27b-coder390",
           "qwen3.5-9b",
           "ornith-1.5-9b",
+          "qwen3.8-35b-a3b",
+          "nemotron-3.5-bolt-e4b",
+          "gemma-4-26b",
+          "lfm3-1.7b",
+          "qwen3.8-27b-twin-turbo",
+          "gemma-4-26b-a4b",
+          "qwen2.5-0.5b",
+          "muse-glimmer-30b",
+          "qwopus3.6-35b-a3b-coder-mtp",
+          "qwen3.8-27b-coder390",
+          "qwen-3.6-27b",
           "gemma-4-12b",
           "qwen3-30b-a3b",
           "qwen3.8-27b-defiance-uncensored",
-          "nemotron-3.5-bolt-e4b",
-          "raon-1-mini-preview",
-          "qwen3.8-27b-qwen38-27b-9060xt-kvstream",
-          "nemotron-3.5-super-vl-120b",
-          "nemotron-3.5-bolt-74b-a9b",
-          "lfm3-1.7b",
-          "qwen3.8-flash-next-125b-4090-hybrid",
-          "qwen3.8-27b-ps5lm-native",
-          "gemma-4-26b-a4b",
-          "muse-glimmer-30b",
-          "qwopus3.6-35b-a3b-coder-mtp",
-          "qwen-3.6-27b",
           "qwen3.6-27b",
           "qwen2.5-1.5b-instruct",
           "qwen3.8-27b-swift",
+          "raon-1-mini-preview",
+          "qwen3.8-27b-qwen38-27b-9060xt-kvstream",
+          "nemotron-3.5-super-vl-120b",
           "qwen3-next-80b-a3b",
+          "nemotron-3.5-bolt-74b-a9b",
           "qwen3.5-0.8b",
           "qwen3.8-27b-ps5-llamacpp",
+          "qwen3.8-flash-next-125b-4090-hybrid",
+          "qwen3.8-27b-ps5lm-native",
           "qwen3-235b-a22b-strix-halo",
           "kolibri-1",
           "gemma-3-4b",
@@ -2283,53 +2283,53 @@
       ],
       "models": [
         "qwen3.8-27b",
+        "bonsai-2-27b",
         "bonsai-2-9b",
         "bonsai-2-4b",
-        "bonsai-2-27b",
-        "mellus-twin-bonsai-2-27b",
         "qwen3.8-27b-bonsai-2",
-        "bonsai-2-27b-3090-bonsai-agent"
+        "bonsai-2-27b-3090-bonsai-agent",
+        "mellus-twin-bonsai-2-27b"
       ],
       "top_engine": {
         "cuda": [
+          "bonsai-2-27b",
           "bonsai-2-9b",
           "bonsai-2-4b",
-          "bonsai-2-27b",
-          "mellus-twin-bonsai-2-27b",
           "qwen3.8-27b-bonsai-2",
-          "bonsai-2-27b-3090-bonsai-agent"
+          "bonsai-2-27b-3090-bonsai-agent",
+          "mellus-twin-bonsai-2-27b"
         ],
         "rocm": [
+          "bonsai-2-27b",
           "bonsai-2-9b",
           "bonsai-2-4b",
-          "bonsai-2-27b",
-          "mellus-twin-bonsai-2-27b",
           "qwen3.8-27b-bonsai-2",
-          "bonsai-2-27b-3090-bonsai-agent"
+          "bonsai-2-27b-3090-bonsai-agent",
+          "mellus-twin-bonsai-2-27b"
         ],
         "vulkan": [
+          "bonsai-2-27b",
           "bonsai-2-9b",
           "bonsai-2-4b",
-          "bonsai-2-27b",
-          "mellus-twin-bonsai-2-27b",
           "qwen3.8-27b-bonsai-2",
-          "bonsai-2-27b-3090-bonsai-agent"
+          "bonsai-2-27b-3090-bonsai-agent",
+          "mellus-twin-bonsai-2-27b"
         ],
         "metal": [
+          "bonsai-2-27b",
           "bonsai-2-9b",
           "bonsai-2-4b",
-          "bonsai-2-27b",
-          "mellus-twin-bonsai-2-27b",
           "qwen3.8-27b-bonsai-2",
-          "bonsai-2-27b-3090-bonsai-agent"
+          "bonsai-2-27b-3090-bonsai-agent",
+          "mellus-twin-bonsai-2-27b"
         ],
         "cpu": [
+          "bonsai-2-27b",
           "bonsai-2-9b",
           "bonsai-2-4b",
-          "bonsai-2-27b",
-          "mellus-twin-bonsai-2-27b",
           "qwen3.8-27b-bonsai-2",
-          "bonsai-2-27b-3090-bonsai-agent"
+          "bonsai-2-27b-3090-bonsai-agent",
+          "mellus-twin-bonsai-2-27b"
         ]
       },
       "id": "llama.cpp-prism"
@@ -2419,9 +2419,9 @@
         "qwen3.8-27b",
         "qwen3.8-flash-next-125b",
         "qwen3.6-35b-a3b",
-        "qwen3-8-flash-next-125b",
         "qwen3.8-flash-next-125b-mlx-serve",
         "qwen3.8-27b-mlx-serve-26.10.1",
+        "qwen3-8-flash-next-125b",
         "qwen3.8-27b-oluwaphilemon1-250k",
         "bonsai-2-27b-mlx"
       ],
@@ -2449,10 +2449,10 @@
         "qwen3.8-27b",
         "qwen3.8-flash-next-125b",
         "qwen3.6-35b-a3b",
+        "qwen3.5-9b",
         "qwen3-8-27b",
         "qwen3.6-35b-a3b-kapitsa-m4-pro-mtp",
         "qwen3-6-35b-a3b",
-        "qwen3.5-9b",
         "qwen3.8-27b-mlx-serve-26.10.1"
       ],
       "top_engine": {
@@ -2621,74 +2621,74 @@
       ],
       "models": [
         "qwen3.8-27b",
-        "lfm2.5-24b-a2b",
         "qwen3.8-flash-next-125b",
-        "muse-spark-open",
         "qwen3.8-27b-dflash2-teksedge3090",
         "qwen3.6-35b-a3b",
-        "qwen3-235b-a22b",
         "qwen3.5-9b",
-        "qwen3.8-27b-radeon-pro-r9700",
         "deepseek-v4.1-flash",
-        "qwen3.5-4b",
+        "lfm2.5-24b-a2b",
         "gemma-4-26b-a4b",
+        "muse-spark-open",
         "qwen3-4b",
+        "qwen3-235b-a22b",
+        "qwen3.8-27b-radeon-pro-r9700",
         "glm-5.3-flash",
         "llama-3.1-8b",
         "qwen3.8-27b-r9700-vllm-dflash2-w4a16",
+        "qwen3.5-4b",
         "ornith-1.5"
       ],
       "top_engine": {
         "cuda": [
-          "muse-spark-open",
           "qwen3.8-27b-dflash2-teksedge3090",
           "qwen3.6-35b-a3b",
+          "deepseek-v4.1-flash",
+          "muse-spark-open",
           "qwen3-235b-a22b",
           "qwen3.8-27b-radeon-pro-r9700",
-          "deepseek-v4.1-flash",
-          "qwen3.5-4b",
           "llama-3.1-8b",
-          "qwen3.8-27b-r9700-vllm-dflash2-w4a16"
+          "qwen3.8-27b-r9700-vllm-dflash2-w4a16",
+          "qwen3.5-4b"
         ],
         "rocm": [
           "qwen3.8-27b",
           "qwen3.8-flash-next-125b",
-          "muse-spark-open",
           "qwen3.8-27b-dflash2-teksedge3090",
           "qwen3.5-9b",
-          "qwen3.8-27b-radeon-pro-r9700",
           "deepseek-v4.1-flash",
-          "qwen3.5-4b",
+          "muse-spark-open",
+          "qwen3.8-27b-radeon-pro-r9700",
           "llama-3.1-8b",
           "qwen3.8-27b-r9700-vllm-dflash2-w4a16",
+          "qwen3.5-4b",
           "ornith-1.5"
         ],
         "vulkan": [
           "qwen3.8-27b",
           "qwen3.8-flash-next-125b",
-          "muse-spark-open",
           "qwen3.8-27b-dflash2-teksedge3090",
           "qwen3.5-9b",
-          "qwen3.8-27b-radeon-pro-r9700",
           "deepseek-v4.1-flash",
-          "qwen3.5-4b",
+          "muse-spark-open",
+          "qwen3.8-27b-radeon-pro-r9700",
           "llama-3.1-8b",
           "qwen3.8-27b-r9700-vllm-dflash2-w4a16",
+          "qwen3.5-4b",
           "ornith-1.5"
         ],
         "metal": [],
         "cpu": [
           "qwen3.8-flash-next-125b",
-          "muse-spark-open",
           "qwen3.8-27b-dflash2-teksedge3090",
           "qwen3.6-35b-a3b",
+          "deepseek-v4.1-flash",
+          "muse-spark-open",
           "qwen3-235b-a22b",
           "qwen3.8-27b-radeon-pro-r9700",
-          "deepseek-v4.1-flash",
-          "qwen3.5-4b",
           "glm-5.3-flash",
           "llama-3.1-8b",
-          "qwen3.8-27b-r9700-vllm-dflash2-w4a16"
+          "qwen3.8-27b-r9700-vllm-dflash2-w4a16",
+          "qwen3.5-4b"
         ]
       },
       "id": "vllm"
