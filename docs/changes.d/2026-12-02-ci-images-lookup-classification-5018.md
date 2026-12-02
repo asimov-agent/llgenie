@@ -1,0 +1,1 @@
+| 2026-12-02 | the CI image manifest lookup classifies its answer — an absent tag is `manifest unknown`, a transport failure is retried and reported `UNREACHABLE`, never a publish gap (#5018) | [2026-12-02-ci-images-lookup-classification-5018.md](agent-wiki/2026-12-02-ci-images-lookup-classification-5018.md) | #5018 |

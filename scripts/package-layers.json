@@ -402,6 +402,11 @@
       "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); every module that runs a subprocess imports it by design."
     },
     {
+      "from": "ci_images",
+      "to": "engine_image",
+      "reason": "issue #5018: the CI image lanes answer the same three-way registry question (published / absent / unreachable) as the engine probes, and engine_image.py is the ONE home of that vocabulary (MANIFEST_UNKNOWN, UNREACHABLE, registry_unreachable, issue #5014) — importing it keeps the two classifiers from inventing two dialects for one registry."
+    },
+    {
       "from": "ci_monitor",
       "to": "proc",
       "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); the CI monitor reads GitHub through gh via it by design (issue #3013)."

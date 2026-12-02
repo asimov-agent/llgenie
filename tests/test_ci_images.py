@@ -46,7 +46,8 @@ def _fake_docker(tmp: Path, published: bool, cache_published: bool = True,
                  build_denied: str | None = None,
                  pull_rc: int | None = None,
                  inspect_out: str | None = None,
-                 pull_flaky: int | None = None) -> tuple[dict, Path]:
+                 pull_flaky: int | None = None,
+                 inspect_blip: int | None = None) -> tuple[dict, Path]:
     """`docker` that logs its args (and the build context's files) and answers the registry
     lookup / pull with `published`.
 
@@ -62,6 +63,11 @@ def _fake_docker(tmp: Path, published: bool, cache_published: bool = True,
     transport blip the retry loop has to survive. `CI_IMAGE_PULL_BACKOFF=0` is set for every fake
     so a retry never sleeps in a test.
 
+    `inspect_blip` (issue #5018) fails the FIRST N manifest lookups with the transport-shaped
+    stderr `docker buildx imagetools inspect` really prints (`ERROR: failed to do request: Head
+    ...: dial tcp ...: connect: connection refused`), then answers with `published`. An absent
+    tag answers the way GHCR does, `ERROR: <ref>: not found` — an answer, not a transport failure.
+
     `GITHUB_EVENT_NAME` is scrubbed from the returned env: the unit gate runs pytest on
     `pull_request` runners, and tests must not inherit the ambient event (issue #2518). Tests that
     need an event set it explicitly.
@@ -70,6 +76,7 @@ def _fake_docker(tmp: Path, published: bool, cache_published: bool = True,
     rc = 0 if published else 1
     prc = rc if pull_rc is None else pull_rc
     flaky = 0 if pull_flaky is None else pull_flaky
+    blip = 0 if inspect_blip is None else inspect_blip
     # The registry cache ref is probed separately: a NEW image's first publish has no cache
     # yet, and buildx fails to configure the importer then (so publish omits --cache-from).
     cache_rc = 0 if cache_published else 1
@@ -83,7 +90,16 @@ echo "$*" >> "{log}"
 case "$1 $2" in
   "buildx imagetools")
     case "$*" in *buildcache*) exit {cache_rc} ;; esac
-    exit {rc} ;;
+    if [ {blip} -gt 0 ]; then
+      n=$(grep -c "buildx imagetools inspect" "{log}" 2>/dev/null)
+      if [ "${{n:-0}}" -le {blip} ]; then
+        echo "ERROR: failed to do request: Head \\"https://ghcr.io/v2/asimov-agent/llgenie\\": dial tcp: connect: connection refused" >&2
+        exit 1
+      fi
+    fi
+    if [ {rc} -eq 0 ]; then exit 0; fi
+    echo "ERROR: $4: not found" >&2
+    exit 1 ;;
   "buildx build") for a in "$@"; do [ -d "$a" ] && ls "$a" | tr '\\n' ' ' | sed 's/^/CTX: /' >> "{log}" && echo >> "{log}"; done; {denied} ;;
 esac
 case "$1" in
@@ -795,6 +811,116 @@ def test_ensure_names_a_blip_before_falling_back_to_a_build(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "UNREACHABLE" in r.stdout and "is not published" not in r.stdout
     assert [c for c in _calls(log) if c.startswith("build ")], _calls(log)
+
+
+def test_a_lookup_that_answers_not_found_is_absence_not_unreachable(tmp_path):
+    """The registry's `not found` is an answer about the tag, not a transport failure: the
+    lookup decides on the first try and the pull still reports the publish gap (issue #5018)."""
+
+    # Given a registry that answers every lookup with `ERROR: <ref>: not found`
+    env, log = _fake_docker(tmp_path, published=False)
+
+    # When ci_images.py pull test runs
+    r = _ci_images(env, "pull", "test")
+
+    # Then the pull fails with the publish gap, and the lookup answered once — no retry
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "is not published" in r.stderr
+    assert "UNREACHABLE" not in r.stderr + r.stdout
+    lookups = [c for c in _calls(log) if "buildx imagetools inspect" in c]
+    assert len(lookups) == 1, lookups
+
+
+def test_a_flaky_lookup_is_retried_before_it_answers(tmp_path):
+    """A lookup that dies on transport twice and answers on the third try decides the tag is
+    published — the retry absorbs the blip instead of calling it a publish gap (issue #5018)."""
+
+    # Given a registry whose first two manifest lookups fail on transport
+    env, log = _fake_docker(tmp_path, published=True, pull_rc=1, inspect_blip=2)
+
+    # When ci_images.py pull test runs
+    r = _ci_images(env, "pull", "test")
+
+    # Then the pull fails, the lookup retries three times, and the verdict names the registry
+    # unreachable rather than the tag missing
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "UNREACHABLE" in r.stderr and "is not published" not in r.stderr
+    lookups = [c for c in _calls(log) if "buildx imagetools inspect" in c]
+    assert len(lookups) == 3, lookups
+    assert "attempt 1/3" in r.stdout and "attempt 2/3" in r.stdout, r.stdout
+
+
+def test_an_exhausted_pull_with_an_inconclusive_lookup_reports_unreachable(tmp_path):
+    """When neither the pull nor the lookup ever reaches the registry, the job says the registry
+    is unreachable — it never claims the tag is missing (issue #5018)."""
+
+    # Given a registry that answers nothing at all
+    env, log = _fake_docker(tmp_path, published=False, pull_rc=1, inspect_blip=9)
+
+    # When ci_images.py pull test runs
+    r = _ci_images(env, "pull", "test")
+
+    # Then the failure names the unreachable registry and never a publish gap, and no build runs
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "UNREACHABLE" in r.stderr and "inconclusive" in r.stderr
+    assert "is not published" not in r.stderr
+    assert not [c for c in _calls(log) if c.startswith(("build ", "buildx build"))], _calls(log)
+
+
+def test_a_pull_request_run_with_an_unreachable_registry_still_never_builds(tmp_path):
+    """The #2518 deferral is for a tag a PR actually moved. With an inconclusive lookup the PR
+    run has no evidence of one, so it fails loudly instead of building (issue #5018)."""
+
+    # Given a pull_request run against a registry that answers nothing
+    env, log = _fake_docker(tmp_path, published=False, pull_rc=1, inspect_blip=9)
+    env["GITHUB_EVENT_NAME"] = "pull_request"
+
+    # When ci_images.py pull test runs
+    r = _ci_images(env, "pull", "test")
+
+    # Then the job is red with the unreachable reason and the DEFER build never happens
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "UNREACHABLE" in r.stderr and "DEFER" not in r.stdout + r.stderr
+    assert not [c for c in _calls(log) if c.startswith(("build ", "buildx build"))], _calls(log)
+
+
+def test_manifest_lookup_returns_the_three_answers(monkeypatch):
+    """`manifest_lookup` reports published, absent, or inconclusive — never a guess (issue #5018)."""
+
+    import ci_images
+
+    answers = iter([ci_images.UNREACHABLE + ": dial tcp: connection refused",
+                    ci_images.MANIFEST_UNKNOWN + ": not found"])
+    calls = []
+
+    def fake_lookup(ref):
+        calls.append(ref)
+        reason = next(answers)
+        return (False, reason) if reason else (True, "")
+
+    monkeypatch.setattr(ci_images, "_lookup_once", fake_lookup)
+    monkeypatch.setenv("CI_IMAGE_PULL_ATTEMPTS", "2")
+    monkeypatch.setenv("CI_IMAGE_PULL_BACKOFF", "0")
+
+    answer, attempts, reason = ci_images.manifest_lookup("ghcr.io/x/test:abc")
+    assert answer is False and attempts == 2
+    assert reason.startswith(ci_images.MANIFEST_UNKNOWN)
+
+
+def test_manifest_lookup_reports_inconclusive_when_every_attempt_dies(monkeypatch):
+    """Every attempt failing on transport is inconclusive, not absence (issue #5018)."""
+
+    import ci_images
+
+    monkeypatch.setattr(ci_images, "_lookup_once",
+                        lambda ref: (False, ci_images.UNREACHABLE + ": dial tcp: timeout"))
+    monkeypatch.setenv("CI_IMAGE_PULL_ATTEMPTS", "3")
+    monkeypatch.setenv("CI_IMAGE_PULL_BACKOFF", "0")
+
+    answer, attempts, reason = ci_images.manifest_lookup("ghcr.io/x/test:abc")
+    assert answer is None and attempts == 3
+    assert reason.startswith(ci_images.UNREACHABLE)
+    assert ci_images.published("ghcr.io/x/test:abc") is False
 
 
 def test_local_image_is_pulled_when_published(tmp_path):
