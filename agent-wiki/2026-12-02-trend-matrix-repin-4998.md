@@ -1,4 +1,4 @@
-# Trend matrix re-pin: DeepSeek-V4-Flash 77 GB -> live Hub (issue #4998, PR #TBD)
+# Trend matrix re-pin: DeepSeek-V4-Flash 77 GB -> live Hub (issue #4998, PR #4999)
 
 ## Verified against the spec
 
