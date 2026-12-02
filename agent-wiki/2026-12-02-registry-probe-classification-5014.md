@@ -33,4 +33,4 @@ Run 46931005969 (job 143639300768) failed with `fleet_rc=2` on
 rc=0: `every committed engine image (29) is published and every arch alias and engine
 :latest matches its committed tag`. `pytest tests/test_check_engine_pins_published.py
 tests/test_check_engine_launchers.py -q` → 82 passed, all hermetic (stubbed probes, no
-network). Issue: #5014.
+network). Issue: #5014, PR #5016.
