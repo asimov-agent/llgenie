@@ -45,7 +45,8 @@ def _copy_inputs(root: Path) -> Path:
 def _fake_docker(tmp: Path, published: bool, cache_published: bool = True,
                  build_denied: str | None = None,
                  pull_rc: int | None = None,
-                 inspect_out: str | None = None) -> tuple[dict, Path]:
+                 inspect_out: str | None = None,
+                 pull_flaky: int | None = None) -> tuple[dict, Path]:
     """`docker` that logs its args (and the build context's files) and answers the registry
     lookup / pull with `published`.
 
@@ -57,6 +58,10 @@ def _fake_docker(tmp: Path, published: bool, cache_published: bool = True,
     (`published=True`) but fails the pull — the transient-failure shape the deferral must NOT fire
     for.
 
+    `pull_flaky` (issue #5017) fails the FIRST N pulls and answers every pull after that: the
+    transport blip the retry loop has to survive. `CI_IMAGE_PULL_BACKOFF=0` is set for every fake
+    so a retry never sleeps in a test.
+
     `GITHUB_EVENT_NAME` is scrubbed from the returned env: the unit gate runs pytest on
     `pull_request` runners, and tests must not inherit the ambient event (issue #2518). Tests that
     need an event set it explicitly.
@@ -64,6 +69,7 @@ def _fake_docker(tmp: Path, published: bool, cache_published: bool = True,
     log = tmp / "docker.log"
     rc = 0 if published else 1
     prc = rc if pull_rc is None else pull_rc
+    flaky = 0 if pull_flaky is None else pull_flaky
     # The registry cache ref is probed separately: a NEW image's first publish has no cache
     # yet, and buildx fails to configure the importer then (so publish omits --cache-from).
     cache_rc = 0 if cache_published else 1
@@ -81,7 +87,11 @@ case "$1 $2" in
   "buildx build") for a in "$@"; do [ -d "$a" ] && ls "$a" | tr '\\n' ' ' | sed 's/^/CTX: /' >> "{log}" && echo >> "{log}"; done; {denied} ;;
 esac
 case "$1" in
-{inspect_case}  pull) exit {prc} ;;
+{inspect_case}  pull)
+    if [ {flaky} -eq 0 ]; then exit {prc}; fi
+    n=$(grep -c "^pull " "{log}" 2>/dev/null)
+    if [ "${{n:-0}}" -le {flaky} ]; then exit {prc}; fi
+    exit 0 ;;
 esac
 exit 0
 '''
@@ -90,7 +100,7 @@ exit 0
     (bindir / "docker").write_text(script)
     (bindir / "docker").chmod(0o755)
     env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "RUNTIME": "docker",
-           "LLGENIE_REGISTRY": "ghcr.io/asimov-agent"}
+           "LLGENIE_REGISTRY": "ghcr.io/asimov-agent", "CI_IMAGE_PULL_BACKOFF": "0"}
     env.pop("GITHUB_EVENT_NAME", None)
     return env, log
 
@@ -539,10 +549,11 @@ def test_ci_pull_fails_loudly_and_never_builds(tmp_path):
     # When ci_images.py pull test runs
     r = _ci_images(env, "pull", "test")
 
-    # Then it exits non-zero, names the missing ref and never builds
+    # Then it exits non-zero, names the missing ref and never builds (a manifest lookup is not
+    # a build, issue #5017)
     assert r.returncode == 1
     assert "ghcr.io/asimov-agent/llgenie/test:" in r.stderr and "never build" in r.stderr
-    assert not [c for c in _calls(log) if c.startswith(("build", "buildx build"))]
+    assert not [c for c in _calls(log) if c.startswith(("build ", "buildx build"))], _calls(log)
 
 
 def test_ci_pull_tags_the_local_name(tmp_path):
@@ -629,7 +640,7 @@ def test_push_run_pull_still_never_builds_a_missing_tag(tmp_path):
 def test_pull_request_run_with_a_published_tag_and_a_failed_pull_still_reds(tmp_path):
     """The deferral is only for genuinely unpublished tags: a pull_request run whose tag IS on
     the registry but whose pull fails (network/daemon) fails like any other failed pull
-    (issue #2518)."""
+    (issue #2518), and names the transport failure rather than a publish gap (issue #5017)."""
 
     # Given a registry WITH the tag but a failing pull, in a pull_request run
     env, log = _fake_docker(tmp_path, published=True, pull_rc=1)
@@ -638,11 +649,152 @@ def test_pull_request_run_with_a_published_tag_and_a_failed_pull_still_reds(tmp_
     # When ci_images.py pull test runs
     r = _ci_images(env, "pull", "test")
 
-    # Then the run is red with the not-published/never-build contract and builds nothing
+    # Then the run is red on the unreachable verdict, never claims the tag is missing, and
+    # builds nothing
     assert r.returncode == 1, r.stdout + r.stderr
-    assert "never build" in r.stderr
+    assert "UNREACHABLE" in r.stderr and "not a publish gap" in r.stderr
+    assert "is not published" not in r.stderr
     assert "DEFER" not in r.stdout
     assert not [c for c in _calls(log) if c.startswith(("build ", "buildx build"))], _calls(log)
+
+
+def test_a_pull_that_fails_then_answers_retries_and_succeeds(tmp_path):
+    """A registry blip costs a retry, not a red job: the measured shape of main run
+    46942481390, where the same tag pulled fine in two sibling jobs minutes apart
+    (issue #5017)."""
+
+    # Given a registry that fails the first two pulls and answers the third
+    env, log = _fake_docker(tmp_path, published=True, pull_rc=1, pull_flaky=2)
+
+    # When ci_images.py pull test runs
+    r = _ci_images(env, "pull", "test")
+
+    # Then the pull succeeds on attempt 3 and the image is tagged, with no build
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "pulled on attempt 3/3" in r.stdout, r.stdout + r.stderr
+    calls = _calls(log)
+    assert len([c for c in calls if c.startswith("pull ")]) == 3, calls
+    assert calls[-1].startswith("tag ")
+
+
+def test_a_blip_deeper_than_the_attempts_exhausts_and_names_transport(tmp_path):
+    """When every attempt fails, the verdict is UNREACHABLE — never a publish gap — and the
+    job still fails, because it has no image to run (issue #5017)."""
+
+    # Given a registry with the manifest but every pull failing, in a push run
+    env, log = _fake_docker(tmp_path, published=True, pull_rc=1)
+    env["GITHUB_EVENT_NAME"] = "push"
+
+    # When ci_images.py pull test runs
+    r = _ci_images(env, "pull", "test")
+
+    # Then it exits 1 naming the transport failure, retries the default 3 times, and builds nothing
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "UNREACHABLE ghcr.io/asimov-agent/llgenie/test:" in r.stderr
+    assert "all 3 pull(s) failed" in r.stderr
+    assert "is not published" not in r.stderr
+    assert len([c for c in _calls(log) if c.startswith("pull ")]) == 3, _calls(log)
+    assert not [c for c in _calls(log) if c.startswith(("build ", "buildx build"))], _calls(log)
+
+
+def test_an_absent_tag_still_reports_a_publish_gap_after_the_retries(tmp_path):
+    """The retry does not hide a genuinely missing tag: a push run whose manifest is absent
+    keeps the never-build contract (issue #2518), after exhausting the attempts (#5017)."""
+
+    # Given a registry without the tag, in a push run
+    env, log = _fake_docker(tmp_path, published=False)
+    env["GITHUB_EVENT_NAME"] = "push"
+
+    # When ci_images.py pull test runs
+    r = _ci_images(env, "pull", "test")
+
+    # Then it exits 1 with the never-build error and never calls the registry unreachable
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "is not published" in r.stderr and "never build" in r.stderr
+    assert "UNREACHABLE" not in r.stderr
+    assert not [c for c in _calls(log) if c.startswith(("build ", "buildx build"))], _calls(log)
+
+
+def test_a_pull_request_run_defers_only_after_the_retries_fail(tmp_path):
+    """The issue #2518 deferral survives the retry: a pull_request run whose tag is genuinely
+    absent still builds locally instead of reddening."""
+
+    # Given a registry without the tag, in a pull_request run
+    env, log = _fake_docker(tmp_path, published=False)
+    env["GITHUB_EVENT_NAME"] = "pull_request"
+
+    # When ci_images.py pull test runs
+    r = _ci_images(env, "pull", "test")
+
+    # Then the deferral fires and the local build happens
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "DEFER publish" in r.stdout
+    assert [c for c in _calls(log) if c.startswith("build ")], _calls(log)
+
+
+def test_a_missing_or_malformed_attempt_knob_warns_and_uses_the_default(tmp_path):
+    """The retry knobs are env-tunable, and a malformed value warns instead of crashing the
+    job (issue #5017)."""
+
+    # Given a registry that fails every pull and a nonsense attempt count
+    env, log = _fake_docker(tmp_path, published=True, pull_rc=1)
+    env["CI_IMAGE_PULL_ATTEMPTS"] = "not-a-number"
+
+    # When ci_images.py pull test runs
+    r = _ci_images(env, "pull", "test")
+
+    # Then the warning names the value, the default 3 attempts are used, and the verdict is red
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "CI_IMAGE_PULL_ATTEMPTS='not-a-number' is not an integer" in r.stdout, r.stdout
+    assert len([c for c in _calls(log) if c.startswith("pull ")]) == 3, _calls(log)
+
+
+def test_the_attempt_knob_bounds_the_retries(tmp_path):
+    """CI_IMAGE_PULL_ATTEMPTS=1 pulls once — the knob a caller uses to keep a job short."""
+
+    # Given a registry that fails every pull and a single attempt
+    env, log = _fake_docker(tmp_path, published=True, pull_rc=1)
+    env["CI_IMAGE_PULL_ATTEMPTS"] = "1"
+
+    # When ci_images.py pull test runs
+    r = _ci_images(env, "pull", "test")
+
+    # Then exactly one pull happened and the verdict is still the transport one
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert len([c for c in _calls(log) if c.startswith("pull ")]) == 1, _calls(log)
+    assert "UNREACHABLE" in r.stderr
+
+
+def test_ensure_pulls_after_a_blip_instead_of_building(tmp_path):
+    """A dev host does not rebuild an image because of one failed pull: the retry answers
+    and the local build never happens (issue #5017)."""
+
+    # Given a registry that fails the first pull and answers the second
+    env, log = _fake_docker(tmp_path, published=True, pull_rc=1, pull_flaky=1)
+
+    # When ci_images.py ensure test runs
+    r = _ci_images(env, "ensure", "test")
+
+    # Then the image is pulled, tagged, and nothing is built
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "pulled, not built" in r.stdout
+    assert not [c for c in _calls(log) if c.startswith("build ")], _calls(log)
+
+
+def test_ensure_names_a_blip_before_falling_back_to_a_build(tmp_path):
+    """When the host cannot reach a published tag at all, `ensure` says the registry is
+    unreachable — not that the tag is missing — before building locally (issue #5017)."""
+
+    # Given a registry with the manifest but a pull that never succeeds
+    env, log = _fake_docker(tmp_path, published=True, pull_rc=1)
+
+    # When ci_images.py ensure test runs
+    r = _ci_images(env, "ensure", "test")
+
+    # Then it builds locally with the unreachable reason, never the not-published reason
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "UNREACHABLE" in r.stdout and "is not published" not in r.stdout
+    assert [c for c in _calls(log) if c.startswith("build ")], _calls(log)
 
 
 def test_local_image_is_pulled_when_published(tmp_path):
