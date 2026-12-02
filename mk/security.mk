@@ -49,6 +49,9 @@ secret-scan-history: ## Fail when a credential VALUE is anywhere in the landing 
 secret-scan-self-test: ## CI: prove the scanner is not a false green — a planted fake credential MUST be caught, and the same tree is clean once it is removed
 	python3 scripts/secret_scan_self_test.py
 
+stale-ref-scan: ## Sweep origin for bot scratch refs (pr/N, prh/N, prhead/N, ghpr/N, live/prN, prN) whose tips are no longer reachable from origin/main and which no open PR heads (issue #4993); prints by default, GC=1 deletes the offenders (needs gh + network, run in a real clone)
+	python3 scripts/stale_ref_scan.py $(if $(GC),gc,scan)
+
 sbom: engine-pins ## Generate the CycloneDX SBOM with the pinned Syft image into security-reports/sbom.cdx.json (issue #715); the engine install-string pins are inventoried into security-reports/engine-pins/ first so the SBOM covers the engine runtime deps (issue #1282)
 	python3 scripts/security_scan.py sbom
 
