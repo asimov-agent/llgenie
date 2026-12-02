@@ -36,6 +36,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 import engine_skills as es  # noqa: E402
+from proc import run_ok  # noqa: E402  the subprocess policy seam (issue #797)
 
 DEFAULT_TOOL_KEEP = 5
 
@@ -43,7 +44,7 @@ DEFAULT_TOOL_KEEP = 5
 def gh_json(path: str) -> object | None:
     """GET a packages-API path through gh; None when the read fails."""
     try:
-        r = subprocess.run(["gh", "api", path], capture_output=True, text=True, timeout=60)
+        r = run_ok(["gh", "api", path], timeout=60)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if r.returncode != 0:
@@ -57,8 +58,7 @@ def gh_json(path: str) -> object | None:
 def gh_delete(path: str) -> bool:
     """DELETE a package version; True when the registry accepted it (204)."""
     try:
-        r = subprocess.run(["gh", "api", "-X", "DELETE", path], capture_output=True,
-                           text=True, timeout=60)
+        r = run_ok(["gh", "api", "-X", "DELETE", path], timeout=60)
     except (OSError, subprocess.TimeoutExpired):
         return False
     return r.returncode == 0
