@@ -39,14 +39,14 @@ def _head() -> str:
                           capture_output=True, text=True).stdout.strip()
 
 
-def _fake_digest(resolve_map: dict[str, str]) -> tuple[object, list[str]]:
-    """Digest probe answering from `resolve_map` ('' = 404); logs every lookup."""
+def _fake_digest(resolve_map: dict[str, str], reason: str = "404 Not Found") -> tuple[object, list[str]]:
+    """Digest probe answering from `resolve_map` ('' = failure with `reason`); logs every lookup."""
     calls: list[str] = []
 
     def fake(ref: str):
         calls.append(ref)
         d = resolve_map.get(ref, "")
-        return (d, "") if d else ("", "404 Not Found")
+        return (d, "") if d else ("", reason)
 
     return fake, calls
 
@@ -1126,3 +1126,159 @@ def test_the_committed_sweep_never_defers_even_in_a_pr_lane(monkeypatch, capsys)
     assert "PINS-PENDING" not in out
     assert "NOT PUBLISHED" in out
     assert calls, "the committed sweep still probes every pinned cell"
+
+
+# ---------------------------------------------------------------------------
+# Issue #5014: a registry that never answered is not a publish gap.
+# Measured on main run 46931005969 (job 143639300768), 2026-12-02T17:09Z:
+#   [pins] NOT PUBLISHED ghcr.io/asimov-agent/llgenie/ollama:8ae8acb8-ed2893f5-vulkan (Remote end closed connection without response)
+#   [pins] NOT PUBLISHED ghcr.io/asimov-agent/llgenie/sglang:7df5dd09-7da30d41-cuda (Remote end closed connection without response)
+# fleet_rc=2 — both tags resolve a manifest on a repeat probe, so the fleet lane redded on a
+# transport reset and dispatched engine-build sweeps for cells that were already published.
+# Hermetic: every probe here is stubbed; nothing touches the network.
+# ---------------------------------------------------------------------------
+
+def test_a_404_is_definitive_and_a_reset_is_not():
+    """AC1: the probe's failure reason names which of the two cases happened."""
+    import urllib.error as ue
+    from email.message import Message
+
+    def http_error(code: int, msg: str):
+        return ue.HTTPError("https://ghcr.io/x", code, msg, Message(), None)
+
+    four_o_four = http_error(404, "Not Found")
+    gateway = http_error(502, "Bad Gateway")
+    reset = OSError("Remote end closed connection without response")
+
+    assert "manifest unknown" in ei._classify_lookup_error(four_o_four)
+    assert not ei.registry_unreachable(ei._classify_lookup_error(four_o_four))
+    assert ei.registry_unreachable(ei._classify_lookup_error(reset))
+    assert ei.registry_unreachable(ei._classify_lookup_error(gateway))
+    assert "manifest unknown" not in ei._classify_lookup_error(reset), \
+        "a dropped connection must never be spelled as a missing manifest"
+
+
+def test_an_unreachable_probe_retries_three_times_and_a_404_once(monkeypatch):
+    """AC2: the retry belongs to the unreachable case only."""
+    monkeypatch.setenv("ENGINE_PROBE_ATTEMPTS", "3")
+    monkeypatch.setenv("ENGINE_PROBE_BACKOFF", "0")
+    ref = "ghcr.io/asimov-agent/llgenie/ollama:8ae8acb8-ed2893f5-vulkan"
+
+    seen = {"n": 0}
+
+    def flaky(r):
+        seen["n"] += 1
+        if seen["n"] < 3:
+            return "", "registry unreachable: Remote end closed connection without response"
+        return "sha256:689adcc5c2a9", ""
+
+    digest, reason = ei.probe_digest(ref, digest=flaky, sleep=lambda s: None)
+    assert digest == "sha256:689adcc5c2a9" and reason == ""
+    assert seen["n"] == 3, "the reset is retried up to the bounded attempt count"
+
+    absent = {"n": 0}
+
+    def definitive(r):
+        absent["n"] += 1
+        return "", "manifest unknown (registry answered 404)"
+
+    digest, reason = ei.probe_digest(ref, digest=definitive, sleep=lambda s: None)
+    assert digest == "" and "manifest unknown" in reason
+    assert absent["n"] == 1, "a registry that answered 404 is never retried"
+
+
+def test_a_momentary_reset_is_not_inconclusive(tmp_path, monkeypatch, capsys):
+    """AC3: the fleet sweep retries a reset and reports the cell PUBLISHED, green."""
+    monkeypatch.setenv("ENGINE_PROBE_ATTEMPTS", "3")
+    monkeypatch.setenv("ENGINE_PROBE_BACKOFF", "0")
+    engine, variant = "mlx", "cpu"
+    pin_ref, alias_ref, latest_ref = _cell_refs(engine, variant)
+    seen: dict[str, int] = {}
+
+    def http_stub(ref):
+        seen[ref] = seen.get(ref, 0) + 1
+        if ref == pin_ref and seen[ref] == 1:
+            return "", "registry unreachable: Remote end closed connection without response"
+        return "sha256:pin", ""
+
+    monkeypatch.setattr(cpp.ei, "_digest_http", http_stub)
+    rc = cpp.check_committed(digest=None, registry=REGISTRY, root=tmp_path,
+                             cells=[(engine, variant)], alias_check=True)
+    out = capsys.readouterr().out
+    assert rc == 0, "a cell whose tag resolves on the retry is published, not a gap"
+    assert f"PUBLISHED {pin_ref}" in out
+    assert "UNREACHABLE" not in out and "NOT PUBLISHED" not in out
+    assert seen[pin_ref] == 2, "the retry is the resolution, not an extra probe"
+
+
+def test_a_persistent_outage_reds_as_inconclusive_with_no_contract_line(tmp_path, monkeypatch, capsys):
+    """AC3 negative: an outage names the ref as UNREACHABLE and emits no [select]/[aliasmove]."""
+    monkeypatch.setenv("ENGINE_PROBE_ATTEMPTS", "3")
+    monkeypatch.setenv("ENGINE_PROBE_BACKOFF", "0")
+    engine, variant = "mlx", "cpu"
+    pin_ref, alias_ref, latest_ref = _cell_refs(engine, variant)
+    attempts: dict[str, int] = {}
+
+    def http_stub(ref):
+        attempts[ref] = attempts.get(ref, 0) + 1
+        return "", "registry unreachable: Remote end closed connection without response"
+
+    monkeypatch.setattr(cpp.ei, "_digest_http", http_stub)
+    rc = cpp.check_committed(digest=None, registry=REGISTRY, root=tmp_path,
+                             cells=[(engine, variant)], alias_check=True)
+    captured = capsys.readouterr()
+    assert rc == 1, "a gate that cannot verify is not green"
+    assert f"UNREACHABLE {pin_ref}" in captured.out
+    assert "NOT PUBLISHED" not in captured.out, "an unanswered probe is never a publish gap"
+    assert "[select]" not in captured.out, "no build is dispatched for a cell nobody observed"
+    assert "[aliasmove]" not in captured.out, "no manifest move is asserted for an unprobed alias"
+    assert "INCONCLUSIVE" in captured.err
+    assert attempts[pin_ref] == 3, "the verdict comes only after the bounded retries"
+
+
+def test_an_unreachable_alias_lags_no_line(tmp_path, monkeypatch, capsys):
+    """The alias leg alone: a pin that published whose `:cpu` alias never answered."""
+    monkeypatch.setenv("ENGINE_PROBE_ATTEMPTS", "1")
+    monkeypatch.setenv("ENGINE_PROBE_BACKOFF", "0")
+    engine, variant = "mlx", "cpu"
+    pin_ref, alias_ref, latest_ref = _cell_refs(engine, variant)
+    seen: dict[str, int] = {}
+
+    def http_stub(ref):
+        seen[ref] = seen.get(ref, 0) + 1
+        if ref in (alias_ref, latest_ref):
+            return "", "registry unreachable: timed out"
+        return "sha256:pin", ""
+
+    monkeypatch.setattr(cpp.ei, "_digest_http", http_stub)
+    rc = cpp.check_committed(digest=None, registry=REGISTRY, root=tmp_path,
+                             cells=[(engine, variant)], alias_check=True)
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "ALIAS-UNREACHABLE " in out and "LATEST-UNREACHABLE " in out
+    assert "ALIAS LAG" not in out, "an alias nobody probed is not a lag"
+    assert "[aliasmove]" not in out
+
+
+def test_a_real_gap_still_reds_alongside_an_outage(tmp_path, monkeypatch, capsys):
+    """AC3 mixed: the 404 cell keeps its NOT PUBLISHED + [select] line; the outage gets neither."""
+    monkeypatch.setenv("ENGINE_PROBE_ATTEMPTS", "1")
+    monkeypatch.setenv("ENGINE_PROBE_BACKOFF", "0")
+    gap, _gap_alias, _gap_latest = _cell_refs("tensorfold", "cuda")
+    outage, _out_alias, _out_latest = _cell_refs("ollama", "vulkan")
+    suffix = cpp.exact_tags("tensorfold", "cuda").split(":")[-1]
+
+    def http_stub(ref):
+        if ref == gap:
+            return "", "manifest unknown (registry answered 404)"
+        return "", "registry unreachable: Remote end closed connection without response"
+
+    monkeypatch.setattr(cpp.ei, "_digest_http", http_stub)
+    rc = cpp.check_committed(digest=None, registry=REGISTRY, root=tmp_path,
+                            cells=[("tensorfold", "cuda"), ("ollama", "vulkan")])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert f"NOT PUBLISHED {gap}" in out
+    assert f"[select] tensorfold cuda {suffix}" in out
+    assert f"UNREACHABLE {outage}" in out
+    assert out.count("[select]") == 1, "the outage must not ride the dispatch wave"

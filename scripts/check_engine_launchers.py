@@ -119,12 +119,37 @@ def required_for(arch: str) -> set[str]:
     return {r["engine"] for r in rows if r["engine"] in core_ids}
 
 
+def _runtime_manifest(ref: str) -> tuple:
+    """(digest, reason) from the container runtime's manifest inspect, never a pull."""
+    r = subprocess.run([ei.RUNTIME, "manifest", "inspect", ref], capture_output=True, text=True)  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
+    if r.returncode == 0:
+        # The runtime reached the registry and found the manifest. Its body is the digest
+        # when it prints one; a bare success still means the tag resolves (issue #5014).
+        return (getattr(r, "stdout", "") or "").strip() or "manifest present", ""
+    err = (getattr(r, "stderr", "") or "").strip()
+    if "not found" in err.lower() or "manifest unknown" in err.lower():
+        return "", f"{ei.MANIFEST_UNKNOWN} ({err[:120]})"
+    # Issue #5014: a runtime that errored without saying the manifest is absent did not
+    # answer — that is a reachability failure, not evidence of a missing tag.
+    return "", f"{ei.UNREACHABLE}: {err or f'manifest inspect exited {r.returncode}'}"[:200]
+
+
+def manifest_probe(tag: str) -> tuple:
+    """(digest, reason) for a launcher tag's registry manifest. Never pulls, never builds.
+
+    The reason is classified (issue #5014): only `manifest unknown` is a publish gap; a
+    runtime that errored without naming an absent manifest is `registry unreachable` and
+    is retried before any verdict. `manifest_resolves` kept the bool for callers that only
+    care about "did it resolve".
+    """
+    if not ei.REGISTRY:
+        return "", f"{ei.UNREACHABLE}: LLGENIE_REGISTRY is not set"
+    return ei.probe_digest(f"{ei.REGISTRY}/{tag}", digest=_runtime_manifest)
+
+
 def manifest_resolves(tag: str) -> bool:
     """Does a registry manifest resolve for this tag? Never pulls, never builds."""
-    if not ei.REGISTRY:
-        return False
-    return subprocess.run([ei.RUNTIME, "manifest", "inspect", f"{ei.REGISTRY}/{tag}"],  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
-                          capture_output=True).returncode == 0
+    return bool(manifest_probe(tag)[0])
 
 
 def _host_opted_in(bindir: Path, arch: str) -> bool:
@@ -149,6 +174,7 @@ def check(bindir: Path, arch: str, check_registry: bool = False, name_drift: boo
     required = required_for(arch)
     opted_in = _host_opted_in(bindir, arch)
     stale, unpublished, required_missing = [], [], []
+    inconclusive = []
     ok = missing = 0
     for row in rows:
         engine, want = row["engine"], row["tag"]
@@ -184,7 +210,16 @@ def check(bindir: Path, arch: str, check_registry: bool = False, name_drift: boo
         print(f"[launchers] OK {engine} -> {want}")
     if check_registry:
         for row in rows:
-            if not manifest_resolves(row["tag"]):
+            digest, reason = manifest_probe(row["tag"])
+            if digest:
+                continue
+            if ei.registry_unreachable(reason):
+                # Issue #5014: the registry never answered. No publish gap is asserted and no
+                # tracking issue is filed for a ref nobody successfully probed.
+                inconclusive.append((row["engine"], row["tag"]))
+                print(f"[launchers] UNREACHABLE {row['engine']}: {row['tag']} - the registry "
+                      f"never answered ({reason})")
+            else:
                 unpublished.append((row["engine"], row["tag"]))
                 print(f"[launchers] NOT PUBLISHED {row['engine']}: {row['tag']} resolves no manifest "
                       f"({ei.REGISTRY or 'no registry'})")
@@ -193,11 +228,17 @@ def check(bindir: Path, arch: str, check_registry: bool = False, name_drift: boo
         summary += f" ({len(required_missing)} REQUIRED)"
     if check_registry:
         summary += f", {len(unpublished)} not published"
+        if inconclusive:
+            summary += f", {len(inconclusive)} inconclusive (registry unreachable)"
     print(summary + (f" (arch {arch})" if rows else ""))
     if name_drift:
         print(f"[serving-drift] {len(stale)} stale, {len(unpublished)} not published, "
               f"{len(required_missing)} REQUIRED missing (arch {arch})")
-    if stale or unpublished or required_missing:
+    if inconclusive:
+        print(f"[launchers] {len(inconclusive)} tag(s) the registry could not be reached for: "
+              f"{', '.join(f'{e}:{t}' for e, t in inconclusive)} - the gate cannot certify them, "
+              f"so it reports red without claiming a publish gap (issue #5014)", file=sys.stderr)
+    if stale or unpublished or required_missing or inconclusive:
         for engine, have, want in stale:
             hp, hh, hv = tag_parts(have)
             wp, wh, wv = tag_parts(want)

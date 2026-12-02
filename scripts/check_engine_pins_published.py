@@ -238,6 +238,7 @@ def _probe(cells: list[tuple[str, str]], probe: Callable[[str], tuple[str, str]]
                     unresolved[ref] = err
     missing: list[str] = []
     deferred: list[str] = []
+    inconclusive: list[str] = []
     for ref, (engine, variant) in tags.items():
         if ref in resolved:
             print(f"[pins] PUBLISHED {ref}")
@@ -247,6 +248,12 @@ def _probe(cells: list[tuple[str, str]], probe: Callable[[str], tuple[str, str]]
             # manifest is a race, so it is reported PINS-PENDING and NOT selected for a dispatch.
             deferred.append(ref)
             print(f"[pins] PINS-PENDING {ref} ({unresolved[ref]})")
+        elif ei.registry_unreachable(unresolved[ref]):
+            # Issue #5014: the registry never answered for this ref (dropped connection, failed
+            # token fetch, 5xx). That is not evidence of a publish gap, so no [select] line is
+            # emitted and no tracking issue is filed — the gate is inconclusive, not green.
+            inconclusive.append(ref)
+            print(f"[pins] UNREACHABLE {ref} ({unresolved[ref]})")
         else:
             missing.append(ref)
             print(f"[pins] NOT PUBLISHED {ref} ({unresolved[ref]})")
@@ -278,6 +285,11 @@ def _probe(cells: list[tuple[str, str]], probe: Callable[[str], tuple[str, str]]
             ad, aerr = probe(alias_ref)
             if ad and ad == resolved[ref][2]:
                 print(f"[pins] ALIAS OK {alias_ref}")
+            elif not ad and ei.registry_unreachable(aerr):
+                # Issue #5014: an alias the registry would not answer for is not a lag — no
+                # registry-side manifest move is asserted for a ref nobody probed successfully.
+                inconclusive.append(alias_ref)
+                print(f"[pins] ALIAS-UNREACHABLE {alias_ref} ({aerr})")
             else:
                 if not ad:
                     reason = "alias resolves no manifest"
@@ -311,6 +323,10 @@ def _probe(cells: list[tuple[str, str]], probe: Callable[[str], tuple[str, str]]
             ld, lerr = probe(latest_ref)
             if ld and ld == resolved[ref][2]:
                 print(f"[pins] LATEST OK {latest_ref}")
+            elif not ld and ei.registry_unreachable(lerr):
+                # Issue #5014: same rule as the variant alias.
+                inconclusive.append(latest_ref)
+                print(f"[pins] LATEST-UNREACHABLE {latest_ref} ({lerr})")
             else:
                 if not ld:
                     reason = "latest resolves no manifest"
@@ -334,6 +350,13 @@ def _probe(cells: list[tuple[str, str]], probe: Callable[[str], tuple[str, str]]
               f"(of {len(tags)} checked): move each lagging cell's alias with the "
               f"emitted [aliasmove] line (registry-side manifest move, no build — "
               f"issues #2987/#2988/#2996), then re-run this check", file=sys.stderr)
+        return 1
+    if inconclusive:
+        # Issue #5014: an inconclusive gate is not a publish gap and must not be dressed as one.
+        print(f"[pins] INCONCLUSIVE {len(inconclusive)} {what} ref(s) the registry could not "
+              f"answer for (of {len(tags)} checked): no publish gap is asserted, no tracking "
+              f"issue is filed and no build is dispatched for them — re-run the check once the "
+              f"registry is reachable", file=sys.stderr)
         return 1
     if deferred:
         # Issue #3051: DEFERRED is not green-by-accidence — the refs are named, the reason names
@@ -369,7 +392,7 @@ def check(base: str, root: Path | None = None,
     `check_committed` (the `--all` sweep) never defers.
     """
     registry = registry if registry is not None else ei.REGISTRY
-    probe = digest if digest is not None else ei._digest_http
+    probe = digest if digest is not None else ei.probe_digest
     ids = repinned_engine_ids(base, root)
     if not ids:
         print("[pins] no engine this change repins; nothing to check")
@@ -410,7 +433,7 @@ def check_committed(digest: Callable[[str], tuple[str, str]] | None = None,
     #2988, `engine_image.engine_latest_variant` ownership): no second knob exists.
     """
     registry = registry if registry is not None else ei.REGISTRY
-    probe = digest if digest is not None else ei._digest_http
+    probe = digest if digest is not None else ei.probe_digest
     scope = cells if cells is not None else committed_cells(root)
     if patience_seconds is None:
         raw = os.environ.get("ENGINE_PINS_PATIENCE_SECONDS", "0")
