@@ -212,6 +212,7 @@
       "run_failure_reactor",
       "scrub_log",
       "stale_branch_cleanup",
+      "stale_ref_scan",
       "stalled_job_watchdog",
       "sweep_concurrency",
       "verify_closure",
@@ -229,6 +230,11 @@
       "from": "registry_tag_prune",
       "to": "proc",
       "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); the GHCR version-prune lane reads and deletes package versions through `gh api` only via it (issue #4986)."
+    },
+    {
+      "from": "stale_ref_scan",
+      "to": "proc",
+      "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); the stale-ref sweep shells `git ls-remote`/`gh pr list`/`git push --delete` only through it (issue #4993)."
     },
     {
       "from": "acceptance_writeback",

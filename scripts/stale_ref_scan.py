@@ -22,8 +22,12 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "scripts"))
+from proc import run_ok  # noqa: E402  the subprocess policy seam (issue #797)
 
 PR_IN_NAME = re.compile(r"(?:^|[/_-])(\d{2,4})(?:$|[/_-])")
 
@@ -54,8 +58,8 @@ def find_stale_refs(refs, main_sha, open_heads, is_ancestor):
     return offenders
 
 
-def ls_remote_refs(run=subprocess.run) -> list[tuple[str, str]]:
-    out = run(["git", "ls-remote", "origin", "refs/heads/*"], capture_output=True, text=True)
+def ls_remote_refs(run=run_ok) -> list[tuple[str, str]]:
+    out = run(["git", "ls-remote", "origin", "refs/heads/*"])
     if out.returncode != 0:
         raise RuntimeError(f"git ls-remote origin failed (rc {out.returncode}): {out.stderr.strip()}")
     refs = []
@@ -66,13 +70,10 @@ def ls_remote_refs(run=subprocess.run) -> list[tuple[str, str]]:
     return refs
 
 
-def open_pr_head_names(repo: str, run=subprocess.run) -> set[str] | None:
+def open_pr_head_names(repo: str, run=run_ok) -> set[str] | None:
     """Branch names of every open pull request; None when gh cannot answer."""
-    out = run(
-        ["gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", "300",
-         "--json", "headRefName"],
-        capture_output=True, text=True,
-    )
+    out = run(["gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", "300",
+               "--json", "headRefName"])
     if out.returncode != 0:
         return None
     try:
@@ -94,7 +95,7 @@ def main(argv=None) -> int:
         print(f"[stale-refs] ERROR: {exc}", file=sys.stderr)
         return 2
 
-    tip = subprocess.run(["git", "rev-parse", args.main_ref], capture_output=True, text=True)
+    tip = run_ok(["git", "rev-parse", args.main_ref])
     if tip.returncode != 0:
         print(f"[stale-refs] ERROR: cannot resolve {args.main_ref}: {tip.stderr.strip()}", file=sys.stderr)
         return 2
@@ -102,8 +103,7 @@ def main(argv=None) -> int:
 
     def is_ancestor(sha: str) -> bool:
         # An object git has no record of is by definition not on main's chain.
-        return subprocess.run(["git", "merge-base", "--is-ancestor", sha, main_sha],
-                              capture_output=True, text=True).returncode == 0
+        return run_ok(["git", "merge-base", "--is-ancestor", sha, main_sha]).returncode == 0
 
     open_heads = open_pr_head_names(args.repo)
     if open_heads is None:
@@ -128,8 +128,7 @@ def main(argv=None) -> int:
         return 1
     failed = 0
     for o in offenders:
-        r = subprocess.run(["git", "push", "origin", "--delete", o["ref"]],
-                           capture_output=True, text=True)
+        r = run_ok(["git", "push", "origin", "--delete", o["ref"]])
         if r.returncode == 0:
             print(f"[stale-refs] deleted {o['ref']}")
         else:
