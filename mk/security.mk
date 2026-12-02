@@ -99,8 +99,8 @@ scanner-freshness: ## CI: compare the pinned scanner versions (each tool's own d
 security-issues-plan: ## Print the tagged issues the current reports would create/update/clear and mutate nothing (issue #716)
 	python3 scripts/security_issues.py plan
 
-security-issues: ## File or update the tagged vulnerability issues for the current reports (SLUG=owner/name, RUN_URL=<run link>, issue #716)
-	python3 scripts/security_issues.py apply --repo "$(if $(SLUG),$(SLUG),asimov-agent/llgenie)" --run-url "$(RUN_URL)"
+security-issues: ## File or update the tagged vulnerability issues for the current reports, paging the whole board and collapsing duplicate filings (SLUG=owner/name, RUN_URL=<run link>, SHA=<head sha>, issue #716, #5003)
+	python3 scripts/security_issues.py apply --repo "$(if $(SLUG),$(SLUG),asimov-agent/llgenie)" --run-url "$(RUN_URL)" --sha "$(SHA)"
 
 security-issues-reconcile: ## Reconcile closed scan-evidence issues a merged PR's `closes #N` closed: reopen a still-reported one, post the run id + sha clearing comment on a genuinely-gone one (SLUG=owner/name, RUN_URL=<run link>, SHA=<head sha>, DRY=1 previews; issue #1693). Also reopen issues auto-closed by a PR that DENIED closing them, with PR/sha/close-time provenance (issue #3315)
 	python3 scripts/security_issues.py reconcile --repo "$(if $(SLUG),$(SLUG),asimov-agent/llgenie)" --run-url "$(RUN_URL)" --sha "$(SHA)" $(if $(DRY),--dry,)

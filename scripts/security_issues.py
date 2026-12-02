@@ -465,18 +465,71 @@ def set_labels(repo: str, number: int, labels: list[str]) -> None:
     print(f"[security-issues] labelled #{number}: {', '.join(labels)}")
 
 
+#: The tracker is walked PAGE by PAGE. One newest-first page is blind: with 1,049 open findings
+#: the clear loop never sees the older ones (so a finding a scan no longer reports stays open),
+#: and every finding beyond row 200 looks new and is re-filed (issue #5003). Pagination mirrors
+#: `scripts/bot_claims.py::paginate_open_issues`.
+BOARD_PAGE = 100
+
+
+def _board_rows(repo: str, state: str, label: str = "security") -> list[dict]:
+    """Every issue carrying `label` in `state`, read page by page (issue #5003).
+
+    A run that stops at the newest page cannot tell a new advisory from one it filed last week,
+    so the loop keeps paging until a page comes back short of `BOARD_PAGE`.
+    """
+    rows: list[dict] = []
+    page = 1
+    while True:
+        res = _gh(["issue", "list", "--label", label, "--state", state,
+                   "--limit", str(BOARD_PAGE), "--page", str(page),
+                   "--json", "number,body,labels,title"], repo)
+        if res.returncode != 0:
+            raise SystemExit(f"[security-issues] cannot list {state} issues (page {page}): "
+                             f"{res.stderr.strip()}")
+        try:
+            batch = json.loads(res.stdout or "[]")
+        except json.JSONDecodeError as exc:
+            raise SystemExit(f"[security-issues] page {page} of the {state} board is not JSON: {exc}")
+        if not isinstance(batch, list):
+            raise SystemExit(f"[security-issues] page {page} of the {state} board is not a list")
+        rows.extend(batch)
+        if len(batch) < BOARD_PAGE:
+            return rows
+        page += 1
+
+
+def _marker_key(body: str) -> str | None:
+    m = MARKER_RE.search(body or "")
+    return None if not m else f"{m.group(1)}:{m.group(2)}:{m.group(3)}"
+
+
+def board_index(repo: str, label: str = "security") -> tuple[dict[str, dict], dict[str, list[int]]]:
+    """`({marker key: canonical issue}, {marker key: [extra issue numbers]})` for the open board.
+
+    The canonical issue is the LOWEST number carrying the key: a key filed twice is one finding,
+    and the extra rows are what the un-paginated read re-created (issue #5003).
+    """
+    index: dict[str, dict] = {}
+    extras: dict[str, list[int]] = {}
+    for issue in _board_rows(repo, "open", label):
+        key = _marker_key(issue.get("body") or "")
+        if key is None:
+            continue
+        number = int(issue.get("number") or 0)
+        if key not in index:
+            index[key] = issue
+        elif number < int(index[key].get("number") or 0):
+            extras.setdefault(key, []).append(int(index[key].get("number") or 0))
+            index[key] = issue
+        else:
+            extras.setdefault(key, []).append(number)
+    return index, {key: sorted(set(n for n in numbers if n)) for key, numbers in extras.items()}
+
+
 def existing_issues(repo: str, label: str = "security") -> dict[str, dict]:
-    """`{marker key: {number, body, labels}}` for every open security issue."""
-    res = _gh(["issue", "list", "--label", label, "--state", "open", "--limit", "200",
-               "--json", "number,body,labels,title"], repo)
-    if res.returncode != 0:
-        raise SystemExit(f"[security-issues] cannot list issues: {res.stderr.strip()}")
-    out: dict[str, dict] = {}
-    for issue in json.loads(res.stdout or "[]"):
-        m = MARKER_RE.search(issue.get("body") or "")
-        if m:
-            out[f"{m.group(1)}:{m.group(2)}:{m.group(3)}"] = issue
-    return out
+    """`{marker key: {number, body, labels}}` for every open security issue, the whole board."""
+    return board_index(repo, label)[0]
 
 
 def _closed_scan_evidence(repo: str) -> list[dict]:
@@ -488,12 +541,8 @@ def _closed_scan_evidence(repo: str) -> list[dict]:
     id/sha evidence comment when it has gone. This reads the live tracker (never a blob or a grep)
     for exactly those issues so the guard can reconcile them (issue #1693).
     """
-    res = _gh(["issue", "list", "--label", "security", "--state", "closed", "--limit", "200",
-               "--json", "number,body,labels,title"], repo)
-    if res.returncode != 0:
-        raise SystemExit(f"[security-issues] cannot list closed issues: {res.stderr.strip()}")
     out: list[dict] = []
-    for issue in json.loads(res.stdout or "[]"):
+    for issue in _board_rows(repo, "closed"):
         body = issue.get("body") or ""
         if MARKER_RE.search(body) and SCAN_EVIDENCE_ACCEPTANCE in body:
             out.append(issue)
@@ -590,8 +639,8 @@ def plan(findings: list[Finding], existing: dict[str, dict]) -> dict[str, list]:
     }
 
 
-def apply(findings: list[Finding], repo: str, run_url: str = "") -> int:
-    existing = existing_issues(repo)
+def apply(findings: list[Finding], repo: str, run_url: str = "", sha: str = "") -> int:
+    existing, duplicates = board_index(repo)
     actions = plan(findings, existing)
     for label, (colour, description) in LABELS.items():
         _gh(["label", "create", label, "--color", colour, "--description", description,
@@ -622,13 +671,27 @@ def apply(findings: list[Finding], repo: str, run_url: str = "") -> int:
         print(f"[security-issues] updated: {finding.key} -> #{issue['number']}")
     for key in actions["clear"]:
         issue = existing[key]
+        # The close names the scan that cleared it — run URL and measured sha — so a closed
+        # finding is auditable back to the report that no longer reports it (issue #5003).
         res = _gh(["issue", "close", str(issue["number"]), "--comment",
-                   f"No longer reported by the latest scan ({run_url or 'local run'})."], repo)
+                   f"{CLEAR_COMMENT} ({run_url or 'local run'}) at {sha or 'this head'}."], repo)
         if res.returncode != 0:
             # A remediation PR may still reference it (#717); report, never crash the run.
             print(f"[security-issues] WARN: could not close #{issue['number']}: {res.stderr.strip()}")
+    # One marker key is one finding: the extra issues are the duplicates a single-page read
+    # re-created, and they close with a pointer to the canonical one (issue #5003).
+    for key, numbers in duplicates.items():
+        canonical = existing[key]["number"]
+        for number in numbers:
+            res = _gh(["issue", "close", str(number), "--comment",
+                       f"Duplicate filing of the same finding ({key}). The canonical issue is "
+                       f"#{canonical}; {CLEAR_COMMENT} it on the next run "
+                       f"({run_url or 'local run'})."], repo)
+            if res.returncode != 0:
+                print(f"[security-issues] WARN: could not collapse duplicate #{number}: "
+                      f"{res.stderr.strip()}")
     print(f"[security-issues] created={len(actions['create'])} updated={len(actions['update'])} "
-          f"cleared={len(actions['clear'])}")
+          f"cleared={len(actions['clear'])} duplicates-closed={len(duplicates)}")
     return 0
 
 
@@ -703,11 +766,7 @@ def rollup(findings: list[Finding], repo: str, run_url: str = "", sha: str = "",
         print(f"[security-issues] DRY: rollup of {len(findings)} no-fix advisory/advisories; "
               "nothing written")
         return 0
-    res = _gh(["issue", "list", "--label", NOFIX_LABEL, "--state", "open", "--limit", "100",
-               "--json", "number,body"], repo)
-    if res.returncode != 0:
-        raise SystemExit(f"[security-issues] cannot list rollup issues: {res.stderr.strip()}")
-    found = [i for i in json.loads(res.stdout or "[]")
+    found = [i for i in _board_rows(repo, "open", NOFIX_LABEL)
              if "security-nofix-rollup:" in (i.get("body") or "")]
     for label, (colour, description) in LABELS.items():
         _gh(["label", "create", label, "--color", colour, "--description", description,
@@ -843,6 +902,12 @@ def check() -> int:
         m = MARKER_RE.search(text)
         if not m or (m.group(1), m.group(2), m.group(3)) != (source, advisory, package):
             problems.append(f"the marker does not round-trip for {source}:{advisory}:{package}")
+    # Issue #5003: the board is only reconciled if the read walks every page. A single
+    # newest-first page silently re-files findings past row 200 and can never clear them.
+    src = Path(__file__).read_text()
+    if "--page" not in src or "BOARD_PAGE" not in src:
+        problems.append("the tracker board is read as one newest-first page again — findings past "
+                        "that page are re-filed and cleared findings never close (issue #5003)")
     if problems:
         print(f"[security-issues] {len(problems)} problem(s):")
         for item in problems:
@@ -885,7 +950,7 @@ def main(argv: list[str]) -> int:
         raise SystemExit("[security-issues] set --repo (or $GITHUB_REPOSITORY) to file issues")
     if args.command == "reconcile":
         return reconcile(findings, args.repo, args.run_url, args.sha, dry=args.dry)
-    return apply(findings, args.repo, args.run_url)
+    return apply(findings, args.repo, args.run_url, args.sha)
 
 
 if __name__ == "__main__":

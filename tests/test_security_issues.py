@@ -75,10 +75,21 @@ def _gh_stub(tmp_path: Path, monkeypatch) -> Path:
         "    open(ST, 'w').write(json.dumps(s))\n"
         "def writes_stick():\n"
         "    return os.environ.get('GH_STUB_LABEL_WRITE', 'stick') == 'stick'\n"
+        "def board_page(state):\n"
+        "    \"\"\"The page the tracker would hand back for the `--page` the call asked for (#5003).\"\"\"\n"
+        "    pages = os.environ.get('GH_STUB_PAGES')\n"
+        "    if not pages:\n"
+        "        return None\n"
+        "    pg = 1\n"
+        "    for i, a in enumerate(sys.argv):\n"
+        "        if a == '--page' and i + 1 < len(sys.argv):\n"
+        "            pg = int(sys.argv[i + 1])\n"
+        "    return json.loads(pages).get(f'{state}:{pg}', [])\n"
         "if sys.argv[1:2] == ['api'] and any('comments' in a for a in sys.argv):\n"
         "    print(os.environ.get('GH_STUB_COMMENTS', '[]'))\n"
         "elif '--state' in sys.argv and 'closed' in sys.argv and 'issue' in sys.argv:\n"
-        "    print(os.environ.get('GH_STUB_CLOSED', '[]'))\n"
+        "    rows = board_page('closed')\n"
+        "    print(json.dumps(rows) if rows is not None else os.environ.get('GH_STUB_CLOSED', '[]'))\n"
         "elif sys.argv[1:2] == ['api'] and any('/labels' in a for a in sys.argv):\n"
         "    cur = carry()\n"
         "    if '-X' in sys.argv and 'POST' in sys.argv and writes_stick():\n"
@@ -95,7 +106,8 @@ def _gh_stub(tmp_path: Path, monkeypatch) -> Path:
         "        save(cur)\n"
         "    print('\\n'.join(cur))\n"
         "elif 'list' in sys.argv[1:3]:\n"
-        "    print(os.environ.get('GH_STUB_LIST', '[]'))\n"
+        "    rows = board_page('open')\n"
+        "    print(json.dumps(rows) if rows is not None else os.environ.get('GH_STUB_LIST', '[]'))\n"
         "elif sys.argv[1:2] == ['issue'] and 'create' in sys.argv:\n"
         "    n, c = 1, ST + '.counter'\n"
         "    if os.path.exists(c):\n"
@@ -675,3 +687,71 @@ def test_a_folded_publish_report_is_filed_with_its_digest_and_run_id(tmp_path):
     body = si.body_for(finding, run_url)
     assert image in body
     assert run_url in body
+
+
+def test_the_board_is_read_page_by_page_not_only_its_newest_rows(tmp_path, monkeypatch):
+    """Issue #5003: a finding whose issue sits beyond the newest page must be UPDATED, not re-filed.
+
+    With 1,049 open security issues and a read capped at the newest 200, every finding past row
+    200 looked new and was created again on every run — the mechanism behind the duplicate filings.
+    """
+
+    # Given a tracker whose FIRST page is full (100 rows) and whose finding lives on the second
+    log = _gh_stub(tmp_path, monkeypatch)
+    findings = si.issue_findings(_reports(tmp_path), POLICY)
+    filler = [{"number": 1000 + i, "body": "", "labels": [], "title": "unrelated"} for i in range(100)]
+    monkeypatch.setenv("GH_STUB_PAGES", json.dumps({
+        "open:1": filler,
+        "open:2": [{"number": 7, "body": findings[0].marker, "labels": [], "title": "t"},
+                   {"number": 8, "body": findings[1].marker, "labels": [], "title": "t"}],
+    }))
+
+    # When  apply runs against it
+    si.apply(findings, "o/r")
+    calls = _calls(log)
+
+    # Then  the second page was actually fetched, and neither finding is created a second time
+    assert any("--page" in c and "2" in c for c in calls), "the read stopped at the first page"
+    assert not [c for c in calls if c[:2] == ["issue", "create"]], calls
+    assert len([c for c in calls if c[:2] == ["issue", "edit"]]) == 2
+
+
+def test_a_key_filed_twice_collapses_onto_its_canonical_issue(tmp_path, monkeypatch):
+    """One marker key is one finding: the extra issues close pointing at the lowest number (#5003)."""
+
+    # Given two open issues carrying the same marker, 120 (canonical) and 900 (the duplicate)
+    log = _gh_stub(tmp_path, monkeypatch)
+    finding = si.Finding("CVE-1", "numpy", "1.0", "1.1", "critical", "trivy",
+                         component="component:python")
+    monkeypatch.setenv("GH_STUB_PAGES", json.dumps({"open:1": [
+        {"number": 120, "body": finding.marker, "labels": [], "title": "t"},
+        {"number": 900, "body": finding.marker, "labels": [], "title": "t"}]}))
+
+    # When  the run reconciles the finding the tracker already holds
+    si.apply([finding], "o/r")
+
+    # Then  the duplicate closes with a comment naming the canonical issue, and #120 stays open
+    closes = [c for c in _calls(log) if c[:2] == ["issue", "close"]]
+    assert any("900" in c and "#120" in " ".join(c) for c in closes), closes
+    assert not any(c[2] == "120" for c in closes), closes
+
+
+def test_a_clear_close_names_the_run_and_the_sha_it_measured(tmp_path, monkeypatch):
+    """A close is only evidence if it says WHICH scan cleared it (#5003)."""
+
+    # Given an open issue whose finding the newest reports no longer contain
+    log = _gh_stub(tmp_path, monkeypatch)
+    stale = si.Finding("CVE-9", "libssl", "3.0", "3.1", "high", "trivy",
+                       component="component:python")
+    monkeypatch.setenv("GH_STUB_LIST", json.dumps(
+        [{"number": 33, "body": stale.marker, "labels": [], "title": "t"}]))
+
+    # When  apply clears it against a run and a head sha
+    si.apply(si.issue_findings(_reports(tmp_path), POLICY), "o/r",
+            "https://github.com/o/r/actions/runs/42", "deadbeefcafe")
+
+    # Then  the closing comment carries both the run and the sha
+    run = [c for c in _calls(log) if c[:2] == ["issue", "close"] and "33" in c]
+    assert run, "the stale finding must close"
+    assert "actions/runs/42" in " ".join(run[0])
+    assert "deadbeefcafe" in " ".join(run[0])
