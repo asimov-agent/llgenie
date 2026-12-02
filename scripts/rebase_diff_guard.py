@@ -13,17 +13,16 @@ printed and the caller must not push. Nothing here writes to git or to GitHub.
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from proc import run_ok  # noqa: E402  the subprocess policy seam (issue #797)
+
 
 def git(repo: Path, *args: str) -> str:
-    proc = subprocess.run(
-        ["git", "-C", str(repo), *args],
-        capture_output=True,
-        text=True,
-    )
+    """Run git in `repo`; a non-zero exit is a failure the caller must see."""
+    proc = run_ok(["git", "-C", str(repo), *args])
     if proc.returncode != 0:
         raise RuntimeError(
             f"git {' '.join(args)} failed ({proc.returncode}): {proc.stderr.strip()}"
@@ -33,10 +32,8 @@ def git(repo: Path, *args: str) -> str:
 
 def resolve(repo: Path, ref: str) -> str:
     """Resolve a ref to a commit, failing closed on a typo or a missing fetch."""
-    proc = subprocess.run(
-        ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
-        capture_output=True,
-        text=True,
+    proc = run_ok(
+        ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"]
     )
     if proc.returncode != 0 or not proc.stdout.strip():
         raise RuntimeError(f"cannot resolve {ref} to a commit in {repo}")
