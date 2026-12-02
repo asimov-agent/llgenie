@@ -1,5 +1,9 @@
 # Trend matrix re-pin: DeepSeek-V4-Flash 77 GB -> live Hub (issue #4998, PR #4999)
 
+The drift is the same one the `ci-hf-live` staleness gate already ticketed as #3544
+(marker `trend-staleness: aa6cc1a25aef`); #4998 was filed by hand from the failing run's
+log. Both are closed by this PR so the marker issue cannot outlive the fix.
+
 ## Verified against the spec
 
 `openspec/changes/trend-matrix-deepseek-v4-flash` — capability
