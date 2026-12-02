@@ -1,0 +1,1 @@
+| 2026-12-02 | the committed trend matrix is re-pinned to the live trending build — `ci-hf-live` reddened on DeepSeek-V4-Flash pinned at 77 GB while the Hub reports 57 GB in the `cuda/48/32` and `rocm/48/32` cells (#4998, PR #4999) | [2026-12-02-trend-matrix-repin-4998.md](agent-wiki/2026-12-02-trend-matrix-repin-4998.md) | #4998 |

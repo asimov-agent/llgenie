@@ -16,6 +16,7 @@ a note that does not exist, or when a row is malformed.
 
 | Date | Change | Record | Issue / PR |
 |---|---|---|---|
+| 2026-12-02 | the committed trend matrix is re-pinned to the live trending build — `ci-hf-live` reddened on DeepSeek-V4-Flash pinned at 77 GB while the Hub reports 57 GB in the `cuda/48/32` and `rocm/48/32` cells (#4998, PR #4999) | [2026-12-02-trend-matrix-repin-4998.md](agent-wiki/2026-12-02-trend-matrix-repin-4998.md) | #4998 |
 | 2026-12-02 | the trend-freshness-gate step in `ci-hf-live` carries `GH_TOKEN: ${{ github.token }}` — without it `gh` exits 4, drift is never ticketed and the battery reddens (#4987, PR #4988) | [2026-12-02-trend-gate-ci-token-4987.md](agent-wiki/2026-12-02-trend-gate-ci-token-4987.md) | #4987 |
 | 2026-12-02 | `secret-scan-history` scans the landing chain (`--log-opts "HEAD --first-parent"`) instead of every open ref, so never-landed side branches can no longer swing main's lint (#4992, PR #4994) | [2026-12-02-secret-history-scan-scope.md](agent-wiki/2026-12-02-secret-history-scan-scope.md) | #4992 |
 | 2026-12-01 | `ci-hf-live`'s trend-staleness step becomes `make trend-freshness-gate`: the drift/unreadable/filing-failure contract moves into Python (`scripts/trend_staleness_issue.py gate`, exit 0 fresh or ticketed, 2 unreadable, 3 filing failed) because GNU Make flattens every recipe failure to exit 2 and the inline `rc == 1` branch could never fire (#3700, #2901) | [2026-12-01-trend-freshness-gate-3700.md](agent-wiki/2026-12-01-trend-freshness-gate-3700.md) | #3700 |
