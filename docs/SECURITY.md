@@ -69,7 +69,9 @@ a new workflow is invisible until someone edits the list — measured on `rebase
 `make check-workflows` holds the invariant (issue #349). It fails when a roster name is no workflow's
 `name:`, when a workflow's completion is routed nowhere, when a roster names the reactor itself (a
 self-trigger loop), or when an entry in `tests/fixtures/workflow-run-exemptions.json` has no `reason`
-or names no workflow (stale). A workflow whose red is *deliberately* a work item is exempted there
+or names no workflow (stale). It also fails when the documented `**N** entries` count below differs
+from the `tests/fixtures/workflow-run-exemptions.json` roster, or when that count sentence is missing
+(#3168). A workflow whose red is *deliberately* a work item is exempted there
 with that reason written down. The roster of record is `tests/fixtures/workflow-run-exemptions.json`:
 its `workflows` map has **36** entries at `e42b613640d1b3f9fe2e9f8f9b271e39cc00453c`, counted as
 `len(json.load(open('tests/fixtures/workflow-run-exemptions.json'))['workflows'])` — one entry per
