@@ -219,7 +219,7 @@ REGISTRY_REVIEW_OUT ?= registry-review.md
 
 
 .PHONY: check-cron-drift acceptance-head-flag acceptance-head-flag-install
-.PHONY: check-cron-drift cron-sweepers-resume
+.PHONY: check-cron-drift cron-sweepers-resume agent-rule-sync
 
 
 .PHONY: verify-lane-contract
