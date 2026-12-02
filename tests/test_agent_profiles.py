@@ -1950,6 +1950,26 @@ def test_the_live_root_probe_tolerates_an_unreadable_candidate(tmp_path, monkeyp
         locked.chmod(0o755)  # so pytest can remove the fixture tree
 
 
+def test_an_unlistable_base_is_rejected_even_when_root_can_list_it(tmp_path):
+    """#3447: mode bits, not the uid's bypass, decide whether a base can answer the probe.
+
+    The test image runs as root. Root can `iterdir()` a mode-111 directory, so a filesystem-only
+    probe accepts a base that every ordinary user — and #923's contract — must reject.
+    """
+    # Given a profiles home that holds a profile but carries no read bit
+    root, _agents, profiles = _mirror(tmp_path)
+    profiles.chmod(0o111)
+
+    # When  the real base-selection probe asks whether it holds a profile
+    try:
+        answer = guard.holds_a_profile(profiles)
+    finally:
+        profiles.chmod(0o755)
+
+    # Then  it refuses the unlistable base instead of relying on root's bypass
+    assert answer is False
+
+
 def test_an_unlistable_base_skips_and_names_the_directory_it_rejected(tmp_path, monkeypatch, capsys):
     """#923 AC1+AC4: a base whose answer is unavailable takes the skip path, naming ITSELF.
 

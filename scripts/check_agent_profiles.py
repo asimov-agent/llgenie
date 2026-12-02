@@ -62,6 +62,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -427,6 +428,14 @@ def holds_a_profile(base: Path) -> bool:
     decide a calm skip. An entry that cannot be READ is not a profile; it is an answer, not a fault.
     """
     try:
+        # A mode-111 directory is walkable but NOT listable by anyone who is not root. The test image
+        # runs as root, which bypasses mode bits, so `iterdir()` alone calls an unlistable base
+        # answerable and the loud skip never fires (#3447). Judge listability by the directory's
+        # OWN read bits before asking the filesystem: no read bit means the base cannot answer,
+        # regardless of the uid this check happens to run under.
+        mode = base.stat().st_mode
+        if not stat.S_ISDIR(mode) or not (mode & (stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)):
+            return False
         candidates = sorted(base.iterdir())
     except OSError:
         return False  # an unlistable base cannot answer the question: take the skip path

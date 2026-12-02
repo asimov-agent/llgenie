@@ -1,0 +1,1 @@
+| 2026-11-30 | the profile gate skips and names an unlistable `$HERMES_PROFILES_HOME` even under root | [2026-11-30-unlistable-profiles-home-skip.md](agent-wiki/2026-11-30-unlistable-profiles-home-skip.md) | #3447 |
