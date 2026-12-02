@@ -15,8 +15,8 @@ Commands (driven by make, never by hand):
                     push it ONLY when it is missing (registry layer cache)   make publish-ci-images
                     The agent image also points GHCR :latest at that hash, including when the hash
                     is already published (no rebuild).
-    pull <name>     every CI job: pull the tag, tag it llgenie/<name>:latest; a missing tag
-                    fails loudly, nothing is built                           make test-image-pull
+    pull <name>     every CI job: pull the tag (retrying a transport blip, issue #5017), tag it
+                    llgenie/<name>:latest; a failure fails loudly, nothing is built   make test-image-pull
                     test and openspec pull the content hash. The agent image pulls GHCR :latest.
     ensure <name>   a dev host: pull the same tag `pull` uses, else build it here from the same
                     Dockerfile (an edited Dockerfile/lockfile is not published yet)  make test-image
@@ -38,6 +38,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -270,6 +271,64 @@ def _pull_and_tag(name: str, r: str) -> int:
     return rc
 
 
+#: Retry knobs for a failing pull (issue #5017): the same shape issue #5014 gave the engine pin
+#: probe — bounded attempts, increasing backoff, env-tunable so the hermetic tests never sleep.
+PULL_ATTEMPTS_DEFAULT = 3
+PULL_BACKOFF_DEFAULT = 2.0
+
+
+def _pull_defaults() -> tuple[int, float]:
+    """The attempt count and base backoff, from `CI_IMAGE_PULL_ATTEMPTS` / `CI_IMAGE_PULL_BACKOFF`.
+
+    A malformed value warns and falls back to the default instead of crashing the job (the
+    warn-and-default shape the probe knobs use, issue #2973).
+    """
+    attempts, backoff = PULL_ATTEMPTS_DEFAULT, PULL_BACKOFF_DEFAULT
+    raw = os.environ.get("CI_IMAGE_PULL_ATTEMPTS")
+    if raw and raw.strip():
+        try:
+            attempts = int(raw)
+        except ValueError:
+            print(f"[ci-images] CI_IMAGE_PULL_ATTEMPTS={raw!r} is not an integer; "
+                  f"using {PULL_ATTEMPTS_DEFAULT}", flush=True)
+        if attempts < 1:
+            print(f"[ci-images] CI_IMAGE_PULL_ATTEMPTS={raw!r} is below 1; using 1", flush=True)
+            attempts = 1
+    raw = os.environ.get("CI_IMAGE_PULL_BACKOFF")
+    if raw and raw.strip():
+        try:
+            backoff = float(raw)
+        except ValueError:
+            print(f"[ci-images] CI_IMAGE_PULL_BACKOFF={raw!r} is not a number; "
+                  f"using {PULL_BACKOFF_DEFAULT}", flush=True)
+        if backoff < 0:
+            print(f"[ci-images] CI_IMAGE_PULL_BACKOFF={raw!r} is negative; using 0", flush=True)
+            backoff = 0.0
+    return attempts, backoff
+
+
+def pull_with_retry(name: str, r: str, sleep=time.sleep) -> tuple[int, int]:
+    """Pull `r` up to `CI_IMAGE_PULL_ATTEMPTS` times with increasing backoff.
+
+    Returns `(returncode, attempts used)`. A pull that succeeds on any attempt is a success, so a
+    registry blip costs a retry instead of reddening the job (issue #5017).
+    """
+    attempts, backoff = _pull_defaults()
+    rc = 1
+    for i in range(1, attempts + 1):
+        rc = _pull_and_tag(name, r)
+        if rc == 0:
+            if i > 1:
+                print(f"[ci-images] {r} pulled on attempt {i}/{attempts}: the registry answered "
+                      f"after a blip (issue #5017)", flush=True)
+            return 0, i
+        if i < attempts:
+            print(f"[ci-images] pull {r} failed (attempt {i}/{attempts}); retrying in "
+                  f"{backoff * i:.1f}s", flush=True)
+            sleep(backoff * i)
+    return rc, attempts
+
+
 def publish(name: str, root: Path = REPO, force: bool = False) -> int:
     """CI only: build and push the content hash unless it is already on the registry.
 
@@ -348,9 +407,13 @@ def _build_local(name: str, root: Path = REPO) -> int:
 
 
 def pull(name: str, root: Path = REPO) -> int:
-    """CI jobs: pull the published tag. A push run never builds; a missing tag fails the job.
+    """CI jobs: pull the published tag. A push run never builds; a failed pull fails the job.
 
     The agent image pulls GHCR `:latest`. Test and OpenSpec pull the content hash.
+
+    A pull that fails is retried (`pull_with_retry`, issue #5017), and an exhausted pull is
+    classified against the registry manifest: a tag the registry *has* is reported as
+    `UNREACHABLE`, never as a publish gap.
 
     One event-scoped exception (issue #2518): a `pull_request` run's token is read-only to the
     base registry (issue #155), so a PR whose own change MOVES a content hash can never have
@@ -364,10 +427,21 @@ def pull(name: str, root: Path = REPO) -> int:
     real failure. A push run keeps the hard failure — there, the publish already ran.
     """
     r = pull_ref(name, root)
-    if _pull_and_tag(name, r) == 0:
+    rc, attempts = pull_with_retry(name, r)
+    if rc == 0:
         print(f"[ci-images] {local_name(name)} = {r}", flush=True)
         return 0
-    if os.environ.get("GITHUB_EVENT_NAME") == "pull_request" and not published(r):
+    if published(r):
+        # The tag IS on the registry, so every pull failed on transport. Calling that a publish
+        # gap sends the reader after an image that is published (measured: main run 46942481390,
+        # three jobs red on `test:faff8524969c` minutes after `ci-images` reported the tag
+        # published and two sibling jobs pulled it). The job still fails — it has no image to
+        # run — but it names the cause that is actually true (issue #5017).
+        print(f"[ci-images] UNREACHABLE {r}: the registry has the manifest and all "
+              f"{attempts} pull(s) failed: a transport failure, not a publish gap "
+              f"(issue #5017)", file=sys.stderr, flush=True)
+        return 1
+    if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
         print(f"::warning title=publish deferred::[ci-images] DEFER publish {r}: this "
               f"pull_request run cannot publish the CI image its own change moved (its token "
               f"is read-only, issue #155); it builds {local_name(name)} from the same Dockerfile "
@@ -383,9 +457,16 @@ def pull(name: str, root: Path = REPO) -> int:
 def ensure(name: str, root: Path = REPO) -> int:
     """Dev host: the tag `pull` uses, else a local build of the same Dockerfile."""
     r = pull_ref(name, root)
-    if registry() and _pull_and_tag(name, r) == 0:
-        print(f"[ci-images] {local_name(name)} = {r} (pulled, not built)", flush=True)
-        return 0
+    if registry():
+        rc, attempts = pull_with_retry(name, r)
+        if rc == 0:
+            print(f"[ci-images] {local_name(name)} = {r} (pulled, not built)", flush=True)
+            return 0
+        if published(r):
+            print(f"[ci-images] UNREACHABLE {r}: the registry has the manifest and all "
+                  f"{attempts} pull(s) failed (issue #5017); building {local_name(name)} here "
+                  f"instead", flush=True)
+            return _build_local(name, root)
     print(f"[ci-images] {r} is not published (an edited Dockerfile or lockfile): "
           f"building {local_name(name)} here", flush=True)
     return _build_local(name, root)

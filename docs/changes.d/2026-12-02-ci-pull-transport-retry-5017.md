@@ -1,0 +1,1 @@
+| 2026-12-02 | a CI image pull retries a registry blip and reports an exhausted pull as UNREACHABLE instead of a publish gap, so main CI no longer reddens on a tag that is published (#5017) | [2026-12-02-ci-pull-transport-retry-5017.md](agent-wiki/2026-12-02-ci-pull-transport-retry-5017.md) | #5017 |
