@@ -287,6 +287,10 @@ PENDING_STATUSES = ("queued", "in_progress", "waiting")
 # routing cost cannot grow with how much CI history a head happens to carry (issue #3047 measured 27
 # reactor routings for 7 PRs because every historical red run of every workflow on a head got routed).
 MAX_RUNS_PER_WORKFLOW = 3
+# The triage step is the monitor tick's FIRST command (issue #3019). On a 31-PR board an unbounded
+# sweep does 2-3 completed-run reads per PR and exceeded a 300s foreground timeout on 2026-11-30.
+# A bounded sweep emits TRIAGE-PARTIAL with the next cursor so a later tick resumes (issue #3413).
+MAX_ROUTES_PER_TICK = 12
 
 
 def _check_key(name: Any) -> str:
@@ -401,8 +405,10 @@ def triage_incidents(
     dry: bool = False,
     now: datetime | None = None,
     max_age_hours: int | None = None,
+    max_routes: int | None = None,
+    cursor: int = 0,
 ) -> list[str]:
-    """Route every snapshot incident through the reactor in file-only mode; verdict lines out.
+    """Route snapshot incidents in file-only mode; verdict lines out.
 
     MAIN-RED routes the incident run itself; a PR-CHECKS incident routes the REPRESENTATIVE runs
     `pr_head_routing_plan` picks on the PR's full head sha (issue #3047), and a head that is still
@@ -410,15 +416,35 @@ def triage_incidents(
     `[run-fixer]` verdicts print as it works; each routing adds one `TRIAGE-*` line here, and each
     PR adds one `PR-ROUTE` summary that names what the dedupe suppressed. Nothing here dispatches
     or reruns (issue #3019).
+
+    `max_routes` bounds the reactor calls a single tick may make; when the bound is reached the
+    sweep stops and emits one `TRIAGE-PARTIAL remaining=<n> next=<pr>` line (issue #3413), so a
+    following tick resumes with `cursor=<pr>`. `cursor` skips PR numbers below it (the value names
+    the next PR to route); marker dedupe in the reactor keeps a resumed tick from filing twice.
     """
     verdicts: list[str] = []
+    route_calls = 0
+
+    def can_route() -> bool:
+        return max_routes is None or route_calls < max_routes
+
     for run in main_red_runs(main_runs, now=now, max_age_hours=max_age_hours):
         run_id = int(run.get("databaseId") or 0)
+        if not can_route():
+            verdicts.append(f"TRIAGE-PARTIAL remaining=main next={run_id}")
+            return verdicts
         rc = run_failure_reactor.route(repo, run_id, dry=dry, file_only=True)
+        route_calls += 1
         verdicts.append(f"TRIAGE-MAIN run={run_id} routed rc={rc}")
     # AGENTS.md: a failed PR pipeline is fixed ON ITS BRANCH, so every routing names that branch.
     owners = {int(pr["number"]): str(pr.get("headRefName") or "") for pr in open_prs}
-    for number, head, _failed in pr_check_failures(open_prs, checks_by_pr):
+    pending = [(int(n), h, f) for n, h, f in pr_check_failures(open_prs, checks_by_pr)
+               if int(n) >= cursor]
+    for idx, (number, head, _failed) in enumerate(pending):
+        # Stop before the expensive per-head read, not after it: that is where the 300s was spent.
+        if not can_route():
+            verdicts.append(f"TRIAGE-PARTIAL remaining={len(pending) - idx} next={number}")
+            return verdicts
         if not head:
             verdicts.append(f"TRIAGE-PR pr={number} no-head-sha routed rc=1")
             continue
@@ -441,7 +467,11 @@ def triage_incidents(
             )
             continue
         for item in plan["plan"]:
+            if not can_route():
+                verdicts.append(f"TRIAGE-PARTIAL remaining={len(pending) - idx} next={number}")
+                return verdicts
             rc = run_failure_reactor.route(repo, item["run"], dry=dry, file_only=True)
+            route_calls += 1
             verdicts.append(
                 f"TRIAGE-PR pr={number} run={item['run']} workflow={item['workflow']} "
                 f"owner={owners.get(number, '')} classes={','.join(item['classes'])} "
@@ -509,6 +539,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--dry", action="store_true",
                         help="with --triage: print the routing plan, file nothing")
+    parser.add_argument(
+        "--max-routes", type=int, default=MAX_ROUTES_PER_TICK,
+        help="with --triage: cap the reactor calls per tick; a TRIAGE-PARTIAL line names the "
+             "cursor for the next tick (issue #3413).",
+    )
+    parser.add_argument(
+        "--cursor", type=int, default=0,
+        help="with --triage: resume at this PR number (skip lower numbers) after TRIAGE-PARTIAL.",
+    )
     parser.add_argument("--include-superseded", action="store_true",
                         help="also print MAIN-SUPERSEDED history lines (never incidents, never "
                              "routed; issue #3048)")
@@ -540,6 +579,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         for verdict in triage_incidents(
             fetch, repo, main_runs, open_prs, checks_by_pr,
             dry=args.dry, now=now, max_age_hours=args.max_age_hours,
+            max_routes=args.max_routes, cursor=args.cursor,
         ):
             print(verdict)
     return 0

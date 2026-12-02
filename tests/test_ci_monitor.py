@@ -255,6 +255,80 @@ def test_triage_routes_main_red_and_pr_check_incidents(capsys, monkeypatch, now)
     assert {c[1] for c in routed} == {45010151478, 45010200005, 45019000001}
 
 
+def _routing_board(now: datetime, numbers=(3012, 3013, 3014)):
+    """A recorded board of failing PRs, one completed failed run per head (issue #3413)."""
+    stamp = (now - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    prs, checks, head_runs, jobs = [], {}, {}, {}
+    for number in numbers:
+        head = f"{number:040d}"
+        run_id = 4600000000 + number
+        prs.append({"number": number, "headRefOid": head, "headRefName": f"feat/{number}",
+                    "mergeStateStatus": "BLOCKED", "reviewDecision": "REVIEW_REQUIRED",
+                    "isDraft": False})
+        checks[number] = [{"name": "guard", "bucket": "fail"}]
+        head_runs[head] = [{
+            "databaseId": run_id, "workflowName": "CI", "headSha": head,
+            "event": "pull_request", "status": "completed", "conclusion": "failure",
+            "updatedAt": stamp,
+        }]
+        jobs[run_id] = ["guard"]
+    return prs, checks, head_runs, jobs
+
+
+def test_a_route_cap_stops_after_n_and_reports_the_remainder(capsys, monkeypatch):
+    """A capped sweep routes at most N incidents and names the cursor to resume from."""
+    now = datetime(2026, 11, 28, 12, 0, 0, tzinfo=timezone.utc)
+    _freeze_monitor_clock(monkeypatch, now)
+    prs, checks, head_runs, jobs = _routing_board(now)
+
+    # Given a recorded board with three failing PRs and no main reds
+    routed = []
+    monkeypatch.setattr(ci_monitor.run_failure_reactor, "route", _fake_route(routed))
+    monkeypatch.setattr(
+        ci_monitor, "Fetch",
+        lambda **kw: FakeFetch([], prs, checks, head_runs=head_runs, jobs_by_run=jobs),
+    )
+
+    # When triage runs with a cap of one routing
+    rc = ci_monitor.main(["--triage", "--max-routes", "1"])
+    out = capsys.readouterr().out
+
+    # Then exactly one route happened and TRIAGE-PARTIAL names the next PR
+    assert rc == 0
+    assert len(routed) == 1, routed
+    assert routed[0][1] == 4600003012
+    assert "TRIAGE-PARTIAL remaining=2 next=3013" in out
+    assert "TRIAGE-PR pr=3013" not in out
+    assert "TRIAGE-PR pr=3014" not in out
+
+
+def test_a_resume_cursor_skips_already_routed_prs(capsys, monkeypatch):
+    """The cursor from TRIAGE-PARTIAL resumes the remainder without re-routing the first PR."""
+    now = datetime(2026, 11, 28, 12, 0, 0, tzinfo=timezone.utc)
+    _freeze_monitor_clock(monkeypatch, now)
+    prs, checks, head_runs, jobs = _routing_board(now)
+
+    # Given a board whose first tick stopped at the cap and emitted next=3013
+    routed = []
+    monkeypatch.setattr(ci_monitor.run_failure_reactor, "route", _fake_route(routed))
+    monkeypatch.setattr(
+        ci_monitor, "Fetch",
+        lambda **kw: FakeFetch([], prs, checks, head_runs=head_runs, jobs_by_run=jobs),
+    )
+
+    # When the next tick resumes with that cursor and the same cap
+    rc = ci_monitor.main(["--triage", "--max-routes", "1", "--cursor", "3013"])
+    out = capsys.readouterr().out
+
+    # Then PR 3012 is not routed again, PR 3013 is, and the next cursor moves on
+    assert rc == 0
+    assert len(routed) == 1, routed
+    assert routed[0][1] == 4600003013
+    assert "TRIAGE-PR pr=3012" not in out
+    assert "TRIAGE-PR pr=3013 run=4600003013" in out
+    assert "TRIAGE-PARTIAL remaining=1 next=3014" in out
+
+
 def test_triage_dry_previews_and_files_nothing(capsys, monkeypatch):
     routed = []
     monkeypatch.setattr(ci_monitor.run_failure_reactor, "route", _fake_route(routed))
