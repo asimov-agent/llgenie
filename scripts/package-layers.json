@@ -201,6 +201,7 @@
       "queued_run_alarm",
       "refresh_hermes_pm_digest",
       "trend_staleness_issue",
+      "rebase_diff_guard",
       "rebase_bot_sweep",
       "rebase_sweep_record",
       "registry_change_issue",
@@ -233,6 +234,11 @@
       "from": "acceptance_writeback",
       "to": "proc",
       "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); every module that runs a subprocess imports it by design."
+    },
+    {
+      "from": "rebase_diff_guard",
+      "to": "proc",
+      "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); the empty-diff rebase guard shells `git diff` only through it (issue #3404)."
     },
     {
       "from": "acceptance_writeback_reeval",
