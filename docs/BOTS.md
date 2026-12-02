@@ -2731,6 +2731,10 @@ make stale-branch-cleanup  # report non-main remote branches >=3 days old (issue
                            #   a count, sha, age and an owner-disposition note — never auto-deleted;
                            #   REPORTING never deletes a branch with an open PR or one younger than 3d;
                            #   default report-only, APPLY=1 deletes, AGE_DAYS= overrides the threshold
+make stale-ref-scan        # list origin branches whose tip is no longer reachable from origin/main
+                           #   and which no OPEN PR heads (issue #4993) — reachability, not the PR
+                           #   list, is the guard, so a scratch branch with no PR attached at all is
+                           #   caught; dry by default, GC=1 deletes the offenders in a real clone
 make ci-frozen-reaper      # cancel + re-run a run stuck `in_progress` past its threshold on an OPEN PR only
                            # (a run still advancing, younger than the 15m grace, or with no open PR is left
                            # alone; the evidence comment names the owner BEFORE any cancel): THRESHOLD=90m,
