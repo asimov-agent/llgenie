@@ -415,6 +415,12 @@ def _local_image_digest(image_ref: str) -> str:
     return (res.stdout or "").strip()
 
 
+# Refs this run built locally as a deferral (issue #2518). A deferral NEVER pushes, so the registry
+# has no index for it; every later resolution of the same ref in the same run must be verified
+# against the local build, not against the registry (issue #2609).
+_DEFERRAL_BUILT: set[str] = set()
+
+
 def verify_pinned_digest(tool: str, ref: str, *, built: bool) -> None:
     """Prove the image about to run IS the image `digests.json` pinned (issue #2609).
 
@@ -476,7 +482,10 @@ def ensure_image(tool: str) -> str:
     ref = image_ref(tool)
     if subprocess.run([RUNTIME, "image", "inspect", ref],  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
                       capture_output=True).returncode == 0:
-        verify_pinned_digest(tool, ref, built=False)
+        # A ref this run built locally (issue #2518) is not in the registry, so re-verifying it
+        # against the registry on a later call would exit on "the registry cannot answer" — the
+        # deferral it already took is the truth about this image (run 46444723557, syft).
+        verify_pinned_digest(tool, ref, built=ref in _DEFERRAL_BUILT)
         return ref
     pull = subprocess.run([RUNTIME, "pull", ref], capture_output=True, text=True)  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
     if pull.returncode == 0:
@@ -491,6 +500,7 @@ def ensure_image(tool: str) -> str:
     built = _scanner_image.build(tool, tag=ref)  # local `docker build` only — never a push
     if not built:
         raise SystemExit(f"[security-scan] build of {tool} from {context} failed")
+    _DEFERRAL_BUILT.add(ref)
     verify_pinned_digest(tool, ref, built=True)
     return ref
 
