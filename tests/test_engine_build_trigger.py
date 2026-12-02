@@ -591,6 +591,56 @@ def test_the_published_probe_resolves_the_exact_tag_via_the_may_arm_authority(mo
     assert published is False
 
 
+def test_the_published_probe_retries_a_blip_and_reads_exhaustion_as_inconclusive(monkeypatch):
+    """Issue #5015: `_published` is tri-state and probes through `engine_image.probe_digest`.
+
+    A transport failure is retried before any verdict; a registry that answered 404 is absence;
+    attempts all dead on transport is inconclusive — never a reason to re-queue a cell.
+    `ENGINE_PROBE_BACKOFF=0` keeps the retry loop hermetic (no real sleeping).
+    """
+    monkeypatch.setenv("ENGINE_PROBE_BACKOFF", "0")
+    monkeypatch.setattr(ebt.cpp, "exact_tags", lambda engine, variant: f"fake-{engine}-{variant}-tag")
+
+    blips = {"n": 0}
+
+    def flaky(ref: str) -> tuple[str, str]:
+        blips["n"] += 1
+        if blips["n"] <= 2:
+            return "", "registry unreachable: ConnectionResetError connection reset"
+        return "sha256:abcd", ""
+
+    monkeypatch.setattr(ebt.ei, "_digest_http", flaky)
+    answer, tag = ebt._published("llama.cpp", "cpu", registry="ghcr.io/asimov-agent")
+    assert answer is True, "a blip followed by an answer is a published cell, not a missing one"
+    assert blips["n"] == 3, f"the probe answered on the third attempt, made {blips['n']}"
+
+    monkeypatch.setattr(ebt.ei, "_digest_http", lambda ref: ("", "manifest unknown (registry answered 404)"))
+    assert ebt._published("llama.cpp", "cpu", registry="ghcr.io/asimov-agent")[0] is False, \
+        "a registry that answered 404 is a genuine absence — the #2892 dispatch still happens"
+
+    monkeypatch.setattr(ebt.ei, "_digest_http",
+                        lambda ref: ("", "registry unreachable: timed out"))
+    assert ebt._published("llama.cpp", "cpu", registry="ghcr.io/asimov-agent")[0] is None, \
+        "every attempt died on transport: the probe cannot prove absence"
+
+
+def test_an_inconclusive_published_probe_dispatches_nothing(monkeypatch, capsys):
+    """#5015's dispatch rule: an unanswered probe never re-queues a producer cell."""
+    _stub_base(monkeypatch)
+    _stub_repin(monkeypatch, engine="llama.cpp")
+    monkeypatch.setattr(ebt, "_published",
+                        lambda engine, variant, digest=None, registry="":
+                        (None, "llgenie-llama.cpp-cpu:deadbeef-cafe"))
+    state = _fake_gh(monkeypatch, before_ids=[1], new_run=None)
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie", "--branch", "main", "--gh", "gh"])
+    assert rc == 0
+    assert _dispatch_argvs(state) == [], "an unanswered probe must not dispatch a producer run"
+    out = capsys.readouterr().out
+    assert "inconclusive" in out and "unreachable" in out
+    assert "[will] published-skip engine=" not in out, "an unanswered probe is not a skip either"
+    assert "nothing dispatched: 0 published, 1 inconclusive probes" in out
+
+
 def test_an_unpublished_cell_still_dispatches_and_awaits(monkeypatch, capsys):
     """No manifest at the exact tag => the old behaviour: one dispatch, awaited verdict, green on success."""
     _stub_base(monkeypatch)

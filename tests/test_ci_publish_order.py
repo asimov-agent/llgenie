@@ -351,6 +351,27 @@ def test_no_readable_producer_state_says_capacity_cannot_be_ruled_out(monkeypatc
     assert clock.now == 30 * 60, "no state means the old queue-unaware budget"
 
 
+def test_a_registry_that_never_answered_is_unreachable_not_missing(monkeypatch, capsys):
+    """Issue #5015: a probe that never got an answer is never reported as a missing tag."""
+
+    # Given every lookup dying on transport rather than being answered 404
+    clock = _FakeClock()
+    monkeypatch.setattr(iel, "time", clock)
+    monkeypatch.setenv("ENGINE_PROBE_BACKOFF", "0")
+    monkeypatch.setattr(ei, "REGISTRY", REGISTRY)
+    monkeypatch.setattr(ei, "_digest_http", lambda ref: ("", "registry unreachable: timed out"))
+
+    # When  the gate waits with a producer that concluded failure
+    rc = iel.wait_published("cpu", timeout_s=30 * 60, poll_s=20,
+                            states=_producer_states("completed", "failure"))
+
+    # Then  it fails, names the transport as the cause, and never claims the tag is absent
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "UNREACHABLE" in out and "not a publish gap" in out
+    assert "NOT FOUND" not in out
+
+
 def test_the_producer_lookup_reads_job_names_from_the_actions_api(monkeypatch):
     """The lookup joins on `engine-image-<engine>-<variant>`, the name `ci.yml` sets (issue #893)."""
 

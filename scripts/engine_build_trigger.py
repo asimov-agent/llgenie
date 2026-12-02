@@ -374,20 +374,25 @@ def _push_group_holder(repo: str, gh: str) -> str:
 
 
 
-def _published(engine: str, variant: str, digest=None, registry: str = "") -> tuple[bool, str]:
+def _published(engine: str, variant: str, digest=None, registry: str = "") -> tuple[bool | None, str]:
     """Published-skip probe (issue #2892): does this cell's EXACT tag already resolve a registry manifest?
 
     Same authority as the merged may-arm — `check_engine_pins_published.exact_tags` for the tag,
-    `engine_image._digest_http` for the manifest — instead of a second registry read path: a cell that
+    `engine_image.probe_digest` for the manifest — instead of a second registry read path: a cell that
     is already published needs NO producer, and re-dispatching it re-queues at the back of the
     `engine-build-push` FIFO to re-publish identical layers (measured 2026-11-17: 28 dispatches for
     ~15 distinct cells across reopen cycles). `digest` injects a fake probe in tests (the pattern the
     may-arm's own tests use); `registry` overrides the probe target.
+
+    Tri-state (issue #5015): `True` the tag resolves, `False` the registry answered and the tag is
+    absent, `None` the registry never answered — an unanswered probe is not evidence of absence, so
+    the caller dispatches nothing rather than re-queuing a cell it cannot see.
     """
-    probe = digest if digest is not None else ei._digest_http
     tag = cpp.exact_tags(engine, variant)
-    found, _err = probe(f"{registry or ei.REGISTRY}/{tag}")
-    return bool(found), tag
+    found, err = ei.probe_digest(f"{registry or ei.REGISTRY}/{tag}", digest=digest)
+    if found:
+        return True, tag
+    return (None if ei.registry_unreachable(err) else False), tag
 
 
 def _wait_budget(arch: str, override: int | None) -> int:
@@ -470,20 +475,33 @@ def check(base: str, engine_filter: str = "", arch: str = "", dry: bool = False,
         return 0
     failures = 0
     published_skipped = 0
+    inconclusive = 0
     to_dispatch: list[tuple[str, str]] = []
     for e, v in sorted(cells):
-        published, tag = _published(e, v, digest=digest)
-        if published:
+        answer, tag = _published(e, v, digest=digest)
+        if answer:
             # Already in the registry at this exact content tag — dispatching would re-queue this
             # cell at the back of the engine-build-push FIFO to re-publish identical layers (#2892).
             print(f"[will] published-skip engine={e} arch={v}: tag {tag} already resolves a "
                   f"registry manifest — no producer dispatch (issue #2892)")
             published_skipped += 1
             continue
+        if answer is None:
+            # Issue #5015: the registry never answered. Absence is not proven, so the cell keeps
+            # its producer rather than being re-queued on the strength of a transport blip.
+            print(f"[will] inconclusive engine={e} arch={v}: tag {tag} — the registry is "
+                  f"unreachable, so the published-skip probe cannot decide; nothing dispatched "
+                  f"(issue #5015)")
+            inconclusive += 1
+            continue
         to_dispatch.append((e, v))
     if published_skipped == len(cells):
         print(f"[will] every repinned cell ({published_skipped}) already published at its exact tag; "
               f"nothing dispatched (issue #2892)")
+        return 0
+    if not to_dispatch:
+        print(f"[will] nothing dispatched: {published_skipped} published, {inconclusive} "
+            f"inconclusive probes (issue #5015)")
         return 0
 
     # FAN-OUT (issue #3066): every unpublished cell is QUEUED before ANY verdict is awaited. A
