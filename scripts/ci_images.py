@@ -48,6 +48,11 @@ try:  # the subprocess policy seam (issue #797)
 except ImportError:  # pragma: no cover - script mode
     from proc import run_ok  # type: ignore
 
+try:  # issue #5014's registry vocabulary: manifest unknown vs registry unreachable
+    from .engine_image import MANIFEST_UNKNOWN, UNREACHABLE, registry_unreachable  # type: ignore
+except ImportError:  # pragma: no cover - script mode
+    from engine_image import MANIFEST_UNKNOWN, UNREACHABLE, registry_unreachable  # type: ignore
+
 REPO = Path(__file__).resolve().parent.parent
 RUNTIME = os.environ.get("RUNTIME") or "docker"  # docker only (issue #112)
 DEFAULT_REGISTRY = "ghcr.io/asimov-agent"  # the same default as engine_image.py and the Makefile
@@ -236,9 +241,52 @@ def _sh(cmd: list[str], **kw) -> subprocess.CompletedProcess:
     return run_ok(cmd, **kw)
 
 
+#: The registry's own words for a tag that is really absent (issue #5018). Anything else that
+#: makes the lookup fail is transport, not an answer about the tag. Measured on this host
+#: (2026-12-02): a missing tag answers `ERROR: <ref>: not found`, an unreachable registry answers
+#: `ERROR: failed to do request: Head "...": dial tcp ...: connect: connection refused`.
+ABSENT_MARKERS = ("manifest unknown", "manifest for", "not found", "unknown name")
+
+
+def _lookup_once(r: str) -> tuple[bool, str]:
+    """One manifest lookup: `(found, reason)` in issue #5014's vocabulary.
+
+    A non-zero exit is classified, not assumed: the registry's `not found`/`manifest unknown` is
+    an answer about the tag, everything else says the registry was not reachable.
+    """
+    done = _sh([RUNTIME, "buildx", "imagetools", "inspect", r], capture_output=True, text=True)
+    if done.returncode == 0:
+        return True, ""
+    out = f"{getattr(done, 'stdout', '') or ''}{getattr(done, 'stderr', '') or ''}".strip()
+    lowered = out.lower()
+    if any(marker in lowered for marker in ABSENT_MARKERS):
+        return False, f"{MANIFEST_UNKNOWN}: {out[:120]}"
+    return False, f"{UNREACHABLE}: {out[:120] or 'the lookup gave no answer'}"
+
+
+def manifest_lookup(r: str, sleep=time.sleep) -> tuple[bool | None, int, str]:
+    """Ask the registry for `r`, retrying a lookup that dies on transport (issue #5018).
+
+    Returns `(answer, attempts, reason)`: `True` the tag is published, `False` the registry
+    answered that it is absent, `None` the registry never answered — inconclusive, which is not
+    evidence of a publish gap. Attempts and backoff are the pull's knobs.
+    """
+    attempts, backoff = _pull_defaults()
+    answer, reason = None, ""
+    for i in range(1, attempts + 1):
+        answer, reason = _lookup_once(r)
+        if answer or not registry_unreachable(reason):
+            return answer, i, reason
+        if i < attempts:
+            print(f"[ci-images] manifest lookup {r} failed (attempt {i}/{attempts}): {reason}; "
+                  f"retrying in {backoff * i:.1f}s", flush=True)
+            sleep(backoff * i)
+    return None, attempts, reason
+
+
 def published(r: str) -> bool:
-    """One manifest lookup on the registry; no pull, no build."""
-    return _sh([RUNTIME, "buildx", "imagetools", "inspect", r], capture_output=True).returncode == 0
+    """True only when a manifest lookup actually found the tag (issue #5018)."""
+    return manifest_lookup(r)[0] is True
 
 
 def context(name: str, root: Path = REPO) -> Path:
@@ -431,7 +479,16 @@ def pull(name: str, root: Path = REPO) -> int:
     if rc == 0:
         print(f"[ci-images] {local_name(name)} = {r}", flush=True)
         return 0
-    if published(r):
+    answer, lookup_attempts, reason = manifest_lookup(r)
+    if answer is None:
+        # The registry never answered the lookup either, so nothing here proves the tag is
+        # missing: an exhausted pull against an inconclusive lookup is a transport failure, not
+        # a publish gap (issue #5018). The job still fails — it has no image to run.
+        print(f"[ci-images] UNREACHABLE {r}: all {attempts} pull(s) failed and the manifest "
+              f"lookup never answered after {lookup_attempts} attempt(s) ({reason}): inconclusive, "
+              f"not a publish gap (issue #5018)", file=sys.stderr, flush=True)
+        return 1
+    if answer:
         # The tag IS on the registry, so every pull failed on transport. Calling that a publish
         # gap sends the reader after an image that is published (measured: main run 46942481390,
         # three jobs red on `test:faff8524969c` minutes after `ci-images` reported the tag
@@ -462,10 +519,17 @@ def ensure(name: str, root: Path = REPO) -> int:
         if rc == 0:
             print(f"[ci-images] {local_name(name)} = {r} (pulled, not built)", flush=True)
             return 0
-        if published(r):
+        answer, lookup_attempts, reason = manifest_lookup(r)
+        if answer:
             print(f"[ci-images] UNREACHABLE {r}: the registry has the manifest and all "
                   f"{attempts} pull(s) failed (issue #5017); building {local_name(name)} here "
                   f"instead", flush=True)
+            return _build_local(name, root)
+        if answer is None:
+            print(f"[ci-images] UNREACHABLE {r}: all {attempts} pull(s) failed and the manifest "
+                  f"lookup never answered after {lookup_attempts} attempt(s) ({reason}): the "
+                  f"registry is unreachable, not unpublished (issue #5018); building "
+                  f"{local_name(name)} here instead", flush=True)
             return _build_local(name, root)
     print(f"[ci-images] {r} is not published (an edited Dockerfile or lockfile): "
           f"building {local_name(name)} here", flush=True)
