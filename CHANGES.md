@@ -4,20 +4,21 @@ Every change in this repository has ONE dated note of its own in `agent-wiki/` �
 entry that states what was verified against the spec, the decisions taken, and the issue and PR
 it implements. This file is the index of those notes, newest first, and it is the file
 `README.md` points at instead of carrying change history itself.
+
 The index rows do not live here: each one is its own file, `docs/changes.d/<note-stem>.md`,
 holding a single row (issue #934). A change adds its note and its fragment, and nothing else.
 One row per file means two changes can never edit the same line, so no merge can re-dirty an
 open PR. This page is rendered from those fragments by `make changes-index`; do not edit it by
 hand.
+
 `make check-docs` fails when a note under `agent-wiki/` has no fragment, when a fragment names
 a note that does not exist, or when a row is malformed.
+
 | Date | Change | Record | Issue / PR |
 |---|---|---|---|
 | 2026-12-02 | the trend-freshness-gate step in `ci-hf-live` carries `GH_TOKEN: ${{ github.token }}` — without it `gh` exits 4, drift is never ticketed and the battery reddens (#4987, PR #4988) | [2026-12-02-trend-gate-ci-token-4987.md](agent-wiki/2026-12-02-trend-gate-ci-token-4987.md) | #4987 |
 | 2026-12-02 | `secret-scan-history` scans the landing chain (`--log-opts "HEAD --first-parent"`) instead of every open ref, so never-landed side branches can no longer swing main's lint (#4992, PR #4994) | [2026-12-02-secret-history-scan-scope.md](agent-wiki/2026-12-02-secret-history-scan-scope.md) | #4992 |
 | 2026-12-01 | `ci-hf-live`'s trend-staleness step becomes `make trend-freshness-gate`: the drift/unreadable/filing-failure contract moves into Python (`scripts/trend_staleness_issue.py gate`, exit 0 fresh or ticketed, 2 unreadable, 3 filing failed) because GNU Make flattens every recipe failure to exit 2 and the inline `rc == 1` branch could never fire (#3700, #2901) | [2026-12-01-trend-freshness-gate-3700.md](agent-wiki/2026-12-01-trend-freshness-gate-3700.md) | #3700 |
-| 2026-12-01 | The trend matrix is re-pinned for the two stale cells `ci-hf-live` named: `cuda/48/32` and `rocm/48/32` pinned DeepSeek-V4-Flash at a 77 GB smallest GGUF while the live trending reports 57 GB; re-rendered through the fixed order `sync-registry` -> `sync-quant-catalog` -> `render-trend-list-matrix` -> `render-engine-skill-gap` -> `skills-validate`, so the hermetic fixture and the live read agree (81/81 cells fresh) (issue #3544) | [2026-12-01-trend-repin-deepseek-v4-flash-3544.md](agent-wiki/2026-12-01-trend-repin-deepseek-v4-flash-3544.md) | #3544 |
->>>>>>> 76cb96e84 (chore(registry): re-pin trend matrix for DeepSeek-V4.1-Flash drift (cuda/48/32, rocm/48/32))
 | 2026-11-30 | `docs/ARCHITECTURE.md` and `docs/BOTS.md` now name the worktree-prune SKIP decision beside KEEP: a vanished registered worktree is reported with its reason and nothing deleted, counted in the `skipped N vanished` summary; the documented action set is a subset check against `plan()`, not an outcome count (doc-only, #3460) | [2026-11-30-worktree-prune-skip-decision-docs-3460.md](agent-wiki/2026-11-30-worktree-prune-skip-decision-docs-3460.md) | #3460 |
 | 2026-11-30 | engine bump: tensorfold re-pinned `950c50fe` -> `7ad9c145` (`v1.3.7`) — frozen per-arch Dockerfiles, params, SKILL.md and affected tests re-derived at the new pin (CI builds/tests only tensorfold's images) | [2026-11-30-tensorfold-bump.md](agent-wiki/2026-11-30-tensorfold-bump.md) | #107 |
 | 2026-11-30 | rebase-lane skill: version three sweep-script measurement pitfalls (run `ls-remote` inside the canonical clone, prove a rebase by file CONTENT not `git cherry`, uppercase REST `.state` before the state-first guard) into `pitfalls.md` and `sweep-mechanics.md` (issue #3500) | [2026-11-30-sweep-measurement-pitfalls-3500.md](agent-wiki/2026-11-30-sweep-measurement-pitfalls-3500.md) | #3500 |
