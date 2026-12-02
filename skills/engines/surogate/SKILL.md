@@ -4,11 +4,11 @@ description: "Use when installing the Surogate serving engine (invergent-ai/suro
 engine: "Surogate"
 id: surogate
 repo: "https://github.com/invergent-ai/surogate"
-ref: v1.5.15
+ref: v1.5.16
 ref_kind: tag
-version: v1.5.15
-pinned: ad6c0bbf1f5c43e4ad844fcc02af5406a9323b0b
-verified: "2026-11-07"
+version: v1.5.16
+pinned: 3b8d87890503a31e22557157e00e13e17f23e12c
+verified: "2026-11-30"
 license: Apache-2.0
 servable: true
 backends: [cuda]
