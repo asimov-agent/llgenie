@@ -1839,6 +1839,69 @@ def test_image_owner_names_the_allow_list_entry_and_its_owner(monkeypatch):
     assert found and found["owner"].startswith("containers/agent/Dockerfile"), found
 
 
+def test_the_owner_roster_covers_every_published_cell(monkeypatch):
+    """Every engine x variant the publish lane builds has an owner file, so a finding inside a
+    publish-scanned image names something a reviewer can change (issue #4985). The roster is an
+    ownership map, not the scan allow-list: coverage (#3157) still counts only real scans."""
+
+    # Given  the shipped roster and the published matrix
+    manifest = ss.scanned_images()
+    published = ss.published_cells()
+
+    # Then  every published cell has an owner entry naming a file that exists, and nothing is missing
+    assert ss.roster_gaps() == [], ss.roster_gaps()
+    roster = ss.owner_roster(manifest)
+    assert set(roster) == set(published), (set(published) - set(roster), set(roster) - set(published))
+    for engine, variant in published:
+        owner = roster[(engine, variant)]["owner"].split(" ", 1)[0]
+        assert (ss.REPO / owner).is_file(), f"{engine}/{variant} owner {owner} does not exist"
+
+    # And   the scan allow-list keeps its meaning: it is a subset of the roster, not the roster
+    scanned = {(e["engine"], e["variant"]) for e in manifest["images"] if e.get("engine")}
+    assert scanned <= set(roster), scanned - set(roster)
+
+    # When  a cell is dropped from the roster, or its owner names a file not in the tree
+    monkeypatch.setattr(ss, "scanned_images", lambda: {
+        "images": manifest["images"],
+        "owners": [{"engine": "ollama", "variant": "cpu", "owner": "containers/nope/Dockerfile.cpu"}],
+    })
+    gaps = ss.roster_gaps()
+    assert any("ollama/cpu: owner names containers/nope/Dockerfile.cpu" in g for g in gaps), gaps
+    assert any("no owners entry" in g for g in gaps), gaps
+    assert ss.check_roster() == 1
+
+
+def test_image_owner_falls_back_to_the_roster_for_publish_scanned_images(monkeypatch):
+    """A finding filed from a publish-time artifact (#3157) has no allow-list entry, so the owner
+    must come from the roster rather than read as 'names no owner yet' (issue #4985)."""
+
+    # Given  an allow-list that scans only one cell and a roster that owns two
+    manifest = {"images": [{"name": "llama-cpp-cuda", "engine": "llama.cpp", "variant": "cuda",
+                            "owner": "containers/engines/params/llama.cpp.json"}],
+                "owners": [{"engine": "llama.cpp", "variant": "cuda", "owner": "a-existing-file"},
+                           {"engine": "surogate", "variant": "cuda", "owner": "b-roster-file"}]}
+    monkeypatch.setattr(ss, "_resolve_engine_ref",
+                        lambda engine, variant: f"ghcr.io/asimov-agent/llgenie/llama-cpp:20260101-{variant}")
+
+    # When  the allow-list entry and a roster-only ref are both asked for their owner
+    listed = ss.image_owner("ghcr.io/asimov-agent/llgenie/llama-cpp:20260101-cuda@sha256:" + "ab" * 32,
+                            manifest)
+    roster = ss.image_owner("ghcr.io/asimov-agent/llgenie/surogate:3b8d8789-f617e205-cuda@sha256:"
+                            + "ab" * 32, manifest)
+
+    # Then  the allow-list entry wins where it exists, and the roster answers where it does not
+    assert listed is not None and listed["owner"] == "containers/engines/params/llama.cpp.json", listed
+    assert roster is not None and roster["owner"] == "b-roster-file", roster
+
+    # And   against the shipped roster, the three images measured in issue #4985 name their Dockerfile
+    for ref, expected in (("surogate:3b8d8789-f617e205-cuda", "surogate/Dockerfile.cuda"),
+                          ("freetoken:94938a6a-09b4bc0a-rocm", "freetoken/Dockerfile.rocm"),
+                          ("edge0:31cd70cf-c338c096-cuda", "edge0/Dockerfile.cuda")):
+        found = ss.image_owner(f"ghcr.io/asimov-agent/llgenie/{ref}")
+        assert found and expected in found["owner"], (ref, found)
+    assert ss.image_owner("ghcr.io/example/other:1@sha256:" + "ef" * 32, manifest) is None
+
+
 def test_check_refuses_an_empty_or_ill_formed_allow_list(tmp_path, monkeypatch):
     """The gate that prevents the silent skip (issue #2706): no manifest, an empty allow-list, an
     engine entry without a variant, or a missing fixture declaration all red `check`."""

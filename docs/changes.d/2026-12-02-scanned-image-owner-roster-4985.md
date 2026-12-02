@@ -1,0 +1,1 @@
+| 2026-12-02 | `containers/scanned-images.json` gains an `owners` roster covering all 27 published engine x variant cells, `image_owner` falls back to it, and `make check-scanned-roster` reddens a published cell with no owner (#4985, PR #5002) | [2026-12-02-scanned-image-owner-roster-4985.md](agent-wiki/2026-12-02-scanned-image-owner-roster-4985.md) | #4985 |

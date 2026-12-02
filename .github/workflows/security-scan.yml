@@ -197,6 +197,12 @@ jobs:
         continue-on-error: true
         run: make security-scan-coverage
 
+      - name: make check-scanned-roster (every published cell names an owner file — issue #4985)
+        # The owners roster is an ownership map, not the scan allow-list: a finding inside a
+        # publish-scanned image is fixed by the Dockerfile/params file that built it, and without an
+        # owner entry the issue has no file a reviewer can change (measured in #4201, #4703, #4696).
+        run: make check-scanned-roster
+
       - name: make security-scan-fixture (loud known-vulnerable image proof, report-only — issue #2706)
         # The fixture image (containers/scanned-images.json `fixture`) is deliberately vulnerable:
         # this step FAILS when it yields zero findings, because a scanner path that cannot see a
