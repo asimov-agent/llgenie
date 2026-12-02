@@ -52,7 +52,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Mapping, Sequence
 
 import run_failure_reactor
-from proc import run_checked
+from proc import ProcError, run_checked
 
 # Conclusions that are incidents once a run is COMPLETED. In-flight states (queued/in_progress/
 # waiting) and neutral outcomes (success, skipped) are deliberately absent: their transitions are
@@ -67,6 +67,15 @@ PR_MERGE_INCIDENTS = ("DIRTY", "BEHIND")
 PR_REVIEW_INCIDENTS = ("CHANGES_REQUESTED",)
 MONITOR_OK = "MONITOR-OK"
 MONITOR_ERROR = "MONITOR-ERROR gh-fetch-failed"
+# gh's documented answer for a PR with no CI run (a conflicted PR gets no merge ref, so GitHub
+# builds nothing). It is a state to report, not a failed read. Issue #3254.
+NO_CHECKS_STDERR = re.compile(r"^no checks reported on the .+ branch$")
+
+
+def is_no_checks_error(exc: BaseException) -> bool:
+    """True only for gh's documented no-checks stderr; every other failure stays loud."""
+    stderr = str(getattr(exc, "stderr", "") or "").strip()
+    return NO_CHECKS_STDERR.match(stderr) is not None
 
 
 class Fetch:
@@ -98,10 +107,16 @@ class Fetch:
         return json.loads(out)
 
     def pr_checks(self, pr_number: int) -> list[dict[str, Any]]:
-        out = run_checked(
-            ["gh", "pr", "checks", str(pr_number), "--repo", self.repo, "--json", "name,bucket"],
-            timeout=120,
-        )
+        try:
+            out = run_checked(
+                ["gh", "pr", "checks", str(pr_number), "--repo", self.repo, "--json", "name,bucket"],
+                timeout=120,
+            )
+        except ProcError as exc:
+            # A PR with no CI run has no checks to report; that is a state, not a failed read.
+            if is_no_checks_error(exc):
+                return []
+            raise
         return json.loads(out)
 
     def runs_on_head(self, head_sha: str) -> list[dict[str, Any]]:
@@ -445,7 +460,17 @@ def fetch_incidents(fetch: Any) -> tuple[list[dict[str, Any]], list[dict[str, An
     """The three gh reads the snapshot and the triage share (one read path for both modes)."""
     main_runs = fetch.main_runs()
     open_prs = [pr for pr in fetch.open_prs() if not pr.get("isDraft")]
-    checks_by_pr = {int(pr["number"]): fetch.pr_checks(int(pr["number"])) for pr in open_prs}
+    checks_by_pr: dict[int, list[dict[str, Any]]] = {}
+    for pr in open_prs:
+        number = int(pr["number"])
+        try:
+            checks_by_pr[number] = fetch.pr_checks(number)
+        except Exception as exc:
+            # One PR with no CI run must not mask every other incident (issue #3254).
+            if is_no_checks_error(exc):
+                checks_by_pr[number] = []
+            else:
+                raise
     return main_runs, open_prs, checks_by_pr
 
 
