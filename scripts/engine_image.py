@@ -1162,17 +1162,46 @@ def _digest(ref: str, attempts: int = 4) -> str:
     return ""
 
 
+MANIFEST_UNKNOWN = "manifest unknown"
+UNREACHABLE = "registry unreachable"
+
+
+def _classify_lookup_error(exc: Exception) -> str:
+    """Why a manifest lookup failed, in the vocabulary the gates act on (issue #5014).
+
+    A 404 the registry answered is definitive: the tag has no manifest. Anything else
+    — a dropped connection, a failed token fetch, a 5xx, a timeout — says the registry
+    could not be reached, which proves nothing about the tag. Conflating the two is
+    what red the fleet gate for tags that resolve a manifest (run 46931005969).
+    """
+    code = getattr(exc, "code", None)
+    if code == 404:
+        return f"{MANIFEST_UNKNOWN} (registry answered 404)"
+    if code is not None:
+        return f"{UNREACHABLE}: HTTP {code}"
+    return f"{UNREACHABLE}: {exc}"[:200]
+
+
+def registry_unreachable(reason: str) -> bool:
+    """True when a probe failure means the registry never answered — not a publish gap."""
+    return (reason or "").startswith(UNREACHABLE)
+
+
 def _digest_http(ref: str) -> tuple:
-    """Digest of a registry ref via the registry HTTP API. ("", reason) on failure."""
+    """Digest of a registry ref via the registry HTTP API. ("", reason) on failure.
+
+    The reason is classified (issue #5014): `manifest unknown` only when the registry
+    answered 404, `registry unreachable: <error>` when the request itself failed.
+    """
     import urllib.request
     host, _, rest = ref.partition("/")
     name, _, tag = rest.rpartition(":")
     try:
         tok = urllib.request.urlopen(
             f"https://{host}/token?service={host}&scope=repository:{name}:pull", timeout=30).read()
-        token = __import__("json").loads(tok)["token"]
+        token = json.loads(tok)["token"]
     except Exception as e:  # noqa: BLE001 - no token means the registry is unreachable
-        return "", str(e)[-200:]
+        return "", _classify_lookup_error(e)
     url = f"https://{host}/v2/{name}/manifests/{tag}"
     req = urllib.request.Request(url, method="HEAD", headers={
         "Authorization": f"Bearer {token}",
@@ -1182,8 +1211,56 @@ def _digest_http(ref: str) -> tuple:
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             return resp.headers.get("Docker-Content-Digest", ""), ""
-    except Exception as e:  # noqa: BLE001 - a missing or unreachable tag is "not published"
-        return "", str(e)[-200:]
+    except Exception as e:  # noqa: BLE001 - classified below, never a bare exception text
+        return "", _classify_lookup_error(e)
+
+
+def _probe_defaults() -> tuple:
+    """(attempts, backoff) for a manifest probe, tunable from the environment (#5014).
+
+    The registry probe retries a transport failure 3 times with 2 s, 4 s backoff. CI can
+    shorten the wait; a malformed value falls back to the measured default rather than
+    silently disabling the retry (issue #2973's patience-parse precedent).
+    """
+    try:
+        attempts = max(1, int(os.environ.get("ENGINE_PROBE_ATTEMPTS", "3")))
+    except ValueError:
+        print(f"[engine-image] ENGINE_PROBE_ATTEMPTS={os.environ.get('ENGINE_PROBE_ATTEMPTS')!r} "
+              "is not an integer; using 3 (issue #5014)", file=sys.stderr)
+        attempts = 3
+    try:
+        backoff = max(0.0, float(os.environ.get("ENGINE_PROBE_BACKOFF", "2.0")))
+    except ValueError:
+        print(f"[engine-image] ENGINE_PROBE_BACKOFF={os.environ.get('ENGINE_PROBE_BACKOFF')!r} "
+              "is not a number; using 2.0 (issue #5014)", file=sys.stderr)
+        backoff = 2.0
+    return attempts, backoff
+
+
+def probe_digest(ref: str, attempts: int | None = None, backoff: float | None = None,
+                 sleep=time.sleep, digest=None) -> tuple:
+    """Digest of `ref`, retrying a registry that could not be reached (issue #5014).
+
+    A 404 is definitive and returned at once; a transport failure is retried `attempts`
+    times with `backoff * n` seconds between tries, because a dropped connection is not
+    evidence that a published tag is missing. Returns (digest, reason) with reason ""
+    when resolved, and the last failure's reason when not.
+    """
+    probe = digest if digest is not None else _digest_http
+    default_attempts, default_backoff = _probe_defaults()
+    attempts = default_attempts if attempts is None else attempts
+    backoff = default_backoff if backoff is None else backoff
+    reason = ""
+    tries = max(1, int(attempts))
+    for attempt in range(1, tries + 1):
+        d, reason = probe(ref)
+        if d or not registry_unreachable(reason):
+            return d, reason
+        if attempt < tries:
+            print(f"[engine-image] {ref}: manifest lookup failed ({reason}), "
+                  f"attempt {attempt}/{tries}; retrying", flush=True)
+            sleep(backoff * attempt)
+    return "", reason
 
 
 def pull_published(spec: dict, moving_check: bool = True) -> str:

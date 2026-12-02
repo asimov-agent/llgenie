@@ -165,11 +165,20 @@ def test_a_missing_on_demand_launcher_stays_informational_even_when_opted_in(tmp
     assert f"no launcher for {on_demand}" in out.out
 
 
-def _stub_docker(bindir: Path, marker: Path, exit_code: int) -> str:
-    """A fake `docker` on PATH: records that it ran, exits `exit_code`."""
+def _stub_docker(bindir: Path, marker: Path, exit_code: int,
+                 stderr: str = "manifest for the tag not found") -> str:
+    """A fake `docker` on PATH: records EVERY invocation (and its ref) in `marker`.
+
+    `stderr` is what the runtime says when the inspect fails, and issue #5014 makes that
+    matter: a runtime that names an absent manifest is definitive (a publish gap), while
+    a runtime that errored without naming one never reached the registry at all.
+    """
     bindir.mkdir(parents=True, exist_ok=True)
     exe = bindir / "docker"
-    exe.write_text(f"#!/bin/sh\ntouch {marker}\nexit {exit_code}\n")
+    exe.write_text(f"#!/bin/sh\n"
+                   f"echo run \"$3\" >> {marker}\n"
+                   f"printf '%s\\n' '{stderr}' >&2\n"
+                   f"exit {exit_code}\n")
     exe.chmod(0o755)
     return str(bindir)
 
@@ -465,6 +474,95 @@ def test_sabotage_then_restore_proves_the_gate_changes_verdict(tmp_path, monkeyp
     assert path.read_bytes() == original
     assert restored == 0, restored_out
     assert "0 stale" in restored_out and "SERVING DRIFT" not in restored_out
+
+
+def _flaky_stub(bindir: Path, marker: Path, fail_times: int) -> str:
+    """A fake `docker` whose first `fail_times` calls for EACH ref fail with a reset."""
+    bindir.mkdir(parents=True, exist_ok=True)
+    exe = bindir / "docker"
+    exe.write_text(
+        "#!/bin/sh\n"
+        'ref="$3"\n'
+        f'n=$(grep -c " $ref" {marker} 2>/dev/null)\n'
+        "n=$(( ${n:-0} + 1 ))\n"
+        f'echo "$n $ref" >> {marker}\n'
+        f'if [ "$n" -le {fail_times} ]; then\n'
+        "  echo 'Remote end closed connection without response' >&2\n"
+        "  exit 1\n"
+        "fi\n"
+        "echo 'sha256:" + "a" * 64 + "'\n"
+        "exit 0\n"
+    )
+    exe.chmod(0o755)
+    return str(bindir)
+
+
+def _probed_refs(log: Path) -> list[str]:
+    """The registry refs the stubbed runtime was asked to inspect, in call order."""
+    return [line.split(" ", 1)[1] for line in log.read_text().splitlines() if " " in line]
+
+
+def test_a_registry_that_never_answers_is_inconclusive_not_unpublished(tmp_path, monkeypatch, capsys):
+    """#5014: a dropped connection is not a publish gap, and it must never name one.
+
+    Run 46931005969 filed tracking issues for tags whose only probe error was
+    `Remote end closed connection without response`. Hermetic: the runtime is stubbed;
+    no network is touched and the retry backoff is zero.
+    """
+
+    # Given a current launcher and a runtime that errors without naming an absent manifest
+    row = _an_engine()
+    _write_launcher(tmp_path / "bin", row["engine"], row["tag"])
+    marker = tmp_path / "docker-ran"
+    monkeypatch.setenv("PATH", _stub_docker(tmp_path / "fakebin", marker, 1,
+                                           "Remote end closed connection without response")
+                       + ":" + os.environ["PATH"])
+    monkeypatch.setenv("ENGINE_PROBE_ATTEMPTS", "3")
+    monkeypatch.setenv("ENGINE_PROBE_BACKOFF", "0")
+    monkeypatch.setattr(cel.ei, "REGISTRY", "ghcr.io/example/llgenie", raising=False)
+    monkeypatch.setattr(cel.ei, "RUNTIME", "docker", raising=False)
+
+    # When  the registry check runs
+    code = cel.check(tmp_path / "bin", ARCH, check_registry=True)
+    out = capsys.readouterr().out
+
+    # Then  it is red, names the ref as unreachable, and asserts no publish gap
+    assert code == 1
+    assert f"UNREACHABLE {row['engine']}: {row['tag']}" in out, out
+    assert "NOT PUBLISHED" not in out, out
+    assert "inconclusive" in out, out
+    assert sum(1 for ref in _probed_refs(marker) if row["tag"] in ref) == 3, \
+        "an unreachable probe must retry the bounded number of attempts before a verdict"
+
+
+def test_a_probe_that_recovers_on_retry_is_green(tmp_path, monkeypatch, capsys):
+    """#5014: a blip that answers on the third attempt certifies the tag, red-free."""
+
+    row = _an_engine()
+    _write_launcher(tmp_path / "bin", row["engine"], row["tag"])
+    counter = tmp_path / "docker-count"
+    monkeypatch.setenv("PATH", _flaky_stub(tmp_path / "fakebin", counter, 2) + ":" + os.environ["PATH"])
+    monkeypatch.setenv("ENGINE_PROBE_ATTEMPTS", "3")
+    monkeypatch.setenv("ENGINE_PROBE_BACKOFF", "0")
+    monkeypatch.setattr(cel.ei, "REGISTRY", "ghcr.io/example/llgenie", raising=False)
+    monkeypatch.setattr(cel.ei, "RUNTIME", "docker", raising=False)
+
+    code = cel.check(tmp_path / "bin", ARCH, check_registry=True)
+    out = capsys.readouterr().out
+
+    assert code == 0, out
+    assert "UNREACHABLE" not in out and "NOT PUBLISHED" not in out, out
+    assert sum(1 for ref in _probed_refs(counter) if row["tag"] in ref) == 3, out
+
+
+def test_the_liveness_filer_files_no_issue_for_an_inconclusive_probe():
+    """#5014: the filer must not open a tracking issue for a ref nobody could probe."""
+    wf = (REPO / ".github/workflows/registry-liveness.yml").read_text()
+    assert "UNREACHABLE" in wf and "inconclusive.txt" in wf
+    inconclusive = wf.index("inconclusive.txt")
+    assert inconclusive < wf.index("gate red but no NOT PUBLISHED named"), \
+        "the inconclusive branch must be evaluated before the red-no-name exit"
+    assert "filed no issue" in wf or "no tracking issue is filed" in wf
 
 
 def test_the_host_gate_is_a_make_target_but_not_a_ci_step():

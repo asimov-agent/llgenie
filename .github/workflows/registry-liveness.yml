@@ -259,10 +259,23 @@ jobs:
             exit 0
           fi
           grep "NOT PUBLISHED" liveness.out | sed -E 's/.*NOT PUBLISHED ([^:]+): ([^ ]+).*/\1 \2/' > unnamed.txt
+          # Issue #5014: UNREACHABLE refs are inconclusive - the registry never answered, so no
+          # publish gap is asserted and nothing is filed for them.
+          grep "UNREACHABLE" liveness.out > inconclusive.txt || true
           if [ ! -s unnamed.txt ]; then
+            if [ -s inconclusive.txt ]; then
+              echo "[liveness] gate red on inconclusive probes only: the registry never answered, "
+              echo "so no publish gap is asserted and no tracking issue is filed (#5014):"
+              sed 's/^/  /' inconclusive.txt
+              exit 0
+            fi
             echo "gate red but no NOT PUBLISHED named:"
             cat liveness.out
             exit 1
+          fi
+          if [ -s inconclusive.txt ]; then
+            echo "inconclusive probes (registry unreachable) filed no issue (#5014):"
+            sed 's/^/  /' inconclusive.txt
           fi
           # #2592: a publisher that FAILED means the pin is unpublished because its own main run
           # failed — the tracking issue names that run as the diagnostic anchor instead of pointing
