@@ -131,6 +131,22 @@ jobs:
         id: gate_wiring
         continue-on-error: true
         run: make check-wiring
+      - name: make check-pr-conflict-markers (a PR whose own diff adds a git conflict marker is refused here, not caught after it lands — issue #5042)
+        id: gate_pr_conflict_markers
+        continue-on-error: true
+        env:
+          # The PR's own patch, read from the event's base/head shas: `fetch-depth: 0` above gives the
+          # full history, so base..head is exactly the diff GitHub would squash. A push to main has no
+          # PR number, and the tree gate check-conflict-markers in ci-unit covers that path (issue #5040).
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || 'HEAD' }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            make check-pr-conflict-markers
+          else
+            echo "[conflict-markers-diff] no PR on this run (a push to main): the tree gate covers it"
+          fi
       - name: make check-issue-bodies
         id: gate_issue_bodies
         continue-on-error: true
@@ -335,6 +351,7 @@ jobs:
           REPO: ${{ github.repository }}
           GATE_DOCS: ${{ steps.gate_docs.outcome }}
           GATE_WIRING: ${{ steps.gate_wiring.outcome }}
+          GATE_PR_CONFLICT_MARKERS: ${{ steps.gate_pr_conflict_markers.outcome }}
           GATE_ISSUE_BODIES: ${{ steps.gate_issue_bodies.outcome }}
           GATE_PR_CLOSING: ${{ steps.gate_pr_closing.outcome }}
           GATE_ACCEPTANCE_FORM: ${{ steps.gate_acceptance_form.outcome }}
