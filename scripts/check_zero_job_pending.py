@@ -4,12 +4,19 @@
 workflow instantiates no jobs at all — a runner-starvated dispatch, e.g. `engine-build` vllm-cuda
 with no large/self-hosted runner — has `jobs.total_count == 0`, so the alarm's job-row scan sees
 nothing and reports "no job has been queued longer than 30 minutes" while the run stays `pending`
-forever. This is the RUN-LEVEL complement: it lists the repo's queued/in-progress runs and flags
-the ones that have been `pending`/`queued` for longer than `--minutes` with **zero** jobs
-instantiated, naming the run id, head sha, created time and the workflow. `ci_verdict` (line ~100)
+forever. This is the RUN-LEVEL complement: it lists the repo's `queued`, `pending` and `in_progress`
+runs and flags the ones that have been `pending`/`queued` for longer than `--minutes` with **zero**
+jobs instantiated, naming the run id, head sha, created time and the workflow. `ci_verdict` (line ~100)
 only pagination-warns when `total_count > len(jobs)`; `check_workflows` only catches a
 `completed/failure` zero-job run (a workflow rejected at LOAD); neither sees a zero-job run still
 `pending`.
+
+STATUS VOCABULARY (issue #5036, measured 2026-12-03 at head 9ba8435c723f): GitHub answers a dispatch
+that has not started with `status=pending`, not `queued` — `gh run list --status queued` returned 2
+rows while `--status pending` returned 40, 21 of them `engine-build` dispatches for PR #5013's head
+`e8676e4f27a2` aged up to 6.3 h with an empty jobs array. A scan limited to `queued`/`in_progress`
+never fetches them, so the gate printed the benign line over runs it exists to name. All three
+statuses are now read and deduped by run id.
 
 Measurement (2026-11-01, #1410): run 41321206783 (event workflow_dispatch, head f41685f3,
 engine-build.yml) was `pending`/`queued` with `jobs.total_count == 0` from 15:26:09Z until it was
@@ -133,8 +140,9 @@ def _age_minutes(created: str | None, now: dt.datetime) -> float | None:
 
 def zero_job_pending_runs(repo: str, minutes: float = 30.0, now: dt.datetime | None = None,
                           limit: int = 100,
-                          retired: frozenset[int] = frozenset()) -> tuple[list[dict], list[dict]]:
-    """Runs in this repo still `queued`/`in_progress` with zero jobs, past `minutes`.
+                          retired: frozenset[int] = frozenset(),
+                          stats: dict | None = None) -> tuple[list[dict], list[dict]]:
+    """Runs in this repo still `queued`/`pending`/`in_progress` with zero jobs, past `minutes`.
 
     Returns `(findings, zombies)`. A candidate whose id is in `retired` — a retirement record filed
     by an earlier confirmed conclusion (issue #2600) — joins `zombies`: reported by name, never
@@ -152,7 +160,11 @@ def zero_job_pending_runs(repo: str, minutes: float = 30.0, now: dt.datetime | N
     seen: set[int] = set()
     candidates: list[dict] = []
     in_progress: set[tuple[str, str]] = set()
-    for status in ("queued", "in_progress"):
+    # GitHub spells a dispatch that has not started `pending`, not `queued` (issue #5036): reading
+    # only `queued`/`in_progress` leaves the #1410 class unfetched, so the gate reports the benign
+    # line over 40 zero-job `pending` rows. All three statuses are read; `seen` dedupes a run that
+    # two filters surface, so it is classified — and its jobs read — exactly once.
+    for status in ("queued", "pending", "in_progress"):
         runs = json.loads(_gh(["run", "list", "--repo", repo, "--status", status,
                                "--limit", str(limit),
                                "--json", "databaseId,workflowName,headBranch,headSha,createdAt,url,status"])
@@ -167,6 +179,8 @@ def zero_job_pending_runs(repo: str, minutes: float = 30.0, now: dt.datetime | N
                 # (workflow, branch) is queued behind it, not stranded.
                 in_progress.add((run.get("workflowName", ""), run.get("headBranch", "")))
             candidates.append(run)
+    if stats is not None:
+        stats["scanned"] = len(seen)
     out: list[dict] = []
     zombies: list[dict] = []
     for run in candidates:
@@ -176,7 +190,9 @@ def zero_job_pending_runs(repo: str, minutes: float = 30.0, now: dt.datetime | N
         # run with zero jobs is itself the stalled one: it took the group and still instantiated
         # nothing, so it stays a candidate. This key is computed before the jobs read so the queued
         # skip never pays a `run view` round-trip.
-        if run.get("status") == "queued" and key in in_progress:
+        if run.get("status") in ("queued", "pending") and key in in_progress:
+            if stats is not None:
+                stats["queued_behind"] = stats.get("queued_behind", 0) + 1
             continue
         rid = run.get("databaseId")
         if rid in retired:
@@ -188,6 +204,8 @@ def zero_job_pending_runs(repo: str, minutes: float = 30.0, now: dt.datetime | N
                             "head": (run.get("headSha") or "")[:12],
                             "created": run.get("createdAt", ""),
                             "url": run.get("url", "")})
+            if stats is not None:
+                stats["retired"] = stats.get("retired", 0) + 1
             continue
         jobs = json.loads(_gh(["run", "view", str(rid), "--repo", repo, "--json", "jobs"]) or "{}")
         # `gh run view --json jobs` returns `{"jobs":[...]}` — the jobs ARRAY, with NO `total_count`
@@ -209,6 +227,8 @@ def zero_job_pending_runs(repo: str, minutes: float = 30.0, now: dt.datetime | N
                     "created": run.get("createdAt", ""),
                     "url": run.get("url", ""),
                     "minutes": age})
+        if stats is not None:
+            stats["stranded"] = stats.get("stranded", 0) + 1
     return sorted(out, key=lambda r: -r["minutes"]), zombies
 
 
@@ -472,11 +492,20 @@ def main(argv: list[str] | None = None) -> int:
                          "cancelled")
     args = ap.parse_args(argv)
     try:
+        stats: dict = {}
         rows, zombies = zero_job_pending_runs(args.repo, minutes=args.minutes, limit=args.limit,
-                                              retired=frozenset(zombie_retired_run_ids(args.repo)))
+                                             retired=frozenset(zombie_retired_run_ids(args.repo)),
+                                             stats=stats)
     except RuntimeError as e:
         print(f"[{MARKER}] github read failed: {e}", file=sys.stderr)
         return 2
+    # A green run of this gate is evidence, not silence (issue #5036): the statuses read and how each
+    # zero-job row was classified are printed before the verdict line, so an rc=0 can be audited
+    # against the board rather than trusted.
+    print(f"[{MARKER}] scanned {stats.get('scanned', 0)} run(s) across the statuses GitHub emits "
+          f"(queued/pending/in_progress): {stats.get('queued_behind', 0)} zero-job row(s) "
+          f"queued-behind (#1704), {stats.get('stranded', 0)} stranded (#1410), "
+          f"{stats.get('retired', 0)} retired (#2600)", flush=True)
     if zombies:
         print(f"[{MARKER}] zombie-retired {len(zombies)} run(s): retirement records on issue markers "
               f"(confirmed concluded per the cancel endpoint, issue #2600) — named, never counted: "

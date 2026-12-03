@@ -99,6 +99,55 @@ def test_a_zero_job_run_behind_an_in_progress_sibling_is_not_flagged(tmp_path, m
     assert "41420879842" in out, out
 
 
+def test_the_verdict_reports_the_classification_counts(tmp_path, monkeypatch, capsys):
+    """A green run of the gate is evidence, not silence (issue #5036): the summary names how many rows
+    the scan read across the statuses GitHub emits and how each zero-job row was classified."""
+    _gh_stub(tmp_path, [_run(1, "in_progress", 300.0), _run(2, "pending", 120.0)],
+             {1: 0, 2: 0}, monkeypatch)
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30"])
+    out = capsys.readouterr().out
+    assert rc == 1, out
+    assert "scanned 2 run(s)" in out, out
+    assert "1 zero-job row(s) queued-behind (#1704)" in out, out
+    assert "1 stranded (#1410)" in out, out
+
+
+def test_a_zero_job_run_with_pending_status_is_flagged(tmp_path, monkeypatch, capsys):
+    """The #5036 gap closed: GitHub spells a not-yet-started dispatch `pending`, not `queued`. The
+    21 engine-build dispatches stranded at head e8676e4f (PR #5013) sit `pending` with zero jobs;
+    a scan of `queued`/`in_progress` never fetches them at all."""
+    _gh_stub(tmp_path, [_run(46970321909, "pending", 120.0)], {46970321909: 0}, monkeypatch)
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30"])
+    out = capsys.readouterr().out
+    assert rc == 1, out
+    assert "46970321909" in out, out
+    assert "ZERO jobs" in out, out
+
+
+def test_a_pending_run_behind_an_in_progress_sibling_is_queued_not_stranded(tmp_path, monkeypatch, capsys):
+    """The #1704 discriminator applies to `pending` too: the same (workflow, branch) pair is running,
+    so the zero jobs are queue-behind (#917 serialisation), not a missing runner. The holder itself,
+    stalled with zero jobs past the threshold, is the finding."""
+    _gh_stub(
+        tmp_path,
+        [_run(46957930723, "in_progress", 300.0), _run(46970339738, "pending", 120.0)],
+        {46957930723: 0, 46970339738: 0}, monkeypatch)
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30"])
+    out = capsys.readouterr().out
+    assert "46970339738" not in out, out
+    assert "46957930723" in out, out
+
+
+def test_a_run_surfaced_by_two_status_filters_is_classified_once(tmp_path, monkeypatch, capsys):
+    """Widening the status fetch must not double-count: a run id reported by two filters is
+    classified once, so it appears once in the report."""
+    _gh_stub(tmp_path, [_run(777, "queued", 60.0), _run(777, "pending", 60.0)], {777: 0}, monkeypatch)
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30"])
+    out = capsys.readouterr().out
+    assert rc == 1, out
+    assert out.count("run 777") == 1, out
+
+
 def test_a_zero_job_run_on_a_different_branch_is_not_queued_behind(tmp_path, monkeypatch, capsys):
     """The discriminator keys on (workflow, branch): an in_progress sibling on ANOTHER branch does not
     hold this run's group, so a same-workflow zero-job run on its own branch is still stranded.

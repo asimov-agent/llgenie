@@ -2716,7 +2716,12 @@ make check-zero-job-pending  # fail when a dispatched run has been pending/queue
                        # originally rode queued-alarm (:07/:37), but queued-alarm is disabled_manually and
                        # never completes, so the monitor never fired (#1442); it rode ci-requeue until
                        # issue #2702 retired that lane, and now rides ci-frozen-reaper (:19/:27,
-                       # allow-listed) so the run-level sweep follows the frozen-run sweep
+                       # allow-listed) so the run-level sweep follows the frozen-run sweep. It reads the
+                       # three statuses GitHub uses for a run that has not produced work — `queued`,
+                       # `pending`, `in_progress` — because a stranded dispatch is reported `pending`, not
+                       # `queued` (issue #5036: 40 `pending` rows vs 2 `queued` at head 9ba8435c723f), and a
+                       # `pending` zero-job run behind an `in_progress` sibling of the same workflow+branch
+                       # is queue-behind (#1704), not stranded
 make check-stalled-jobs  # name a run whose jobs DID instantiate but where one job hangs `in_progress` while its
                        # siblings concluded, past a per-job-name budget (1.25x median wall time of that job name,
                        # floor 15 min, 60-min fallback without history) — the shape queued-alarm (queued rows),

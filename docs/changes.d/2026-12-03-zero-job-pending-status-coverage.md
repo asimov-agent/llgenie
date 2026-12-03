@@ -1,0 +1,1 @@
+| 2026-12-03 | the zero-job-pending monitor reads `queued`, `pending` and `in_progress` (GitHub reports a stranded dispatch as `pending`, not `queued`, so the #1410 class was never fetched); the #1704 queue-behind skip now covers `pending` too | [2026-12-03-zero-job-pending-status-coverage.md](agent-wiki/2026-12-03-zero-job-pending-status-coverage.md) | #5036 |
