@@ -16,6 +16,7 @@ a note that does not exist, or when a row is malformed.
 
 | Date | Change | Record | Issue / PR |
 |---|---|---|---|
+| 2026-12-03 | the zero-job-pending monitor reads `queued`, `pending` and `in_progress` (GitHub reports a stranded dispatch as `pending`, not `queued`, so the #1410 class was never fetched); the #1704 queue-behind skip now covers `pending` too | [2026-12-03-zero-job-pending-status-coverage.md](agent-wiki/2026-12-03-zero-job-pending-status-coverage.md) | #5036 |
 | 2026-12-03 | a `bot-done` marker can name the run it closes, so a CI lane with no kanban board ages a task-id claim from the published end state instead of holding it for the whole TTL (#5030) | [2026-12-03-task-claim-end-state-5030.md](agent-wiki/2026-12-03-task-claim-end-state-5030.md) | #5030 |
 | 2026-12-03 | the rebase sweep reads the verdict claim's `run=` token with the producer's grammar, so a kanban task id no longer hides an in-flight reviewer verdict (#3469) | [2026-12-03-rebase-verdict-claim-token-3469.md](agent-wiki/2026-12-03-rebase-verdict-claim-token-3469.md) | #3469 |
 | 2026-12-03 | the claim reader ages a kanban task-id token from the board that owns it, so a finished verdict task releases its PR instead of holding it for the whole TTL (#5027) | [2026-12-03-claim-run-token-liveness-5027.md](agent-wiki/2026-12-03-claim-run-token-liveness-5027.md) | #5027 |
