@@ -42,6 +42,7 @@ Commands (stdlib only, the GitHub API only through a `gh` on PATH):
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import os
 import re
@@ -278,9 +279,196 @@ def show(gh: str, repo: str, pr: int, head: str = "") -> int:
     return 0
 
 
+#: The verdict write-back claim (issue #3272). A review verdict is not posted into a void: before a
+#: trusted write-back the reviewer announces the work ON THE PR with a `bot-claim:` marker, so the
+#: rebase bot can see that the head is being judged (the consumer half is #3271). The marker shape is
+#: the one `scripts/bot_claims.py` reads, with the `verdict` work value that #3270 adds to its
+#: registry; this module neither edits that file nor opens the run-liveness probe (issue #799) — it
+#: writes and reads the marker, and refuses a write-back whose claim is absent, done or expired.
+CLAIM_WORK = "verdict"
+REVIEWER_BOT = "llgenie-pr-reviever"
+#: Minutes a verdict claim holds when the marker does not say (a verdict write-back is short).
+CLAIM_TTL_MINUTES = 120
+#: The claim marker. `verdict` is the work value #3270 adds to bot_claims.CLAIM_RE; the other values
+#: are accepted on READ so a marker written under an earlier shape still gates correctly.
+CLAIM_RE = re.compile(
+    r"<!--\s*bot-claim:\s*(?P<bot>[A-Za-z0-9_.-]+)\s+"
+    r"(?P<at>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s+"
+    r"(?P<work>verdict|refine|implement|fix|rebase|clean)"
+    r"(?:\s+ttl=(?P<ttl>\d+)m)?(?:\s+run=(?P<run>[A-Za-z0-9_.-]+))?\s*-->")
+#: A `bot-done:` from the same bot releases the claim (the reader in bot_claims uses the same word).
+DONE_RE = re.compile(
+    r"<!--\s*bot-done:\s*(?P<bot>[A-Za-z0-9_.-]+)\s+"
+    r"(?P<at>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s*(?P<what>[A-Za-z-]*)?\s*-->")
+
+
+def claim_marker(bot: str, at: str, ttl_minutes: int = CLAIM_TTL_MINUTES,
+                 run: str = "") -> str:
+    """The marker the reviewer posts before a write-back, exactly the shape `CLAIM_RE` reads."""
+    marker = (f"<!-- bot-claim: {(bot or REVIEWER_BOT).strip()} {at.strip()} {CLAIM_WORK} "
+              f"ttl={int(ttl_minutes)}m")
+    if str(run or "").strip():
+        marker += f" run={str(run).strip()}"
+    return marker + " -->"
+
+
+def done_marker(bot: str, at: str, what: str = "done") -> str:
+    """The release posted when the verdict is written or abandoned."""
+    return f"<!-- bot-done: {(bot or REVIEWER_BOT).strip()} {at.strip()} {(what or 'done').strip()} -->"
+
+
+def claim_body(bot: str, at: str, ttl_minutes: int, run: str, pr: int) -> str:
+    """The human-readable comment carrying the marker: a stranger can read what the bot reads."""
+    return (f"{claim_marker(bot, at, ttl_minutes, run)}\n\n"
+            f"`{bot}` is writing the trusted review verdict for PR #{pr} now. Other bots: leave the "
+            f"head alone for the next {int(ttl_minutes)} minutes; this claim is released with a "
+            f"`bot-done:` when the verdict is posted or abandoned (issue #3272).")
+
+
+def _stamp(when: "dt.datetime") -> str:
+    return when.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def claim_precheck(comments: "list[dict] | None", head: str, expected_head: str,
+                   bot: str = REVIEWER_BOT, now: "dt.datetime | None" = None,
+                   ttl_minutes: int = CLAIM_TTL_MINUTES) -> "tuple[bool, str, dict | None]":
+    """The write-back gate: `(allowed, reason, claim)`.
+
+    Two independent refusals (issue #3272):
+
+    * the head moved — `head` is the `headRefOid` re-measured at write time and `expected_head` is
+      the head the verdict was judged at. A write-back against a superseded tree re-pins prose onto
+      a commit nobody judged, so it is refused with a head-correction note instead.
+    * no live claim — the newest `bot-claim:` from `bot` in the thread must still hold: a later
+      `bot-done:` from that bot, or an age past the marker's own `ttl=`, releases it. Once free, a
+      new write-back must claim again; a completed/expired claim never authorises one.
+
+    `comments` is `gh pr view --json comments`' list; every input is injectable so the two
+    directions are proved hermetically in `tests/test_bot_verdict.py`.
+    """
+    head = (head or "").strip().lower()
+    expected = (expected_head or "").strip().lower()
+    if head != expected:
+        return False, (f"head moved: verdict was judged at {expected[:12] or '?'} but PR headRefOid "
+                       f"is now {head[:12] or '?'} — post a head-correction note and wait for a fresh "
+                       f"run at the live head"), None
+    now = now or dt.datetime.now(dt.timezone.utc)
+    who = (bot or REVIEWER_BOT).strip().lower()
+    newest = None
+    for c in comments or []:
+        body = str((c or {}).get("body") or "")
+        m = CLAIM_RE.search(body)
+        if not m or m.group("bot").lower() != who:
+            continue
+        try:
+            at = dt.datetime.strptime(m.group("at"), "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=dt.timezone.utc)
+        except ValueError:
+            continue
+        if at > now:
+            continue
+        if newest is None or at >= newest["at"]:
+            newest = {"at": at, "work": m.group("work"), "ttl": int(m.group("ttl") or 0),
+                      "run": m.group("run") or "", "body": body}
+    if newest is None:
+        return False, f"no live `{who}` verdict claim on this PR — post a bot-claim before the write-back", None
+    window = dt.timedelta(minutes=newest["ttl"] or ttl_minutes)
+    if now - newest["at"] > window:
+        return False, (f"the `{who}` verdict claim from {_stamp(newest['at'])} expired "
+                       f"({int(window.total_seconds() // 60)}m) — re-claim before the write-back"), None
+    for c in comments or []:
+        body = str((c or {}).get("body") or "")
+        d = DONE_RE.search(body)
+        if not d or d.group("bot").lower() != who:
+            continue
+        try:
+            dat = dt.datetime.strptime(d.group("at"), "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=dt.timezone.utc)
+        except ValueError:
+            continue
+        if dat >= newest["at"]:
+            return False, (f"the `{who}` verdict claim was released by `bot-done: "
+                           f"{d.group('what') or 'done'}` at {_stamp(dat)} — re-claim before the "
+                           f"write-back"), None
+    return True, "", newest
+
+
+def claim_cmd(gh: str, repo: str, pr: int, bot: str, ttl: int, run: str,
+              dry: bool = False, at: "dt.datetime | None" = None) -> int:
+    stamp = _stamp(at or dt.datetime.now(dt.timezone.utc))
+    body = claim_body(bot, stamp, ttl, run, pr)
+    if dry:
+        print(f"[bot-verdict] would claim verdict write-back on PR #{pr} as `{bot}` at {stamp}")
+        return 0
+    _gh(gh, ["pr", "comment", str(pr), "--repo", repo, "--body", body])
+    print(f"[bot-verdict] claimed verdict write-back on PR #{pr} as `{bot}` at {stamp}")
+    return 0
+
+
+def done_cmd(gh: str, repo: str, pr: int, bot: str, what: str,
+             dry: bool = False, at: "dt.datetime | None" = None) -> int:
+    stamp = _stamp(at or dt.datetime.now(dt.timezone.utc))
+    body = done_marker(bot, stamp, what)
+    if dry:
+        print(f"[bot-verdict] would release PR #{pr} claim as `{bot}` with `{what}` at {stamp}")
+        return 0
+    _gh(gh, ["pr", "comment", str(pr), "--repo", repo, "--body", body])
+    print(f"[bot-verdict] released PR #{pr} claim as `{bot}` with `{what}` at {stamp}")
+    return 0
+
+
+def claim_check(gh: str, repo: str, pr: int, head: str, bot: str,
+                comments_file: str = "", head_file: str = "",
+                at: "dt.datetime | None" = None, ttl: int = CLAIM_TTL_MINUTES) -> int:
+    """Refuse a verdict write-back with no live claim or a head that is no longer live."""
+    from pathlib import Path
+    if head_file:
+        live_head = Path(head_file).read_text().strip()
+    else:
+        out = _gh(gh, ["pr", "view", str(pr), "--repo", repo, "--json", "headRefOid"])
+        live_head = (json.loads(out or "{}").get("headRefOid") or "")
+    if comments_file:
+        cs = json.loads(Path(comments_file).read_text() or "[]")
+    else:
+        cs = comments(gh, repo, pr)
+    ok, why, found = claim_precheck(cs, live_head, head, bot, at, ttl)
+    if not ok:
+        print(f"[bot-verdict] REFUSING verdict write-back on PR #{pr}: {why} (issue #3272)",
+              file=sys.stderr)
+        return 2
+    claim = found or {}
+    print(f"[bot-verdict] PR #{pr} at {live_head[:12]}: live `{bot}` verdict claim "
+          f"({claim['work']}, ttl={claim['ttl'] or ttl}m, run={claim['run'] or 'none'}) — write-back "
+          f"may proceed")
+    return 0
+
+
 def main(argv: "list[str] | None" = None) -> int:
     p = argparse.ArgumentParser(prog="bot_verdict", description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("claim", help="announce a verdict write-back on the PR before starting (#3272)")
+    c.add_argument("--repo", required=True)
+    c.add_argument("--pr", type=int, required=True)
+    c.add_argument("--bot", default=REVIEWER_BOT)
+    c.add_argument("--ttl", type=int, default=CLAIM_TTL_MINUTES)
+    c.add_argument("--run", default="", help="the run/task id holding the claim")
+    c.add_argument("--gh", default="gh")
+    c.add_argument("--dry", action="store_true")
+    d = sub.add_parser("done", help="release a verdict claim when the write-back ends (#3272)")
+    d.add_argument("--repo", required=True)
+    d.add_argument("--pr", type=int, required=True)
+    d.add_argument("--bot", default=REVIEWER_BOT)
+    d.add_argument("--what", default="done", help="done | cancelled | gave-up")
+    d.add_argument("--gh", default="gh")
+    d.add_argument("--dry", action="store_true")
+    k = sub.add_parser("claim-check", help="refuse a write-back with no live claim or a moved head (#3272)")
+    k.add_argument("--repo", required=True)
+    k.add_argument("--pr", type=int, required=True)
+    k.add_argument("--head", required=True, help="the FULL head sha the verdict was judged at")
+    k.add_argument("--bot", default=REVIEWER_BOT)
+    k.add_argument("--comments-file", default="", help="read PR comments from JSON (hermetic tests)")
+    k.add_argument("--head-file", default="", help="read the live headRefOid from a file (tests)")
+    k.add_argument("--gh", default="gh")
     w = sub.add_parser("post", help="post a bot review verdict at one head (deduped per head+verdict)")
     w.add_argument("--repo", required=True)
     w.add_argument("--pr", type=int, required=True)
@@ -298,6 +486,13 @@ def main(argv: "list[str] | None" = None) -> int:
     s.add_argument("--gh", default="gh")
 
     args = p.parse_args(argv)
+    if args.cmd == "claim":
+        return claim_cmd(args.gh, args.repo, args.pr, args.bot, args.ttl, args.run, args.dry)
+    if args.cmd == "done":
+        return done_cmd(args.gh, args.repo, args.pr, args.bot, args.what, args.dry)
+    if args.cmd == "claim-check":
+        return claim_check(args.gh, args.repo, args.pr, args.head, args.bot,
+                           args.comments_file, args.head_file)
     if args.cmd == "show":
         return show(args.gh, args.repo, args.pr, args.head)
     reviewer = (args.reviewer or "").strip()

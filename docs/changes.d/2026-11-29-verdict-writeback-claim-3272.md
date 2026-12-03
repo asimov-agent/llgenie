@@ -1,0 +1,1 @@
+| 2026-11-29 | The reviewer's verdict write-back now publishes a machine-readable claim on the PR, re-measures `headRefOid` at write time and releases with `bot-done:`; a gate refuses an unclaimed, released, expired or stale-head write-back (#3272) | [2026-11-29-verdict-writeback-claim-3272.md](agent-wiki/2026-11-29-verdict-writeback-claim-3272.md) | #3272 |
