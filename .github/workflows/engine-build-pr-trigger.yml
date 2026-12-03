@@ -177,6 +177,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_REF: ${{ github.head_ref }}
+          # The live head sha: the trigger expires dispatches queued for a head THIS PR has already
+          # replaced (issue #5053), so it must know which head is current, not just which branch.
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           # Dispatch refs cross as env, never as shell text (issue #2505).
           EVENT_NAME: ${{ github.event_name }}
           DISPATCH_BRANCH: ${{ inputs.branch }}
@@ -198,5 +201,7 @@ jobs:
             # A pull_request checkout is DETACHED: `git rev-parse --abbrev-ref HEAD` is the literal
             # `HEAD`, and a dispatch at it dies with HTTP 422 `No ref found for: HEAD` — so a repin PR
             # never actually built (issue #2089, carried from PR #1696). Dispatch at the SOURCE branch.
-            make engine-build-pr-trigger BASE="$PR_BASE_SHA" BRANCH="$PR_HEAD_REF"
+            # HEAD names the live head so the trigger can expire dispatches queued for the head this
+            # PR replaced (issue #5053).
+            make engine-build-pr-trigger BASE="$PR_BASE_SHA" BRANCH="$PR_HEAD_REF" HEAD="$PR_HEAD_SHA"
           fi

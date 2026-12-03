@@ -436,6 +436,7 @@ ends non-success instead of reporting a fix.
 | `make ci-wait-engine-images` | Host/consumer helper (issue #169): wait until every image `make install` pulls for ARCH is published; names and fails on a tag that never appears. No longer a CI gate: ci-install is product-only and the engine-build producer installs the just-published image directly (#1027). macOS pulls no engine image (issue #120). |
 | `make dispatch-forms-report` | Print the dispatch table in docs/BOTS.md (generated from the workflow files; paste it between the dispatch-forms markers) |
 | `make docs-report` | Show every user-facing make target as documented / missing / a recorded exception, and each agent-wiki/ note's issue references + its docs/changes.d/ index row |
+| `make engine-build-pr-trigger` | CI: dispatch engine-build push=true per repinned CELL (engine=<id> arch=<variant>) THIS change repins and await each verdict — the "will" arm of the pin-bump gate (issue #1633; cell granularity #2590; PR_BASE/BASE resolves the base; HEAD names the live head so dispatches queued for a superseded head are expired first, issue #5053; no cell repinned => green, hermetic, nothing dispatched; --dry prints the plan) |
 | `make engine-bump` | Issue #107: pin ENGINE to its latest upstream commit + derive + apply + regen (no push) |
 | `make engine-bump-commit-restamp` | Issue #3076: restamp a bump lane's COMMIT acceptance block from the measured run proof BEFORE push, using the same composer that renders the PR body (stub tokens are refused); subject and non-acceptance paragraphs are byte-preserved [ENGINE=<id> RUN=<run id> COMMIT_FILE=<path> COMMIT_OUT=<path> IMAGE_RUNS="<id> ..."] |
 | `make engine-bump-restamp` | Issue #3054: re-render every OPEN `chore/engine-bump-*` PR body through the #3050 composer, stamp it with make bot-stamp-body and write it through the guarded make bot-body-write seam — never a raw `gh pr edit`; classifies each bump against the pin main actually carries (pending/landed/superseded) and closes an overtaken bump with that pin as the evidence instead of re-stamping it. DRY unless APPLY=1; closes nothing unless CLOSE_SUPERSEDED=1 [REPO=<owner/name> APPLY=1 CLOSE_SUPERSEDED=1 OUT_DIR= DEFERRED="<engine>=<issue> ..."] |
@@ -3556,6 +3557,30 @@ before it picks anything:
   `tests/test_issue_implementer.py`, `tests/test_fix_bot_sweep.py`, `tests/test_rebase_bot_sweep.py`);
   `scripts/bot_claims.py` is shared **byte-identically** by all four bots, so whoever merges first
   makes the other three no-ops.
+
+## A push to a PR expires the dispatches its own dead head queued (issue #5053)
+
+`engine-build-pr-trigger.yml` is grouped per PR **and per head sha** (issue #1831) with
+`cancel-in-progress: false`, on the same "never cancel a live run" rule as the sweep (#1102). That is
+exactly why a push leaves residue: each push starts a NEW trigger run, and the producer dispatches the
+PREVIOUS head queued have no owner. Measured 2026-12-03: 98 `engine-build` runs sat queued with
+`jobs: null` across six head shas, four of them heads a later push on the same PR had already replaced
+(`453f9edbc4`/`e8676e4f27` before `7a9f9399f8`, `c45b707ff7`/`8de22dc66d` before `1586f70017`), the
+oldest 15 hours deep. The zero-job watchdog (#1410/#1704) deliberately never touches a run queued
+behind a live holder, so those dispatches stayed queued until GitHub retired them.
+
+Before joining the queue, the trigger now reads the engine-build workflow's own run list (paged, the
+#5044/#5045 lesson), selects the rows that are still waiting - GitHub spells a run parked in a
+concurrency group `pending`, and every one of the 91 measured backlog rows used that word, so the read
+accepts `queued` OR `pending` - AND `workflow_dispatch`, belonging to its own branch, carrying a head
+sha that is not the live head, and cancels each. Membership is branch + sha,
+never queue position; the roster is printed as `[will] expired <n> dispatch(es) queued for superseded
+head(s) of <branch>`, and `--dry` names them without cancelling. A cancel GitHub refuses because the
+run already concluded is classified `already-concluded` — that is the end state, not a failure (#2600).
+The workflow passes `HEAD=${{ github.event.pull_request.head.sha }}` to
+`make engine-build-pr-trigger` (target `engine-build-pr-trigger`, `mk/engines.mk`) so the live head is
+known. `tests/test_engine_build_trigger.py` covers the classifier, the cancellation set, the refusal
+classification, dry-run naming, and that expiry precedes the fan-out.
 
 ## The dry-run retry bound (`--dry` in the PR-blocking `top-tier` job)
 

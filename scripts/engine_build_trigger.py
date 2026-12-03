@@ -23,6 +23,16 @@ engine-build.yml's own `concurrency.group: engine-build-push`, so two bump PRs c
 false` on the trigger workflow so a stale-head PR does not cancel a producer run that is mid-build (the
 same "never cancel a live run" rule as the sweep, #1102 design).
 
+SUPERSEDED-HEAD EXPIRY (issue #5053, measured 2026-12-03: 98 engine-build runs queued with `jobs: null`
+across six head shas, four of them heads a later push on the same PR had already replaced). Because the
+trigger group is keyed per head sha (#1831) and nothing cancels a live run (#1102), a push to a PR leaves
+the OLD head's dispatches queued with no owner: no group cancels them, the may-arm never re-dispatches
+them, and the zero-job watchdog (#1410/#1704) deliberately never touches a run legitimately queued behind
+a live holder. So the trigger expires them itself, before joining the queue: it reads the engine-build
+run list, selects the queued dispatches of its own branch whose head sha is not the live head, cancels
+each, and prints the roster. Membership is branch + sha, never queue position — an expired head's cells
+will never build whatever stands in front of them.
+
 VERDICT, never the dispatch exit code: `gh workflow run` returns 0 whether or not a real run started
 (#964's auto-merge trap applies to dispatch too). The fact is the NEW workflow_dispatch-event run's OWN
 conclusion — found by diffing the run list before vs after, the exact discipline `scripts/all_pipelines.py`
@@ -56,7 +66,9 @@ Usage:
         DEFAULT_CPU_ONLY engine builds only its cpu cell and silently drops a repinned GPU cell
         (issue #2590, measured on PR #2582). Await each run's verdict, exit 0 only when every
         dispatched run concluded success. `--dry` prints the dispatch plan and exits without
-        dispatching. No repin => green, hermetic, prints nothing dispatched.
+        dispatching. `--head <sha>` names the live PR head, so dispatches queued for a head this
+        PR already replaced are expired before the wave joins the queue (issue #5053). No repin
+        => green, hermetic, prints nothing dispatched.
     python3 scripts/engine_build_trigger.py report [--base REF] [--engine ID] [--arch A]
         print the repinned cell set and the dispatch plan (never dispatches).
 """
@@ -256,6 +268,104 @@ def _paged_run_ids(repo: str, gh: str, select: str) -> list[str]:
         if count == 0:
             break  # the list is shorter than this page: nothing deeper exists
     return ids
+
+
+WAITING_STATUSES = ("queued", "pending")
+
+
+def _waiting_select() -> str:
+    """jq predicate for a run waiting in a concurrency group - both spellings, one source (#5053)."""
+    return " or ".join(f'.status == "{s}"' for s in WAITING_STATUSES)
+
+
+def _queued_producer_runs(repo: str, gh: str) -> list[dict]:
+    """Queued engine-build dispatches with the head that queued them (issue #5053).
+
+    Read from the workflow's OWN list for the same reason #5044/#5045 paged verdicts and discovery:
+    the repo-wide first page is too shallow to hold a dispatch sitting behind the global
+    `engine-build-push` group. A dispatch waiting in a concurrency group is reported BOTH ways by
+    GitHub, and the measured roster proves it: on 2026-12-03 the workflow-scoped list held 91 rows
+    with `status == "pending"` (all `workflow_dispatch`, every one with a `head_sha` and
+    `head_branch`, every one `jobs: null`) and none spelled `queued`. Accept both spellings - the
+    zero-job watchdog's blind spot (#1410/#1704, #5036) is exactly a monitor that reads only one.
+    """
+    jq = ('[.workflow_runs | length, (.[] | select(%s) | '
+          'select(.event == "workflow_dispatch") | '
+          '{id: .id, head_sha: .head_sha, head_branch: .head_branch, created_at: .created_at})]'
+          % _waiting_select())
+    runs: list[dict] = []
+    for page in range(1, LIST_FALLBACK_PAGES + 1):
+        raw = _gh(repo, f"?per_page=100&page={page}", "--jq", jq, gh=gh,
+                  endpoint=f"workflows/{ENGINE_BUILD_WORKFLOW}/runs")
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError:
+            break
+        if not isinstance(payload, list) or not payload:
+            break
+        count = payload[0] if isinstance(payload[0], int) else LIST_FALLBACK_PAGES
+        runs.extend(item for item in payload[1:] if isinstance(item, dict))
+        if count == 0:
+            break
+    return runs
+
+
+def superseded_queued_runs(runs: list[dict], branch: str, head_sha: str) -> list[dict]:
+    """Queued dispatches of `branch` whose head is not `head_sha` — dead work (issue #5053).
+
+    Pure, so the roster can be judged without a network. The trigger's concurrency group is keyed
+    PR + head sha (#1831) with `cancel-in-progress: false` (#1102), so a push that replaces a head
+    leaves that head's dispatches queued indefinitely: no group cancels them, the may-arm skips them
+    (the tag is already published or the cell is gone), and the zero-job watchdog never touches a run
+    legitimately queued behind a live holder (#1410/#1704). Membership is branch + sha, never queue
+    position — a superseded head's cells will never build, whatever stands in front of them.
+    """
+    if not head_sha:
+        return []  # without the live head there is no "superseded", only a queue
+    return [r for r in runs
+            if r.get("head_branch") == branch and r.get("head_sha") and r["head_sha"] != head_sha]
+
+
+def _cancel_run(repo: str, run_id: str, gh: str) -> tuple[int, str]:
+    """Cancel one run: (returncode, combined output) — the refusal text classifies the outcome (#5053)."""
+    try:
+        proc = subprocess.run([gh, "run", "cancel", str(run_id), "--repo", repo],  # proc-allow: direct subprocess call site, tracked remainder for issue #797
+                              capture_output=True, text=True, timeout=SUBPROCESS_TIMEOUT)
+        return proc.returncode, (proc.stdout + proc.stderr).strip()
+    except subprocess.TimeoutExpired:
+        return 1, "cancel call timed out"
+
+
+def expire_superseded_dispatches(repo: str, branch: str, head_sha: str, gh: str = "gh",
+                                 dry: bool = False) -> list[dict]:
+    """Cancel every engine-build dispatch queued for a superseded head of `branch` (issue #5053).
+
+    Best-effort hygiene, never a verdict: the roster is returned so the trigger's own output names
+    what it expired. `already-concluded` is the #2600 phantom class — the cancel endpoint refuses
+    because GitHub already counts the run finished, which is the desired end state, not a failure.
+    """
+    roster = []
+    for run in superseded_queued_runs(_queued_producer_runs(repo, gh), branch, head_sha):
+        if dry:
+            roster.append({**run, "action": "would-cancel"})
+            continue
+        rc, out = _cancel_run(repo, str(run["id"]), gh)
+        if rc == 0:
+            action = "cancelled"
+        elif "is completed" in out.lower():
+            action = "already-concluded"
+        else:
+            action = "refused"
+        roster.append({**run, "action": action, "detail": out})
+    return roster
+
+
+def _head_sha(explicit: str) -> str:
+    """The head this trigger runs for: `--head`, else the checkout's own HEAD (issue #5053)."""
+    name = (explicit or "").strip()
+    if name:
+        return name
+    return _sh(["git", "rev-parse", "HEAD"]).strip()
 
 
 def repinned(base: str, engine_filter: str = "", arch_filter: str = "") -> list[tuple[str, str]]:
@@ -512,7 +622,8 @@ def _missing_variant(e: str, v: str, outcome: dict, bound: int) -> str:
 
 
 def check(base: str, engine_filter: str = "", arch: str = "", dry: bool = False, repo: str = "",
-          branch: str = "", wait_min: int | None = None, *, digest=None, gh: str = "gh") -> int:
+          branch: str = "", head_sha: str = "", wait_min: int | None = None, *, digest=None,
+          gh: str = "gh") -> int:
     """Dispatch + await a push=true engine-build for every repinned CELL; 0 when all succeeded.
 
     One dispatch per cell with `engine=<id> arch=<variant>` (#2590): the explicit arch means
@@ -543,6 +654,19 @@ def check(base: str, engine_filter: str = "", arch: str = "", dry: bool = False,
         print("[will] refusing to dispatch: the checkout names no ref (detached HEAD) and "
               "GITHUB_HEAD_REF is unset. Pass --branch / BRANCH=${{ github.head_ref }}.", file=sys.stderr)
         return 1
+    # SUPERSEDED-HEAD EXPIRY (issue #5053): a push to this PR starts a NEW trigger run (the group is
+    # keyed per head sha, #1831, and cancel-in-progress is false, #1102), so the dispatches the OLD
+    # head queued are orphaned: nothing cancels them, the may-arm never re-dispatches them, and the
+    # zero-job watchdog never touches a run queued behind a live holder (#1410/#1704). Expire them
+    # BEFORE joining the queue, so this lane never waits behind work its own push made obsolete.
+    head = _head_sha(head_sha)
+    expired = expire_superseded_dispatches(repo, branch, head, gh=gh, dry=dry)
+    if expired:
+        print(f"[will] expired {len(expired)} dispatch(es) queued for superseded head(s) of {branch} "
+              f"at live head {head[:12]} (issue #5053):")
+        for r in expired:
+            print(f"  run {r['id']} head {str(r.get('head_sha', ''))[:12]} "
+                  f"created {r.get('created_at', '')} -> {r['action']}")
     print(f"[will] {len(cells)} repinned cell(s) vs {base}: "
           f"{', '.join(f'{e}/{v}' for e, v in sorted(cells))}")
     if dry:
@@ -717,6 +841,8 @@ def main(argv=None) -> int:
     ap.add_argument("--dry", action="store_true", help="print the dispatch plan without dispatching")
     ap.add_argument("--repo", default="", help="owner/repo to dispatch in (default: base_ref.BASE_REPO)")
     ap.add_argument("--branch", default="", help="ref to dispatch at (default: current HEAD branch)")
+    ap.add_argument("--head", default="", help="the live PR head sha whose superseded dispatches are "
+                                              "expired before joining the queue (issue #5053)")
     ap.add_argument("--wait-min", type=int, default=None,
                     help="override the wait bound for EVERY cell (default: per-arch — 60 min, "
                          "rocm %d min, issue #2892)" % WAIT_MIN_BY_ARCH["rocm"])
@@ -725,8 +851,8 @@ def main(argv=None) -> int:
     base = base_ref.resolve_base(explicit=args.base, quiet=True)
     if args.cmd == "report":
         return report(base, args.engine, args.arch)
-    return check(base, args.engine, args.arch, args.dry, args.repo, args.branch, args.wait_min,
-                 gh=args.gh)
+    return check(base, args.engine, args.arch, args.dry, args.repo, args.branch, args.head,
+                 args.wait_min, gh=args.gh)
 
 
 if __name__ == "__main__":
