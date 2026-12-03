@@ -33,6 +33,14 @@ run list, selects the queued dispatches of its own branch whose head sha is not 
 each, and prints the roster. Membership is branch + sha, never queue position — an expired head's cells
 will never build whatever stands in front of them.
 
+WAVE REUSE (issue #5060, measured 2026-12-03: 278 engine-build dispatches in one day, 60 of them never
+concluded — 43 of those on a single head, 17 on another). The same per-head key means a SECOND trigger
+run at the same head is queued rather than refused, and when it starts it dispatches the identical wave.
+Before the fan-out the trigger pairs every cell with a dispatch already queued at its own head and awaits
+that run; only cells with no queued producer are dispatched. The pairing is by head and count, in the
+FIFO's own creation order, because the runs API answers `inputs: null` for a dispatch (measured run
+47138769616) — a queued dispatch's cell is not readable.
+
 VERDICT, never the dispatch exit code: `gh workflow run` returns 0 whether or not a real run started
 (#964's auto-merge trap applies to dispatch too). The fact is the NEW workflow_dispatch-event run's OWN
 conclusion — found by diffing the run list before vs after, the exact discipline `scripts/all_pipelines.py`
@@ -156,13 +164,19 @@ def _dispatch_ref(explicit: str) -> str:
     return ""
 
 
-def _gh(repo: str, *args: str, gh: str = "gh", endpoint: str = "runs") -> str:
+def _gh(repo: str, *args: str, gh: str = "gh", endpoint: str = "runs", path: str = "") -> str:
     """`gh api` against `repos/<repo>/actions/<endpoint>`, first arg appended to the path.
 
     `endpoint="runs"` is the repo-wide list; `endpoint="workflows/<file>/runs"` scopes it to one
     workflow (issue #5044: the repo-wide list's first page holds only the 100 newest runs of every
     workflow, which is too shallow for a producer queued behind the push group).
+
+    `path` names a repo endpoint that is NOT under `actions/` (issue #5060: the branch ref read that
+    answers what head the branch actually has). It stays inside this one seam so the fake-gh chef
+    intercepts it exactly like every other API read.
     """
+    if path:
+        return _sh([gh, "api", f"repos/{repo}/{path}", *args])
     return _sh([gh, "api", f"repos/{repo}/actions/{endpoint}" + (args[0] if args else ""), *args[1:]])
 
 
@@ -336,16 +350,68 @@ def _cancel_run(repo: str, run_id: str, gh: str) -> tuple[int, str]:
         return 1, "cancel call timed out"
 
 
+def branch_head_sha(repo: str, branch: str, gh: str = "gh") -> str:
+    """The sha the branch ref points at RIGHT NOW — "" when the read cannot answer (issue #5060).
+
+    A trigger run carries the head sha its own event saw (#5053). When a push lands while the run is
+    queued behind the concurrency group, the run starts at a head the branch no longer has, and every
+    producer it dispatches builds a wave no merge can ever use (measured 2026-12-03: 76 dispatches at
+    `18e9659179` and 35 at `522f424ebf`, heads PR #5048/#5013 rebased away). An unreadable answer (404,
+    rate limit, a detached ref) is NOT a decision: the run proceeds, because a missing build is worse
+    than a duplicate one.
+    """
+    raw = _gh(repo, f"branches/{branch}", "--jq", ".commit.sha", gh=gh, path="").strip()
+    if raw.startswith("{"):
+        try:
+            return str((json.loads(raw).get("commit") or {}).get("sha", ""))
+        except json.JSONDecodeError:
+            return ""
+    return raw
+
+
+def open_wave_runs(runs: list[dict], branch: str, head_sha: str) -> list[dict]:
+    """Queued dispatches of `branch` AT `head_sha` — the wave this head already has (issue #5060).
+
+    The mirror of `superseded_queued_runs`: one removes the dead head's work, this one keeps the live
+    head's. Pure (issue #1794) — it reads no GitHub, so the pairing rule is testable on a roster."""
+    if not head_sha or not branch:
+        return []
+    return [r for r in runs
+            if r.get("head_branch") == branch and r.get("head_sha") == head_sha]
+
+
+def reuse_open_wave(cells: list, wave: list) -> tuple[dict, list]:
+    """Pair cells with dispatches already queued at this head, one run per cell (issue #5060).
+
+    Pairing is by head and COUNT, never by run inputs: the runs API answers `inputs: null` for a
+    dispatch (measured run 47138769616, 2026-12-03), so a queued dispatch's cell is not readable. Every
+    open dispatch at a head was produced by a trigger run for that head's repin set, so claiming one
+    per cell in creation order (oldest first, the FIFO's own order) awaits the wave instead of
+    re-starting it. Cells left with no run are the deficit and are dispatched."""
+    pool = sorted(wave, key=lambda r: (str(r.get("created_at", "")), str(r.get("id"))))
+    reuse: dict = {}
+    deficit: list = []
+    for cell in cells:
+        if pool:
+            reuse[cell] = str(pool.pop(0)["id"])
+        else:
+            deficit.append(cell)
+    return reuse, deficit
+
+
 def expire_superseded_dispatches(repo: str, branch: str, head_sha: str, gh: str = "gh",
-                                 dry: bool = False) -> list[dict]:
+                                 dry: bool = False, runs: list[dict] | None = None) -> list[dict]:
     """Cancel every engine-build dispatch queued for a superseded head of `branch` (issue #5053).
 
     Best-effort hygiene, never a verdict: the roster is returned so the trigger's own output names
     what it expired. `already-concluded` is the #2600 phantom class — the cancel endpoint refuses
     because GitHub already counts the run finished, which is the desired end state, not a failure.
+    `runs` hands over a roster the caller already read, so one trigger run reads the producer's queue
+    ONCE and applies both decisions to it (issue #5060).
     """
     roster = []
-    for run in superseded_queued_runs(_queued_producer_runs(repo, gh), branch, head_sha):
+    for run in superseded_queued_runs(runs if runs is not None else _queued_producer_runs(repo, gh),
+                                      branch, head_sha):
         if dry:
             roster.append({**run, "action": "would-cancel"})
             continue
@@ -660,7 +726,18 @@ def check(base: str, engine_filter: str = "", arch: str = "", dry: bool = False,
     # zero-job watchdog never touches a run queued behind a live holder (#1410/#1704). Expire them
     # BEFORE joining the queue, so this lane never waits behind work its own push made obsolete.
     head = _head_sha(head_sha)
-    expired = expire_superseded_dispatches(repo, branch, head, gh=gh, dry=dry)
+    # HEAD FRESHNESS (issue #5060): the concurrency group is keyed per head sha with
+    # `cancel-in-progress: false` (#1831/#1102), so a run queued behind the group STARTS after a push
+    # replaced its head. Building a wave for a head the branch no longer has is pure queue volume: on
+    # 2026-12-03 `18e9659179` alone carried 76 producer dispatches. The live head's own trigger run does
+    # the work, so this one exits green having dispatched nothing.
+    live = branch_head_sha(repo, branch, gh) if head else ""
+    if live and head and live != head:
+        print(f"[will] head {head[:12]} of {branch} is superseded by {live[:12]} — this run started at a "
+              f"head the branch no longer has, so it dispatches nothing (issue #5060)")
+        return 0
+    roster = _queued_producer_runs(repo, gh)
+    expired = expire_superseded_dispatches(repo, branch, head, gh=gh, dry=dry, runs=roster)
     if expired:
         print(f"[will] expired {len(expired)} dispatch(es) queued for superseded head(s) of {branch} "
               f"at live head {head[:12]} (issue #5053):")
@@ -712,6 +789,19 @@ def check(base: str, engine_filter: str = "", arch: str = "", dry: bool = False,
     # one shared poll loop. Ascending per-arch budget (#2590 keeps the explicit `arch=` per cell) puts
     # the long class LAST in the FIFO, so the cell most likely to run out of time is the tail.
     ordered = sorted(to_dispatch, key=lambda c: (_wait_budget(c[1], wait_min), c[0], c[1]))
+    # WAVE REUSE (issue #5060): the trigger group is keyed per head sha with cancel-in-progress false
+    # (#1831/#1102), so a second run at the SAME head is queued, not refused — and when it starts it
+    # re-dispatches the identical wave. Measured 2026-12-03: 278 producer dispatches that day, 60 of
+    # them never concluded, 43 of those on one head (PR #5048) and 17 on another (PR #5013). A cell
+    # whose producer is already queued at THIS head is awaited, not re-started: only the deficit joins
+    # the one global engine-build-push FIFO (#917).
+    queued_wave = open_wave_runs(roster, branch, head)
+    reuse, deficit = reuse_open_wave(ordered, queued_wave)
+    if reuse:
+        print(f"[will] wave-reuse: {len(reuse)} of {len(ordered)} cells already have a producer queued "
+              f"at head {head[:12]} of {branch} — awaiting those runs instead of re-dispatching the "
+              f"wave (issue #5060)")
+    ordered = deficit
     wave = [_wait_budget(v, wait_min) for _, v in ordered]
     if len(wave) > 1:
         print(f"[will] fan-out: {len(wave)} producer dispatches queued before any verdict is awaited "
@@ -719,6 +809,12 @@ def check(base: str, engine_filter: str = "", arch: str = "", dry: bool = False,
     pending: list[dict] = []
     outcomes: dict[tuple[str, str], dict] = {}
     bounds: dict[tuple[str, str], int] = {}
+    for (e, v), rid in sorted(reuse.items()):
+        bound = _fanout_bound(_wait_budget(v, wait_min), wave, wait_min)
+        bounds[(e, v)] = bound
+        print(f"[will] awaiting producer run {rid} already queued at head {head[:12]} for "
+              f"engine={e} arch={v} (bound {bound} min, issue #5060)")
+        pending.append({"key": (e, v), "run_id": rid, "bound_min": bound, "t0": time.time()})
     for e, v in ordered:
         budget = _wait_budget(v, wait_min)
         bound = _fanout_bound(budget, wave, wait_min)

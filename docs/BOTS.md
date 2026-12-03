@@ -436,7 +436,7 @@ ends non-success instead of reporting a fix.
 | `make ci-wait-engine-images` | Host/consumer helper (issue #169): wait until every image `make install` pulls for ARCH is published; names and fails on a tag that never appears. No longer a CI gate: ci-install is product-only and the engine-build producer installs the just-published image directly (#1027). macOS pulls no engine image (issue #120). |
 | `make dispatch-forms-report` | Print the dispatch table in docs/BOTS.md (generated from the workflow files; paste it between the dispatch-forms markers) |
 | `make docs-report` | Show every user-facing make target as documented / missing / a recorded exception, and each agent-wiki/ note's issue references + its docs/changes.d/ index row |
-| `make engine-build-pr-trigger` | CI: dispatch engine-build push=true per repinned CELL (engine=<id> arch=<variant>) THIS change repins and await each verdict — the "will" arm of the pin-bump gate (issue #1633; cell granularity #2590; PR_BASE/BASE resolves the base; HEAD names the live head so dispatches queued for a superseded head are expired first, issue #5053; no cell repinned => green, hermetic, nothing dispatched; --dry prints the plan) |
+| `make engine-build-pr-trigger` | CI: dispatch engine-build push=true per repinned CELL (engine=<id> arch=<variant>) THIS change repins and await each verdict — the "will" arm of the pin-bump gate (issue #1633; cell granularity #2590; PR_BASE/BASE resolves the base; HEAD names the live head so dispatches queued for a superseded head are expired first, issue #5053; a cell whose producer is already queued at that head is awaited, never re-dispatched, issue #5060; a run whose own head is no longer the branch head dispatches nothing, issue #5060; no cell repinned => green, hermetic, nothing dispatched; --dry prints the plan) |
 | `make engine-bump` | Issue #107: pin ENGINE to its latest upstream commit + derive + apply + regen (no push) |
 | `make engine-bump-commit-restamp` | Issue #3076: restamp a bump lane's COMMIT acceptance block from the measured run proof BEFORE push, using the same composer that renders the PR body (stub tokens are refused); subject and non-acceptance paragraphs are byte-preserved [ENGINE=<id> RUN=<run id> COMMIT_FILE=<path> COMMIT_OUT=<path> IMAGE_RUNS="<id> ..."] |
 | `make engine-bump-restamp` | Issue #3054: re-render every OPEN `chore/engine-bump-*` PR body through the #3050 composer, stamp it with make bot-stamp-body and write it through the guarded make bot-body-write seam — never a raw `gh pr edit`; classifies each bump against the pin main actually carries (pending/landed/superseded) and closes an overtaken bump with that pin as the evidence instead of re-stamping it. DRY unless APPLY=1; closes nothing unless CLOSE_SUPERSEDED=1 [REPO=<owner/name> APPLY=1 CLOSE_SUPERSEDED=1 OUT_DIR= DEFERRED="<engine>=<issue> ..."] |
@@ -3593,6 +3593,35 @@ The workflow passes `HEAD=${{ github.event.pull_request.head.sha }}` to
 `make engine-build-pr-trigger` (target `engine-build-pr-trigger`, `mk/engines.mk`) so the live head is
 known. `tests/test_engine_build_trigger.py` covers the classifier, the cancellation set, the refusal
 classification, dry-run naming, and that expiry precedes the fan-out.
+
+## A trigger run awaits the wave its own head already queued instead of dispatching it again (issue #5060)
+
+The same head can start the trigger twice: the group is keyed `engine-build-pr-trigger-<PR>-<head sha>`
+(#1831) with `cancel-in-progress: false` (#1102), so a second run at the SAME head is queued rather than
+refused — and it then dispatched the identical wave again. Measured 2026-12-03 on `origin/main`
+(`b489fb76f`): 278 `engine-build` dispatch runs that day, 60 of them never concluded, 43 sitting on one
+head (`965b4586e2`, PR #5048) and 17 on another (`bdf77f21cc`, PR #5013) — two trigger runs per open
+head, each fanning out the full repin set.
+
+Before the fan-out, the trigger now takes the roster it already read for expiry and keeps the rows of
+its OWN head (`open_wave_runs`), then pairs each repinned cell with one of those queued dispatches
+(`reuse_open_wave`), oldest first — the order the single global push FIFO (#917) will drain in. Cells
+with a producer already queued are awaited, only the deficit is dispatched, and the plan prints
+`[will] wave-reuse: <n> of <m> cells already have a producer queued at head <sha> of <branch>`.
+Pairing is by head and count, never by run inputs: the runs API answers `inputs: null` for a dispatch
+(measured run 47138769616, 2026-12-03), so a queued dispatch's cell is not readable, and every open
+dispatch at a head came from a trigger run for that head's repin set. Both helpers are pure (issue
+#1794) — they read no GitHub, so the rule is testable on a roster fixture. `tests/test_engine_build_trigger.py`
+covers full reuse (no dispatch at all), the deficit case, and that a dead head's rows are never
+treated as this head's wave.
+
+The same deferral also lets a run start at a head the branch no longer has. `branch_head_sha` reads the
+branch ref and compares it with the head the trigger's own event carried; when the ref has moved on, the
+run prints `head <old12> of <branch> is superseded by <new12>` and dispatches nothing — a wave for a
+head no merge can use is pure queue volume (measured 2026-12-03: 76 dispatches still open at
+`18e9659179`, 35 at `522f424ebf`). An unreadable ref (404, rate limit, a detached ref) is NOT a
+decision: the wave proceeds, because a missing build costs more than a duplicate one. The tests assert
+both directions — superseded head dispatches nothing, unanswered ref dispatches the full wave.
 
 ## The dry-run retry bound (`--dry` in the PR-blocking `top-tier` job)
 
