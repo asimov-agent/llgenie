@@ -540,29 +540,37 @@ def dead_head_rows(rows: list[dict], live_heads: dict[str, str]) -> list[dict]:
     return out
 
 
-def sweep_dead_heads(repo: str, workflow: str, live_heads: dict[str, str], limit: int = 100) -> list[dict]:
-    """Cancel every queued dispatch of `workflow` parked on a superseded head; return the roster.
+def sweep_dead_heads(repo: str, workflow: str, live_heads: dict[str, str],
+                     limit: int = 100) -> tuple[list[dict], int, int]:
+    """Cancel every queued dispatch of `workflow` parked on a superseded head.
 
-    Each cancel goes through `cancel_stranded`, whose jobs re-read is the safety gate: a dead-head
-    dispatch that did get a runner is skipped, never killed (the #1822/#1823 rule), and a cancel that
-    races a conclusion is `already`, not a failure (issue #2600).
+    Returns `(roster, queue_before, queue_after)`. The after-count is a FRESH read of the run list,
+    not `before - cancelled`: GitHub keeps a phantom row in the queue list after a cancel that raced
+    a conclusion (issue #2600), and arithmetic would credit the sweep with clearing depth it did not
+    clear. Two reads bracket the sweep, so a clock pass carries the queue depth it found and the
+    depth it left — the trend issue #5057 needs.
     """
+    rows = queued_dispatch_rows(repo, workflow, limit)
+    before = len(rows)
     roster = []
-    for r in dead_head_rows(queued_dispatch_rows(repo, workflow, limit), live_heads):
+    for r in dead_head_rows(rows, live_heads):
         action, why = cancel_stranded(repo, r)
         roster.append(dict(r, action=action, why=why,
                            live_head=(live_heads.get(r["branch"]) or "")[:12]))
-    return roster
+    return roster, before, len(queued_dispatch_rows(repo, workflow, limit))
 
 
-def render_sweep(roster: list[dict]) -> str:
-    """The verdict line a reviewer reads: which dispatches were expired, and what happened to each."""
+def render_sweep(roster: list[dict], workflow: str, before: int, after: int) -> str:
+    """The verdict line a reviewer reads: queue depth before/after, and what happened to each dispatch."""
+    depth = f"queue {before} queued -> {after} queued"
     if not roster:
-        return f"[{MARKER}] dead-head sweep: no queued dispatch is parked on a superseded head"
+        return f"[{MARKER}] dead-head sweep: {workflow} {depth}; no queued dispatch is parked on a " \
+               f"superseded head"
     counts: dict[str, int] = {}
     for r in roster:
         counts[r["action"]] = counts.get(r["action"], 0) + 1
-    lines = [f"[{MARKER}] dead-head sweep: {len(roster)} queued dispatch(es) parked on a superseded "
+    lines = [f"[{MARKER}] dead-head sweep: {workflow} {depth}; {len(roster)} queued dispatch(es) "
+             f"parked on a superseded "
              f"head — {counts.get('cancelled', 0)} cancelled, "
              f"{counts.get('skipped', 0)} skipped (jobs instantiated), "
              f"{counts.get('already', 0)} already concluded, "
@@ -618,8 +626,9 @@ def main(argv: list[str] | None = None) -> int:
         # The cross-branch sweep (issue #5055): a trigger run can only expire dispatches queued by
         # dead heads of ITS OWN branch (PR #5056), so the residue of every other open PR stays in the
         # producer's FIFO group until GitHub retires it. This lane is the clock that clears it.
-        roster = sweep_dead_heads(args.repo, args.sweep_workflow, open_pr_head_shas(args.repo))
-        print(render_sweep(roster), flush=True)
+        roster, queue_before, queue_after = sweep_dead_heads(args.repo, args.sweep_workflow,
+                                                             open_pr_head_shas(args.repo))
+        print(render_sweep(roster, args.sweep_workflow, queue_before, queue_after), flush=True)
         sweep_failures = [r["why"] for r in roster if r["action"] == "failed"]
         if sweep_failures:
             for why in sweep_failures:

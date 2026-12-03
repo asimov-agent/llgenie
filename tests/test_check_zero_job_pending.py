@@ -268,6 +268,12 @@ if a[:2] == ["run", "cancel"]:
     err = sc.get("cancel_errors", {{}}).get(a[2])
     if err:
         print(err, file=sys.stderr); sys.exit(1)
+    # a successful cancel leaves the queue list: the run's status becomes completed, so the sweep's
+    # after-read measures the depth it actually cleared (#5057).
+    for r in sc["runs"]:
+        if str(r.get("databaseId")) == a[2]:
+            r["status"] = "completed"
+    pathlib.Path("{scenario}").write_text(json.dumps(sc))
     print("Cancelled run " + a[2]); sys.exit(0)
 if a[:2] == ["issue", "list"]:
     print(json.dumps(sc["issues"])); sys.exit(0)
@@ -542,11 +548,46 @@ def test_a_dead_head_dispatch_is_cancelled_even_when_a_live_head_run_holds_the_g
                    "--sweep-workflow", "engine-build"])
     out = capsys.readouterr().out
     assert rc == 0, out                                   # nothing stranded: the group is held
-    assert "dead-head sweep: 1 queued dispatch" in out, out
+    assert "dead-head sweep: engine-build queue 2 queued -> 1 queued" in out, out
+    assert "1 queued dispatch(es) parked on a superseded head" in out, out
     assert "run 11" in out and "-> cancelled" in out, out
     assert "run 12" not in out, out                       # the live head is never swept
     cancels = [e.split(":", 1)[1] for e in _events(events) if e.startswith("run_cancel")]
     assert cancels == ["11"], cancels
+
+
+def test_the_sweep_verdict_names_the_queue_depth_it_found_and_left(tmp_path, monkeypatch, capsys):
+    """Issue #5057: a clock pass is only trend evidence if the line names the depth before the
+    cancels and the depth re-read after them — both numbers, in one line."""
+    holder = _producer_run(10, "in_progress", 10.0, "fix/a", LIVE)
+    dead1 = _producer_run(11, "pending", 120.0, "fix/a", DEAD)
+    dead2 = _producer_run(12, "queued", 90.0, "fix/a", DEAD)
+    live = _producer_run(13, "pending", 40.0, "fix/a", LIVE)
+    gh, events = _gh_stub_recorded(tmp_path, [holder, dead1, dead2, live],
+                                   {10: 1, 11: 0, 12: 0, 13: 0}, open_issues=[], monkeypatch=monkeypatch,
+                                   prs=[{"headRefName": "fix/a", "headRefOid": LIVE}])
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30", "--sweep-dead-heads",
+                   "--sweep-workflow", "engine-build"])
+    out = capsys.readouterr().out
+    assert rc == 0, out
+    assert "queue 3 queued -> 1 queued" in out, out      # 3 queued rows before, 1 live head left
+    assert "2 queued dispatch(es) parked on a superseded head" in out, out
+
+
+def test_the_after_count_is_a_re_read_not_arithmetic_when_a_cancel_races_a_conclusion(tmp_path, monkeypatch, capsys):
+    """A cancel refused as 'already completed' leaves the row in the queue list (#2600), so the
+    after-count still counts it — the sweep cannot claim depth it did not clear."""
+    dead = _producer_run(11, "pending", 120.0, "fix/a", DEAD)
+    holder = _producer_run(10, "in_progress", 10.0, "fix/a", LIVE)
+    gh, events = _gh_stub_recorded(tmp_path, [holder, dead], {10: 1, 11: 0}, open_issues=[],
+                                   monkeypatch=monkeypatch,
+                                   prs=[{"headRefName": "fix/a", "headRefOid": LIVE}],
+                                   cancel_errors={11: "run 11 has already completed."})
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30", "--sweep-dead-heads",
+                   "--sweep-workflow", "engine-build"])
+    out = capsys.readouterr().out
+    assert rc == 0, out
+    assert "queue 1 queued -> 1 queued" in out, out      # nothing was cleared, and the line says so
 
 
 def test_a_dead_head_dispatch_whose_runner_instantiated_jobs_is_skipped_not_cancelled(tmp_path, monkeypatch, capsys):

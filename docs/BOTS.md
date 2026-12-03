@@ -2742,7 +2742,11 @@ make check-zero-job-pending  # fail when a dispatched run has been pending/queue
                        # 98 queued engine-build dispatches, 72 of them dead-head (22+19 on #5048's superseded
                        # heads, 18+12+1 on #5013's) against 26 live-head. A swept dispatch that did instantiate
                        # jobs is SKIPPED (the #1822/#1823 rule), a cancel that races a conclusion is `already`,
-                       # and a cancel that truly fails is a DELIVERY FAILED exit 3 (#294)
+                       # and a cancel that truly fails is a DELIVERY FAILED exit 3 (#294). The verdict line
+                       # carries the producer's queue depth BEFORE the sweep and the depth re-read AFTER it
+                       # (`engine-build queue 98 queued -> 26 queued`) — a fresh read, not `before - cancelled`,
+                       # so a phantom row GitHub never evicts still counts as queue depth (#2600). Consecutive
+                       # clock passes are the trend issue #5057 reads (issue #5057)
 make check-stalled-jobs  # name a run whose jobs DID instantiate but where one job hangs `in_progress` while its
                        # siblings concluded, past a per-job-name budget (1.25x median wall time of that job name,
                        # floor 15 min, 60-min fallback without history) — the shape queued-alarm (queued rows),
