@@ -1938,9 +1938,11 @@ def test_vllm_rocm_opens_its_root_only_base_venv_for_uid_1000():
     # only with a real vllm version bump or a base re-pin that re-publishes the fleet
     # (#2839 moved the cpu cell 524f7326 -> 169d2720: its Dockerfile FROM line re-pinned;
     # #4984 re-pinned the shared base to a registry digest, moving it 169d2720 -> ... and
-    # the cpu cell ff61d9c3 -> 7c8696f2 with that new apt snapshot).
+    # the cpu cell ff61d9c3 -> 7c8696f2 with that new apt snapshot; #4984's follow-up re-pin
+    # of the moved ubuntu digest moves the cpu cell again, 7c8696f2 -> 00b73806, measured by
+    # the ci-unit battery on this branch).
     assert es._image_hash(params, "cuda") == "227a9667"
-    assert es._image_hash(params, "cpu") == "7c8696f2"
+    assert es._image_hash(params, "cpu") == "00b73806"
     assert es._image_hash(params, "rocm") != "db98981b"
     cuda_df = (REPO / "containers/engines/dockerfiles/vllm/Dockerfile.cuda").read_text()
     assert 'find "$d"' not in cuda_df
