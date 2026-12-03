@@ -425,7 +425,7 @@ make model-links-report              # print those links and their callers (issu
 make engine-source-report            # the census: source-built vs prebuilt cells, and every tracked exception
 make build-engine ENGINE=llama.cpp-prism                 # image for THIS machine's backend (cuda here)
 make build-engine ENGINE=llama.cpp-prism ARCH=rocm       # one image per backend: cpu | cuda | rocm | vulkan
-make build-engine-base BACKEND=cuda                      # shared toolchain base (CI publishes it)
+make build-engine-base BACKEND=cuda                      # shared toolchain base; internal stage (no CI lane publishes the tag, PUSH=1 publishes it by hand - issue #5022)
 make refresh-base-pins                                   # resolve each upstream base ref to its registry digest into containers/base-pins.json (issue #4984)
 make check-base-pins                                     # CI: every base ref a base Dockerfile renders carries a digest pin (hermetic, issue #4984)
 make build-engine-vllm-cuda                              # per engine x arch shortcut: build-engine-<engine>-<arch>

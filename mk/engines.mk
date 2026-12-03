@@ -365,7 +365,7 @@ model-links-report: ## Print every committed model/GGUF link the tests depend on
 engine-gate-report: ## Print what each engine cell will actually prove (flag-proven / device-exempt / disabled) from the committed params, before any image is built (issue #625)
 	python3 scripts/engine_gate_report.py
 
-build-engine-base: ## Build the shared toolchain base image for BACKEND (cpu|cuda|rocm|vulkan; PUSH=1 publishes + caches in LLGENIE_REGISTRY)
+build-engine-base: ## Build the shared toolchain base for BACKEND (cpu|cuda|rocm|vulkan). Internal-only: the engine lane folds the base into each cell build as a stage and no CI lane publishes the tag (issue #5022); PUSH=1 is the manual publish act
 	@test -n "$(BACKEND)" || { echo "Usage: make build-engine-base BACKEND=cpu|cuda|rocm|vulkan [PUSH=1]"; exit 1; }
 	python3 scripts/engine_image.py build-base "$(BACKEND)" $(if $(FORCE),--force,) $(if $(PUSH),--push,)
 

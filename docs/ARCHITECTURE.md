@@ -110,11 +110,14 @@ Nothing is published without drift, and the bot never merges.
    key it derives is `os:`, from the same backend evidence: `Metal` alone is `darwin` (native,
    never an image), Metal plus a Linux backend is both, no Metal is `linux` (issue #772).
 6. **Engine image** — `make build-engine ENGINE=<id> ARCH=<arch>` builds strictly from the
-   generated params and Dockerfile with plain make; the shared toolchain layer under it is
-   `make build-engine-base BACKEND=<cpu|cuda|rocm|vulkan>` (`PUSH=1` publishes it).
+   generated params and Dockerfile with plain make; the shared toolchain layer under it is an
+   **internal** buildx stage folded into the same invocation by
+   `scripts/engine_image.py::_combine_base_stage` (#2891). The `llgenie/base-<backend>:<hash>`
+   name labels that stage and is not a registry artifact - no CI lane publishes it, and
+   `make build-engine-base BACKEND=<cpu|cuda|rocm|vulkan> PUSH=1` is the manual publish act (#5022).
    Whether a cell compiles or pulls is the params' decision: `prebuilt: false` compiles from
-   the pinned sha on the shared `llgenie/base-<backend>` toolchain image (llama.cpp is a
-   source build in all four variants), `prebuilt: true` starts `FROM` an upstream image and
+   the pinned sha on the shared toolchain base stage (llama.cpp is a source build in all four
+   variants), `prebuilt: true` starts `FROM` an upstream image and
    adds only the llgenie entrypoint. `make build-engines` builds every engine x variant the
    parameters declare, in parallel (`ENGINE=`, `ARCH=`, `JOBS=` and `FORCE=` narrow it);
    `make list-engine-images` prints the same cells (`CI=1` only the CI variants, `JSON=1` as

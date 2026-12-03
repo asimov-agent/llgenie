@@ -129,7 +129,8 @@ def test_linux_variants_use_their_base_images():
     assert f"FROM {es.base_tag('cuda')} AS build" in prism
     assert "FROM nvidia/cuda:13.0.2-runtime-ubuntu24.04" in up
     assert "FROM nvidia/cuda:13.0.2-runtime-ubuntu24.04" in prism
-    assert base.splitlines()[3].startswith("FROM nvidia/cuda:")
+    assert next(line for line in base.splitlines() if line.startswith("FROM ")).startswith("FROM nvidia/cuda:"), \
+        "the cuda base stage still starts from the upstream CUDA runtime, wherever the header comment ends"
 
 def test_cuda_health_command_serves_the_model_on_cpu():
     """ubuntu-latest has no GPU, so the CUDA binary still answers on CPU."""
