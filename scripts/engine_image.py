@@ -435,6 +435,35 @@ def _available(tag: str) -> bool:
     return False
 
 
+# Issue #5049: `llgenie/base-<backend>:<hash>` written into a committed cell Dockerfile is an
+# INTERNAL pin, never published (issue #5022). Only _combine_base_stage turns it into a stage inside
+# the same buildx invocation, so any text a route hands the builder must not still carry it - that is
+# exactly the shape RUN 41971301136 / job 127060077658 measured (unrewritten
+# `FROM llgenie/base-cpu:<sha>` -> docker.io -> `insufficient_scope`). A registry-qualified
+# `FROM <host>/.../llgenie/base-<backend>:<tag>` names a published image and is allowed.
+UNPUBLISHED_BASE_REF = re.compile(r"^FROM\s+llgenie/base-", re.M)
+# Every route in this module that can put a Dockerfile into a build context. `collect` delegates to
+# `build`, so guarding `build` guards it too; the name is listed so the coverage is inspectable.
+CELL_BUILD_ROUTES = ("build_base", "build", "collect")
+
+
+def _no_unpublished_base_ref(text: str, route: str) -> str:
+    """Refuse a Dockerfile that still names the internal, unpublished base tag.
+
+    Returns the text when it is safe to hand to the builder; raises SystemExit otherwise, naming the
+    route and the offending line so a new route that forgets the seam fails loudly, not silently.
+    """
+    match = UNPUBLISHED_BASE_REF.search(text)
+    if match:
+        line = text[: match.start()].count("\n") + 1
+        raise SystemExit(
+            f"[engine-image] {route}: the Dockerfile handed to the builder still names the internal, "
+            f"unpublished base tag at line {line}: {text[match.start():match.end() + 40].splitlines()[0]!r}. "
+            "Route it through _combine_base_stage (issue #5049)."
+        )
+    return text
+
+
 def build_base(backend: str, force: bool = False, push: bool = False) -> int:
     """Shared toolchain base for one backend (containers/engines/base/Dockerfile.<backend>)."""
     tag = es.base_tag(backend)
@@ -442,7 +471,9 @@ def build_base(backend: str, force: bool = False, push: bool = False) -> int:
         print(f"[engine-image] base {tag} available -> no rebuild")
         return 0
     with tempfile.TemporaryDirectory(prefix="llgenie-base-") as ctx:
-        shutil.copy2(es.BASE_DIR / f"Dockerfile.{backend}", Path(ctx) / "Dockerfile")
+        (Path(ctx) / "Dockerfile").write_text(
+            _no_unpublished_base_ref((es.BASE_DIR / f"Dockerfile.{backend}").read_text(), "build_base")
+        )
         # Cache namespace keyed by the base tag's content digest (issue #2891): a changed
         # rendered base Dockerfile gets a FRESH cache namespace instead of a stale one.
         rc = _buildx(tag, ctx, push, f"{REGISTRY}/{tag}-buildcache", force=force)
@@ -505,7 +536,7 @@ def build(spec: dict, force: bool = False, push: bool = False) -> int:
     variant = {**params["variants"][spec["variant"]], "pinned": params["pinned"], "repo": params["repo"]}
     with tempfile.TemporaryDirectory(prefix="llgenie-ctx-") as ctx:
         c = Path(ctx)
-        (c / "Dockerfile").write_text(text)
+        (c / "Dockerfile").write_text(_no_unpublished_base_ref(text, "build"))
         shutil.copy2(es.CONTAINER_DIR / "entrypoint.sh", c / "entrypoint.sh")
         shutil.copy2(es.REPO_ROOT / "scripts" / "engine_runner.py", c / "engine_runner.py")
         (c / "params.json").write_text(json.dumps(variant, indent=2) + "\n")
