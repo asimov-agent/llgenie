@@ -65,7 +65,8 @@ def _fake_gh(tmp_path: Path, pr: dict, issues: dict | None = None, token_login: 
              runs_after=None, runs_then: int = 1,
              merge_err: str | None = None, merged_after_merge_refusal: bool = False,
              commit_messages: list | None = None, wfs: dict | None = None,
-             run_details: dict | None = None):
+             run_details: dict | None = None, issue_settle_after: dict | None = None,
+             pr_settle_after: int = 0, pr_settle_state: str = "MERGED"):
     """A `gh` answering `pr view` / `pr review` / `pr merge` / `issue view` / `api user` / permission.
 
     It records every argv (the assertion surface) and flips the PR's state through marker files, so a test
@@ -111,6 +112,9 @@ WFS = json.loads({json.dumps(wfs or {})!r})
 # #3174: a SINGLE run read that asks for head_sha/conclusion is the verdict-provenance check —
 # it answers the run's own head and conclusion, not the check-run workflow file used above.
 RUN_DETAILS = json.loads({json.dumps(run_details or {})!r})
+ISSUE_SETTLE = json.loads({json.dumps(issue_settle_after or {})!r})
+PR_SETTLE_AFTER = {pr_settle_after!r}
+PR_SETTLE_STATE = {pr_settle_state!r}
 MERGED = json.loads({json.dumps(merged or [])!r})
 RUNS = json.loads({json.dumps(runs_default if runs is None else runs)!r})
 RUNS_RC = {runs_rc!r}
@@ -178,6 +182,13 @@ if args[:2] == ["pr", "view"]:
         _st = dict(PR); _st["mergeable"] = "UNKNOWN"; _st["mergeStateStatus"] = "UNKNOWN"
         print(json.dumps(_st)); sys.exit(0)
 if args[:2] == ["pr", "view"]:
+    if PR_SETTLE_AFTER:
+        # issue #5023: the merge itself settles — the first N reads still answer the pre-merge state.
+        cntp = pathlib.Path({str(log)!r} + ".prreads")
+        n = int(cntp.read_text()) if cntp.exists() else 0
+        cntp.write_text(str(n + 1))
+        if n >= PR_SETTLE_AFTER:
+            print(json.dumps(dict(PR, state=PR_SETTLE_STATE))); sys.exit(0)
     if SETTLE and os.path.exists({str(log)!r} + ".approved"):
         counter = pathlib.Path({str(log)!r} + ".views")
         seen = int(counter.read_text()) if counter.exists() else 0
@@ -190,7 +201,17 @@ if args[:2] == ["pr", "review"]:
     open({str(log)!r} + ".approved", "w").write("1")
     print("approved"); sys.exit(0)
 if args[:2] == ["issue", "view"]:
-    print(json.dumps({{"state": ISSUES.get(args[2], "OPEN")}})); sys.exit(0)
+    num = args[2]
+    k = ISSUE_SETTLE.get(num)
+    if k:
+        # issue #5023: GitHub's auto-close lands after the merge, so the first k reads answer OPEN
+        # and the reads after that answer the settled state in ISSUES.
+        cnti = pathlib.Path({str(log)!r} + ".issuereads." + num)
+        n = int(cnti.read_text()) if cnti.exists() else 0
+        cnti.write_text(str(n + 1))
+        if n < k:
+            print(json.dumps({{"state": "OPEN"}})); sys.exit(0)
+    print(json.dumps({{"state": ISSUES.get(num, "OPEN")}})); sys.exit(0)
 if args[:2] == ["pr", "merge"]:
     if MERGE_RC:
         print(MERGE_ERR, file=sys.stderr)
@@ -436,6 +457,89 @@ def test_verify_closure_is_quiet_on_a_chore_with_no_reference(tmp_path):
 
     # Then  it passes (a chore says so in `Issue:`, AGENTS.md)
     assert rc == 0
+
+
+# ---- the settle window (issue #5023) ------------------------------------------
+
+MERGED_5021 = {"state": "MERGED", "closingIssuesReferences": [{"number": 5015}], "mergeCommit": {"oid": "x"}}
+
+
+def test_verify_closure_settles_a_close_that_lands_after_the_merge(tmp_path, capsys):
+    """GitHub auto-closes asynchronously, so an OPEN read followed by CLOSED is green, not a FAIL."""
+
+    # Given a merged PR whose issue reads OPEN twice and then CLOSED
+    gh = _fake_gh(tmp_path, MERGED_5021, {"5015": "CLOSED"}, issue_settle_after={"5015": 2})
+
+    # When  the closure is verified with an instant settle (no real sleeping)
+    rc = vc.verify(str(gh), "o/r", 5021, window=6, delay=0, sleep=lambda _s: None)
+
+    # Then  it passes after three reads, and every re-read is visible in the log
+    assert rc == 0
+    assert len([c for c in _calls(tmp_path / "gh.log") if c[:2] == ["issue", "view"]]) == 3
+    out = capsys.readouterr().out
+    assert "re-reading (2/6)" in out and "re-reading (3/6)" in out
+    assert "FAIL" not in out
+
+
+def test_verify_closure_without_a_window_reproduces_the_false_red(tmp_path):
+    """The pre-fix code was exactly `window=1`: the settling close was reported as a FAIL (#5023)."""
+
+    # Given the same settle, with no window at all
+    gh = _fake_gh(tmp_path, MERGED_5021, {"5015": "CLOSED"}, issue_settle_after={"5015": 2})
+
+    # When  the closure is verified in one read
+    rc = vc.verify(str(gh), "o/r", 5021, window=1, delay=0, sleep=lambda _s: None)
+
+    # Then  it fails on a single read — the measurement the fix replaces
+    assert rc == 1
+    assert len([c for c in _calls(tmp_path / "gh.log") if c[:2] == ["issue", "view"]]) == 1
+
+
+def test_verify_closure_still_names_an_unbound_keyword_after_the_window(tmp_path, capsys):
+    """A closing keyword that truly never binds is red, and the window does not hide it."""
+
+    # Given a merged PR whose claimed issue is open on every read
+    pr = {"state": "MERGED", "closingIssuesReferences": [{"number": 482}], "mergeCommit": {"oid": "x"}}
+    gh = _fake_gh(tmp_path, pr, {"482": "OPEN"})
+
+    # When  the closure is verified with a three-read window
+    rc = vc.verify(str(gh), "o/r", 1, window=3, delay=0, sleep=lambda _s: None)
+
+    # Then  it fails naming the issue, after spending exactly the window
+    assert rc == 1
+    assert len([c for c in _calls(tmp_path / "gh.log") if c[:2] == ["issue", "view"]]) == 3
+    assert "FAIL" in capsys.readouterr().err
+
+
+def test_verify_closure_verifies_a_pr_whose_merge_is_still_settling(tmp_path):
+    """A squash-merge can still read as OPEN; the gate settles it instead of exiting 2."""
+
+    # Given a PR whose first read says OPEN and whose second says MERGED
+    pr = {"state": "OPEN", "closingIssuesReferences": [{"number": 482}], "mergeCommit": {"oid": "x"}}
+    gh = _fake_gh(tmp_path, pr, {"482": "CLOSED"}, pr_settle_after=1, pr_settle_state="MERGED")
+
+    # When  the closure is verified
+    rc = vc.verify(str(gh), "o/r", 1, window=6, delay=0, sleep=lambda _s: None)
+
+    # Then  it verifies the close rather than declaring nothing to verify
+    assert rc == 0
+
+
+def test_verify_closure_window_and_delay_come_from_the_environment(tmp_path, monkeypatch):
+    """`VERIFY_CLOSURE_WINDOW`/`VERIFY_CLOSURE_DELAY` size the settle for a caller that cannot pass flags."""
+
+    # Given a two-read window and a settle that closes on the second read
+    monkeypatch.setenv("VERIFY_CLOSURE_WINDOW", "2")
+    monkeypatch.setenv("VERIFY_CLOSURE_DELAY", "0")
+    pr = {"state": "MERGED", "closingIssuesReferences": [{"number": 482}], "mergeCommit": {"oid": "x"}}
+    gh = _fake_gh(tmp_path, pr, {"482": "CLOSED"}, issue_settle_after={"482": 1})
+
+    # When  the closure is verified with no explicit flags
+    rc = vc.verify(str(gh), "o/r", 1, sleep=lambda _s: None)
+
+    # Then  it passes using exactly the configured window
+    assert rc == 0
+    assert len([c for c in _calls(tmp_path / "gh.log") if c[:2] == ["issue", "view"]]) == 2
 
 
 # ---- the workflow, the policy and the wiring ---------------------------------
