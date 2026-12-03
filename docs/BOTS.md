@@ -2720,13 +2720,15 @@ make queued-alarm      # report CI jobs stuck in `queued` too long (a runner tha
 make check-zero-job-pending  # fail when a dispatched run has been pending/queued longer than MINUTES with ZERO
                        # jobs instantiated (a runner-starvated dispatch neither queued_run_alarm's job-row scan nor
                        # run-failure-reactor's conclusion gate names; issue #1410); FILE=1 files ONE deduped issue
-                       # per stuck run (idempotent by run-id marker) — run once per ci-frozen-reaper completion by
-                       # zero-job-pending.yml (the robot scheduled-minute budget is exhausted; it rides an
-                       # active sibling workflow's completion rather than owning a minute of its own). It
-                       # originally rode queued-alarm (:07/:37), but queued-alarm is disabled_manually and
-                       # never completes, so the monitor never fired (#1442); it rode ci-requeue until
-                       # issue #2702 retired that lane, and now rides ci-frozen-reaper (:19/:27,
-                       # allow-listed) so the run-level sweep follows the frozen-run sweep. It reads the
+                       # per stuck run (idempotent by run-id marker) — run every 2 hours at :11 by
+                       # zero-job-pending.yml's own clock (issue #5052: its `workflow_run` pairing on
+                       # ci-frozen-reaper never fires, because GitHub delivers no `workflow_run` event for
+                       # a schedule-originated source run — measured: 54 runs, newest 2026-11-15T09:58Z),
+                       # with ci-frozen-reaper's completion (:19/:27, allow-listed) kept as the secondary
+                       # trigger so the run-level sweep still follows the frozen-run sweep. It
+                       # originally rode queued-alarm (:07/:37), but queued-alarm is dispatch-only since
+                       # #2701 and never completes for this follower, so the monitor never fired (#1442);
+                       # it rode ci-requeue until issue #2702 retired that lane. It reads the
                        # three statuses GitHub uses for a run that has not produced work — `queued`,
                        # `pending`, `in_progress` — because a stranded dispatch is reported `pending`, not
                        # `queued` (issue #5036: 40 `pending` rows vs 2 `queued` at head 9ba8435c723f), and a
