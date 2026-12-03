@@ -983,7 +983,12 @@ engine-build workflow's OWN run list up to `LIST_FALLBACK_PAGES` pages (issue #5
 repo-wide list is newest-first across EVERY workflow, so a run dispatched hours earlier — queued
 behind the `engine-build-push` group — is not on its first page, and the old one-page read called it
 a phantom `last status 404` poll race (measured producer 46970136453 on PR #5013, repo-wide page 4,
-workflow-scoped page 1). Its dispatch step passes the base sha and head ref through `env:` and reads them
+workflow-scoped page 1). The same paging now covers the two reads that were left behind: the before/after
+diff that names the dispatched producer run (`_existing_run_ids`) and the lookup for the run holding the
+global `engine-build-push` group (`_push_group_holder`) both walk the workflow-scoped list page by page,
+so a dispatch queued deeper than 100 engine-build runs is neither mislabelled as brand new nor reported as
+a free gate — an expired cell then names a real holder instead of blaming nothing (issue #5045). Its
+dispatch step passes the base sha and head ref through `env:` and reads them
 as `"$PR_BASE_SHA"` / `"$PR_HEAD_REF"` in the `make` dispatcher — never interpolated into the
 `run:` shell — because github context is attacker-influenceable, and a `run:` script that
 embeds `${{ github.* }}` directly is a semgrep `run-shell-injection` finding (issue #2241, the

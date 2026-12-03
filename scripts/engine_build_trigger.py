@@ -220,6 +220,44 @@ def _paged_list_hit(raw: str) -> tuple[int, dict | None]:
     return (count if count is not None else LIST_FALLBACK_PAGES), match
 
 
+def _paged_id_page(raw: str) -> tuple[int, list[str]]:
+    """Split a paged run-list read into (runs on this page, ids the filter matched).
+
+    The jq emits `[count, id, ...]`, so an empty page is detectable from the payload itself. A
+    payload that is not that array shape (a stub, a bare id list) is read as a full page of ids -
+    never as "the list ends here", which would hide a queued producer (issue #5045).
+    """
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError:
+        return LIST_FALLBACK_PAGES, [line.strip() for line in raw.splitlines() if line.strip()]
+    if not isinstance(payload, list) or not payload:
+        return 0, []
+    head = payload[0]
+    return (head if isinstance(head, int) else LIST_FALLBACK_PAGES), [str(x) for x in payload[1:]]
+
+
+def _paged_run_ids(repo: str, gh: str, select: str) -> list[str]:
+    """engine-build run ids matching `select`, read page by page from the workflow's OWN list.
+
+    Dispatch discovery and push-group holder lookup used to read ONE page of the repo-wide list
+    (issue #5045) - the same first-page blindness #5044 removed for producer verdicts. The
+    workflow-scoped list is newest-first across engine-build only, so a dispatch queued behind the
+    global `engine-build-push` group is reachable; the scan is bounded by LIST_FALLBACK_PAGES and
+    stops at the first empty page. The filter stays in jq, so the two reads cannot drift apart.
+    """
+    jq = '[.workflow_runs | length, (.[] | %s | .id | tostring)]' % select
+    ids: list[str] = []
+    for page in range(1, LIST_FALLBACK_PAGES + 1):
+        raw = _gh(repo, f"?per_page=100&page={page}", "--jq", jq, gh=gh,
+                  endpoint=f"workflows/{ENGINE_BUILD_WORKFLOW}/runs")
+        count, page_ids = _paged_id_page(raw)
+        ids.extend(page_ids)
+        if count == 0:
+            break  # the list is shorter than this page: nothing deeper exists
+    return ids
+
+
 def repinned(base: str, engine_filter: str = "", arch_filter: str = "") -> list[tuple[str, str]]:
     """(engine, variant) CELLS this change repins vs `base`, optionally narrowed.
 
@@ -234,11 +272,14 @@ def repinned(base: str, engine_filter: str = "", arch_filter: str = "") -> list[
 
 
 def _existing_run_ids(repo: str, gh: str) -> set[str]:
-    """workflow_dispatch run ids for engine-build currently known (before our dispatch)."""
-    raw = _gh(repo, "?per_page=100", "--jq",
-              '.workflow_runs[] | select(.event == "workflow_dispatch") | '
-              'select(.path == ".github/workflows/engine-build.yml") | .id | tostring', gh=gh)
-    return {line.strip() for line in raw.splitlines() if line.strip()}
+    """workflow_dispatch run ids for engine-build currently known (before our dispatch).
+
+    The before/after diff of this set is what names the producer run the trigger dispatched
+    (#2059), so a run that is merely deeper in the list must not read as brand new - paging the
+    workflow-scoped list is the fix (issue #5045). The `.path` filter is gone because the endpoint
+    is already scoped to engine-build.yml.
+    """
+    return set(_paged_run_ids(repo, gh, 'select(.event == "workflow_dispatch")'))
 
 
 def _workflow_run_args(gh: str, repo: str, branch: str, fields: list[str]) -> list[str]:
@@ -404,13 +445,10 @@ def _push_group_holder(repo: str, gh: str) -> str:
     """In-progress engine-build push run holding the global `engine-build-push` group (the gate a
     pending push=true dispatch waits behind). Empty when none found — the gate is free then, so a
     pending run is worth surfacing to the producer logic rather than blaming a holder."""
-    raw = _gh(repo, "?per_page=100", "--jq",
-              '.workflow_runs[] | select(.path == ".github/workflows/engine-build.yml") | '
-              'select(.status == "in_progress") | select(.event == "workflow_dispatch") | '
-              'select([.display_title] | length > 0) | .id | tostring', gh=gh)
-    ids = [line.strip() for line in raw.splitlines() if line.strip()]
+    ids = _paged_run_ids(repo, gh,
+                        'select(.status == "in_progress") | select(.event == "workflow_dispatch") | '
+                        'select([.display_title] | length > 0)')
     return min(ids) if ids else ""
-
 
 
 def _published(engine: str, variant: str, digest=None, registry: str = "") -> tuple[bool | None, str]:
