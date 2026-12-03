@@ -3510,7 +3510,7 @@ branches, so each one announces what it is doing **on the subject itself** and r
 before it picks anything:
 
     <!-- bot-claim: refiner 2026-10-14T22:10:03Z refine ttl=180m run=123456 -->
-    <!-- bot-done:  refiner 2026-10-14T22:41:55Z refined -->
+    <!-- bot-done:  refiner 2026-10-14T22:41:55Z refined run=123456 -->
 
 - A bot claims the issue/PR first — one comment, **before** its first mutation, so a sibling can see
   it in time.
@@ -3526,6 +3526,12 @@ before it picks anything:
 - **A run that is over releases its claim immediately** (issue #291): the reader asks GitHub about
   `run=<id>` and, when that run is finished or cancelled, takes the subject and prints why. An
   unreadable run state is *unknown*, which never releases a claim.
+- **A `done` marker can name the run it closes** (`run=t_8d737592`), which publishes that run's END
+  state on the subject itself (issue #5030). That is the only way a **task-id** claim can be aged by
+  a reader that has no kanban board — every CI lane — so `scripts/bot_claims.py::closed_runs` reads
+  it and `_decide` releases on it before asking anything else. Nothing published and no board is
+  still *unknown*, which still never releases; a claim written **after** the release is not released
+  by it, because the run reopened the subject.
 - A `done` marker releases it, and **it says which kind of done**: `refined`, `closed`, `merged`,
   `cancelled` and `repaired` release the subject, while **`pr-open` keeps occupying it** — implemented
   but not yet approved must not be implemented a second time.

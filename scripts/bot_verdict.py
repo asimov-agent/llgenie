@@ -297,9 +297,14 @@ CLAIM_RE = re.compile(
     r"(?P<work>verdict|refine|implement|fix|rebase|clean)"
     r"(?:\s+ttl=(?P<ttl>\d+)m)?(?:\s+run=(?P<run>[A-Za-z0-9_.-]+))?\s*-->")
 #: A `bot-done:` from the same bot releases the claim (the reader in bot_claims uses the same word).
+#: The optional `run=` names the run this release CLOSES, which publishes that run's END state on the
+#: subject itself: a reader with no kanban board - every CI lane - can then age a task-id claim from
+#: the marker alone instead of holding it for the whole TTL (issue #5030). A release without a token
+#: still parses and still releases, exactly as before.
 DONE_RE = re.compile(
     r"<!--\s*bot-done:\s*(?P<bot>[A-Za-z0-9_.-]+)\s+"
-    r"(?P<at>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s*(?P<what>[A-Za-z-]*)?\s*-->")
+    r"(?P<at>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s*(?P<what>[A-Za-z-]*)?"
+    r"(?:\s+run=(?P<run>[A-Za-z0-9_.-]+))?\s*-->")
 
 
 def claim_marker(bot: str, at: str, ttl_minutes: int = CLAIM_TTL_MINUTES,
@@ -312,9 +317,44 @@ def claim_marker(bot: str, at: str, ttl_minutes: int = CLAIM_TTL_MINUTES,
     return marker + " -->"
 
 
-def done_marker(bot: str, at: str, what: str = "done") -> str:
-    """The release posted when the verdict is written or abandoned."""
-    return f"<!-- bot-done: {(bot or REVIEWER_BOT).strip()} {at.strip()} {(what or 'done').strip()} -->"
+def done_marker(bot: str, at: str, what: str = "done", run: str = "") -> str:
+    """The release posted when the verdict is written or abandoned.
+
+    `run=` carries the token the claim being closed used (#5030): the release is only usable by a
+    board-less reader if it names the run it ends.
+    """
+    marker = f"<!-- bot-done: {(bot or REVIEWER_BOT).strip()} {at.strip()} {(what or 'done').strip()}"
+    token = str(run or "").strip()
+    if token:
+        marker += f" run={token}"
+    return marker + " -->"
+
+
+def held_claim_run(gh: str, repo: str, pr: int, bot: str) -> str:
+    """The `run=` token this bot's newest claim on the subject carries, or "" when there is none.
+
+    A release has to close the claim it came from, so the token is read back from the thread rather
+    than retyped by the caller (#5030). A failed read answers "" - the release still lands, it just
+    carries no end state.
+    """
+    who = (bot or REVIEWER_BOT).strip().lower()
+    newest, run = None, ""
+    try:
+        thread = comments(gh, repo, pr)
+    except SystemExit:
+        return ""
+    for c in thread or []:
+        m = CLAIM_RE.search(str((c or {}).get("body") or ""))
+        if not m or m.group("bot").lower() != who:
+            continue
+        try:
+            at = dt.datetime.strptime(m.group("at"), "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=dt.timezone.utc)
+        except ValueError:
+            continue
+        if newest is None or at >= newest:
+            newest, run = at, m.group("run") or ""
+    return run
 
 
 def claim_body(bot: str, at: str, ttl_minutes: int, run: str, pr: int) -> str:
@@ -406,11 +446,13 @@ def claim_cmd(gh: str, repo: str, pr: int, bot: str, ttl: int, run: str,
 
 
 def done_cmd(gh: str, repo: str, pr: int, bot: str, what: str,
-             dry: bool = False, at: "dt.datetime | None" = None) -> int:
+             dry: bool = False, at: "dt.datetime | None" = None, run: str = "") -> int:
     stamp = _stamp(at or dt.datetime.now(dt.timezone.utc))
-    body = done_marker(bot, stamp, what)
+    token = str(run or "").strip() or held_claim_run(gh, repo, pr, bot)  # #5030: close the run named
+    body = done_marker(bot, stamp, what, token)
     if dry:
-        print(f"[bot-verdict] would release PR #{pr} claim as `{bot}` with `{what}` at {stamp}")
+        print(f"[bot-verdict] would release PR #{pr} claim as `{bot}` with `{what}` at {stamp}"
+              + (f" (run={token})" if token else ""))
         return 0
     _gh(gh, ["pr", "comment", str(pr), "--repo", repo, "--body", body])
     print(f"[bot-verdict] released PR #{pr} claim as `{bot}` with `{what}` at {stamp}")
@@ -459,6 +501,8 @@ def main(argv: "list[str] | None" = None) -> int:
     d.add_argument("--pr", type=int, required=True)
     d.add_argument("--bot", default=REVIEWER_BOT)
     d.add_argument("--what", default="done", help="done | cancelled | gave-up")
+    d.add_argument("--run", default="", help="the run/task id the release closes (default: read "
+                                             "it from the bot's own live claim, issue #5030)")
     d.add_argument("--gh", default="gh")
     d.add_argument("--dry", action="store_true")
     k = sub.add_parser("claim-check", help="refuse a write-back with no live claim or a moved head (#3272)")
@@ -489,7 +533,7 @@ def main(argv: "list[str] | None" = None) -> int:
     if args.cmd == "claim":
         return claim_cmd(args.gh, args.repo, args.pr, args.bot, args.ttl, args.run, args.dry)
     if args.cmd == "done":
-        return done_cmd(args.gh, args.repo, args.pr, args.bot, args.what, args.dry)
+        return done_cmd(args.gh, args.repo, args.pr, args.bot, args.what, args.dry, run=args.run)
     if args.cmd == "claim-check":
         return claim_check(args.gh, args.repo, args.pr, args.head, args.bot,
                            args.comments_file, args.head_file)

@@ -49,16 +49,21 @@ from proc import bounded_env  # the ONE subprocess seam (#797); bounds inherited
 #: jobs are budgeted for an hour), short enough that a crashed run does not block the backlog a day.
 CLAIM_TTL = dt.timedelta(hours=3)
 
-DONE_RE = re.compile(
-    r"<!--\s*bot-done:\s*(?P<bot>[A-Za-z0-9_.-]+)\s+(?P<at>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)"
-    r"\s*(?P<what>[A-Za-z-]*)?")
-
 #: The `run=` token is an opaque id, not necessarily a decimal workflow run: the reviewer posts
 #: verdict claims under a KANBAN task id (`run=t_8d737592`, issue #3358). The SAME grammar is used
 #: by the reader and by both writers, so a published token is always readable back. It excludes
 #: whitespace and comment punctuation, so a writer cannot inject a second marker through `run=`.
 RUN_TOKEN = r"[A-Za-z0-9_.-]+"
 _RUN_RE = re.compile(rf"\A{RUN_TOKEN}\Z")
+
+#: A release may name the run it closes (`run=t_8d737592`), which is how a writer publishes a run's
+#: END state on the subject itself (#5030). A reader that has no kanban board - every CI lane - can
+#: age a task-id claim from that marker alone; `run=` is optional so a release written before this
+#: change still parses and behaves exactly as it did.
+DONE_RE = re.compile(
+    r"<!--\s*bot-done:\s*(?P<bot>[A-Za-z0-9_.-]+)\s+(?P<at>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)"
+    r"\s*(?P<what>[A-Za-z-]*)?"
+    r"(?:\s+run=(?P<run>" + RUN_TOKEN + r"))?")
 
 
 def _run_token(run_id: int | str) -> str:
@@ -119,14 +124,31 @@ def _say(ttl: dt.timedelta) -> str:
     return f"{hours} hour{'s' if hours != 1 else ''}"
 
 
-def done_comment(bot: str, when: dt.datetime, what: str = "done") -> str:
+def own_run() -> str | None:
+    """The run this leg is itself running under, when it names one.
+
+    `GITHUB_RUN_ID` is set by every Actions job, so a release written inside a lane can name its own
+    run without each call site carrying the token by hand (#5030). A leg with no run - a host profile
+    working from a kanban task - returns None, and its marker keeps the pre-#5030 shape.
+    """
+    return (os.environ.get("GITHUB_RUN_ID") or "").strip() or None
+
+
+def done_comment(bot: str, when: dt.datetime, what: str = "done",
+                 run_id: int | str | None = None) -> str:
     """The release: posted when the work the claim announced is FINISHED (or abandoned).
 
     Without it the subject stays occupied until the claim expires, so every bot that claims has to
     close its own claim - the maintainer's rule is "a recent comment that has NOT been set done
-    with a comment means someone is on it".
+    with a comment means someone is on it". The marker names the run it closes (the leg's own
+    `run_id`, else `GITHUB_RUN_ID`), because that published END state is the only way a task-id
+    claim can be aged by a reader that has no kanban board (#5030).
     """
-    return f"<!-- bot-done: {bot} {_stamp(when)} {what} -->"
+    marker = f"<!-- bot-done: {bot} {_stamp(when)} {what}"
+    token = _run_token(run_id) if run_id else own_run()
+    if token:
+        marker += f" run={token}"
+    return marker + " -->"
 
 
 def claim_comment(bot: str, work: str, when: dt.datetime, ttl: dt.timedelta | None = None,
@@ -193,6 +215,29 @@ def claims(comments: list[dict] | None) -> list[dict]:
                     "ttl": dt.timedelta(minutes=int(m.group("ttl"))) if m.group("ttl") else None,
                     "run": m.group("run") if m.group("run") else None})
     return sorted(out, key=lambda c: c["at"])
+
+
+def closed_runs(comments: list[dict] | None) -> dict[str, dt.datetime]:
+    """Which runs a `bot-done` marker declares FINISHED, and when it said so (#5030).
+
+    This published END state is the only way a task-id claim can be aged by a reader that has no
+    kanban board: a decimal run can be asked of GitHub, a kanban task id only of the host that owns
+    the board, and a CI lane has neither. A `bot-done` without `run=` publishes no end state - it
+    still decides the newest-marker rule, but it names no run. The newest stamp per token wins, so a
+    claim re-opened after an earlier release is not released by that release.
+    """
+    out: dict[str, dt.datetime] = {}
+    for c in comments or []:
+        m = DONE_RE.search(c.get("body") or "")
+        if not m or not m.group("run"):
+            continue
+        at = _at(c)
+        if at is None:
+            continue
+        token = m.group("run")
+        if token not in out or at > out[token]:
+            out[token] = at
+    return out
 
 
 #: The run-liveness probe's default transport: one `gh` call, its stdout. Promoted here from the
@@ -278,19 +323,27 @@ def task_is_live(task_id: str, board: str | None = None) -> "bool | None":
     return status not in TERMINAL_TASK_STATUS if status else None
 
 
-def run_is_live(run_id: int | str, gh_call=None, board: str | None = None) -> "bool | None":
+def run_is_live(run_id: int | str, gh_call=None, board: str | None = None,
+                comments: list[dict] | None = None) -> "bool | None":
     """Whether the run that posted a claim is still going: True, False, or None when unknowable.
 
     A decimal token is a workflow run and is asked of GitHub; a task id is asked of the kanban
     board (#5027). `gh_call(args)` is the CALLER's own gh runner, defaulting to this module's `_gh`;
-    `board` is the board path, defaulting to `HERMES_KANBAN_DB`. The injectable forms stay for tests
-    (a fake `gh` on PATH, a throwaway board); production uses the one transport here, so a leg
-    cannot carry a drifted copy. None means the state could not be read (unknown id, a CLI failure,
-    a shape we do not recognise, a runner with no board) and must NEVER release a claim: "we could
-    not check" is not "it is gone". The answer is cached per token for the life of the process.
+    `board` is the board path, defaulting to `HERMES_KANBAN_DB`; `comments` is the subject's thread,
+    and a task token whose END state a `bot-done` marker in that thread published answers False from
+    the marker alone - no sqlite file opened, which is the only way a CI lane (which has no board)
+    can age a task-id claim (#5030). The injectable forms stay for tests (a fake `gh` on PATH, a
+    throwaway board); production uses the one transport here, so a leg cannot carry a drifted copy.
+    None means the state could not be read (unknown id, a CLI failure, a shape we do not recognise,
+    a runner with no board) and must NEVER release a claim: "we could not check" is not "it is
+    gone". The answer is cached per token for the life of the process; a published end state is
+    consulted before the cache, so a release never loses to an earlier, less-informed read.
     """
+    token = str(run_id)
+    if not token.isdigit() and comments and token in closed_runs(comments):
+        _LIVE[run_id] = False                    # the writer said so on the subject
+        return False
     if run_id not in _LIVE:
-        token = str(run_id)
         if token.isdigit():
             _LIVE[run_id] = _read_run_is_live(gh_call or _gh, token)
         else:
@@ -386,8 +439,17 @@ def _decide(comments: list[dict] | None, bot: str, now: dt.datetime | None = Non
         # #292: the writer's number is the one that binds, and the reader says which one it used.
         newest["hold"] = False
         newest["why"] = (f"the claim announced {_say(window)} and that has passed"
-                         if newest["announced"] else f"it is older than {_say(window)}")
+                        if newest["announced"] else f"it is older than {_say(window)}")
         return newest
+    if newest["run"]:
+        closed = closed_runs(comments)
+        if newest["run"] in closed and closed[newest["run"]] >= newest["at"]:
+            # #5030: the writer published that run's END state on the subject itself, so a reader
+            # with no kanban board - every CI lane - releases it without asking anything. A claim
+            # written AFTER the release is not released by it: the run reopened the subject.
+            newest["hold"] = False
+            newest["why"] = f"its run {newest['run']} published a done marker"
+            return newest
     if newest["run"] and is_live is not None:
         live = is_live(newest["run"])
         if live is False:

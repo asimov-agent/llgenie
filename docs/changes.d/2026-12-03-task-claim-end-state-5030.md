@@ -1,0 +1,1 @@
+| 2026-12-03 | a `bot-done` marker can name the run it closes, so a CI lane with no kanban board ages a task-id claim from the published end state instead of holding it for the whole TTL (#5030) | [2026-12-03-task-claim-end-state-5030.md](agent-wiki/2026-12-03-task-claim-end-state-5030.md) | #5030 |
