@@ -32,7 +32,9 @@ REPO = Path(__file__).resolve().parents[1]
 #: plus the documented additions since that capture (each carries an inline comment naming
 #: its issue): `make check-ci-discipline` (issue #2701), after `make check-wiring`;
 #: `make check-gh-json-fields` (issue #515), after `make check-ci-discipline`;
-#: `make check-engine-docs` (issue #3444), after `make check-engine-capabilities`.
+#: `make check-engine-docs` (issue #3444), after `make check-engine-capabilities`;
+#: `make check-agent-access` (issue #2923), after `make check-issue-bodies`;
+#: `make check-conflict-markers` (issue #5040), after `make check-file-hygiene`.
 MAKE_SEQUENCE: tuple[str, ...] = (
     "make test-unit",
     "make skills-validate",
@@ -57,6 +59,7 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-secret-output",
     "make check-docs",
     "make check-file-hygiene",
+    "make check-conflict-markers",  # issue #5040: a squash must not leave a conflict marker in a tracked file
     "make check-architecture-census",
     "make check-dispatch-forms",
     "make check-pr-hygiene",

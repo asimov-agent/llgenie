@@ -58,13 +58,16 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     # `make check-gh-json-fields` (issue #515), inserted directly after
     # `make check-ci-discipline`, `make check-engine-docs` (issue #3444), inserted
     # directly after `make check-engine-capabilities`, and `make check-agent-access`
-    # (issue #2923), inserted directly after `make check-issue-bodies`.
+    # (issue #2923), inserted directly after `make check-issue-bodies`, and
+    # `make check-conflict-markers` (issue #5040), inserted directly after
+    # `make check-file-hygiene`.
     assert base[0] == "make test-unit" and len(base) == 51
     expected = list(base)
     expected.insert(expected.index("make check-wiring") + 1, "make check-ci-discipline")
     expected.insert(expected.index("make check-ci-discipline") + 1, "make check-gh-json-fields")  # issue #515 gh --json field guard
     expected.insert(expected.index("make check-engine-capabilities") + 1, "make check-engine-docs")  # issue #3444 docs coverage
     expected.insert(expected.index("make check-issue-bodies") + 1, "make check-agent-access")
+    expected.insert(expected.index("make check-file-hygiene") + 1, "make check-conflict-markers")  # issue #5040 stray conflict markers
     assert list(ci_unit.MAKE_SEQUENCE) == expected
 
 
@@ -73,7 +76,7 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
     targets = ci_unit.sequence_targets()
     # Then they are the 51 base gates in execution order plus the #2701, #515, #2923 and
     # #3444 additions, gate-classification-usable
-    assert len(targets) == 55
+    assert len(targets) == 56
     assert targets[0] == "test-unit"
     for gate in ("check-wiring", "check-ci-discipline", "check-gh-json-fields",
                  "check-engine-capabilities", "check-engine-docs", "check-docs",
@@ -108,10 +111,10 @@ def test_dry_run_prints_all_planned_commands_and_executes_nothing(monkeypatch, c
     # When --dry-run is requested
     rc = ci_unit.main(["--dry-run"])
     out = capsys.readouterr().out.splitlines()
-    # Then all 55 planned commands (51 base + the #2701, #515, #2923 and #3444 gates) are
+    # Then all 56 planned commands (51 base + the #2701, #515, #2923, #3444 and #5040 gates) are
     # printed, none executed
     assert rc == 0
-    assert len(out) == 55
+    assert len(out) == 56
     assert out[0].endswith("test-unit")
 
 

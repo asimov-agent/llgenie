@@ -60,6 +60,7 @@
       "check_architecture_census",
       "check_arms",
       "check_bash",
+      "check_conflict_markers",
       "check_dispatch_forms",
       "check_fleet_roster",
       "check_docs",
