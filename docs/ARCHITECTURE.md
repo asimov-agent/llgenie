@@ -1177,7 +1177,10 @@ access skill carries the audit rules, and no token-shaped string may sit in eith
 issue #2923),
 `make check-pr-authors`, `make check-secret-output`, `make check-file-hygiene` (a committed
 `*.log` or dot-scratch artifact such as `.pr874.md` is refused unless a dated exception
-records why, issue #2484 — the `.gitignore` blankets the whole log class), `make check-engine-source` (a
+records why, issue #2484 — the `.gitignore` blankets the whole log class), `make check-conflict-markers`
+(a tracked file holding a git conflict marker at column 0 — the residue of a half-resolved squash, as
+`mk/bots.mk` carried above its `verify-closure` recipe at `main` head `eb88b5ec7` — is refused unless a
+dated exception records why, issue #5040), `make check-engine-source` (a
 `prebuilt: false` cell must run a real build, with its tracked exceptions reported),
 `make check-actions` and `make check-renovate`, `make check-scanner-images` and the
 `check-security-*` roster, `make check-agent-model` (the agent image's model pin equals the

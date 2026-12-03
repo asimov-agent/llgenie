@@ -425,6 +425,16 @@ make check-file-hygiene       # CI: fail when a committed file matches a runtime
                               # `make lane-preflight`
 make file-hygiene-report      # show every committed `*.log`/dot-scratch artifact and stale hygiene
                               # exception, plus the dated exception fixture (issue #2484)
+make check-conflict-markers   # CI: fail when a tracked file carries a git conflict marker — a line
+                              # that is exactly `<<<<<<<`, `=======` or `>>>>>>>` at column 0, when the
+                              # file also holds a chevron (a bare `=======` is a setext heading). The
+                              # shape a half-resolved squash leaves behind: `mk/bots.mk` reached `main`
+                              # at `eb88b5ec7` with a stray `>>>>>>> 1c88475ea` above the `verify-closure`
+                              # recipe. A dated exception in
+                              # `tests/fixtures/conflict-marker-exceptions.json` is the only exemption,
+                              # and a stale one fails. Runs in `ci-unit` (issue #5040)
+make conflict-markers-report  # show every tracked file carrying a conflict marker and every stale
+                              # allowlist exception (issue #5040)
 make wiring-report            # show how every test/script is wired (which target, whether CI runs it)
 make ci-monitor               # host: print the CI monitor incident snapshot — completed main runs
                               # concluding failure/cancelled/timed_out (within the age window), open

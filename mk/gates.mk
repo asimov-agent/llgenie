@@ -116,6 +116,14 @@ file-hygiene-report: ## Show every committed `*.log` / dot-scratch artifact and 
 .PHONY: check-file-hygiene
 .PHONY: file-hygiene-report
 
+check-conflict-markers: ## CI: fail when a tracked file carries a git conflict marker (`<<<<<<<`, `=======`, `>>>>>>>` at column 0 with a chevron in the file), the shape a half-resolved squash leaves in a Makefile or a workflow; a dated exception in tests/fixtures/conflict-marker-exceptions.json is the only exemption (issue #5040)
+	python3 scripts/check_conflict_markers.py check
+conflict-markers-report: ## Show every tracked file that carries a conflict marker and every stale allowlist exception (issue #5040)
+	python3 scripts/check_conflict_markers.py report
+
+.PHONY: check-conflict-markers
+.PHONY: conflict-markers-report
+
 docs-report: ## Show every user-facing make target as documented / missing / a recorded exception, and each agent-wiki/ note's issue references + its docs/changes.d/ index row
 	python3 scripts/check_docs.py report
 

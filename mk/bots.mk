@@ -417,7 +417,6 @@ bot-verdict-claim-check: ## Refuse a verdict write-back whose head moved, whose 
 	python3 scripts/bot_verdict.py claim-check --repo "$(REPO)" --pr "$(PR)" --head "$(HEAD)" $(if $(BOT),--bot "$(BOT)",)
 
 verify-closure: ## Prove a merged PR closed what its body claims: prints every closing reference and its state, and fails naming an issue that is still OPEN (PR= REPO=) — the closure half of a landing, run as its own step in the auto-merge lane (issue #5024)
->>>>>>> 1c88475ea (feat(bots): wire the verdict claim cycle to make targets)
 	@test -n "$(PR)" && test -n "$(REPO)" || { echo "Usage: make verify-closure PR=<n> REPO=<owner/repo>"; exit 1; }
 	python3 scripts/verify_closure.py verify --repo "$(GH_REPO)" --pr $(PR)
 

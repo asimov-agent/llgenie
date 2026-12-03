@@ -1,0 +1,4 @@
+{
+  "_note": "Dated allowlist for the conflict-marker gate (scripts/check_conflict_markers.py, issue #5040). A file may legitimately carry a conflict marker only if it is recorded here with a reason, a date and the issue that decided it. An entry whose file no longer carries a marker is STALE and fails the gate.",
+  "exceptions": []
+}
