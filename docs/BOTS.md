@@ -2000,8 +2000,13 @@ moved head; and it posts a `bot-done:` release when the verdict lands or is aban
 ```bash
 make bot-verdict-claim REPO=asimov-agent/llgenie PR=<n> BOT=llgenie-pr-reviever TTL=45 [RUN=<run-or-task-id>] [DRY=1]
 make bot-verdict-claim-check REPO=asimov-agent/llgenie PR=<n> HEAD=<full-sha> BOT=llgenie-pr-reviever
-make bot-verdict-done REPO=asimov-agent/llgenie PR=<n> BOT=llgenie-pr-reviever WHAT=done [DRY=1]
+make bot-verdict-done REPO=asimov-agent/llgenie PR=<n> BOT=llgenie-pr-reviever WHAT=done [RUN=<run-or-task-id>] [DRY=1]
 ```
+
+`RUN=` on the release is the token the claim was held under (issue #5034): pass it and the
+`bot-done:` marker carries `run=<id>`; omit it and the release recovers the token from that bot's
+newest live claim (#5030). A leg that never posted its own claim gets a nameless release only when
+it also omits `RUN=`.
 
 `claim-check` exits 2 when the head moved, no live claim from that bot holds, a later `bot-done:`
 released it, or `ttl=` elapsed. The `verdict` work value is added to the shared claim registry by
