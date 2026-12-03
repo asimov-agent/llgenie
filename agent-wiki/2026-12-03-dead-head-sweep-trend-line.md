@@ -1,4 +1,4 @@
-# Sweep verdict carries the queue depth it found and left (issue #5057, PR #PENDING)
+# Sweep verdict carries the queue depth it found and left (issue #5057, PR #5059)
 
 ## What was verified
 
