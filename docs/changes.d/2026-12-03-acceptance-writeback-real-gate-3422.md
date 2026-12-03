@@ -1,0 +1,1 @@
+| 2026-12-03 | the acceptance write-back re-eval is proven against the unchanged `check-pr-acceptance` gate — an unticked box and a non-ancestor proof head stay RED, only a proof at the cited head goes green (#3422) | [2026-12-03-acceptance-writeback-real-gate-3422.md](agent-wiki/2026-12-03-acceptance-writeback-real-gate-3422.md) | #3422 |

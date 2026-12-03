@@ -9,7 +9,10 @@ LIVE issue body — see the fixing PR's acceptance criteria.
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -376,3 +379,109 @@ def test_unresolvable_workflow_is_named_in_summary_and_never_rerun(monkeypatch, 
     text = summary.read_text()
     assert "guard row 55" in text
     assert "workflow file unresolvable" in text and "not re-running on a guess" in text
+
+
+GATE = ROOT / "scripts" / "check_pr_acceptance.py"
+
+
+def _git(repo: Path, *args: str) -> str:
+    env = {**os.environ, "GIT_AUTHOR_NAME": "gate test",
+           "GIT_AUTHOR_EMAIL": "gate-test@example.com",
+           "GIT_COMMITTER_NAME": "gate test",
+           "GIT_COMMITTER_EMAIL": "gate-test@example.com"}
+    r = subprocess.run(["git", *args], cwd=str(repo), capture_output=True, text=True, env=env)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip())
+    return (r.stdout or "").strip()
+
+
+def _scratch_history(tmp_path: Path) -> tuple[str, str, str, Path]:
+    """(base, head, sibling, repo): `head` descends from `base`, `sibling` forks at `base` — a real
+    commit that is NOT an ancestor of `head`, the #3108 non-ancestor shape measured on commits."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "--initial-branch=main")
+    (repo / "f.txt").write_text("base\n")
+    _git(repo, "add", "f.txt")
+    _git(repo, "commit", "-q", "-m", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    (repo / "g.txt").write_text("head\n")
+    _git(repo, "add", "g.txt")
+    _git(repo, "commit", "-q", "-m", "head commit")
+    head = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "branch", "sibling", base)
+    _git(repo, "checkout", "-q", "sibling")
+    (repo / "h.txt").write_text("sibling\n")
+    _git(repo, "add", "h.txt")
+    _git(repo, "commit", "-q", "-m", "sibling commit")
+    sibling = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "checkout", "-q", "main")
+    return base, head, sibling, repo
+
+
+def _fake_gh(tmp_path: Path, issue_body: str) -> str:
+    """The gate's one external read (the LIVE linked issue) is served by a stub script; the gate's
+    own decision logic runs unchanged — the service is stubbed, never the product (#796)."""
+    gh = tmp_path / "gh"
+    gh.write_text("#!/usr/bin/env python3\nimport json\nprint(json.dumps("
+                  f"{{\"body\": {issue_body!r}, \"state\": \"open\"}}))\n")
+    gh.chmod(0o755)
+    return str(gh)
+
+
+def _gate_via_make(cmd: list[str], *, cwd, env: dict) -> subprocess.CompletedProcess:
+    """The seam's `make -s check-pr-acceptance` boundary, executed with the exact flags the make
+    target passes (mk/gates.mk:163) against scripts/check_pr_acceptance.py itself."""
+    assert cmd[:2] == ["make", "-s"], f"the seam must call the gate through make: {cmd}"
+    return subprocess.run(
+        [sys.executable, str(GATE), "check",
+         "--body-file", env["PR_BODY"],
+         "--base", env["PR_BASE"], "--rev", env["PR_HEAD"],
+         "--gh", env["GH_STUB"], "--cwd", env["GATE_CWD"]],
+        cwd=str(cwd), capture_output=True, text=True)
+
+
+ISSUE_UNTICKED = "## Acceptance criteria\n" \
+                 "- [x] 1 the seam exists (proven: make lint rc=0 @HEAD)\n" \
+                 "- [ ] 2 nobody ran it at this head\n"
+ISSUE_STALE_HEAD = "## Acceptance criteria\n" \
+                   "- [x] 1 the seam exists (proven: make lint rc=0 @HEAD)\n" \
+                   "- [x] 2 measured somewhere else (proven: make lint rc=0 @SIBLING)\n"
+ISSUE_PROVEN = "## Acceptance criteria\n" \
+               "- [x] 1 the seam exists (proven: make lint rc=0 @HEAD)\n" \
+               "- [x] 2 measured here (proven: make lint rc=0 @HEAD)\n"
+
+
+def test_a_matched_write_back_runs_the_unchanged_gate_at_the_cited_head(monkeypatch, tmp_path):
+    # Given  a scratch history so the ancestor rule is measured on commits, and a stub gh that
+    #        answers only for the linked issue #3321
+    base, head, sibling, repo = _scratch_history(tmp_path)
+
+    def run_write_back(issue_body: str, out: Path):
+        pr_body = tmp_path / f"pr-{len(issue_body)}.md"
+        pr_body.write_text("closes #3321\n\n" + issue_body)
+        monkeypatch.setattr(RW, "run", lambda cmd, cwd=None, env=None, **kw:
+                            _gate_via_make(cmd, cwd=cwd,
+                                          env={**(env or {}),
+                                               "GH_STUB": _fake_gh(tmp_path, issue_body),
+                                               "GATE_CWD": str(repo)}))
+        return RW.verdict(3321, 3327, head, "asimov-agent/llgenie", str(pr_body),
+                          base, repo, str(out), run_id="46333867831")
+
+    # When   the write-back re-evaluates an issue that still has an unticked box
+    red = run_write_back(ISSUE_UNTICKED.replace("@HEAD", head), tmp_path / "unticked.json")
+    # Then   the UNCHANGED gate is what reddens it, and the unticked item is named
+    assert red["conclusion"] == "failure", red["output"]["text"]
+    assert "nobody ran it at this head" in red["output"]["text"]
+
+    # When   every box is ticked but a proof was measured at a non-ancestor head
+    red = run_write_back(ISSUE_STALE_HEAD.replace("@HEAD", head).replace("@SIBLING", sibling),
+                         tmp_path / "stale.json")
+    # Then   the gate says so: a proof from a sibling head is not a measurement at this head (#3108)
+    assert red["conclusion"] == "failure", red["output"]["text"]
+
+    # When   every box is ticked with a proof at the cited head
+    green = run_write_back(ISSUE_PROVEN.replace("@HEAD", head), tmp_path / "green.json")
+    # And    only then is the write-back a SUCCESS — the seam never forces a green (#3422 AC4)
+    assert green["conclusion"] == "success", green["output"]["text"]
+    assert head in green["output"]["text"]
