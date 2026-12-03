@@ -2,7 +2,7 @@
 
 Measured at canonical `origin/main@80fb66edcdcf57cd0fa19ec0091b8e7d903baa89` (AGENTS.md 109563 bytes /
 1602 lines). This note records the change on branch `fix/task-claim-end-state`, which closes issue
-#5030 and lands as PR #<PR>.
+#5030 and lands as PR #5033.
 
 ## The defect
 
