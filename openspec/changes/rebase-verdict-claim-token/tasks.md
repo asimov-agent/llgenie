@@ -1,0 +1,9 @@
+# Tasks: rebase-verdict-claim-token
+
+- [x] 1. Reproduce the defect on the current tree: the consumer's `run=(\d+)` reads a decimal claim and drops the kanban task id (replay: `python3 scripts/rebase_bot_sweep.py --help` unaffected; the probe at head `92e6f1922` prints `VERDICT_CLAIM_RE parses task-id: False`, `holder([task-id claim]): None`).
+- [x] 2. Build `VERDICT_CLAIM_RE` from `bot_claims.RUN_TOKEN` in `scripts/rebase_bot_sweep.py` so the run token cannot drift from the producer (replay: `make lint` rc=0, `make check-claim-reader` rc=0 — no second run-liveness reader is added, #799).
+- [x] 3. Keep `run` opaque in `live_verdict_holder()` so a non-numeric token is carried to `run_is_live` instead of raising on `int()` (replay: `pytest tests/test_rebase_bot_sweep.py -k "run_token or task_id_verdict"` rc=0).
+- [x] 4. Regression tests for both shapes in `tests/test_rebase_bot_sweep.py`: the shape table (task-id and decimal both parse, the old decimal-only grammar matches only the decimal), the release rule for a task-id claim (own done / TTL / ended run release, a foreign done does not), and the sweep-level deferral line (replay: `pytest tests/test_rebase_bot_sweep.py` rc=0, 98 passed; the same three tests fail rc=1 with the pre-fix pattern restored).
+- [x] 5. Docs trio: `agent-wiki/2026-12-03-rebase-verdict-claim-token-3469.md` + `docs/changes.d/2026-12-03-rebase-verdict-claim-token-3469.md` naming #3469 (replay: `make check-docs` rc=0, `make changes-index` rc=0).
+- [x] 6. `make openspec-validate NAME=rebase-verdict-claim-token` rc=0.
+- [x] 7. Fast gates green at the head: `make lint` rc=0, `make check-workflows` rc=0, `make check-wiring` rc=0, `make check-docs` rc=0, `make lane-preflight` rc=0 (`preflight: OK`); the `test_rebase_bot_sweep.py` battery green locally and the full unit battery owned by CI's `ci-unit`.

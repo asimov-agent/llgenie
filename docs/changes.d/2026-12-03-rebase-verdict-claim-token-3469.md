@@ -1,0 +1,1 @@
+| 2026-12-03 | the rebase sweep reads the verdict claim's `run=` token with the producer's grammar, so a kanban task id no longer hides an in-flight reviewer verdict (#3469) | [2026-12-03-rebase-verdict-claim-token-3469.md](agent-wiki/2026-12-03-rebase-verdict-claim-token-3469.md) | #3469 |
