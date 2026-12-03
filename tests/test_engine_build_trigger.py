@@ -46,7 +46,7 @@ def _stub_repin(monkeypatch, engine=None, variant="cpu") -> None:
 
 def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="success", stall_holder=None,
              single_run_404=False, list_missing=False, dispatch_rc=0, dispatch_err="", checkout_ref="HEAD",
-             per_run=None):
+             per_run=None, deep_run=None):
     """A fake `gh`-API recorder. `_gh` is a module-level function (not the `gh` binary), so we stub the API
     read path; the `gh workflow run` dispatch call is a subprocess we neutralize by replacing
     `subprocess.run` below, and `_sh` (the fan-out seam, issue #3066) is left real so a wave's dispatch/
@@ -60,9 +60,13 @@ def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="succe
     `per_run={"77": {...}}` (issue #3066) answers the single-run endpoint PER run id, which a fan-out
     wave needs: one wave has one run per cell and their verdicts differ (a cpu cell succeeds while its
     rocm tail is still queued behind the push group).
+
+    `deep_run={"id": "77", "page": 4, "status": "pending"}` (issue #5044) models a producer that is
+    invisible on the single-run endpoint AND on every page of the engine-build run list except page
+    `page`, and records every (endpoint, page) the fallback reads in `state["pages_read"]`.
     """
     state = {"new_id": "77", "guard_conclusion": guard_conclusion, "dispatched": False,
-             "dispatch_ids": [], "api_calls": [], "seq": []}
+             "dispatch_ids": [], "api_calls": [], "seq": [], "pages_read": []}
 
     def _verdict_for(run_id: str):
         """Per-run verdict (issue #3066): a fan-out wave has one run per cell and their states differ."""
@@ -70,7 +74,7 @@ def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="succe
             return per_run.get(str(run_id))
         return new_run
 
-    def fake_gh_api(repo, *args, gh="gh"):
+    def fake_gh_api(repo, *args, gh="gh", endpoint="runs"):
         # args: ("?per_page=100", "--jq", "<expr>")  OR  ("<runid>/jobs", "--jq", "<expr>")  OR  ("<runid>", "--jq", ...)
         target = args[0] if args else ""
         target_jq = args[2] if len(args) > 2 else ""
@@ -84,6 +88,18 @@ def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="succe
             if "select((.id|tostring)" in target_jq:
                 if list_missing:
                     return ""  # the id is invisible on BOTH endpoints (a genuine unresolved 404)
+                if deep_run is not None:
+                    # issue #5044 shape: the producer is invisible on the single-run endpoint AND on
+                    # every page of the list except `deep_run["page"]` — the repo-wide page-1 read used
+                    # to miss it and call it a poll race.
+                    _d_id = re.search(r'== "(\d+)"', target_jq)
+                    _pg = re.search(r"[?&]page=(\d+)", target)
+                    _page = int(_pg.group(1)) if _pg else 1
+                    state["pages_read"].append((endpoint, _page))
+                    if _d_id and _d_id.group(1) == str(deep_run["id"]) and _page == deep_run["page"]:
+                        return json.dumps({"status": deep_run["status"],
+                                          "conclusion": deep_run.get("conclusion")})
+                    return ""
                 if state["dispatch_ids"]:
                     _m_id = re.search(r'== "(\d+)"', target_jq)
                     _v = _verdict_for(_m_id.group(1)) if _m_id else new_run
@@ -317,6 +333,58 @@ def test_an_unresolved_404_at_expiry_is_named_a_poll_race_not_a_build_failure(mo
     assert rc == 1
     err = capsys.readouterr().err
     assert "POLL-VISIBILITY race" in err, err
+    assert "not a build result" in err, err
+
+
+def test_a_producer_visible_only_on_a_later_page_resolves(monkeypatch, capsys):
+    """A producer queued hours behind the push group is resolved, not reported as a phantom 404.
+
+    Regression for issue #5044 (measured PR #5013 trigger run 46969560803, producer 46970136453):
+    the single-run endpoint 404s and the run is NOT on the first page of the repo-wide list, so the
+    old one-page fallback answered nothing and every cell of the wave expired as
+    `producer run <id> never concluded, last status 404`. The fallback now pages the engine-build
+    workflow's own run list, so a hit on page 4 still yields the verdict.
+    """
+    _stub_base(monkeypatch)
+    _stub_repin(monkeypatch, engine="surogate")
+    state = _fake_gh(monkeypatch, before_ids=[1], new_run=None, single_run_404=True,
+                     deep_run={"id": "77", "page": 4, "status": "completed", "conclusion": "success"})
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie", "--branch", "main",
+               "--wait-min", "120", "--gh", "gh"])
+    assert rc == 0, "a producer found on page 4 of the list must not expire as a 404"
+    captured = capsys.readouterr()
+    assert "producer run 77 success" in captured.out, captured.out
+    assert "resolved from page 4 of the engine-build.yml run list" in captured.out, captured.out
+    # The scan is scoped to the engine-build workflow, not the repo-wide list of every workflow.
+    assert all(ep == "workflows/engine-build.yml/runs" for ep, _page in state["pages_read"]), state["pages_read"]
+
+
+def test_the_fallback_pages_the_workflow_list_within_the_bound(monkeypatch, capsys):
+    """The deep read is bounded: at most `LIST_FALLBACK_PAGES` pages, all on the workflow's own list."""
+    _stub_base(monkeypatch)
+    _stub_repin(monkeypatch, engine="surogate")
+    state = _fake_gh(monkeypatch, before_ids=[1], new_run=None, single_run_404=True,
+                     deep_run={"id": "77", "page": 99, "status": "completed", "conclusion": "success"})
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie", "--branch", "main",
+               "--wait-min", "0", "--gh", "gh"])
+    assert rc == 1
+    pages = [page for _ep, page in state["pages_read"]]
+    assert pages == list(range(1, ebt.LIST_FALLBACK_PAGES + 1)), pages
+    err = capsys.readouterr().err
+    assert "POLL-VISIBILITY race" in err, err
+
+
+def test_a_producer_no_page_carries_keeps_the_404_verdict(monkeypatch, capsys):
+    """A run absent from every page still expires as the recorded 404 poll race (#2059, #5044)."""
+    _stub_base(monkeypatch)
+    _stub_repin(monkeypatch, engine="surogate")
+    _fake_gh(monkeypatch, before_ids=[1], new_run=None, single_run_404=True,
+             deep_run={"id": "77", "page": 99, "status": "completed", "conclusion": "success"})
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie", "--branch", "main",
+               "--wait-min", "0", "--gh", "gh"])
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert "last status 404" in err, err
     assert "not a build result" in err, err
 
 

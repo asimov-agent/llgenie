@@ -106,6 +106,12 @@ SUBPROCESS_TIMEOUT = 30  # seconds a single shell/gh call may take
 #: the bound sits below it: the script ends the wait and reports the stall instead of the job being
 #: cancelled mid-await with no verdict line at all.
 FANOUT_MAX_MINUTES = 240
+#: How far the #2059 404 fallback pages the engine-build run LIST (issue #5044). The repo-wide list is
+#: newest-first across EVERY workflow (40000 runs measured on 2026-12-03), so a producer dispatched
+#: hours before a wait-bound expires is not on its first page: run 46970136453 (PR #5013) sat on page
+#: 4 of the repo-wide list and page 1 of the workflow-scoped one while the trigger called it a poll
+#: race for the full 240 min. Six pages of the engine-build list covers the backlog a bound outlives.
+LIST_FALLBACK_PAGES = 6
 
 
 def _sh(args: list[str]) -> str:
@@ -138,8 +144,14 @@ def _dispatch_ref(explicit: str) -> str:
     return ""
 
 
-def _gh(repo: str, *args: str, gh: str = "gh") -> str:
-    return _sh([gh, "api", f"repos/{repo}/actions/runs" + (args[0] if args else ""), *args[1:]])
+def _gh(repo: str, *args: str, gh: str = "gh", endpoint: str = "runs") -> str:
+    """`gh api` against `repos/<repo>/actions/<endpoint>`, first arg appended to the path.
+
+    `endpoint="runs"` is the repo-wide list; `endpoint="workflows/<file>/runs"` scopes it to one
+    workflow (issue #5044: the repo-wide list's first page holds only the 100 newest runs of every
+    workflow, which is too shallow for a producer queued behind the push group).
+    """
+    return _sh([gh, "api", f"repos/{repo}/actions/{endpoint}" + (args[0] if args else ""), *args[1:]])
 
 
 def _run_verdict(repo: str, run_id: str, gh: str) -> dict:
@@ -165,20 +177,47 @@ def _run_verdict(repo: str, run_id: str, gh: str) -> dict:
     # (`last status 404`) rather than reporting an indistinguishable `None` (issue #2059).
     not_found = run if isinstance(run, dict) and run.get("status") == "404" else {
         "status": "404", "message": "Not Found"}
-    # The run LIST carries the same fields — resolve from there when it can.
-    raw = _gh(repo, "?per_page=100", "--jq",
-              '.workflow_runs[] | select((.id|tostring) == "%s") | {status, conclusion, completed_at}'
-              % run_id, gh=gh)
-    try:
-        listed = json.loads(raw)
-    except json.JSONDecodeError:
-        listed = {}
-    if isinstance(listed, dict) and listed.get("status"):
-        # Recorded decision, not a silent skip (#1796): the single-run endpoint lied about visibility.
-        print(f"[will] producer run {run_id}: 404 on the single-run endpoint — resolved from the run "
-              f"list as {listed.get('status')}/{listed.get('conclusion')} (issue #2059)", flush=True)
-        return listed
+    # The run LIST carries the same fields — resolve from there when it can, paging the
+    # engine-build workflow's OWN list (issue #5044): the repo-wide list is newest-first across every
+    # workflow, so a producer queued behind the push group is not on its first page and a one-page
+    # read reports it as a phantom 404 (measured run 46970136453, PR #5013, repo-wide page 4). The
+    # jq emits the page's run COUNT first, so an empty page ends the scan instead of costing a call.
+    jq = ('.workflow_runs | length, (map(select((.id|tostring) == "%s"))[0] // null)' % run_id)
+    for page in range(1, LIST_FALLBACK_PAGES + 1):
+        raw = _gh(repo, f"?per_page=100&page={page}", "--jq", jq, gh=gh,
+                  endpoint=f"workflows/{ENGINE_BUILD_WORKFLOW}/runs")
+        count, listed = _paged_list_hit(raw)
+        if listed:
+            # Recorded decision, not a silent skip (#1796): the single-run endpoint lied about visibility.
+            print(f"[will] producer run {run_id}: 404 on the single-run endpoint — resolved from page "
+                f"{page} of the {ENGINE_BUILD_WORKFLOW} run list as "
+                f"{listed.get('status')}/{listed.get('conclusion')} (issues #2059, #5044)", flush=True)
+            return listed
+        if count == 0:
+            break  # the list is shorter than this page: nothing deeper can hold the run
     return not_found
+
+
+def _paged_list_hit(raw: str) -> tuple[int, dict | None]:
+    """Split the paged fallback's jq output into (runs on this page, the matched run or None).
+
+    jq prints two lines: the page length, then the matched run or `null`. A response that carries
+    only the matched object (an older shape, a stub) is read as a hit, never as the end of the list.
+    """
+    count, match = None, None
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            value = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, int):
+            count = value
+        elif isinstance(value, dict) and value.get("status"):
+            match = value
+    return (count if count is not None else LIST_FALLBACK_PAGES), match
 
 
 def repinned(base: str, engine_filter: str = "", arch_filter: str = "") -> list[tuple[str, str]]:

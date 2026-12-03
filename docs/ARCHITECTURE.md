@@ -978,7 +978,12 @@ params-FILE diff shared with the may-arm `make check-engine-pins-published`, iss
 and AWAITS each dispatched run's own verdict before the merge window opens; it dispatches
 only when the PR head is a
 branch in this repository, joins the producer's own concurrency queue, and never cancels a
-mid-build run. Its dispatch step passes the base sha and head ref through `env:` and reads them
+mid-build run. A producer that 404s on the single-run endpoint is re-resolved by paging the
+engine-build workflow's OWN run list up to `LIST_FALLBACK_PAGES` pages (issue #5044): the
+repo-wide list is newest-first across EVERY workflow, so a run dispatched hours earlier — queued
+behind the `engine-build-push` group — is not on its first page, and the old one-page read called it
+a phantom `last status 404` poll race (measured producer 46970136453 on PR #5013, repo-wide page 4,
+workflow-scoped page 1). Its dispatch step passes the base sha and head ref through `env:` and reads them
 as `"$PR_BASE_SHA"` / `"$PR_HEAD_REF"` in the `make` dispatcher — never interpolated into the
 `run:` shell — because github context is attacker-influenceable, and a `run:` script that
 embeds `${{ github.* }}` directly is a semgrep `run-shell-injection` finding (issue #2241, the
