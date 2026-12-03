@@ -93,11 +93,14 @@ def stuck_jobs(repo: str, minutes: float = 30.0, now: dt.datetime | None = None,
                limit: int = 30) -> list[dict]:
     """Jobs queued longer than `minutes` in this repo's in-progress runs."""
     now = now or dt.datetime.now(dt.timezone.utc)
-    # BOTH statuses: a run whose jobs are all queued reports `queued`, not `in_progress` — the
-    # exact case this alarm exists for, and the one an in_progress-only query misses.
+    # EVERY non-terminal status GitHub emits: a run whose jobs are all queued reports `queued`, not
+    # `in_progress` — the exact case this alarm exists for, and the one an in_progress-only query
+    # misses — and a dispatch that has not started at all reports `pending` (issue #5037: measured
+    # 40 `pending` rows against 2 `queued` rows at head 9ba8435c723f on 2026-12-03). Deduped by run
+    # id so a row returned by two filters is read once.
     runs: list[dict] = []
     seen: set[int] = set()
-    for status in ("queued", "in_progress"):
+    for status in ("queued", "pending", "in_progress"):
         for run in json.loads(_gh(["run", "list", "--repo", repo, "--status", status,
                                    "--limit", str(limit),
                                    "--json", "databaseId,workflowName,headBranch,url"]) or "[]"):
@@ -261,7 +264,7 @@ def branch_resolved(repo: str, branch: str) -> bool:
         return "404" not in str(err)
 
 
-def squat_runs(repo: str, minutes: float = 30.0, limit: int = 30
+def squat_runs(repo: str, minutes: float = 30.0, limit: int = 30, stats: dict | None = None
                ) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
     """Classify the runs still non-terminal past `minutes` into (orphans, expired, ghosts, retired).
 
@@ -285,6 +288,13 @@ def squat_runs(repo: str, minutes: float = 30.0, limit: int = 30
     the squat scan's own jobs/branch/PR round-trips: a retired row is named, never counted, and the
     ledger — not GitHub — is the authority on it.
 
+    QUEUE-BEHIND (#1704): a `queued`/`pending` row whose (workflow, headBranch) pair is held by an
+    `in_progress` run of the same workflow is the tail of a serialised queue - the engine-build
+    matrix (#917) dispatches one run per engine x arch and they queue one behind the other. Such a
+    row is backlog, not a squat: it is counted in `stats["behind"]` and never classified.
+    `stats` (optional) records the scan the verdict is based on: runs read, rows queued-behind, and
+    each of the four classes.
+
     None of the four is ever cancelled here: the fleet standing rule reserves cancellation for the
     owner's explicit word (see docs/BOTS.md).
     """
@@ -292,13 +302,20 @@ def squat_runs(repo: str, minutes: float = 30.0, limit: int = 30
     retired_ids = check_zero_job_pending.zombie_retired_run_ids(repo)
     seen: set[int] = set()
     runs: list[dict] = []
-    for status in ("queued", "in_progress"):
+    # EVERY non-terminal status GitHub emits, deduped by run id: a dispatch that has not started
+    # reports `pending`, not `queued` (issue #5037).
+    for status in ("queued", "pending", "in_progress"):
         for run in _run_list(repo, status, limit):
             rid = run.get("databaseId")
             if rid is None or rid in seen:
                 continue
             seen.add(rid)
             runs.append(run)
+    live_pairs = {(r.get("workflowName", ""), r.get("headBranch", ""))
+                  for r in runs if (r.get("status") or "") == "in_progress"}
+    if stats is not None:
+        stats["scanned"] = len(runs)
+        stats["behind"] = 0
     orphans: list[dict] = []
     expired: list[dict] = []
     ghosts: list[dict] = []
@@ -320,6 +337,13 @@ def squat_runs(repo: str, minutes: float = 30.0, limit: int = 30
             continue
         if age is None or age < minutes:
             continue
+        if (run.get("status") or "") != "in_progress" \
+                and (run.get("workflowName", ""), branch) in live_pairs:
+            # #1704: the tail of a serialised queue whose head is still running. Backlog, not a
+            # squat - it is named in the counts line and classified as nothing.
+            if stats is not None:
+                stats["behind"] += 1
+            continue
         jobs = json.loads(_gh(["run", "view", str(rid), "--repo", repo, "--json", "jobs"])
                           or "{}").get("jobs") or []
         pending_jobs = any((j.get("status") or "") in ("queued", "in_progress") for j in jobs)
@@ -340,6 +364,11 @@ def squat_runs(repo: str, minutes: float = 30.0, limit: int = 30
         if branch and not branch_resolved(repo, branch):
             # 404 on the head ref + no open PR: an orphan from finished work squatting queued.
             orphans.append(row)
+    if stats is not None:
+        stats["orphan"] = len(orphans)
+        stats["expired"] = len(expired)
+        stats["ghost"] = len(ghosts)
+        stats["retired"] = len(retired)
     return (sorted(orphans, key=lambda r: -(r["minutes"] or 0)) or [],
             sorted(expired, key=lambda r: -(r["minutes"] or 0)) or [],
             sorted(ghosts, key=lambda r: -(r["minutes"] or 0)) or [],
@@ -597,10 +626,16 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[queued-alarm] {render(rows, a.minutes)}", flush=True)
 
     try:
-        orphans, expired, ghosts, retired = squat_runs(a.repo, a.minutes, limit=a.limit)
+        stats: dict = {}
+        orphans, expired, ghosts, retired = squat_runs(a.repo, a.minutes, limit=a.limit, stats=stats)
     except RuntimeError as err:
         print(f"[queued-alarm] squat read failed: {err}", file=sys.stderr, flush=True)
         return 2
+    # Issue #5037: a green run must state what it read, not merely that it found nothing.
+    print(f"[queued-alarm] scanned {stats.get('scanned', 0)} run(s) across the statuses GitHub emits "
+          f"(queued/pending/in_progress): {stats.get('behind', 0)} queue-behind (#1704), "
+          f"{stats.get('orphan', 0)} orphan squat, {stats.get('expired', 0)} expired, "
+          f"{stats.get('ghost', 0)} ghost, {stats.get('retired', 0)} retired", flush=True)
     print(render_squat(orphans, expired, ghosts, retired, a.minutes), flush=True)
 
     # #2888: ghosts and retired rows are NAMED, NEVER COUNTED — only LIVE squat reddens the lane.

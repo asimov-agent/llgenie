@@ -2707,6 +2707,11 @@ make queued-alarm      # report CI jobs stuck in `queued` too long (a runner tha
                        # GitHub's own cancel refuses them) are named in their own bucket. Only LIVE squat
                        # reddens the lane and files an episode. DRY=1 runs the full scan, prints the full
                        # report, files nothing — the host-side proof replay.
+                       # Issue #5037: the scan reads every non-terminal status GitHub emits (`queued`,
+                       # `pending`, `in_progress`) - a dispatch that has not started reports `pending`,
+                       # and a `queued`/`pending` row whose (workflow, branch) pair is held by an
+                       # `in_progress` sibling is queue backlog (#1704), named in the counts line and
+                       # never classified as a squat.
 make check-zero-job-pending  # fail when a dispatched run has been pending/queued longer than MINUTES with ZERO
                        # jobs instantiated (a runner-starvated dispatch neither queued_run_alarm's job-row scan nor
                        # run-failure-reactor's conclusion gate names; issue #1410); FILE=1 files ONE deduped issue
