@@ -18,6 +18,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 from scripts import auto_merge as am  # noqa: E402
+from scripts import bot_claims as bc  # noqa: E402
 from scripts import bot_verdict as bv  # noqa: E402
 
 HEAD = "1234567890abcdef1234567890abcdef12345678"
@@ -623,3 +624,59 @@ def test_claim_check_cli_refuses_an_unclaimed_head(tmp_path):
 
     # Then  the process refuses the write-back
     assert rc == 2
+
+def test_a_release_names_the_claim_it_closes(tmp_path):
+    """A release must publish the END state of the run it closes (#5030).
+
+    A `bot-done` that names no run is invisible to every CI lane: it has no kanban board to ask, so
+    a task-id claim reads as held until its TTL expires. The writer has the token - the claim it
+    posted - so the release must carry it.
+    """
+    # Given a live claim on a kanban task id
+    gh = _fake_gh(tmp_path)
+    log = tmp_path / "gh.log"
+    rc1 = bv.claim_cmd(str(gh), "asimov-agent/llgenie", 3272, bv.REVIEWER_BOT, 45,
+                       "t_85e4f6f2", at=NOW)
+    # When  the reviewer releases it without spelling the run
+    rc2 = bv.done_cmd(str(gh), "asimov-agent/llgenie", 3272, bv.REVIEWER_BOT, "done", at=NOW)
+
+    # Then  the release carries the claim's token, and the shared reader sees the run closed
+    bodies = [c[c.index("--body") + 1] for c in _comments_written(log)]
+    done = bv.DONE_RE.search(bodies[-1])
+    assert (rc1, rc2) == (0, 0) and done, bodies
+    assert done.group("run") == "t_85e4f6f2", bodies[-1]
+    closed = bc.closed_runs([{"body": bodies[-1]}])
+    assert closed == {"t_85e4f6f2": NOW.replace(microsecond=0)}, closed
+
+
+def test_a_release_with_no_claim_to_close_carries_no_token(tmp_path):
+    """Releasing without a live claim still releases; it just publishes no end state (#5030)."""
+    # Given an empty thread
+    gh = _fake_gh(tmp_path)
+    log = tmp_path / "gh.log"
+
+    # When  a release is written with no claim in the thread
+    rc = bv.done_cmd(str(gh), "asimov-agent/llgenie", 3272, bv.REVIEWER_BOT, "gave-up", at=NOW)
+    body = _comments_written(log)[-1]
+    body = body[body.index("--body") + 1]
+
+    # Then  it parses as a release, names no run, and publishes nothing
+    assert rc == 0 and bv.DONE_RE.search(body) and "run=" not in body, body
+    assert bc.closed_runs([{"body": body}]) == {}
+
+
+def test_an_explicit_run_overrides_the_thread_token(tmp_path):
+    """`--run` is the escape hatch when the release closes a claim posted by another leg."""
+    # Given a claim whose token is a decimal Actions run id
+    gh = _fake_gh(tmp_path)
+    log = tmp_path / "gh.log"
+    bv.claim_cmd(str(gh), "asimov-agent/llgenie", 3272, bv.REVIEWER_BOT, 45, RUN, at=NOW)
+
+    # When  the release names a different token
+    bv.done_cmd(str(gh), "asimov-agent/llgenie", 3272, bv.REVIEWER_BOT, "done", at=NOW,
+                run="t_9a1b2c3d")
+    call = _comments_written(log)[-1]
+    body = call[call.index("--body") + 1]
+
+    # Then  the marker carries the token the caller gave, not the thread's
+    assert bv.DONE_RE.search(body).group("run") == "t_9a1b2c3d", body

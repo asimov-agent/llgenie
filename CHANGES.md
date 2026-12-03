@@ -16,6 +16,7 @@ a note that does not exist, or when a row is malformed.
 
 | Date | Change | Record | Issue / PR |
 |---|---|---|---|
+| 2026-12-03 | a `bot-done` marker can name the run it closes, so a CI lane with no kanban board ages a task-id claim from the published end state instead of holding it for the whole TTL (#5030) | [2026-12-03-task-claim-end-state-5030.md](agent-wiki/2026-12-03-task-claim-end-state-5030.md) | #5030 |
 | 2026-12-03 | the rebase sweep reads the verdict claim's `run=` token with the producer's grammar, so a kanban task id no longer hides an in-flight reviewer verdict (#3469) | [2026-12-03-rebase-verdict-claim-token-3469.md](agent-wiki/2026-12-03-rebase-verdict-claim-token-3469.md) | #3469 |
 | 2026-12-03 | the claim reader ages a kanban task-id token from the board that owns it, so a finished verdict task releases its PR instead of holding it for the whole TTL (#5027) | [2026-12-03-claim-run-token-liveness-5027.md](agent-wiki/2026-12-03-claim-run-token-liveness-5027.md) | #5027 |
 | 2026-12-03 | the auto-merge lane splits the landing verdict: the merge step exits on the merge decision alone (`--closure-step`, `landed=` to `$GITHUB_OUTPUT`) and codes the halves `0` landed-and-verified / `3` landed-with-an-unbound-keyword / `2` never merged, with the closure read as its own gated step (#5024) | [2026-12-03-auto-merge-landing-verdict-5024.md](agent-wiki/2026-12-03-auto-merge-landing-verdict-5024.md) | #5024 |

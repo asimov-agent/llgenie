@@ -35,6 +35,11 @@ shared claim registry by sibling issue #3270; rebase-bot's use of the marker is 
 issue #3271. This module does not edit `bot_claims.py` and never opens the run-liveness
 probe fenced by `scripts/claim_reader_guard.py`.
 
+The release is `<!-- bot-done: <bot> <ts> <what> run=<id> -->`: `done` stamps the `run=`
+of the claim it closes (read from the thread, or passed with `--run`), which publishes the
+run's END state on the PR itself (issue #5030). Without it, a reader that has no kanban
+board — every CI lane — cannot age a task-id claim and holds the PR for the whole TTL.
+
 ## Head discipline
 
 Measure the head at the START of the review (write it into the BOT line), then pass

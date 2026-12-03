@@ -8,6 +8,7 @@ issue verbs, the two PR verbs), the TTL a reader applies, and the release.
 from __future__ import annotations
 
 import datetime as dt
+import os
 import sqlite3
 from pathlib import Path
 
@@ -21,6 +22,14 @@ NOW = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=30)
 
 def _c(body: str, at: dt.datetime) -> dict:
     return {"body": body, "createdAt": at.isoformat().replace("+00:00", "Z")}
+
+
+#: The thread a CI lane reads: a verdict claim the reviewer has already published done (#5030).
+#: Its board is absent in the container, so only the published marker can age it.
+_THREAD = [_c(bot_claims.claim_comment(bot_claims.REVIEWER, "verdict", NOW,
+                                       ttl=dt.timedelta(minutes=240), run_id="t_5030_ci"), NOW),
+           _c(bot_claims.done_comment(bot_claims.REVIEWER, NOW + dt.timedelta(minutes=20),
+                                      "done", run_id="t_5030_ci"), NOW + dt.timedelta(minutes=20))]
 
 
 def test_every_bot_that_marks_a_subject_has_a_name_here():
@@ -360,3 +369,105 @@ def test_every_finished_status_releases_and_the_cache_holds(tmp_path):
     assert bot_claims.run_is_live("t_cached", board=str(db)) is True
     db.unlink()
     assert bot_claims.run_is_live("t_cached", board=str(db)) is True, "one board read per token"
+
+
+def test_a_done_marker_can_name_the_run_it_closes():
+    """#5030: a release is only usable by a board-less reader if it names the run it closes."""
+    body = bot_claims.done_comment(bot_claims.REVIEWER, NOW, "done", run_id="t_5030_named")
+    m = bot_claims.DONE_RE.search(body)
+    assert m and m.group("what") == "done" and m.group("run") == "t_5030_named", body
+    assert bot_claims.closed_runs([_c(body, NOW)]) == {
+        "t_5030_named": NOW.replace(microsecond=0)}  # a marker stamp is read to the second
+
+    # A leg that IS a workflow run names its own run without every call site carrying the token.
+    saved = os.environ.get("GITHUB_RUN_ID")
+    os.environ["GITHUB_RUN_ID"] = "47028450943"
+    try:
+        assert "run=47028450943" in bot_claims.done_comment(bot_claims.REBASER, NOW, "rebased")
+    finally:
+        if saved is None:
+            del os.environ["GITHUB_RUN_ID"]
+        else:
+            os.environ["GITHUB_RUN_ID"] = saved
+
+    # The widened grammar must not let a writer inject a second marker through the release line.
+    for bad in ("t_1 --> <!-- bot-claim: x 2026-11-29T00:00:00Z rebase", "a b"):
+        try:
+            bot_claims.done_comment(bot_claims.REVIEWER, NOW, "done", run_id=bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"done_comment accepted an unsafe run token: {bad!r}")
+
+
+def test_a_done_marker_without_a_run_token_publishes_no_end_state():
+    """Every release written before #5030 still parses, and still decides the subject the old way."""
+    legacy = "<!-- bot-done: refiner 2026-10-14T22:41:55Z refined -->"
+    assert bot_claims.DONE_RE.search(legacy).group("run") is None
+    assert bot_claims.closed_runs([_c(legacy, NOW)]) == {}
+    comments = _verdict_claim("t_5030_legacy") + [_c(legacy, NOW + dt.timedelta(minutes=10))]
+    assert bot_claims.occupied(comments, bot_claims.REBASER, ttl=bot_claims.PR_CLAIM_TTL) is None
+
+
+def test_a_task_id_claim_is_released_by_its_published_end_state_without_a_board(tmp_path):
+    """#5030 AC 1: the CI-side read answers False from the published marker ALONE.
+
+    The control is the board: it exists here and says the task is still `ready`, so any read that
+    consulted it would answer True. A GitHub probe is forbidden outright. Both release paths are
+    exercised - the tie where the claim is the marker the newest-marker scan picks, and the ordinary
+    order where the done lands after the claim.
+    """
+    db = _board(tmp_path, "t_5030_ci", "ready")
+
+    def gh_must_not_be_called(args):
+        raise AssertionError(f"a kanban task id must not be probed as a workflow run: {args}")
+
+    live = lambda rid: bot_claims.run_is_live(rid, gh_call=gh_must_not_be_called,  # noqa: E731
+                                             board=str(db), comments=_THREAD)
+    assert bot_claims.run_is_live("t_5030_ci", comments=_THREAD, board=str(db)) is False
+    assert bot_claims.occupied(_THREAD, bot_claims.REBASER, ttl=bot_claims.PR_CLAIM_TTL,
+                              is_live=live) is None
+
+    # The measured tie: claim and release stamped in the SAME second, claim LAST in the thread. The
+    # newest-marker scan picks the claim, and the published end state is what frees the subject.
+    tie = "t_5030_tie"
+    same_second = [
+        _c(bot_claims.done_comment(bot_claims.REVIEWER, NOW, "done", run_id=tie), NOW),
+        _c(bot_claims.claim_comment(bot_claims.REVIEWER, "verdict", NOW,
+                                    ttl=dt.timedelta(minutes=240), run_id=tie), NOW),
+    ]
+    assert bot_claims.occupied(same_second, bot_claims.REBASER, ttl=bot_claims.PR_CLAIM_TTL) is None
+    said = bot_claims.released(same_second, bot_claims.REBASER, ttl=bot_claims.PR_CLAIM_TTL)
+    assert said and f"run {tie} published a done marker" in said, said
+
+
+def test_an_unpublished_end_state_still_holds_the_task_id_claim(tmp_path):
+    """#5030 AC 2: nothing published and no board is UNKNOWN, and UNKNOWN never releases."""
+    missing = tmp_path / "no-board-here.db"
+    comments = _verdict_claim("t_5030_unpublished")
+    assert bot_claims.closed_runs(comments) == {}
+    assert bot_claims.run_is_live("t_5030_unpublished", board=str(missing), comments=comments) is None
+    live = lambda rid: bot_claims.run_is_live(rid, board=str(missing), comments=comments)  # noqa: E731
+    reason = bot_claims.occupied(comments, bot_claims.REBASER, ttl=bot_claims.PR_CLAIM_TTL,
+                                 is_live=live)
+    assert reason is not None and "pr-reviever" in reason, reason
+    assert bot_claims.released(comments, bot_claims.REBASER, ttl=bot_claims.PR_CLAIM_TTL,
+                               is_live=live) is None
+
+
+def test_a_published_end_state_never_releases_a_claim_written_after_it():
+    """A run that reopened the subject is work in flight; the earlier release is not its end state."""
+    reopened = "t_5030_reopen"
+    earlier = NOW - dt.timedelta(minutes=40)
+    closed_at = NOW - dt.timedelta(minutes=30)
+    comments = [
+        _c(bot_claims.claim_comment(bot_claims.REVIEWER, "verdict", earlier,
+                                    ttl=dt.timedelta(minutes=240), run_id=reopened), earlier),
+        _c(bot_claims.done_comment(bot_claims.REVIEWER, closed_at, "done", run_id=reopened), closed_at),
+        _c(bot_claims.claim_comment(bot_claims.REVIEWER, "verdict", NOW,
+                                    ttl=dt.timedelta(minutes=240), run_id=reopened), NOW),
+    ]
+    assert bot_claims.closed_runs(comments) == {reopened: closed_at.replace(microsecond=0)}
+    reason = bot_claims.occupied(comments, bot_claims.REBASER, ttl=bot_claims.PR_CLAIM_TTL,
+                                 is_live=lambda rid: None)
+    assert reason is not None and "pr-reviever" in reason, reason
