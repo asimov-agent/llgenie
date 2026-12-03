@@ -8,6 +8,7 @@ issue verbs, the two PR verbs), the TTL a reader applies, and the release.
 from __future__ import annotations
 
 import datetime as dt
+import sqlite3
 from pathlib import Path
 
 
@@ -257,3 +258,105 @@ def test_a_run_token_cannot_break_out_of_the_marker():
                 pass
             else:
                 raise AssertionError(f"{label}_comment accepted an unsafe run token: {bad!r}")
+
+
+def _board(tmp_path: Path, task_id: str, status: str) -> Path:
+    """A throwaway kanban board with the board's own table, holding one task in `status`."""
+    db = tmp_path / f"{task_id}.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT, status TEXT, created_at INTEGER)")
+    conn.execute("INSERT INTO tasks (id, title, status, created_at) VALUES (?, ?, ?, ?)",
+                 (task_id, "review verdict", status, 1))
+    conn.commit()
+    conn.close()
+    return db
+
+
+def _verdict_claim(run_id: int | str) -> list[dict]:
+    """A reviewer verdict claim, posted inside its announced 4-hour TTL."""
+    return [_c(bot_claims.claim_comment(bot_claims.REVIEWER, "verdict", NOW,
+                                        ttl=dt.timedelta(minutes=240), run_id=run_id), NOW)]
+
+
+def test_a_task_id_claim_releases_when_the_board_says_the_task_is_done(tmp_path):
+    """#5027: a verdict claim carries a kanban task id, which GitHub cannot age. The board does, and
+    a finished task frees the subject long before the TTL the marker announced."""
+    db = _board(tmp_path, "t_5027_done", "done")
+    comments = _verdict_claim("t_5027_done")
+
+    def gh_must_not_be_called(args):
+        raise AssertionError(f"a kanban task id must not be probed as a workflow run: {args}")
+
+    live = lambda rid: bot_claims.run_is_live(rid, gh_call=gh_must_not_be_called,  # noqa: E731
+                                             board=str(db))
+    assert bot_claims.occupied(comments, bot_claims.REBASER,
+                               ttl=bot_claims.PR_CLAIM_TTL, is_live=live) is None
+    said = bot_claims.released(comments, bot_claims.REBASER,
+                               ttl=bot_claims.PR_CLAIM_TTL, is_live=live)
+    assert said and "t_5027_done is no longer running" in said, said
+
+    # The release needs no done marker of its own; with one present the subject is free the same way.
+    done_at = NOW + dt.timedelta(minutes=20)
+    both = comments + [_c(bot_claims.done_comment(bot_claims.REVIEWER, done_at, "done"), done_at)]
+    assert bot_claims.occupied(both, bot_claims.REBASER,
+                               ttl=bot_claims.PR_CLAIM_TTL, is_live=live) is None
+
+
+def test_an_open_task_id_keeps_the_claim_holding(tmp_path):
+    """A task the board still lists as open is work in flight: the subject is not free."""
+    for status in ("running", "ready", "review", "blocked"):
+        db = _board(tmp_path, f"t_open_{status}", status)
+        comments = _verdict_claim(f"t_open_{status}")
+        live = lambda rid: bot_claims.run_is_live(rid, board=str(db))   # noqa: E731
+        reason = bot_claims.occupied(comments, bot_claims.REBASER,
+                                     ttl=bot_claims.PR_CLAIM_TTL, is_live=live)
+        assert reason is not None and "pr-reviever" in reason, (status, reason)
+        assert bot_claims.released(comments, bot_claims.REBASER,
+                                   ttl=bot_claims.PR_CLAIM_TTL, is_live=live) is None
+
+
+def test_a_board_that_cannot_answer_never_releases_a_claim(tmp_path):
+    """No db, no table, no such task, a status the board does not name: all of them are "we could
+    not check", and none of them may hand the subject over (the rule #291 set for a dead run)."""
+    missing = tmp_path / "no-board-here.db"
+    assert bot_claims.run_is_live("t_missing_db", board=str(missing)) is None
+
+    empty = tmp_path / "empty.db"
+    sqlite3.connect(empty).close()
+    assert bot_claims.run_is_live("t_no_table", board=str(empty)) is None
+
+    db = _board(tmp_path, "t_other", "done")
+    assert bot_claims.run_is_live("t_not_on_the_board", board=str(db)) is None
+
+    blank = _board(tmp_path, "t_blank", "")
+    assert bot_claims.run_is_live("t_blank", board=str(blank)) is None
+
+    comments = _verdict_claim("t_missing_db")
+    assert bot_claims.occupied(comments, bot_claims.REBASER, ttl=bot_claims.PR_CLAIM_TTL,
+                               is_live=lambda rid: bot_claims.run_is_live(rid, board=str(missing))) \
+        is not None, "an unreadable board must keep the claim, never release it"
+
+
+def test_a_decimal_run_id_still_asks_github_and_never_the_board(tmp_path):
+    """The branch is by token shape only: a workflow run id keeps its probe, untouched (#799)."""
+    db = _board(tmp_path, "t_should_not_be_read", "done")
+    seen = []
+
+    def call(args):
+        seen.append(args)
+        return '{"status": "in_progress"}'
+
+    assert bot_claims.run_is_live(327001, gh_call=call, board=str(db)) is True
+    assert seen[0][:2] == ["run", "view"] and "status,conclusion" in seen[0], seen
+
+
+def test_every_finished_status_releases_and_the_cache_holds(tmp_path):
+    """The terminal words are the board's own (#5027), and one token is read once per process."""
+    for status in sorted(bot_claims.TERMINAL_TASK_STATUS):
+        db = _board(tmp_path, f"t_dead_{status}", status)
+        assert bot_claims.run_is_live(f"t_dead_{status}", board=str(db)) is False, status
+
+    db = _board(tmp_path, "t_cached", "running")
+    assert bot_claims.run_is_live("t_cached", board=str(db)) is True
+    db.unlink()
+    assert bot_claims.run_is_live("t_cached", board=str(db)) is True, "one board read per token"

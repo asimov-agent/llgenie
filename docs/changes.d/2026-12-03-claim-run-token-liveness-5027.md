@@ -1,0 +1,1 @@
+| 2026-12-03 | the claim reader ages a kanban task-id token from the board that owns it, so a finished verdict task releases its PR instead of holding it for the whole TTL (#5027) | [2026-12-03-claim-run-token-liveness-5027.md](agent-wiki/2026-12-03-claim-run-token-liveness-5027.md) | #5027 |
