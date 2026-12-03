@@ -261,13 +261,16 @@ def test_the_report_names_every_label_it_saw(tmp_path):
 
 def test_it_asks_for_queued_runs_too_not_only_in_progress(tmp_path):
     """A run whose jobs are all queued has status `queued` — an in_progress-only query misses
-    exactly the stuck state this alarm exists for (found by running it live)."""
+    exactly the stuck state this alarm exists for (found by running it live). GitHub ALSO spells a
+    dispatch that has not started `pending`, so all three non-terminal statuses must be queried
+    (issue #5037)."""
     log = gh_stub(tmp_path, RUN, {"111": [job("macos / unit")]})
     run_alarm(tmp_path, ["--repo", REPO_SLUG])
     lists = [l for l in log.read_text().splitlines() if l.startswith("run list")]
     statuses = [l.split("--status ")[1].split()[0] for l in lists]
     assert "queued" in statuses, f"the queued run status must be queried: {statuses}"
     assert "in_progress" in statuses, statuses
+    assert "pending" in statuses, f"the pending status must be queried too: {statuses}"
 
 
 def test_a_run_found_twice_is_reported_once(tmp_path):
@@ -321,6 +324,56 @@ def ghost_run(rid, status, branch, created="2026-11-11T20:33:00Z", workflow="CI"
     """A full non-terminal run row for the run-level squat classifier."""
     return {"databaseId": rid, "workflowName": workflow, "headBranch": branch,
             "headSha": "f" * 40, "createdAt": created, "url": "u", "status": status}
+
+
+def test_a_pending_dispatch_with_a_queued_job_alarms(tmp_path):
+    """GitHub reports a dispatch that has not started as `pending` (#5037). Its queued job is still
+    a stuck job and must raise the alarm, run id included."""
+    runs = [{"databaseId": 512, "workflowName": "engine-build", "headBranch": "feat/pending",
+             "url": "u", "status": "pending"}]
+    gh_stub(tmp_path, runs, {"512": [job("cuda / build", labels=("cuda",))]},
+            pr_list={"feat/pending": []})
+    r = run_alarm(tmp_path, ["--repo", REPO_SLUG, "--minutes", "30"])
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "cuda / build" in r.stdout and "run=512" in r.stdout, r.stdout
+
+
+def test_a_pending_run_behind_a_live_sibling_is_backlog_not_a_squat(tmp_path):
+    """#1704: the engine-build matrix (#917) queues one run behind an `in_progress` sibling. That
+    tail row is backlog - it is counted as queue-behind, never as an orphan squat, even though the
+    sibling's own classification still reddens the lane."""
+    branch = "feat/serial"
+    gh_stub(tmp_path, [ghost_run(513, "pending", branch), ghost_run(514, "in_progress", branch)],
+            {"513": [], "514": [{"name": "linux / unit", "status": "in_progress"}]},
+            pr_list={branch: []}, branches={branch: False})
+    r = run_alarm(tmp_path, ["--repo", REPO_SLUG, "--minutes", "30"])
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "1 queue-behind (#1704), 1 orphan squat" in r.stdout, r.stdout
+    assert "run 514" in r.stdout and "run 513" not in r.stdout, r.stdout
+
+
+def test_a_pending_run_with_no_sibling_is_still_an_orphan_squat(tmp_path):
+    """The sibling rule protects backlog only: a `pending` row nobody is running behind, on a
+    deleted branch with no open PR, is the squat this alarm was built for."""
+    branch = "feat/gone"
+    gh_stub(tmp_path, [ghost_run(515, "pending", branch)], {"515": []},
+            pr_list={branch: []}, branches={branch: False})
+    r = run_alarm(tmp_path, ["--repo", REPO_SLUG, "--minutes", "30"])
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "orphan-queued" in r.stdout and "run 515" in r.stdout, r.stdout
+
+
+def test_the_verdict_reports_the_scan_it_performed(tmp_path):
+    """A green run must be auditable: the counts line says how many rows were read and how each
+    class came out (issue #5037 acceptance)."""
+    branch = "feat/deleted"
+    gh_stub(tmp_path, [ghost_run(516, "queued", branch), ghost_run(517, "pending", "main")],
+            {"516": [], "517": []},
+            pr_list={branch: [], "main": [{"number": 5038, "state": "OPEN"}]},
+            branches={branch: False, "main": True})
+    r = run_alarm(tmp_path, ["--repo", REPO_SLUG, "--minutes", "30"])
+    assert "scanned 2 run(s) across the statuses GitHub emits (queued/pending/in_progress)" in r.stdout, r.stdout
+    assert "0 queue-behind (#1704), 1 orphan squat, 0 expired, 0 ghost, 0 retired" in r.stdout, r.stdout
 
 
 def test_an_orphan_queued_run_is_classified_orphan(tmp_path):

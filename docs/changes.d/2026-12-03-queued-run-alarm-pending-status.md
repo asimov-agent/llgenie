@@ -1,0 +1,1 @@
+| 2026-12-03 | the queued-run alarm reads every non-terminal status GitHub emits (`queued`/`pending`/`in_progress`), keeps a run queued behind an `in_progress` sibling benign (#1704) and prints its scan counts before the verdict (#5037) | [2026-12-03-queued-run-alarm-pending-status.md](agent-wiki/2026-12-03-queued-run-alarm-pending-status.md) | #5037 |
