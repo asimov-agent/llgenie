@@ -364,6 +364,7 @@ jobs:
           {
             printf 'check-docs=%s\n' "$GATE_DOCS"
             printf 'check-wiring=%s\n' "$GATE_WIRING"
+            printf 'check-pr-conflict-markers=%s\n' "$GATE_PR_CONFLICT_MARKERS"
             printf 'check-issue-bodies=%s\n' "$GATE_ISSUE_BODIES"
             printf 'check-pr-closing=%s\n' "$GATE_PR_CLOSING"
             printf 'check-pr-acceptance-form=%s\n' "$GATE_ACCEPTANCE_FORM"
