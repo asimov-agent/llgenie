@@ -46,7 +46,7 @@ def _stub_repin(monkeypatch, engine=None, variant="cpu") -> None:
 
 def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="success", stall_holder=None,
              single_run_404=False, list_missing=False, dispatch_rc=0, dispatch_err="", checkout_ref="HEAD",
-             per_run=None, deep_run=None):
+             per_run=None, deep_run=None, page_size=100, live_ids=None):
     """A fake `gh`-API recorder. `_gh` is a module-level function (not the `gh` binary), so we stub the API
     read path; the `gh workflow run` dispatch call is a subprocess we neutralize by replacing
     `subprocess.run` below, and `_sh` (the fan-out seam, issue #3066) is left real so a wave's dispatch/
@@ -64,9 +64,14 @@ def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="succe
     `deep_run={"id": "77", "page": 4, "status": "pending"}` (issue #5044) models a producer that is
     invisible on the single-run endpoint AND on every page of the engine-build run list except page
     `page`, and records every (endpoint, page) the fallback reads in `state["pages_read"]`.
+
+    `page_size=3, live_ids=["8"]` (issue #5045) make the list PAGINATED: a `page=N` read answers with
+    exactly that page's slice in the `[count, id, ...]` shape the paged jq emits, and ids in
+    `live_ids` carry `status: in_progress`. That lets a test prove a dispatch or a push-group holder
+    deeper than page 1 is still found, and count the pages the scan actually reads.
     """
     state = {"new_id": "77", "guard_conclusion": guard_conclusion, "dispatched": False,
-             "dispatch_ids": [], "api_calls": [], "seq": [], "pages_read": []}
+             "dispatch_ids": [], "api_calls": [], "seq": [], "pages_read": [], "paged_reads": []}
 
     def _verdict_for(run_id: str):
         """Per-run verdict (issue #3066): a fan-out wave has one run per cell and their states differ."""
@@ -79,7 +84,7 @@ def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="succe
         target = args[0] if args else ""
         target_jq = args[2] if len(args) > 2 else ""
         state["seq"].append(("api", target))
-        in_progress_ids = {str(stall_holder)} if stall_holder else set()
+        in_progress_ids = ({str(stall_holder)} if stall_holder else set()) | {str(x) for x in (live_ids or [])}
         if "per_page=100" in target:
             # #2059 list fallback: `_run_verdict` re-reads a 404'd run from the LIST with the jq
             # `select((.id|tostring) == "<id>") | {status, conclusion, completed_at}`. Model THAT:
@@ -123,7 +128,9 @@ def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="succe
             # model that filter or it would surface a pending run as the gate holder.
             def _mark(r):
                 r = dict(r)
-                if r["id"] not in in_progress_ids:
+                if r["id"] in in_progress_ids:
+                    r["status"] = "in_progress"  # a holder placed deep in the list (#5045)
+                else:
                     r.setdefault("status", "queued")
                 return r
             runs = [_mark(r) for r in runs]
@@ -141,10 +148,22 @@ def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="succe
             for _did in state["dispatch_ids"]:
                 runs.append({"id": _did, "event": "workflow_dispatch",
                              "path": ".github/workflows/engine-build.yml"})
-            # `_push_group_holder` filters `.status == "in_progress"`; the plain run-list reads do not.
-            if "in_progress" in target_jq:
-                runs = [r for r in runs if r.get("status") == "in_progress"]
-            return "\n".join(str(r["id"]) for r in runs)
+            # Issue #5045: a paged read asks for `page=N`, so the fake answers with THAT page's slice
+            # and the `[count, id, ...]` array the paged jq emits. jq filters run WITHIN a page, as
+            # the API delivers it — a run deeper than `page_size` is invisible to a page-1 read,
+            # which is exactly the production shape these tests measure.
+            _pg = re.search(r"[?&]page=(\d+)", target)
+            _page = int(_pg.group(1)) if _pg else 1
+            # `pages_read` belongs to the #5044 verdict fallback; discovery paging is tracked
+            # separately so a test can count the discovery reads on its own (#5045).
+            state["paged_reads"].append((endpoint, _page))
+            page_runs = runs[(_page - 1) * page_size: _page * page_size]
+            # `_push_group_holder` filters `.status == "in_progress"`; the plain reads do not.
+            matched = ([r for r in page_runs if r.get("status") == "in_progress"]
+                       if "in_progress" in target_jq else page_runs)
+            if target_jq.startswith("[.workflow_runs"):
+                return json.dumps([len(page_runs)] + [r["id"] for r in matched])
+            return "\n".join(str(r["id"]) for r in matched)
         if "/jobs" in target:
             return json.dumps({"jobs": [{"name": "guard", "conclusion": state["guard_conclusion"]}]})
         # single-run verdict
@@ -386,6 +405,46 @@ def test_a_producer_no_page_carries_keeps_the_404_verdict(monkeypatch, capsys):
     err = capsys.readouterr().err
     assert "last status 404" in err, err
     assert "not a build result" in err, err
+
+
+def test_dispatch_discovery_reads_a_run_queued_past_the_first_page(monkeypatch):
+    """Regression for issue #5045: `_existing_run_ids` read ONE page of the repo-wide run list, so a
+    engine-build dispatch sitting deeper than 100 runs was invisible — and the before/after diff
+    (#2059) that names the producer run then mislabels whatever page 1 does carry. Discovery now pages
+    the engine-build workflow's own list, bounded by `LIST_FALLBACK_PAGES`."""
+    _stub_base(monkeypatch)
+    _stub_repin(monkeypatch, engine="surogate")
+    state = _fake_gh(monkeypatch, before_ids=list(range(1, 10)), page_size=3)
+    ids = ebt._existing_run_ids("asimov-agent/llgenie", "gh")
+    assert ids == {str(i) for i in range(1, 10)}, ids
+    pages = [p for _endpoint, p in state["paged_reads"]]
+    assert pages == [1, 2, 3, 4], pages  # page 4 carries 0 runs, so the scan stops there
+
+
+def test_the_push_group_holder_is_found_deep_in_the_workflow_list(monkeypatch):
+    """A push run holding the global `engine-build-push` group, three pages deep, is still named as
+    the stall holder (issue #5045): the run sits on page 3 of a 3-per-page list, so a page-1 read
+    would report the gate free and an expired cell would blame no holder."""
+    _stub_base(monkeypatch)
+    _stub_repin(monkeypatch, engine="surogate")
+    state = _fake_gh(monkeypatch, before_ids=list(range(1, 10)), page_size=3, live_ids=["8"])
+    holder = ebt._push_group_holder("asimov-agent/llgenie", "gh")
+    assert holder == "8", holder
+    pages = [p for _endpoint, p in state["paged_reads"]]
+    assert pages == [1, 2, 3, 4], pages  # the holder is on page 3; page 4 ends the scan
+
+
+def test_discovery_paging_stops_at_the_first_empty_page(monkeypatch):
+    """The scan is self-terminating, not bounded-by-assumption (issue #5045): a list that ends on
+    page 1 costs exactly two calls — page 2 is where the emptiness is discovered."""
+    _stub_base(monkeypatch)
+    _stub_repin(monkeypatch, engine="surogate")
+    state = _fake_gh(monkeypatch, before_ids=[1, 2, 3], page_size=3)
+    ids = ebt._existing_run_ids("asimov-agent/llgenie", "gh")
+    assert ids == {"1", "2", "3"}, ids
+    pages = [p for _endpoint, p in state["paged_reads"]]
+    assert pages == [1, 2], pages
+    assert len(pages) <= ebt.LIST_FALLBACK_PAGES
 
 
 def test_wait_expiry_names_the_run_and_last_status(monkeypatch, capsys):
