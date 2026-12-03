@@ -2,5 +2,5 @@
   "nvidia/cuda:13.0.2-devel-ubuntu24.04": "sha256:5dc1bca23d05bd37b011be68ec470c03b403a5da07ec3a86e41af9470e9d0cc6",
   "nvidia/cuda:13.0.2-runtime-ubuntu24.04": "sha256:6a0e31b59e70890446f2c17356d6efc0d54260090a8c63d6ca7c2ad049db95d2",
   "rocm/dev-ubuntu-24.04:7.0-complete": "sha256:ffd8ac00ca6c8e2dbfd0c364c7cc27542f90148f3f358d74efd028f67c33607b",
-  "ubuntu:24.04": "sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2"
+  "ubuntu:24.04": "sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
 }
