@@ -65,6 +65,7 @@ SCHEDULE_ALLOW: dict[str, str] = {
     "holds.yml": "monitors do-not-merge holds so auto-merge defers to reviewers",
     "queued-alarm.yml": "queue alarm: files issues for runs that never got a runner; it never reruns one",
     "ci-frozen-reaper.yml": "cancels frozen/undeliverable queue entries; cancelling is not starting a pipeline",
+    "zero-job-pending.yml": "queue watchdog: names and cancels zero-job pending runs (issue #1410); its `workflow_run` pairing on ci-frozen-reaper never fires because GitHub does not deliver workflow_run for a schedule-originated source run (measured: 54 runs, newest 2026-11-15; issue #5052). It cancels, it starts no pipeline.",
     "stale-branch-cleanup.yml": "prunes merged/stale branches — landing plumbing, never a pipeline start",
     "main-ruleset.yml": "re-measures the main ruleset's required-check floor (issue #1400)",
     "ci-hf-live.yml": "live HF model-availability monitors; a red lane files an issue, it starts no pipeline",

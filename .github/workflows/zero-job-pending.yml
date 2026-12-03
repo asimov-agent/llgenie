@@ -10,23 +10,23 @@ run-name: zero-job-pending
 # that makes a runner-starved dispatch loud instead of an eternal pending placeholder; it never
 # merges and never runs in a pull request.
 #
-# Trigger surface: `workflow_run` on `ci-frozen-reaper`, `types: [completed]`. REASONED, not inherited:
-# the fleet's bot scheduled-minute budget is EXHAUSTED — every odd minute is owned by a bot, and the
-# only three free odd minutes (`1`, `35`, `49`) are claimed by registry-liveness's resume (#1407's
-# #1416 moves it there) — so a new `schedule:`-declaring workflow would collide with an existing bot
-# (`test_no_workflow_shares_a_minute`, issues #275/#301), and every-hour dispatch would add a red.
-# The original trigger rode queued-alarm's completion (#1412/#1410), but queued-alarm is one of the
-# workflows `disabled_manually` (#1442) — a disabled source never runs, so its `workflow_run` event
-# never fires and this monitor NEVER ran (measured: zero-job-pending workflow has total_count=0 runs;
-# source disabled before #1412 existed). Re-pointed onto ci-frozen-reaper, the queue sweeper that
-# stays ACTIVE on the schedule allow-list (issue #2702 retired ci-requeue) and completes every 2
-# hours on :19/:27 — a run-level sweep right after the frozen-run sweep is the semantic pairing,
-# and the succeeded source is the sibling runner-health workflow. Like the reactor
-# (issue #295), a `workflow_run` reaction is not startable by a human, so it carries no
-# `workflow_dispatch` and no trigger guard.
+# Trigger surface (issue #5052): `schedule` every 2 hours at :11, PLUS `workflow_run` on
+# `ci-frozen-reaper`, `types: [completed]`. REASONED, not inherited: the pairing alone is not a
+# cadence. Measured 2026-12-03 — the workflow (id 403822620) is active on the default branch and has
+# 54 runs, all `workflow_run`, NONE after 2026-11-15T09:58:36Z, the day the roster was re-pointed onto
+# ci-frozen-reaper (commit 946abb165, issue #2702). The source is active and completes on its own
+# schedule (id 405462824, 92 runs, newest 2026-12-02T13:58:44Z success), the roster name matches the
+# source's top-level `name:` character for character, and no job-level `if` filters the run: the event
+# simply never arrives from a schedule-originated source run. Of the fleet's four `workflow_run`
+# consumers, the three whose source runs originate from `pull_request`/`push` ran that day; this one,
+# whose source is a clock, has not run in 18 days. A monitor with no cadence is a gate nobody runs, so
+# it now declares its own: minute 11 is the free odd minute beside the reaper's :19/:27 sweep, and
+# `test_no_workflow_shares_a_minute` proves no bot owns it (issues #275/#301). Like the reactor
+# (issue #295), neither a clock nor a `workflow_run` reaction is startable by a human, so the file
+# carries no `workflow_dispatch` and no trigger guard.
 # NOTHING else — no pull_request, no non-main branch (a PR-run monitor here would name PRs whose jobs
 # are legitimately not yet instantiated; this is about dispatched run liveness).
-# Flow: on ci-frozen-reaper completing -> make check-zero-job-pending FILE=1 CANCEL=1
+# Flow: on the clock (or on ci-frozen-reaper completing) -> make check-zero-job-pending FILE=1 CANCEL=1
 #       -> on a stranded run, CANCEL it (clearing the queue: GitHub never evicts a zero-job run by
 #          itself, and the 2026-11-12 measurement showed runs named at 08:23Z still queued at 12:19Z,
 #          starving a live 7h-waiting engine build), force its head RED via the ci-verdict check-run
@@ -52,6 +52,9 @@ run-name: zero-job-pending
 #        that has not passed the watchdog's stalled classification, never cancels a run with no PR
 #        or a draft head, never dispatches/reruns/re-triggers after a cancel, never weakens a gate.
 on:
+  schedule:
+    # every 2 hours at :11 - the free odd minute beside ci-frozen-reaper's :19/:27 sweep (issue #5052)
+    - cron: "11 */2 * * *"
   workflow_run:
     workflows:
       - ci-frozen-reaper — cancel + re-run a run stuck in_progress past its threshold, every 2 hours
