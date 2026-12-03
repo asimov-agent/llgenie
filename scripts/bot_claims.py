@@ -18,9 +18,10 @@ decorative (#292) and a claim from a run that died held for the whole TTL (#291)
   a rebase's 30-minute claim blocked a 4-hour reader, and the sentence a maintainer read ("leave it
   alone for 4 hours") disagreed with what the bots actually did.
 * **`run=<id>`** — the run holding it, as an opaque token: a workflow run id (`123456`) or a
-  kanban task id (`t_8d737592`, #3358). A reader that can ask GitHub (`is_live=`) releases the
-  subject the moment that run is finished/cancelled, so a cancelled run does not freeze a PR for
-  the whole TTL. `released()` then says so out loud; the skip is never silent.
+  kanban task id (`t_8d737592`, #3358). A reader that can ask releases the subject the moment that
+  run is finished/cancelled, so a cancelled run does not freeze a PR for the whole TTL: a decimal
+  id is asked of GitHub, a task id of the kanban board that owns it (#5027). `released()` then
+  says so out loud; the skip is never silent.
 
 An unparseable marker is ignored, never fatal, and an unreadable run state is `None` — "we could not
 check" must never release a claim.
@@ -38,7 +39,9 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
+import sqlite3
 import subprocess
 from proc import bounded_env  # the ONE subprocess seam (#797); bounds inherited env (#3166)
 
@@ -240,19 +243,58 @@ def paginate_open_issues(gh_call, repo: str, per_page: int = ISSUE_PAGE) -> list
 #: Keys are the marker's token, a decimal workflow run or a kanban task id (#3358).
 _LIVE: dict[int | str, "bool | None"] = {}
 
+#: A kanban task id (#3358, #5027) names no GitHub run, so GitHub can never age it. The board is
+#: the only place that knows the task's state, and these are the states a task has FINISHED in;
+#: every other status is still open. The reader only reads the board - it never writes to it.
+TERMINAL_TASK_STATUS = {"done", "archived", "released", "crashed", "timed_out", "failed"}
 
-def run_is_live(run_id: int | str, gh_call=None) -> bool | None:
+
+def kanban_db(board: str | None = None) -> str:
+    """The board the claim reader may ask about a task id: `HERMES_KANBAN_DB`, else the default."""
+    return str(board or os.environ.get("HERMES_KANBAN_DB")
+               or os.path.expanduser("~/.hermes/kanban.db"))
+
+
+def task_is_live(task_id: str, board: str | None = None) -> "bool | None":
+    """Whether a kanban task is still open, from the board's own sqlite file.
+
+    None whenever the board cannot answer — no file, no table, no such task, an unreadable db. That
+    is the same "we could not check" rule the GitHub probe applies, and it never releases a claim.
+    """
+    db = kanban_db(board)
+    if not os.path.exists(db):
+        return None
+    try:
+        conn = sqlite3.connect(f"file:{db}?mode=ro", timeout=5.0)
+        try:
+            row = conn.execute("SELECT status FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+    if row is None:
+        return None
+    status = str(row[0] or "").strip().lower()
+    return status not in TERMINAL_TASK_STATUS if status else None
+
+
+def run_is_live(run_id: int | str, gh_call=None, board: str | None = None) -> "bool | None":
     """Whether the run that posted a claim is still going: True, False, or None when unknowable.
 
-    `gh_call(args)` is the CALLER's own gh runner, defaulting to this module's `_gh`. The injectable
-    form stays for tests (a fake `gh` on PATH); production uses the one transport here, so a leg
-    cannot carry a drifted copy. None means the state could not be read (unknown id, a CLI failure, a
-    shape we do not recognise) and must NEVER release a claim: "we could not check" is not "it is
-    gone". The answer is cached per run id for the life of the process.
+    A decimal token is a workflow run and is asked of GitHub; a task id is asked of the kanban
+    board (#5027). `gh_call(args)` is the CALLER's own gh runner, defaulting to this module's `_gh`;
+    `board` is the board path, defaulting to `HERMES_KANBAN_DB`. The injectable forms stay for tests
+    (a fake `gh` on PATH, a throwaway board); production uses the one transport here, so a leg
+    cannot carry a drifted copy. None means the state could not be read (unknown id, a CLI failure,
+    a shape we do not recognise, a runner with no board) and must NEVER release a claim: "we could
+    not check" is not "it is gone". The answer is cached per token for the life of the process.
     """
-    gh_call = gh_call or _gh
     if run_id not in _LIVE:
-        _LIVE[run_id] = _read_run_is_live(gh_call, run_id)
+        token = str(run_id)
+        if token.isdigit():
+            _LIVE[run_id] = _read_run_is_live(gh_call or _gh, token)
+        else:
+            _LIVE[run_id] = task_is_live(token, board)
     return _LIVE[run_id]
 
 

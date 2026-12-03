@@ -402,6 +402,7 @@ ends non-success instead of reporting a fix.
 | `make check-agent-profiles` | CI: fail when a listed host-agent profile has no SOUL.md, a skill's frontmatter name disagrees with its directory, a skill names a missing reference, exceeds the 100,000-character skill-writer limit, or carries a secret value, a SOUL.md dropped a standing rule — searched in the file's own voice, so a QUOTED rule satisfies nothing — or a file, or a whole skill directory, exists only in the live profile with no counterpart in the tree (issue #791, #922, #1069, #1086, #2084) |
 | `make check-agent-profiles-ratchet` | CI: refuse committed-tree findings past the recorded baseline (tests/fixtures/agent-profiles-baseline.json) — live-alone drift is excluded so a clean lane greens on a drifted host, but the fleet tree cannot rot silently (issue #1090) |
 | `make check-agent-skills` | CI: fail when a bot leg does not preload its project skill, names a missing one, or carries a rulebook inline instead of a pointer (issue #577) |
+| `make check-claim-reader` | CI: fail when a LIVE file re-opens the run-liveness read outside scripts/bot_claims.py (the claim protocol is ONE reader; issues #799) |
 | `make check-dispatch-forms` | CI: fail when a dispatchable workflow does not state the work it will do: name, documented dispatch inputs, header block, and the docs/BOTS.md table |
 | `make check-docs` | CI: fail when a user-facing (## help) make target is undocumented, a recorded exception is stale, an agent-wiki/ note references no issue or has no index row in docs/changes.d/, or README.md carries change history (issues #257, #678, #934) |
 | `make check-engine-skill-gap` | CI: fail when a registry engine has no skill and no dated decision in data/unsupported-engines.json, or when data/engine-skill-gap.json is stale |
@@ -1995,6 +1996,15 @@ python3 scripts/bot_verdict.py done --repo asimov-agent/llgenie --pr <n> --bot l
 released it, or `ttl=` elapsed. The `verdict` work value is added to the shared claim registry by
 sibling issue #3270; rebase-bot's use of the marker is #3271. The rule itself is stated in the
 reviewer's `agents/llgenie-pr-reviever/SOUL.md` and versioned in its skill body and reference (#3282).
+
+**A claim ages by the system that owns its token (issue #5027).** `run=` is opaque, and a token can
+only be aged by the system that issued it. A decimal id is a GitHub workflow run, so the reader asks
+GitHub; a kanban task id (`t_…`, #3358) names no run at all, so the same reader asks the board
+(`HERMES_KANBAN_DB`, default `~/.hermes/kanban.db`) and a task whose status is `done`, `archived`,
+`released`, `crashed`, `timed_out` or `failed` releases the claim instead of freezing the subject for
+the whole TTL. A board the reader cannot read — no file, no table, no such task, a blank status —
+answers `None`, and `None` never releases: "we could not check" is not "it is gone" (#291). The whole
+probe, both branches, stays in `scripts/bot_claims.py`, which `make check-claim-reader` enforces (#799).
 
 **The verdict is CALLED, never definition-only (issue #1550).** The producer shipped with no caller
 (`#852`'s `## Not covered`: *"No lane posts a verdict yet"*). The caller is `review-verdict.yml`,
