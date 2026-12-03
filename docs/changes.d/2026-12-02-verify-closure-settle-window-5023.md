@@ -1,0 +1,1 @@
+| 2026-12-02 | `verify_closure` re-reads a merged PR's closing references inside a settle window, so GitHub's asynchronous close is no longer a false red landing lane (#5023) | [2026-12-02-verify-closure-settle-window-5023.md](agent-wiki/2026-12-02-verify-closure-settle-window-5023.md) | #5023 |
