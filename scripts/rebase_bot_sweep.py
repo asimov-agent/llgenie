@@ -355,10 +355,15 @@ def _checks(gh: str, repo: str, num: int) -> tuple[bool, bool]:
 #: `scripts/bot_claims.py` stays the producer-side change of the status-keeper lane (#3270), and
 #: with NO second liveness probe: `bot_claims.run_is_live` is the only reader of
 #: `gh run view --json status,conclusion` (issue #799, `make check-claim-reader`).
+#: The `run=` token is taken from `bot_claims.RUN_TOKEN` (issue #3469): a local `run=(\d+)`
+#: spelling silently drops the kanban task ids reviewers are told to write (#3358), so the
+#: consumer could not see a claim the producer had published. Building the pattern from the
+#: shared constant makes the two grammars un-driftable.
 VERDICT_CLAIM_RE = re.compile(
     r"<!--\s*bot-claim:\s*(?P<bot>[A-Za-z0-9_.-]+)\s+"
     r"(?P<at>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s+verdict"
-    r"(?:\s+ttl=(?P<ttl>\d+)m)?(?:\s+run=(?P<run>\d+))?\s*-->")
+    r"(?:\s+ttl=(?P<ttl>\d+)m)?"
+    r"(?:\s+run=(?P<run>" + bot_claims.RUN_TOKEN + r"))?\s*-->")
 
 
 def live_verdict_holder(comments: list[dict], now: dt.datetime | None = None,
@@ -387,8 +392,11 @@ def live_verdict_holder(comments: list[dict], now: dt.datetime | None = None,
             continue
         if newest is None or at >= newest["at"]:
             newest = {"at": at, "bot": m.group("bot"),
-                      "ttl": dt.timedelta(minutes=int(m.group("ttl"))) if m.group("ttl") else None,
-                      "run": int(m.group("run")) if m.group("run") else None}
+                      # The run token is opaque (#3469): a decimal workflow run or a kanban task
+                      # id. `run_is_live` treats a token it cannot resolve as UNKNOWN, which never
+                      # releases the claim — "we could not check" is not "it is gone" (#799).
+                      "run": m.group("run") or None,
+                      "ttl": dt.timedelta(minutes=int(m.group("ttl"))) if m.group("ttl") else None}
     if newest is None:
         return None
     if now - newest["at"] > (newest["ttl"] or bot_claims.PR_CLAIM_TTL):
@@ -793,9 +801,11 @@ def surface_verdict_deferrals(gh: str, repo: str, holders: dict[int, str],
                 comments = []
                 print(f"[rebase-bot] could not read #{num}'s comments; no deferral marker posted")
             bodies = "\n".join(c.get("body") or "" for c in comments)
+            # The run token is opaque (#3469): an `int()` here would raise on a task-id marker
+            # written by another lane and take the whole deferral leg with it.
             if any((m.group("bot") or "").lower() == bot_claims.REBASER.lower()
                    and (m.group("work") or "").lower() == VERDICT_DEFER_WORK
-                   and int(m.group("run") or 0) == int(run_id)
+                   and (m.group("run") or "") == str(run_id)
                    for m in bot_claims.DEFER_RE.finditer(bodies)):
                 continue
         body = bot_claims.defer_comment(

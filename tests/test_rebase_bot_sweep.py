@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -1737,12 +1738,29 @@ def test_this_legs_fake_refuses_the_513_author_association_request(tmp_path):
 
 
 # ------------------------------------------------------------------------------------- #3271
-def _verdict_comment(bot="pr-reviever", when=None, run=327001):
+#: The grammar the verdict consumer used BEFORE #3469, kept here as the negative control: it
+#: matched a decimal run and silently dropped the kanban task id the reviewer writes (#3358).
+_OLD_DECIMAL_ONLY_RE = re.compile(
+    r"<!--\s*bot-claim:\s*(?P<bot>[A-Za-z0-9_.-]+)\s+"
+    r"(?P<at>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\s+verdict"
+    r"(?:\s+ttl=(?P<ttl>\d+)m)?(?:\s+run=(?P<run>\d+))?\s*-->")
+
+#: The two `run=` shapes the producer can publish: a decimal workflow run, and the kanban task
+#: id the reviewer is told to write (issue #3358).
+RUN_SHAPES: tuple[int | str, ...] = (327001, "t_8d737592")
+
+
+def _verdict_comment(bot="pr-reviever", when=None, run: int | str = 327001):
     """The claim record #3270 defines: a live reviewer verdict on this PR's own thread."""
     when = when or _stamp(2)
     body = (f"<!-- bot-claim: {bot} {when} verdict ttl=240m run={run} -->\n"
             f"`{bot}` is writing a verdict on this head. Other bots: leave it alone.")
     return {"body": body, "createdAt": when, "author": {"login": "github-actions[bot]"}}
+
+
+def _verdict_done(bot="pr-reviever", when=None):
+    """The reviewer's OWN release marker (#3271's rule: only their own done frees the claim)."""
+    return {"body": f"<!-- bot-done: {bot} {when or _stamp(1)} done -->"}
 
 
 def test_a_live_verdict_claim_defers_the_rebase_and_names_the_holder(
@@ -1825,6 +1843,88 @@ def test_the_pr_becomes_eligible_again_after_the_verdict_is_done(tmp_path, monke
     # Then  it is eligible again, with no verdict or checks deferral left behind
     assert res["action"] == "rebase" and res["pr"] == 3272, res
     assert res["verdict_deferred"] == {} and res["deferred"] == [], res
+
+
+# ------------------------------------------------------------------------------------- #3469
+#: The consumer used to spell the run token `run=(\d+)` locally, so the kanban task id the
+#: reviewer is told to write (issue #3358) was invisible to the lane that rebases.
+
+
+def test_every_run_token_shape_is_read_by_the_verdict_consumer(tmp_path, monkeypatch):
+    """#3469: the claim grammar is the producer's, and both run shapes live in it."""
+    # Given the two run tokens the reviewer and the CI leg can write, with a foreign done
+    # that must never release a verdict it did not own
+    monkeypatch.setattr(rb.bot_claims, "_LIVE", {})
+    foreign_done = {"body": f"<!-- bot-done: fix-bot {_stamp(1)} repaired -->"}
+    # When  each shape is read as a verdict claim by this consumer and by the shared reader,
+    #       and when the old decimal-only grammar reads the same markers
+    holders, parses, old_parses = [], [], []
+    for run in RUN_SHAPES:
+        claim = _verdict_comment(run=run)
+        holders.append(rb.live_verdict_holder([claim, foreign_done], is_live=lambda _rid: True))
+        parses.append(bool(rb.bot_claims.CLAIM_RE.search(claim["body"])))
+        old_parses.append(bool(_OLD_DECIMAL_ONLY_RE.search(claim["body"])))
+    # Then  both shapes are live claims naming the reviewer, the old grammar matched only the
+    #       decimal one, and the consumer's token is the shared constant, not a local copy
+    assert holders == ["pr-reviever", "pr-reviever"], holders
+    assert parses == [True, True], parses
+    assert old_parses == [True, False], old_parses
+    assert "(?P<run>\\d+)" not in rb.VERDICT_CLAIM_RE.pattern, rb.VERDICT_CLAIM_RE.pattern
+    assert rb.bot_claims.RUN_TOKEN in rb.VERDICT_CLAIM_RE.pattern, rb.VERDICT_CLAIM_RE.pattern
+
+
+def test_a_task_id_verdict_claim_releases_like_a_decimal_one(tmp_path, monkeypatch):
+    """The release rule is shape-independent: own done, announced TTL, or an ended run (#3469)."""
+    # Given a live verdict claim keyed by a kanban task id
+    monkeypatch.setattr(rb.bot_claims, "_LIVE", {})
+    claim = _verdict_comment(run="t_8d737592")
+    # When  the reviewer's own done, the TTL, or the run ending are read
+    assert rb.live_verdict_holder([claim], is_live=lambda _rid: True) == "pr-reviever"
+    assert rb.live_verdict_holder([claim], is_live=lambda _rid: None) == "pr-reviever"
+    assert rb.live_verdict_holder([claim, _verdict_done()], is_live=lambda _rid: True) is None
+    assert rb.live_verdict_holder([_verdict_comment(run="t_8d737592", when=_stamp(5 * 60))],
+                                  is_live=lambda _rid: True) is None
+    # Then  only those three release it; another bot's done never frees a verdict it did not own
+    assert rb.live_verdict_holder(
+        [claim, {"body": f"<!-- bot-done: rebase-bot {_stamp(1)} rebased -->"}],
+        is_live=lambda _rid: True) == "pr-reviever"
+
+
+def test_a_task_id_verdict_claim_defers_the_sweep(tmp_path, capsys, monkeypatch):
+    """#3469 end-to-end: the deferral, not just the parse, follows a kanban-id claim."""
+    # Given a behind PR with settled green checks and a verdict claim keyed by a task id
+    monkeypatch.setenv("GITHUB_RUN_ID", "46237275041")
+    monkeypatch.setattr(rb.bot_claims, "_LIVE", {})
+    gh, log = _fake_gh(tmp_path, {
+        "search": [],
+        "prs": [_pr(3469, "BLOCKED", created="2026-11-29T07:00:00Z", mergeable="MERGEABLE")],
+        "behind_by_branch": {"feat/3469": {"behind": True}},
+        "checks_by_pr": {"3469": ["SUCCESS"]},
+        "comments_by_pr": {"3469": [_verdict_comment(run="t_8d737592"),
+                                    {"body": f"<!-- bot-defer: rebase-bot {_stamp(1)} verdict "
+                                            f"run=t_8d737592 -->"}]},
+        "runs_by_id": {"t_8d737592": {"status": "in_progress", "conclusion": ""}},
+    })
+    # When  the CLI judges that PR through the same gh the workflow drives
+    rc = rb.main(["--gh", str(gh), "--repo", f"{OWNER}/{NAME}", "--today", "2026-10-14",
+                  "--own-fork", "andyholst", "--unknown-delay", "0"])
+    out = capsys.readouterr().out
+    # Then  no rebase is chosen, the tracker line names the deferral, and the thread carries the
+    #       same deduped `work=verdict` bot-defer record the decimal case produces
+    assert rc == 0 and "action=none" in out, out
+    assert "deferred=#3469" in out.splitlines(), out
+    assert any("in-flight verdict by pr-reviever" in line for line in out.splitlines()), out
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    comments = [c for c in calls if c[:2] == ["pr", "comment"] and c[2] == "3469"]
+    assert len(comments) == 1, calls
+    body = comments[0][comments[0].index("--body") + 1]
+    marks = [m for m in rb.bot_claims.DEFER_RE.finditer(body)
+             if (m.group("bot") or "").lower() == rb.bot_claims.REBASER.lower()
+             and m.group("work") == rb.VERDICT_DEFER_WORK]
+    # The pre-existing task-id defer marker is not this run's, so one fresh record is posted —
+    # and reading it did not raise on the non-numeric token (#3469)
+    assert len(marks) == 1 and marks[0].group("run") == "46237275041", body
+
 
 # ------------------------------------------------------------------------------------- #3316
 #: The workflow invokes the sweep with `OWN_FORK=andyholst` (rebase-bot.yml); the fixtures below
