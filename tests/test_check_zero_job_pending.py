@@ -216,7 +216,8 @@ def _gh_stub_recorded(tmp_path: Path, runs: list[dict], jobs_total: dict[int, in
                       open_issues: list[dict], monkeypatch,
                       jobs_second: dict[int, int] | None = None,
                       cancel_errors: dict[int, str] | None = None,
-                      issue_create_error: str | None = None) -> tuple[Path, Path]:
+                      issue_create_error: str | None = None,
+                      prs: list[dict] | None = None) -> tuple[Path, Path]:
     """A `gh` answering run list/view, issue list/create, `run cancel` AND `api .../check-runs POST`,
     logging each delivery event to events.json so the guard can assert exact POST counts.
 
@@ -230,6 +231,7 @@ def _gh_stub_recorded(tmp_path: Path, runs: list[dict], jobs_total: dict[int, in
                   for rid, total in jobs_total.items()}
     scenario.write_text(json.dumps(
         {"runs": runs, "jobs_reply": jobs_reply, "issues": open_issues or [],
+         "prs": prs or [],
          "views": {},
          "jobs_second": {str(k): v for k, v in (jobs_second or {}).items()},
          "cancel_errors": {str(k): v for k, v in (cancel_errors or {}).items()},
@@ -249,6 +251,8 @@ if a[:2] == ["run", "list"]:
     st = a[a.index("--status") + 1]
     runs = [r for r in sc["runs"] if r.get("status") == st]
     print(json.dumps(runs)); sys.exit(0)
+if a[:2] == ["pr", "list"]:
+    print(json.dumps(sc.get("prs", []))); sys.exit(0)
 if a[:2] == ["run", "view"]:
     views = sc.setdefault("views", {{}})
     n = views.get(a[2], 0) + 1
@@ -497,3 +501,110 @@ def test_a_retirement_record_that_fails_to_land_keeps_the_gate_loud(tmp_path, mo
     assert rc == 3, cap.out + cap.err
     assert "DELIVERY FAILED" in cap.err, cap.err
     assert "retirement record for run 7 failed" in cap.err, cap.err
+
+
+# --------------------------------------------------------------------------- dead-head sweep (#5055)
+
+LIVE = "aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111"
+DEAD = "bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222"
+
+
+def _producer_run(rid: int, status: str, minutes: float, branch: str, sha: str) -> dict:
+    r = _run(rid, status, minutes)
+    r["workflowName"] = "engine-build"
+    r["headBranch"] = branch
+    r["headSha"] = sha
+    return r
+
+
+def test_dead_head_rows_are_the_queued_rows_whose_sha_is_not_the_live_pr_head():
+    """Pure predicate: a queued dispatch whose head sha differs from the OPEN PR's head is dead; the
+    live head, a branch with no open PR, and a row with no sha are never swept (#5055)."""
+    rows = [{"run": 1, "branch": "fix/a", "head_sha": DEAD},
+            {"run": 2, "branch": "fix/a", "head_sha": LIVE},
+            {"run": 3, "branch": "main", "head_sha": DEAD},
+            {"run": 4, "branch": "fix/b", "head_sha": ""}]
+    dead = czp.dead_head_rows(rows, {"fix/a": LIVE})
+    assert [r["run"] for r in dead] == [1], dead
+
+
+def test_a_dead_head_dispatch_is_cancelled_even_when_a_live_head_run_holds_the_group(tmp_path, monkeypatch, capsys):
+    """A queued dispatch parked on a superseded head is swept and cancelled even though the live-head
+    run still holds the concurrency group (so it is NOT stranded). Sweep cancels exactly the dead ones.
+    """
+    holder = _producer_run(10, "in_progress", 10.0, "fix/a", LIVE)
+    dead = _producer_run(11, "pending", 120.0, "fix/a", DEAD)
+    live = _producer_run(12, "pending", 40.0, "fix/a", LIVE)
+    gh, events = _gh_stub_recorded(tmp_path, [holder, dead, live],
+                                   {10: 1, 11: 0, 12: 0}, open_issues=[], monkeypatch=monkeypatch,
+                                   prs=[{"headRefName": "fix/a", "headRefOid": LIVE}])
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30", "--sweep-dead-heads",
+                   "--sweep-workflow", "engine-build"])
+    out = capsys.readouterr().out
+    assert rc == 0, out                                   # nothing stranded: the group is held
+    assert "dead-head sweep: 1 queued dispatch" in out, out
+    assert "run 11" in out and "-> cancelled" in out, out
+    assert "run 12" not in out, out                       # the live head is never swept
+    cancels = [e.split(":", 1)[1] for e in _events(events) if e.startswith("run_cancel")]
+    assert cancels == ["11"], cancels
+
+
+def test_a_dead_head_dispatch_whose_runner_instantiated_jobs_is_skipped_not_cancelled(tmp_path, monkeypatch, capsys):
+    """The safety rule (#1822/#1823) survives the sweep: a dispatch that got jobs is skipped, never killed."""
+    holder = _producer_run(10, "in_progress", 10.0, "fix/a", LIVE)
+    dead = _producer_run(11, "pending", 120.0, "fix/a", DEAD)
+    gh, events = _gh_stub_recorded(tmp_path, [holder, dead],
+                                   {10: 1, 11: 4}, open_issues=[], monkeypatch=monkeypatch,
+                                   prs=[{"headRefName": "fix/a", "headRefOid": LIVE}])
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30", "--sweep-dead-heads",
+                   "--sweep-workflow", "engine-build"])
+    out = capsys.readouterr().out
+    assert rc == 0, out
+    assert "run 11" in out and "-> skipped" in out, out
+    assert not any(e.startswith("run_cancel") for e in _events(events)), _events(events)
+
+
+def test_a_dead_head_cancel_racing_a_conclusion_is_reported_as_already_not_a_failure(tmp_path, monkeypatch, capsys):
+    """GitHub's benign refusal during a sweep is the run's end state, not a delivery failure (#2600)."""
+    holder = _producer_run(10, "in_progress", 10.0, "fix/a", LIVE)
+    dead = _producer_run(11, "pending", 120.0, "fix/a", DEAD)
+    gh, events = _gh_stub_recorded(tmp_path, [holder, dead],
+                                   {10: 1, 11: 0}, open_issues=[], monkeypatch=monkeypatch,
+                                   prs=[{"headRefName": "fix/a", "headRefOid": LIVE}],
+                                   cancel_errors={11: "run 11 has already completed."})
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30", "--sweep-dead-heads",
+                   "--sweep-workflow", "engine-build"])
+    cap = capsys.readouterr()
+    assert rc == 0, cap.out + cap.err
+    assert "run 11" in cap.out and "-> already" in cap.out, cap.out
+    assert "DELIVERY FAILED" not in cap.err, cap.err
+
+
+def test_a_dead_head_cancel_that_genuinely_fails_keeps_the_gate_loud(tmp_path, monkeypatch, capsys):
+    """A refused cancel (not a benign race) is a delivery failure: exit 3, named on stderr (#294)."""
+    holder = _producer_run(10, "in_progress", 10.0, "fix/a", LIVE)
+    dead = _producer_run(11, "pending", 120.0, "fix/a", DEAD)
+    gh, events = _gh_stub_recorded(tmp_path, [holder, dead],
+                                   {10: 1, 11: 0}, open_issues=[], monkeypatch=monkeypatch,
+                                   prs=[{"headRefName": "fix/a", "headRefOid": LIVE}],
+                                   cancel_errors={11: "HTTP 403: forbidden"})
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30", "--sweep-dead-heads",
+                   "--sweep-workflow", "engine-build"])
+    cap = capsys.readouterr()
+    assert rc == 3, cap.out + cap.err
+    assert "DELIVERY FAILED" in cap.err, cap.err
+    assert "dead-head sweep" in cap.out, cap.out
+
+
+def test_the_sweep_never_runs_without_the_knob(tmp_path, monkeypatch, capsys):
+    """Backward compatible: without SWEEP=1 no `pr list` is read and no sweep roster is printed — the
+    stranded lane behaves exactly as before (#1410)."""
+    dead = _producer_run(11, "pending", 120.0, "fix/a", DEAD)
+    gh, events = _gh_stub_recorded(tmp_path, [dead], {11: 0}, open_issues=[], monkeypatch=monkeypatch,
+                                   prs=[{"headRefName": "fix/a", "headRefOid": LIVE}])
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30"])
+    out = capsys.readouterr().out
+    assert rc == 1, out                                  # stranded: it held no group
+    assert "dead-head sweep" not in out, out
+    assert not any(e.startswith("run_cancel") for e in _events(events)), _events(events)
+

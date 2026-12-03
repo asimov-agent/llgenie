@@ -2734,7 +2734,15 @@ make check-zero-job-pending  # fail when a dispatched run has been pending/queue
                        # `pending`, `in_progress` — because a stranded dispatch is reported `pending`, not
                        # `queued` (issue #5036: 40 `pending` rows vs 2 `queued` at head 9ba8435c723f), and a
                        # `pending` zero-job run behind an `in_progress` sibling of the same workflow+branch
-                       # is queue-behind (#1704), not stranded
+                       # is queue-behind (#1704), not stranded. SWEEP=1 adds the cross-branch dead-head sweep
+                       # (issue #5055): every queued dispatch of --sweep-workflow (default `engine-build`)
+                       # whose head sha is NOT the live head of the OPEN PR owning its branch is cancelled —
+                       # the residue a superseded push leaves in the producer's FIFO group, which no trigger
+                       # run can reach (PR #5056 expires only its own branch's dead heads). Measured 2026-12-03:
+                       # 98 queued engine-build dispatches, 72 of them dead-head (22+19 on #5048's superseded
+                       # heads, 18+12+1 on #5013's) against 26 live-head. A swept dispatch that did instantiate
+                       # jobs is SKIPPED (the #1822/#1823 rule), a cancel that races a conclusion is `already`,
+                       # and a cancel that truly fails is a DELIVERY FAILED exit 3 (#294)
 make check-stalled-jobs  # name a run whose jobs DID instantiate but where one job hangs `in_progress` while its
                        # siblings concluded, past a per-job-name budget (1.25x median wall time of that job name,
                        # floor 15 min, 60-min fallback without history) — the shape queued-alarm (queued rows),

@@ -31,6 +31,10 @@ run-name: zero-job-pending
 #          itself, and the 2026-11-12 measurement showed runs named at 08:23Z still queued at 12:19Z,
 #          starving a live 7h-waiting engine build), force its head RED via the ci-verdict check-run
 #          path and file ONE deduped issue naming it (the cancel outcome is stated in the issue body).
+#       -> on the same pass, SWEEP=1 clears every queued dispatch of the producer workflow parked on
+#          a superseded head of ANY open branch (issue #5055): a trigger run only expires dispatches
+#          queued by dead heads of its own branch, so this clock is the only sweep that reaches the
+#          rest, and the FIFO group stays starved until GitHub retires them.
 #       -> when the cancel ANSWERS `already completed` while the run LIST row still says `queued`
 #          (phantom rows GitHub never evicts; issue #2600), the refusal is the truth: the run is
 #          RETIRED with a deduped record (marker `zero-job-zombie-retired: run N`), never filed
@@ -90,4 +94,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          make check-zero-job-pending REPO="${{ github.repository }}" MINUTES=30 FILE=1 CANCEL=1
+          make check-zero-job-pending REPO="${{ github.repository }}" MINUTES=30 FILE=1 CANCEL=1 SWEEP=1

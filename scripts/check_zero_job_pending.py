@@ -477,6 +477,102 @@ def cancel_stranded(repo: str, r: dict) -> tuple[str, str]:
     return "cancelled", ""
 
 
+def open_pr_head_shas(repo: str, limit: int = 100) -> dict[str, str]:
+    """`head branch -> live head sha` for every OPEN pull request (issue #5055).
+
+    This is the reference the sweep compares queued dispatches against: a dispatch is dead when the
+    push that replaced its head sha is the branch's own live head. Draft PRs count — their head is
+    still the only head that branch can run.
+    """
+    try:
+        rows = json.loads(_gh(["pr", "list", "--repo", repo, "--state", "open",
+                               "--limit", str(limit),
+                               "--json", "headRefName,headRefOid"]) or "[]")
+    except (RuntimeError, ValueError):
+        return {}
+    return {r["headRefName"]: r["headRefOid"] for r in rows
+            if r.get("headRefName") and r.get("headRefOid")}
+
+
+def queued_dispatch_rows(repo: str, workflow: str, limit: int = 100) -> list[dict]:
+    """Every `pending`/`queued` row of `workflow` (by name substring), with its head sha.
+
+    No `run view` round-trip here: the head-sha comparison needs nothing but the list row, and only
+    the rows it names dead pay the jobs re-read inside `cancel_stranded`.
+    """
+    out: list[dict] = []
+    for status in ("queued", "pending"):
+        runs = json.loads(_gh(["run", "list", "--repo", repo, "--status", status,
+                               "--limit", str(limit),
+                               "--json", "databaseId,workflowName,headBranch,headSha,createdAt,url,status"])
+                          or "[]")
+        for run in runs:
+            if workflow not in (run.get("workflowName") or ""):
+                continue
+            rid = run.get("databaseId")
+            if rid is None:
+                continue
+            out.append({"run": rid,
+                        "workflow": run.get("workflowName", ""),
+                        "branch": run.get("headBranch", ""),
+                        "head": (run.get("headSha") or "")[:12],
+                        "head_sha": run.get("headSha") or "",
+                        "created": run.get("createdAt", ""),
+                        "url": run.get("url", "")})
+    return out
+
+
+def dead_head_rows(rows: list[dict], live_heads: dict[str, str]) -> list[dict]:
+    """Rows whose head sha is no longer the live head of the OPEN PR that owns the branch (#5055).
+
+    Pure, so the rule is testable without GitHub. Membership is decided by PR/branch and head sha —
+    never by queue position — which is why a superseded dispatch needs no age threshold: it is dead
+    the moment a push replaces its head. A row whose branch has no open PR is NOT dead here: a
+    push/schedule/main dispatch has no live head to compare with, and clearing those stays the
+    stranded/frozen-reaper lanes' job (#1410/#2600).
+    """
+    out = []
+    for r in rows:
+        live = live_heads.get(r.get("branch") or "")
+        head = r.get("head_sha") or r.get("head") or ""
+        if live and head and head != live:
+            out.append(r)
+    return out
+
+
+def sweep_dead_heads(repo: str, workflow: str, live_heads: dict[str, str], limit: int = 100) -> list[dict]:
+    """Cancel every queued dispatch of `workflow` parked on a superseded head; return the roster.
+
+    Each cancel goes through `cancel_stranded`, whose jobs re-read is the safety gate: a dead-head
+    dispatch that did get a runner is skipped, never killed (the #1822/#1823 rule), and a cancel that
+    races a conclusion is `already`, not a failure (issue #2600).
+    """
+    roster = []
+    for r in dead_head_rows(queued_dispatch_rows(repo, workflow, limit), live_heads):
+        action, why = cancel_stranded(repo, r)
+        roster.append(dict(r, action=action, why=why,
+                           live_head=(live_heads.get(r["branch"]) or "")[:12]))
+    return roster
+
+
+def render_sweep(roster: list[dict]) -> str:
+    """The verdict line a reviewer reads: which dispatches were expired, and what happened to each."""
+    if not roster:
+        return f"[{MARKER}] dead-head sweep: no queued dispatch is parked on a superseded head"
+    counts: dict[str, int] = {}
+    for r in roster:
+        counts[r["action"]] = counts.get(r["action"], 0) + 1
+    lines = [f"[{MARKER}] dead-head sweep: {len(roster)} queued dispatch(es) parked on a superseded "
+             f"head — {counts.get('cancelled', 0)} cancelled, "
+             f"{counts.get('skipped', 0)} skipped (jobs instantiated), "
+             f"{counts.get('already', 0)} already concluded, "
+             f"{counts.get('failed', 0)} failed", ""]
+    for r in roster:
+        lines.append(f"  run {r['run']}  {r['branch']}  head {r['head']} != live {r['live_head']}  "
+                     f"-> {r['action']}" + (f" ({r['why']})" if r["why"] else ""))
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Flag dispatched runs pending/queued too long with zero jobs")
     ap.add_argument("--repo", required=True, help="owner/repo")
@@ -490,6 +586,13 @@ def main(argv: list[str] | None = None) -> int:
                          "covers filing/RED only); the jobs are re-read at the moment of cancelling "
                          "and a run that instantiated jobs since classification is skipped, never "
                          "cancelled")
+    ap.add_argument("--sweep-dead-heads", action="store_true",
+                    help="cross-branch sweep (issue #5055): cancel every queued dispatch of "
+                         "--sweep-workflow whose head sha is not the live head of the OPEN PR that "
+                         "owns its branch — the residue a superseded push leaves in the producer's "
+                         "concurrency group, which no trigger run will ever expire")
+    ap.add_argument("--sweep-workflow", default="engine-build",
+                    help="workflow name substring the dead-head sweep scans (default: engine-build)")
     args = ap.parse_args(argv)
     try:
         stats: dict = {}
@@ -511,6 +614,17 @@ def main(argv: list[str] | None = None) -> int:
               f"(confirmed concluded per the cancel endpoint, issue #2600) — named, never counted: "
               + ", ".join(f"run {z['run']} ({z['workflow']})" for z in zombies), flush=True)
     print(render(rows, args.minutes))
+    if args.sweep_dead_heads:
+        # The cross-branch sweep (issue #5055): a trigger run can only expire dispatches queued by
+        # dead heads of ITS OWN branch (PR #5056), so the residue of every other open PR stays in the
+        # producer's FIFO group until GitHub retires it. This lane is the clock that clears it.
+        roster = sweep_dead_heads(args.repo, args.sweep_workflow, open_pr_head_shas(args.repo))
+        print(render_sweep(roster), flush=True)
+        sweep_failures = [r["why"] for r in roster if r["action"] == "failed"]
+        if sweep_failures:
+            for why in sweep_failures:
+                print(f"[{MARKER}] DELIVERY FAILED: {why}", file=sys.stderr)
+            return 3
     if not rows:
         return 0
     if args.file or args.cancel_stranded:
