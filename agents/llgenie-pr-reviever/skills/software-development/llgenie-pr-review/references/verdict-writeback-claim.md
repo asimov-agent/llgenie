@@ -18,9 +18,9 @@ make bot-verdict-claim REPO=asimov-agent/llgenie PR=<n> \
 make bot-verdict-claim-check REPO=asimov-agent/llgenie PR=<n> \
   HEAD=<full-sha-the-verdict-judged> BOT=llgenie-pr-reviever
 
-# 3. when the verdict lands or is abandoned: release
+# 3. when the verdict lands or is abandoned: release (RUN= names the claim it closes)
 make bot-verdict-done REPO=asimov-agent/llgenie PR=<n> \
-  BOT=llgenie-pr-reviever WHAT=done|cancelled|gave-up
+  BOT=llgenie-pr-reviever WHAT=done|cancelled|gave-up RUN=<run-or-task-id>
 ```
 
 `claim-check` reads the PR's CURRENT `headRefOid` and exits 2 when it differs from

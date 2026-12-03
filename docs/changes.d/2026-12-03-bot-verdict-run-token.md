@@ -1,0 +1,1 @@
+| 2026-12-03 | `make bot-verdict-done` now takes `RUN=<run or task id>` and forwards it as `--run`, so the `bot-done:` release names the run whose claim it closes instead of recovering it from the comment thread (#5034) | [note](agent-wiki/2026-12-03-bot-verdict-run-token.md) | #5034 |

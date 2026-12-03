@@ -80,3 +80,36 @@ def test_docs_describe_the_targets_instead_of_a_bare_python_call():
         "docs/BOTS.md still instructs the bare python call the wiring guard cannot see (#5032)")
     assert "python3 scripts/bot_verdict.py done" not in docs, (
         "docs/BOTS.md still instructs the bare python release call (#5032)")
+
+
+# --- issue #5034: the release target carries the END-state run token --------------------------
+
+def test_the_release_target_forwards_the_run_token():
+    done = _recipe("bot-verdict-done")
+    assert "--run" in done, f"bot-verdict-done cannot pass --run: {done}"
+    assert "RUN=<run or task id>" in done, f"the usage line does not name RUN=: {done}"
+
+
+def test_RUN_is_optional_so_the_recovery_path_stays_open():
+    """Omitting RUN= must not fail: `done` recovers the token from the live claim (#5030)."""
+    done = _recipe("bot-verdict-done")
+    assert "$(if $(RUN),--run" in done, f"RUN= is required rather than optional: {done}"
+    for required in ("REPO", "PR"):
+        assert f'-n "$({required})"' in done, f"{required} lost its guard"
+
+
+def test_a_real_dry_release_carries_the_token_it_was_given():
+    """NO-SKIP POLICY: this runs the real target; `--dry` never reaches `gh`, so it needs no net."""
+    proc = subprocess.run(
+        ["make", "-s", "bot-verdict-done", "REPO=asimov-agent/llgenie", "PR=1",
+         "BOT=llgenie-pr-reviever", "WHAT=done", "RUN=4242", "DRY=1"],
+        cwd=str(REPO), capture_output=True, text=True)
+    assert proc.returncode == 0, f"the dry release failed (rc={proc.returncode}): {proc.stderr}"
+    assert "run=4242" in proc.stdout, f"the release dropped the token: {proc.stdout}"
+
+
+def test_the_docs_show_the_token_on_the_release_line():
+    docs = DOCS.read_text(encoding="utf-8")
+    assert "bot-verdict-done REPO=asimov-agent/llgenie PR=<n> BOT=llgenie-pr-reviever " \
+           "WHAT=done [RUN=<run-or-task-id>]" in docs, (
+        "docs/BOTS.md still shows the release without the RUN= token (#5034)")

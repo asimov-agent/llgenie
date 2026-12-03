@@ -408,9 +408,9 @@ bot-verdict-claim: ## Announce a verdict write-back claim on the PR before a leg
 	@test -n "$(REPO)" -a -n "$(PR)" || { echo "Usage: make bot-verdict-claim REPO=<owner/repo> PR=<n> [BOT=<bot>] [RUN=<run or task id>] [TTL=<minutes>] [DRY=1]"; exit 1; }
 	python3 scripts/bot_verdict.py claim --repo "$(REPO)" --pr "$(PR)" $(if $(BOT),--bot "$(BOT)",) $(if $(RUN),--run "$(RUN)",) $(if $(TTL),--ttl "$(TTL)",) $(if $(DRY),--dry,)
 
-bot-verdict-done: ## Release the verdict claim when the write-back ends: REPO=<owner/repo> PR=<n> [BOT=<bot>] [WHAT=done|cancelled|gave-up] [DRY=1] (issue #5032; carrying the END-state run token is #5034)
-	@test -n "$(REPO)" -a -n "$(PR)" || { echo "Usage: make bot-verdict-done REPO=<owner/repo> PR=<n> [BOT=<bot>] [WHAT=done|cancelled|gave-up] [DRY=1]"; exit 1; }
-	python3 scripts/bot_verdict.py done --repo "$(REPO)" --pr "$(PR)" $(if $(BOT),--bot "$(BOT)",) $(if $(WHAT),--what "$(WHAT)",) $(if $(DRY),--dry,)
+bot-verdict-done: ## Release the verdict claim when the write-back ends: REPO=<owner/repo> PR=<n> [BOT=<bot>] [WHAT=done|cancelled|gave-up] [RUN=<run or task id>] [DRY=1] (issue #5032; the END-state run token is #5034)
+	@test -n "$(REPO)" -a -n "$(PR)" || { echo "Usage: make bot-verdict-done REPO=<owner/repo> PR=<n> [BOT=<bot>] [WHAT=done|cancelled|gave-up] [RUN=<run or task id>] [DRY=1]"; exit 1; }
+	python3 scripts/bot_verdict.py done --repo "$(REPO)" --pr "$(PR)" $(if $(BOT),--bot "$(BOT)",) $(if $(WHAT),--what "$(WHAT)",) $(if $(RUN),--run "$(RUN)",) $(if $(DRY),--dry,)
 
 bot-verdict-claim-check: ## Refuse a verdict write-back whose head moved, whose claim no bot holds, or whose TTL elapsed: REPO=<owner/repo> PR=<n> HEAD=<full sha> [BOT=<bot>] (issue #5032)
 	@test -n "$(REPO)" -a -n "$(PR)" -a -n "$(HEAD)" || { echo "Usage: make bot-verdict-claim-check REPO=<owner/repo> PR=<n> HEAD=<full sha> [BOT=<bot>]"; exit 1; }
