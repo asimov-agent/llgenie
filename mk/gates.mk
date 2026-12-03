@@ -120,9 +120,12 @@ check-conflict-markers: ## CI: fail when a tracked file carries a git conflict m
 	python3 scripts/check_conflict_markers.py check
 conflict-markers-report: ## Show every tracked file that carries a conflict marker and every stale allowlist exception (issue #5040)
 	python3 scripts/check_conflict_markers.py report
+check-pr-conflict-markers: ## CI: refuse a PR whose OWN diff adds a column-0 git conflict marker, read from the PR's base..head patch before the squash can land it (issue #5042); `check-conflict-markers` stays the after-the-fact backstop
+	python3 scripts/check_conflict_markers.py diff-check --head "$(if $(PR_HEAD),$(PR_HEAD),HEAD)" --base "$(if $(PR_BASE),$(PR_BASE),origin/main)"
 
 .PHONY: check-conflict-markers
 .PHONY: conflict-markers-report
+.PHONY: check-pr-conflict-markers
 
 docs-report: ## Show every user-facing make target as documented / missing / a recorded exception, and each agent-wiki/ note's issue references + its docs/changes.d/ index row
 	python3 scripts/check_docs.py report

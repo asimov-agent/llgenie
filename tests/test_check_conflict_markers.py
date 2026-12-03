@@ -118,3 +118,83 @@ def test_the_shipped_tree_has_no_marker():
 def test_the_gate_runs_in_ci_unit():
     from scripts import ci_unit
     assert "make check-conflict-markers" in ci_unit.MAKE_SEQUENCE
+
+
+#: The PR patch that would have landed the marker: the hunk header says the new file starts its
+#: window at line 418, so the added marker line is line 419 of the landed file.
+STRAY_MARKER_DIFF = """diff --git a/mk/bots.mk b/mk/bots.mk
+index 1111111..2222222 100644
+--- a/mk/bots.mk
++++ b/mk/bots.mk
+@@ -418,7 +418,9 @@
+ verify-closure: ## Prove a merged PR closed what its body claims
++>>>>>>> 1c88475ea (feat(bots): wire the verdict claim cycle to make targets)
++	python3 scripts/verify_closure.py
+ """
+
+
+def run_diff(diff_text: str) -> tuple[int, str]:
+    """Run the merge-time half with a patch handed in, so no git invocation is needed."""
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = gate.diff_check("HEAD", "HEAD", diff_text)
+    return rc, buf.getvalue()
+
+
+def test_a_diff_that_adds_a_marker_is_refused(tmp_path):
+    build(tmp_path, {})
+    rc, out = run_diff(STRAY_MARKER_DIFF)
+    assert rc == 1
+    assert "mk/bots.mk" in out
+    assert "line(s) 419" in out, "the reported number is the landed file's line, not a diff offset"
+
+
+def test_a_clean_diff_passes_the_merge_time_check(tmp_path):
+    build(tmp_path, {})
+    rc, out = run_diff(
+        "diff --git a/mk/bots.mk b/mk/bots.mk\n"
+        "--- a/mk/bots.mk\n+++ b/mk/bots.mk\n"
+        "@@ -1,2 +1,3 @@\n verify-closure:\n \t@test -n \"$PR\"\n+make check-conflict-markers\n"
+    )
+    assert rc == 0
+    assert "OK" in out
+
+
+def test_a_setext_heading_added_in_a_diff_is_not_a_finding(tmp_path):
+    build(tmp_path, {})
+    rc, _ = run_diff(
+        "diff --git a/docs/BOTS.md b/docs/BOTS.md\n"
+        "--- a/docs/BOTS.md\n+++ b/docs/BOTS.md\n"
+        "@@ -1,1 +1,3 @@\n Queued-run alarm\n+===============\n \n"
+    )
+    assert rc == 0
+
+
+def test_an_indented_marker_in_a_diff_is_content(tmp_path):
+    build(tmp_path, {})
+    rc, _ = run_diff(
+        "diff --git a/tests/test_gate.py b/tests/test_gate.py\n"
+        "--- a/tests/test_gate.py\n+++ b/tests/test_gate.py\n"
+        "@@ -1,1 +1,2 @@\n CASES = [\n+    '<<<<<<< HEAD',\n"
+    )
+    assert rc == 0
+
+
+def test_an_allowlisted_file_may_add_its_marker(tmp_path):
+    build(tmp_path, {}, [{"path": "tests/fixtures/marker_case.txt", "reason": "feeds a parser test",
+                         "date": "2026-12-03", "issue": "#5042"}])
+    rc, _ = run_diff(
+        "diff --git a/tests/fixtures/marker_case.txt b/tests/fixtures/marker_case.txt\n"
+        "--- /dev/null\n+++ b/tests/fixtures/marker_case.txt\n"
+        "@@ -0,0 +1,3 @@\n+<<<<<<< HEAD\n+ours\n+>>>>>>> branch\n"
+    )
+    assert rc == 0
+
+
+def test_the_merge_time_check_is_wired_into_the_scope_lane():
+    scope = (REAL_REPO / ".github" / "workflows" / "scope.yml").read_text()
+    assert "make check-pr-conflict-markers" in scope
+    assert "gate_pr_conflict_markers" in scope
+    # The tree scan stays the backstop in the unit stage (issue #5040).
+    from scripts import ci_unit
+    assert "make check-conflict-markers" in ci_unit.MAKE_SEQUENCE

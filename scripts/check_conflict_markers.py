@@ -20,9 +20,16 @@ An exception is allowlist-driven and dated, like the hygiene and docs exceptions
 fixture that feeds one to a parser) is recorded with a reason, a date and the issue that decided it.
 An exception whose file is no longer tracked, or no longer holds a marker, is STALE and fails.
 
+The merge-time half (issue #5042) reads the PR's own diff: `diff-check` walks the unified patch, tracks
+the new-file line number of every added line, and refuses an added column-0 marker before the squash
+can land it. The tree scan above stays the backstop - a marker that reaches `main` through a route the
+PR lane did not see is caught by the next unit run.
+
 Usage:
-    python3 scripts/check_conflict_markers.py check    # gate: fail on any marker or stale exception
-    python3 scripts/check_conflict_markers.py report   # print the findings, or OK
+    python3 scripts/check_conflict_markers.py check                 # gate: fail on any marker or stale exception
+    python3 scripts/check_conflict_markers.py report                # print the findings, or OK
+    python3 scripts/check_conflict_markers.py diff-check --head HEAD --base origin/main
+    python3 scripts/check_conflict_markers.py diff-check --diff-file /tmp/pr.diff   # a patch handed in directly
 """
 
 from __future__ import annotations
@@ -96,6 +103,68 @@ def findings() -> list[str]:
     return out
 
 
+def diff_findings(diff: str) -> list[str]:
+    """One finding per added diff line that is a conflict marker at column 0, naming file and line.
+
+    The unified diff is walked hunk by hunk: the `+++ b/<path>` header sets the file and the
+    `@@ -a,b +c,d @@` header seeds the new-file line counter, so the reported number is the line the
+    marker would land on in the landed file, not a diff offset. The same rule as the tree scan applies:
+    a marker needs a chevron in the same file (a bare `=======` is a setext heading), and the dated
+    allowlist exempts a fixture that legitimately carries one.
+    """
+    exceptions = load_exceptions()
+    path: str | None = None
+    new_line = 0
+    added: dict[str, list[tuple[int, str]]] = {}
+    for line in diff.splitlines():
+        if line.startswith("+++ b/"):
+            path = line[6:].strip()
+            new_line = 0
+            continue
+        if line.startswith("@@"):
+            match = re.search(r"\+(\d+)", line)
+            new_line = int(match.group(1)) - 1 if match else 0
+            continue
+        if line.startswith("+") and not line.startswith("+++"):
+            new_line += 1
+            if MARKER.match(line[1:]):
+                added.setdefault(path or "", []).append((new_line, line[1:]))
+        elif line.startswith(" "):
+            new_line += 1
+    out = []
+    for file, markers in added.items():
+        if file in exceptions or not any(CHEVRON.match(text) for _, text in markers):
+            continue
+        out.append(f"{file} line(s) {', '.join(str(n) for n, _ in markers)} add a git conflict marker")
+    return out
+
+
+def diff_check(head: str, base: str, diff_text: str | None = None) -> int:
+    """Refuse a PR whose own diff adds a marker, before it can land (issue #5042).
+
+    `diff_text` lets a caller (or a test) hand the patch in directly; otherwise the diff is read from
+    git between `base` and `head`.
+    """
+    if diff_text is None:
+        if head == base:
+            print("[conflict-markers-diff] OK - no diff to read on this run")
+            return 0
+        out = run_ok(["git", "diff", base, head], cwd=str(REPO))
+        if out.returncode != 0:
+            print(f"[conflict-markers-diff] FAIL - cannot read the diff {base}..{head}: {out.stderr.strip()}")
+            return 1
+        diff_text = out.stdout
+    found = diff_findings(diff_text)
+    if not found:
+        print("[conflict-markers-diff] OK - the diff adds no git conflict marker")
+        return 0
+    print(f"[conflict-markers-diff] FAIL - {len(found)} added marker line(s):")
+    for line in found:
+        print(f"  {line}")
+    print("Fix: resolve the conflict and commit the resolved file; the merge must not carry a marker.")
+    return 1
+
+
 def check() -> int:
     found = findings()
     if not found:
@@ -120,8 +189,14 @@ def report() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("action", choices=("check", "report"), default="check", nargs="?")
+    parser.add_argument("action", choices=("check", "report", "diff-check"), default="check", nargs="?")
+    parser.add_argument("--head", default="HEAD", help="the PR head ref for diff-check")
+    parser.add_argument("--base", default="origin/main", help="the base ref for diff-check")
+    parser.add_argument("--diff-file", help="read the unified patch from this file instead of git")
     args = parser.parse_args(argv)
+    if args.action == "diff-check":
+        text = Path(args.diff_file).read_text() if args.diff_file else None
+        return diff_check(args.head, args.base, text)
     return check() if args.action == "check" else report()
 
 

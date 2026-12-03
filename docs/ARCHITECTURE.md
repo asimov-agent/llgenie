@@ -1180,7 +1180,9 @@ issue #2923),
 records why, issue #2484 — the `.gitignore` blankets the whole log class), `make check-conflict-markers`
 (a tracked file holding a git conflict marker at column 0 — the residue of a half-resolved squash, as
 `mk/bots.mk` carried above its `verify-closure` recipe at `main` head `eb88b5ec7` — is refused unless a
-dated exception records why, issue #5040), `make check-engine-source` (a
+dated exception records why, issue #5040), `make check-pr-conflict-markers` (the merge-time half of the
+same rule: the scope lane reads the PR's own base..head patch and refuses an added column-0 marker
+before the squash can land it, naming the file and line, issue #5042), `make check-engine-source` (a
 `prebuilt: false` cell must run a real build, with its tracked exceptions reported),
 `make check-actions` and `make check-renovate`, `make check-scanner-images` and the
 `check-security-*` roster, `make check-agent-model` (the agent image's model pin equals the

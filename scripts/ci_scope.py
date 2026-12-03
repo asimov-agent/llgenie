@@ -529,6 +529,7 @@ def check_run_payload(verdict: str, head_sha: str, lines: list[str],
 SCOPE_GATES: tuple[str, ...] = (
     "check-docs",
     "check-wiring",
+    "check-pr-conflict-markers",
     "check-issue-bodies",
     "check-pr-closing",
     "check-pr-acceptance-form",
