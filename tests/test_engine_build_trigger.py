@@ -46,7 +46,8 @@ def _stub_repin(monkeypatch, engine=None, variant="cpu") -> None:
 
 def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="success", stall_holder=None,
              single_run_404=False, list_missing=False, dispatch_rc=0, dispatch_err="", checkout_ref="HEAD",
-             per_run=None, deep_run=None, page_size=100, live_ids=None):
+             per_run=None, deep_run=None, page_size=100, live_ids=None, queued_roster=None,
+             cancel_err=""):
     """A fake `gh`-API recorder. `_gh` is a module-level function (not the `gh` binary), so we stub the API
     read path; the `gh workflow run` dispatch call is a subprocess we neutralize by replacing
     `subprocess.run` below, and `_sh` (the fan-out seam, issue #3066) is left real so a wave's dispatch/
@@ -86,6 +87,20 @@ def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="succe
         state["seq"].append(("api", target))
         in_progress_ids = ({str(stall_holder)} if stall_holder else set()) | {str(x) for x in (live_ids or [])}
         if "per_page=100" in target:
+            # Issue #5053: the superseded-head sweep asks the SAME paged list for a DIFFERENT
+            # shape - `select(.status == "queued")` rows carrying `head_sha`/`head_branch`. The
+            # fake models that jq against `queued_roster` so the expiry runs on real JSON.
+            if "head_sha" in target_jq:
+                _pg = re.search(r"[?&]page=(\d+)", target)
+                _page = int(_pg.group(1)) if _pg else 1
+                state["paged_reads"].append((endpoint, _page))
+                roster = [r for r in (queued_roster or [])
+                          if r.get("status") in ebt.WAITING_STATUSES
+                          and r.get("event") == "workflow_dispatch"]
+                page_rows = roster[(_page - 1) * page_size: _page * page_size]
+                return json.dumps([len(page_rows)] + [
+                    {k: r.get(k) for k in ("id", "head_sha", "head_branch", "created_at")}
+                    for r in page_rows])
             # #2059 list fallback: `_run_verdict` re-reads a 404'd run from the LIST with the jq
             # `select((.id|tostring) == "<id>") | {status, conclusion, completed_at}`. Model THAT:
             # the list carries the true verdict of the dispatched run (single_run_404 only affects
@@ -198,6 +213,14 @@ def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="succe
             state["new_id"] = str(int(state["new_id"]) + 1)
             return type("R", (), {"stdout": "", "stderr": dispatch_err,
                                   "returncode": dispatch_rc})()
+        if len(arg0) >= 3 and arg0[:3] == ["gh", "run", "cancel"]:
+            # Issue #5053: the superseded-head sweep cancels through THIS seam, so a test can prove
+            # the expiry ran BEFORE the wave joined the queue and that the live head was untouched.
+            state["seq"].append(("cancel", str(arg0[3])))
+            if cancel_err:
+                return type("R", (), {"stdout": "", "stderr": cancel_err, "returncode": 1})()
+            return type("R", (), {"stdout": f"Cancelling run {arg0[3]}...", "stderr": "",
+                                  "returncode": 0})()
         if len(arg0) >= 3 and arg0[:3] == ["git", "rev-parse", "--abbrev-ref"]:
             # A `pull_request` checkout is detached: the real command prints the literal `HEAD`.
             return type("R", (), {"stdout": checkout_ref + "\n", "stderr": "", "returncode": 0})()
@@ -1038,3 +1061,109 @@ def test_the_missing_variant_report_is_not_a_tick_even_when_the_other_cells_are_
     assert "NOT verified as published" in printed
     rocm = [a for a in _dispatch_argvs(st) if "arch=rocm" in a]
     assert len(rocm) == 2, "one replacement per cell, never a re-queue loop (#2892)"
+
+
+# --------------------------------------------------------------------------- superseded-head expiry (#5053)
+# Measured 2026-12-03: 98 engine-build runs sat queued with `jobs: null` across six head shas, four of
+# them heads a later push on the same PR had already replaced. The trigger group is keyed per head sha
+# (#1831) and never cancels a live run (#1102), so nothing else expires them.
+
+_DEAD = "aabbccddeeff0000000000000000000000000000"
+_LIVE = "1122334455660000000000000000000000000000"
+
+
+def _roster(ids, branch, sha, status="queued"):
+    return [{"id": i, "event": "workflow_dispatch", "status": status, "head_sha": sha,
+             "head_branch": branch, "created_at": "2026-12-02T21:01:50Z"} for i in ids]
+
+
+def test_a_superseded_head_is_decided_by_branch_and_sha_never_by_queue_position():
+    """The dispatches a dead head queued are the ones whose sha is not the live head - a run parked
+    deep behind the push-group holder is still a dispatch of a head that no longer exists, and a run
+    of the live head is never expired no matter how deep it sits (#5053)."""
+    roster = _roster(["900", "901"], "fix/x", _DEAD) + _roster(["902"], "fix/x", _LIVE) + \
+        _roster(["903"], "fix/y", _DEAD) + \
+        [{"id": "904", "event": "workflow_dispatch", "status": "queued", "head_sha": "",
+          "head_branch": "fix/x", "created_at": "2026-12-02T21:01:50Z"}]
+    dead = {r["id"] for r in ebt.superseded_queued_runs(roster, "fix/x", _LIVE)}
+    assert dead == {"900", "901"}, "only this branch's OTHER head shas"
+    assert not ebt.superseded_queued_runs(roster, "fix/x", ""), "no live head, nothing to expire"
+    assert not ebt.superseded_queued_runs(roster, "", _LIVE), "no branch, nothing to attribute"
+
+
+def test_the_roster_read_accepts_both_spellings_of_a_waiting_run(monkeypatch):
+    """GitHub reports a dispatch parked in a concurrency group as `pending`, not `queued`: the 91
+    stale engine-build rows measured on 2026-12-03 all used `pending` and none used `queued`
+    (#5053). A sweep keyed on one word alone reads a clogged queue as empty."""
+    select = ebt._waiting_select()
+    assert 'status == "pending"' in select and 'status == "queued"' in select, "both spellings"
+    roster = _roster(["900"], "fix/x", _DEAD, status="pending") + \
+        _roster(["901"], "fix/x", _LIVE, status="pending") + \
+        _roster(["902"], "fix/x", _DEAD, status="queued")
+    _fake_gh(monkeypatch, queued_roster=roster)
+    found = ebt._queued_producer_runs("asimov-agent/llgenie", gh="gh")
+    assert {r["id"] for r in found} == {"900", "901", "902"}, "a pending row is a waiting row"
+    assert {r["id"] for r in ebt.superseded_queued_runs(found, "fix/x", _LIVE)} == {"900", "902"}
+
+
+def test_a_dead_head_reported_with_the_pending_spelling_is_still_expired(monkeypatch):
+    """GitHub reports a dispatch parked in a concurrency group as `pending`: every one of the 91 stale
+    engine-build rows measured on 2026-12-03 used that word and none used `queued`. A sweep keyed on
+    one spelling alone finds nothing and calls a clogged queue clean (#5053, #5036)."""
+    roster = [{"id": "900", "event": "workflow_dispatch", "status": "pending",
+               "head_sha": _DEAD, "head_branch": "fix/x", "created_at": "2026-12-02T21:01:50Z"},
+              {"id": "901", "event": "workflow_dispatch", "status": "in_progress",
+               "head_sha": _DEAD, "head_branch": "fix/x", "created_at": "2026-12-02T21:01:50Z"}]
+    _fake_gh(monkeypatch, queued_roster=roster)
+    waiting = ebt._queued_producer_runs("asimov-agent/llgenie", gh="gh")
+    assert [r["id"] for r in waiting] == ["900"], "pending is waiting, in_progress is not"
+    assert [r["id"] for r in ebt.superseded_queued_runs(waiting, "fix/x", _LIVE)] == ["900"]
+
+
+def test_a_superseded_dispatch_queued_deep_in_the_list_is_still_expired(monkeypatch, capsys):
+    """#5044/#5045: a dispatch parked behind the global `engine-build-push` holder is invisible to a
+    page-1 read. The expiry walks pages until the list runs out, so depth never hides a dead head."""
+    roster = _roster(["900", "901", "902", "903", "904", "905"], "fix/x", _DEAD)
+    st = _fake_gh(monkeypatch, queued_roster=roster, page_size=2)
+    expired = ebt.expire_superseded_dispatches("asimov-agent/llgenie", "fix/x", _LIVE)
+    assert {r["id"] for r in expired} == {"900", "901", "902", "903", "904", "905"}
+    assert all(r["action"] == "cancelled" for r in expired)
+    pages = [p for _endpoint, p in st["paged_reads"]]
+    assert pages == [1, 2, 3, 4], "pages are read until a page comes back empty (#5045)"
+
+
+def test_a_cancel_refused_because_the_run_already_concluded_is_the_desired_end_state(monkeypatch):
+    """GitHub answers `gh run cancel` on a concluded run with `Cannot cancel a workflow run that is
+    completed` (#2600). That IS the expiry's goal, so it must not read as a failure."""
+    st = _fake_gh(monkeypatch, queued_roster=_roster(["900"], "fix/x", _DEAD),
+                  cancel_err="Cannot cancel a workflow run that is completed")
+    expired = ebt.expire_superseded_dispatches("asimov-agent/llgenie", "fix/x", _LIVE)
+    assert expired[0]["action"] == "already-concluded"
+    assert any(k == "cancel" for k, _ in st["seq"]), "the refusal is a real cancel call, not a guess"
+
+
+def test_a_dry_expiry_names_the_superseded_dispatches_without_cancelling_anything(monkeypatch):
+    st = _fake_gh(monkeypatch, queued_roster=_roster(["900", "901"], "fix/x", _DEAD))
+    expired = ebt.expire_superseded_dispatches("asimov-agent/llgenie", "fix/x", _LIVE, dry=True)
+    assert [r["action"] for r in expired] == ["would-cancel", "would-cancel"]
+    assert not any(k == "cancel" for k, _ in st["seq"]), "--dry never touches a live queue"
+
+
+def test_a_push_expires_the_dead_head_before_its_wave_joins_the_queue(monkeypatch, capsys):
+    """The lane must not wait behind work its own push made obsolete: expiry runs BEFORE dispatch, and
+    only the dead head's runs are cancelled (#5053)."""
+    _stub_base(monkeypatch)
+    _stub_variants(monkeypatch, ["cpu"])
+    roster = _roster(["900"], "fix/x", _DEAD) + _roster(["901"], "fix/x", _LIVE)
+    st = _fake_gh(monkeypatch, before_ids=[1], queued_roster=roster,
+                  per_run={"77": {"status": "completed", "conclusion": "success",
+                                  "completed_at": "2026-11-17T00:00:00Z"}})
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie", "--branch", "fix/x",
+               "--head", _LIVE, "--gh", "gh", "--wait-min", "1"])
+    assert rc == 0
+    kinds = [k for k, _ in st["seq"]]
+    assert kinds.index("cancel") < kinds.index("dispatch"), "expiry precedes the fan-out"
+    assert [x for k, x in st["seq"] if k == "cancel"] == ["900"], "the live head's run is left alone"
+    printed = _printed(capsys)
+    assert "expired 1 dispatch(es) queued for superseded head(s) of fix/x" in printed
+    assert _DEAD[:12] in printed and "run 900" in printed
