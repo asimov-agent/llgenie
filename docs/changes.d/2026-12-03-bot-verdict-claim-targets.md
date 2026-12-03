@@ -1,0 +1,1 @@
+| 2026-12-03 | the verdict claim cycle (`bot_verdict.py claim|claim-check|done`) is now three make targets — `bot-verdict-claim`, `bot-verdict-done`, `bot-verdict-claim-check` — so the wiring guard can see the release path and the reviewer prose stops calling the script bare | [note](agent-wiki/2026-12-03-bot-verdict-claim-targets.md) | #5032 |

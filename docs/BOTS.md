@@ -1998,9 +1998,9 @@ deadline and the run/task id; immediately before writing it re-measures `headRef
 moved head; and it posts a `bot-done:` release when the verdict lands or is abandoned:
 
 ```bash
-python3 scripts/bot_verdict.py claim --repo asimov-agent/llgenie --pr <n> --bot llgenie-pr-reviever --ttl 45 --run <run-or-task-id>
-python3 scripts/bot_verdict.py claim-check --repo asimov-agent/llgenie --pr <n> --head <full-sha> --bot llgenie-pr-reviever
-python3 scripts/bot_verdict.py done --repo asimov-agent/llgenie --pr <n> --bot llgenie-pr-reviever --what done
+make bot-verdict-claim REPO=asimov-agent/llgenie PR=<n> BOT=llgenie-pr-reviever TTL=45 [RUN=<run-or-task-id>] [DRY=1]
+make bot-verdict-claim-check REPO=asimov-agent/llgenie PR=<n> HEAD=<full-sha> BOT=llgenie-pr-reviever
+make bot-verdict-done REPO=asimov-agent/llgenie PR=<n> BOT=llgenie-pr-reviever WHAT=done [DRY=1]
 ```
 
 `claim-check` exits 2 when the head moved, no live claim from that bot holds, a later `bot-done:`
