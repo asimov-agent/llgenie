@@ -47,7 +47,7 @@ def _stub_repin(monkeypatch, engine=None, variant="cpu") -> None:
 def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="success", stall_holder=None,
              single_run_404=False, list_missing=False, dispatch_rc=0, dispatch_err="", checkout_ref="HEAD",
              per_run=None, deep_run=None, page_size=100, live_ids=None, queued_roster=None,
-             cancel_err=""):
+             cancel_err="", live_head=None):
     """A fake `gh`-API recorder. `_gh` is a module-level function (not the `gh` binary), so we stub the API
     read path; the `gh workflow run` dispatch call is a subprocess we neutralize by replacing
     `subprocess.run` below, and `_sh` (the fan-out seam, issue #3066) is left real so a wave's dispatch/
@@ -80,11 +80,15 @@ def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="succe
             return per_run.get(str(run_id))
         return new_run
 
-    def fake_gh_api(repo, *args, gh="gh", endpoint="runs"):
+    def fake_gh_api(repo, *args, gh="gh", endpoint="runs", path=""):
         # args: ("?per_page=100", "--jq", "<expr>")  OR  ("<runid>/jobs", "--jq", "<expr>")  OR  ("<runid>", "--jq", ...)
         target = args[0] if args else ""
         target_jq = args[2] if len(args) > 2 else ""
         state["seq"].append(("api", target))
+        if "branches/" in target:
+            # issue #5060 head-freshness read: the branch ref's CURRENT sha. No `live_head` means the
+            # read answers nothing — the guard must then proceed, not refuse to dispatch.
+            return json.dumps({"commit": {"sha": live_head}} if live_head else {})
         in_progress_ids = ({str(stall_holder)} if stall_holder else set()) | {str(x) for x in (live_ids or [])}
         if "per_page=100" in target:
             # Issue #5053: the superseded-head sweep asks the SAME paged list for a DIFFERENT
@@ -1149,14 +1153,125 @@ def test_a_dry_expiry_names_the_superseded_dispatches_without_cancelling_anythin
     assert not any(k == "cancel" for k, _ in st["seq"]), "--dry never touches a live queue"
 
 
+# --------------------------------------------------------------------------- wave reuse (#5060)
+# Measured 2026-12-03 on engine-build (workflow 395994204): 278 dispatch runs in one day, 60 of them
+# never concluded, 43 at a single head and 17 at another. The trigger group is keyed per head sha
+# (#1831) with cancel-in-progress false (#1102), so a SECOND run at the same head is queued rather than
+# refused — and when it starts it dispatches the identical wave.
+
+def test_a_head_with_its_wave_queued_pairs_cells_oldest_first_and_leaves_no_deficit():
+    """A cell whose producer is already queued at THIS head awaits that run; another branch's or
+    another head's queue is not the wave, and a missing head sha reuses nothing (#5060)."""
+    roster = _roster(["900", "901"], "fix/x", _LIVE) + _roster(["902"], "fix/y", _LIVE) + \
+        _roster(["903"], "fix/x", _DEAD)
+    wave = ebt.open_wave_runs(roster, "fix/x", _LIVE)
+    assert [r["id"] for r in wave] == ["900", "901"], "this branch, this head, nothing else"
+    cells = [("llama.cpp", "cpu"), ("tensorfold", "cuda")]
+    reuse, deficit = ebt.reuse_open_wave(cells, wave)
+    assert set(reuse) == set(cells) and deficit == [], "two cells, two queued runs"
+    assert reuse[cells[0]] == "900" and reuse[cells[1]] == "901", "oldest queued run first (#917 FIFO)"
+    assert not ebt.open_wave_runs(roster, "fix/x", ""), "no live head, nothing to reuse"
+    reuse, deficit = ebt.reuse_open_wave(cells, wave[:1])
+    assert reuse == {("llama.cpp", "cpu"): "900"}
+    assert deficit == [("tensorfold", "cuda")], "the deficit is what still has no producer"
+
+
+def test_a_second_trigger_run_at_the_same_head_dispatches_nothing_and_awaits_the_queued_wave(monkeypatch, capsys):
+    """Two trigger runs at one head must not build the same wave twice: every cell whose producer is
+    already queued at that head is awaited, and no `gh workflow run` is issued (#5060)."""
+    _stub_base(monkeypatch)
+    _stub_variants(monkeypatch, ["cpu", "rocm"])
+    roster = _roster(["900", "901"], "fix/x", _LIVE)
+    st = _fake_gh(monkeypatch, before_ids=[1], queued_roster=roster,
+                  per_run={rid: {"status": "completed", "conclusion": "success",
+                                 "completed_at": "2026-12-03T00:00:00Z"} for rid in ("900", "901")})
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie", "--branch", "fix/x",
+               "--head", _LIVE, "--gh", "gh", "--wait-min", "1"])
+    assert rc == 0
+    assert not _dispatch_argvs(st), "the wave already exists — re-dispatching it is the defect"
+    printed = _printed(capsys)
+    assert "wave-reuse: 2 of 2 cells already have a producer queued at head " + _LIVE[:12] in printed
+    assert "run 900" in printed and "run 901" in printed, "the awaited runs are named, not guessed"
+
+
+def test_only_the_cells_with_no_queued_producer_join_the_push_queue(monkeypatch, capsys):
+    """A partially queued head dispatches the deficit and nothing more: three cells, one queued
+    producer, exactly two dispatches — the queue never grows by a whole duplicate wave (#5060)."""
+    _stub_base(monkeypatch)
+    _stub_variants(monkeypatch, ["cpu", "rocm", "vulkan"])
+    roster = _roster(["900"], "fix/x", _LIVE) + _roster(["902"], "fix/x", _DEAD)
+    st = _fake_gh(monkeypatch, before_ids=[1], queued_roster=roster,
+                  per_run={"900": {"status": "completed", "conclusion": "success",
+                                   "completed_at": "2026-12-03T00:00:00Z"},
+                           "77": {"status": "completed", "conclusion": "success",
+                                  "completed_at": "2026-12-03T00:00:00Z"},
+                           "78": {"status": "completed", "conclusion": "success",
+                                  "completed_at": "2026-12-03T00:00:00Z"}})
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie", "--branch", "fix/x",
+               "--head", _LIVE, "--gh", "gh", "--wait-min", "1"])
+    assert rc == 0
+    assert len(_dispatch_argvs(st)) == 2, "the deficit only: one cell already had its producer"
+    printed = _printed(capsys)
+    assert "wave-reuse: 1 of 3 cells" in printed
+    assert [x for k, x in st["seq"] if k == "cancel"] == ["902"], "only the dead head is expired"
+    assert "run 900" in printed, "the cell with a queued producer awaits it instead of dispatching"
+
+
+def test_a_run_at_a_head_the_branch_no_longer_has_dispatches_nothing(monkeypatch, capsys):
+    """The other half of #5060: a trigger run queued behind the concurrency group can START after a
+    push replaced its head. It names the head it lost, dispatches nothing, and touches nothing."""
+    _stub_base(monkeypatch)
+    _stub_variants(monkeypatch, ["cpu", "rocm"])
+    newer = "ff00ff00ff0000000000000000000000000000"
+    st = _fake_gh(monkeypatch, before_ids=[1], live_head=newer,
+                  queued_roster=_roster(["900"], "fix/x", _DEAD))
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie", "--branch", "fix/x",
+               "--head", _LIVE, "--gh", "gh", "--wait-min", "1"])
+    assert rc == 0, "a run at a dead head is not a failure — the live head's run does the work"
+    assert not _dispatch_argvs(st), "no wave for a head the branch no longer has"
+    assert not any(k == "cancel" for k, _ in st["seq"]), "it never reads or prunes the live queue"
+    printed = _printed(capsys)
+    assert f"head {_LIVE[:12]} of fix/x is superseded by {newer[:12]}" in printed
+
+
+def test_a_branch_ref_that_answers_nothing_does_not_stop_the_wave(monkeypatch, capsys):
+    """Guarding on the branch ref must never cost a needed build: when the ref read answers nothing
+    (404, rate limit, detached ref) the run dispatches its full wave as before (#5060)."""
+    _stub_base(monkeypatch)
+    _stub_variants(monkeypatch, ["cpu", "rocm"])
+    st = _fake_gh(monkeypatch, before_ids=[1], queued_roster=[],
+                  per_run={"77": {"status": "completed", "conclusion": "success",
+                                  "completed_at": "2026-12-03T00:00:00Z"},
+                           "78": {"status": "completed", "conclusion": "success",
+                                  "completed_at": "2026-12-03T00:00:00Z"}})
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie", "--branch", "fix/x",
+               "--head", _LIVE, "--gh", "gh", "--wait-min", "1"])
+    assert rc == 0
+    assert len(_dispatch_argvs(st)) == 2, "an unreadable ref is not a reason to skip the wave"
+    assert "superseded" not in _printed(capsys)
+
+
+def test_branch_head_sha_understands_both_shapes_of_the_ref_read(monkeypatch):
+    """`gh api --jq .commit.sha` answers a bare sha; a raw REST read answers an object. Both resolve,
+    and an empty answer is empty — never a head the run invents (#5060)."""
+    live = "abababababab0000000000000000000000000000"
+    _fake_gh(monkeypatch, live_head=live)
+    assert ebt.branch_head_sha("asimov-agent/llgenie", "fix/x", gh="gh") == live
+    _fake_gh(monkeypatch)
+    assert ebt.branch_head_sha("asimov-agent/llgenie", "fix/x", gh="gh") == ""
+
+
 def test_a_push_expires_the_dead_head_before_its_wave_joins_the_queue(monkeypatch, capsys):
     """The lane must not wait behind work its own push made obsolete: expiry runs BEFORE dispatch, and
-    only the dead head's runs are cancelled (#5053)."""
+    only the dead head's runs are cancelled (#5053). One of this head's cells already has a producer
+    queued, so it is awaited (#5060) and only the deficit is dispatched."""
     _stub_base(monkeypatch)
-    _stub_variants(monkeypatch, ["cpu"])
+    _stub_variants(monkeypatch, ["cpu", "rocm"])
     roster = _roster(["900"], "fix/x", _DEAD) + _roster(["901"], "fix/x", _LIVE)
     st = _fake_gh(monkeypatch, before_ids=[1], queued_roster=roster,
-                  per_run={"77": {"status": "completed", "conclusion": "success",
+                  per_run={"901": {"status": "completed", "conclusion": "success",
+                                   "completed_at": "2026-12-03T00:00:00Z"},
+                           "77": {"status": "completed", "conclusion": "success",
                                   "completed_at": "2026-11-17T00:00:00Z"}})
     rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie", "--branch", "fix/x",
                "--head", _LIVE, "--gh", "gh", "--wait-min", "1"])
