@@ -746,7 +746,7 @@ An agent or a maintainer drives the same make targets the pipeline does:
 make worktree-prune DRY=1     # list the worktrees + branches whose PR is MERGED and landed
 make worktree-prune           # remove those (never a hand-typed `git branch -D`)
 make rebase-bot-abort         # abort a stopped rebase and leave the tree on main
-make verify-closure PR=<n>    # prove a merged PR's `closes #<n>` actually closed its issue
+make verify-closure PR=<n>    # prove a merged PR's `closes #<n>` actually closed its issue (the closure half of a landing: `0` bound, `1` not bound, `2` not merged; the merge step itself exits `0`/`2` and `3` is a landed-but-unbound landing, #5024)
 make auto-merge-explain PR=<n>  # why the merge job would (not) land this PR
 ```
 

@@ -541,6 +541,123 @@ def test_verify_closure_window_and_delay_come_from_the_environment(tmp_path, mon
     assert rc == 0
     assert len([c for c in _calls(tmp_path / "gh.log") if c[:2] == ["issue", "view"]]) == 2
 
+# ---- the landing verdict: two halves, two exit codes (issue #5024) ---------
+
+def test_landing_verdict_is_ok_when_both_halves_hold(tmp_path):
+    """A merge that landed and a keyword that bound is the only full green landing."""
+
+    # Given a merged PR whose closing reference is CLOSED
+    pr = {"state": "MERGED", "closingIssuesReferences": [{"number": 482}], "mergeCommit": {"oid": "x"}}
+    gh = _fake_gh(tmp_path, pr, {"482": "CLOSED"})
+
+    # When  the landing is verdicted
+    rc = am.landing_verdict(str(gh), "o/r", 1, merged=True)
+
+    # Then  both halves hold
+    assert rc == am.LANDING_OK, rc
+
+
+def test_landing_verdict_names_an_unbound_keyword_as_the_closure_half(tmp_path, capsys):
+    """The shape run 46992887298 reported wrongly: the merge landed, only the keyword failed."""
+
+    # Given a merged PR whose claimed issue is still OPEN
+    pr = {"state": "MERGED", "closingIssuesReferences": [{"number": 482}], "mergeCommit": {"oid": "x"}}
+    gh = _fake_gh(tmp_path, pr, {"482": "OPEN"})
+
+    # When  the landing is verdicted
+    rc = am.landing_verdict(str(gh), "o/r", 1, merged=True)
+
+    # Then  it is the closure code, not the merge code, and the line says so
+    assert rc == am.CLOSURE_UNVERIFIED, rc
+    out = capsys.readouterr().err
+    assert "landing OK" in out and "closure unverified" in out, out
+
+
+def test_landing_verdict_names_the_merge_when_the_pr_never_landed(tmp_path):
+    """A PR that is not merged is a merge failure, and that is exit 2."""
+
+    # Given a PR whose state is still OPEN
+    pr = {"state": "OPEN", "closingIssuesReferences": [], "mergeCommit": None}
+    gh = _fake_gh(tmp_path, pr, {})
+
+    # When  the landing is verdicted
+    rc = am.landing_verdict(str(gh), "o/r", 1, merged=False)
+
+    # Then  the merge half is named as the failure
+    assert rc == am.NOT_MERGED, rc
+
+
+def test_the_merge_step_exits_on_the_merge_alone_and_stamps_landed(tmp_path, monkeypatch):
+    """With `--closure-step` the merge step's exit code is the merge decision, nothing else (#5024)."""
+
+    # Given a green, CLEAN PR that claims `closes #482`, an issue still OPEN, and a GITHUB_OUTPUT file
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
+    gh = _fake_gh(tmp_path, _state(closingIssuesReferences=[{"number": 482}]), {"482": "OPEN"})
+
+    # When  the merge runs as the CI lane runs it
+    rc = am.run(str(gh), "o/r", 482, HEAD, closure_step=True)
+
+    # Then  the merge half is green, `landed=true` is emitted, and the closure read is NOT done here
+    assert rc == 0, rc
+    assert (tmp_path / "out").read_text() == "landed=true\n", (tmp_path / "out").read_text()
+    assert not [c for c in _calls(tmp_path / "gh.log") if c[:2] == ["issue", "view"]], \
+        [c for c in _calls(tmp_path / "gh.log")]
+
+    # And   the same head WITHOUT the flag still reddens the run on the closure read — but with the
+    #     closure code, never the merge code, so the status names the half that failed. (A fresh fixture
+    #     dir: the fake gh remembers the merge through its marker files.)
+    neg = tmp_path / "negative"
+    claimed = _state(closingIssuesReferences=[{"number": 482}])
+    gh2 = _fake_gh(neg, claimed, {"482": "OPEN"})
+    assert am.run(str(gh2), "o/r", 482, HEAD) == am.CLOSURE_UNVERIFIED
+
+
+def test_a_refused_merge_stamps_landed_false(tmp_path, monkeypatch):
+    """A deferred PR emits `landed=false`, so the closure step never runs on an unlanded PR."""
+
+    # Given a green, CLEAN PR whose merge GitHub refuses
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out2"))
+    gh = _fake_gh(tmp_path, _state(), {"482": "CLOSED"}, merge_rc=1)
+
+    # When  the merge runs as a closure step
+    rc = am.run(str(gh), "o/r", 482, HEAD, closure_step=True)
+
+    # Then  the deferral is not a failure, and the landing is stamped false
+    assert rc == 0, rc
+    assert (tmp_path / "out2").read_text() == "landed=false\n", (tmp_path / "out2").read_text()
+
+
+def test_the_workflow_gives_the_closure_read_its_own_step():
+    """The lane wires the two halves as two steps: the merge emits `landed=`, the read runs on it."""
+
+    # Given the auto-merge workflow
+    # When  the merge job is read
+    merge_step = MERGE_WF.split("make auto-merge (merge only", 1)[1].split("\n   recheck:", 1)[0]
+
+    # Then  the merge step is addressable, passes CLOSURE_STEP, and the closure read is a step of its
+    #     own gated on the merge actually landing
+    assert "id: merge" in merge_step, merge_step
+    assert "CLOSURE_STEP=1" in merge_step, merge_step
+    assert "if: steps.merge.outputs.landed == 'true'" in merge_step, merge_step
+    assert "make verify-closure PR=\"$PR\" REPO=\"$REPO\"" in merge_step, merge_step
+
+    # And   the closure step sits AFTER the merge step, never before it
+    assert merge_step.index("CLOSURE_STEP=1") < merge_step.index("verify-closure"), merge_step
+
+
+def test_bots_md_states_the_two_exit_codes_of_a_landing():
+    """`make auto-merge`'s landing codes are documented where the bots are documented (#5024)."""
+
+    # Given docs/BOTS.md
+    bots = (REPO / "docs" / "BOTS.md").read_text()
+
+    # When  the landing verdict is read
+    lines = [l for l in bots.splitlines() if "CLOSURE_UNVERIFIED" in l or "landing verdict" in l.lower()]
+
+    # Then  the split of the landing is stated, with the codes named
+    assert lines, "BOTS.md does not state the landing verdict split (issue #5024)"
+    assert any("3" in l and "closure" in l.lower() for l in lines), lines
+
 
 # ---- the workflow, the policy and the wiring ---------------------------------
 

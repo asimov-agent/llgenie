@@ -384,7 +384,7 @@ ends non-success instead of reporting a fix.
 | `make all-pipelines-sweep` | CI: umbrella sweep — enumerate the tree's workflows, dispatch + await every dispatchable one (except itself), report every disabled one and the `N ok · M failed · K disabled` summary (issue #1102; REPO= owner/repo, REF= the branch to dispatch at) |
 | `make architecture-bot-doc` | Rewrite the architecture doc with Hermes INSIDE the agent image from the brief (DOC=; the doc is the ONLY writable file); the transcript is REDACTED (issue #449) |
 | `make arm-auto-merge-report` | Show the open PRs that carry no auto-merge intent yet, with their author and mergeable state (issue #912) |
-| `make auto-merge` | Merge a PR ONLY when this run is green and the PR is conflict-free: state OPEN, mergeable MERGEABLE, mergeStateStatus CLEAN (no conflicts, not behind, not blocked), head pinned to HEAD_SHA, no do-not-merge label; then verify what it closed (PR= REPO= HEAD_SHA= from ci.yml; APPROVE=1 approves a green review-blocked PR with the other allowed identity; DRY=1 prints the decision; TRIGGER_GREEN=1 asserts the trigger run concluded green at the head, so a stale ci-verdict.yml artifact row is not a block, issue #2991) |
+| `make auto-merge` | Merge a PR ONLY when this run is green and the PR is conflict-free: state OPEN, mergeable MERGEABLE, mergeStateStatus CLEAN (no conflicts, not behind, not blocked), head pinned to HEAD_SHA, no do-not-merge label; then verify what it closed (PR= REPO= HEAD_SHA= from ci.yml; APPROVE=1 approves a green review-blocked PR with the other allowed identity; DRY=1 prints the decision; TRIGGER_GREEN=1 asserts the trigger run concluded green at the head, so a stale ci-verdict.yml artifact row is not a block, issue #2991; CLOSURE_STEP=1 exits on the merge decision alone and emits `landed=` for a separate closure step, issue #5024) |
 | `make auto-merge-explain` | Print why a PR was (or was not) auto-merged: state, mergeability, merge state, review decision, author and the verdict — writes NOTHING (PR= REPO= [HEAD_SHA=]) |
 | `make auto-merge-recheck` | Re-evaluate deferred PRs, and any concluded-green head no sweep ever decided — a cancelled or preempted sweep is retried without a push (REPO= [MAX=50] [DRY=1] [RECORD=<issue>] [CROSS=1]) (issues #545, #2101, #2652) |
 | `make auto-merge-resolve` | Resolve the open PR a finished CI run belongs to (REPO= RUN_ID= HEAD_OWNER= HEAD_BRANCH=): writes `number=<n>` to $GITHUB_OUTPUT, treats a 404/error body as no answer and falls back to the fork head search, and fails loudly when nothing resolves (issue #508) |
@@ -512,7 +512,7 @@ ends non-success instead of reporting a fix.
 | `make uninstall` | Undo make install: ~/bin/llgenie, llgenie.py, the llgenie-engine-* start scripts + llama-server shim; stop engine containers (PURGE_IMAGES=1 also removes the engine images). Keeps venv, models, repo, source trees. |
 | `make verdict-roster` | Print every workflow that can post a check-run at a PR head, the set `ci-verdict` judges, the difference, and the roster findings — a SUBSET check (`judged <= posters`), never equality (issue #2116) |
 | `make verify-bot-outcome` | Shared bot-outcome backstop (#3124): fail a success/fixed marker when there is no durable changed path (moved head, agent/issue-<n>-* branch on origin, or PR naming the issue); an empty PR/issue body or a session that was never created is vacuous. Env: BOT_OUTCOME_BOT/ISSUE/PR/PRE_HEAD/POST_HEAD/BRANCH/HEAD/PR_BODY_FILE/ISSUE_BODY_FILE/SESSION_CREATED/CHANGED/REPO |
-| `make verify-closure` | Prove a merged PR closed what its body claims: prints every closing reference and its state, and fails naming an issue that is still OPEN (PR= REPO=) |
+| `make verify-closure` | Prove a merged PR closed what its body claims: prints every closing reference and its state, and fails naming an issue that is still OPEN (PR= REPO=) — the closure half of a landing, run as its own step in the auto-merge lane (issue #5024) |
 | `make web-coverage` | Which URLs a bot run depends on, and do they resolve (a fixture list, or ISSUE_FILE=); non-zero on a dead one — no model call, no key |
 | `make wiring-report` | Show how every test/script is wired (which make target, and whether CI runs it) and the recorded host-only exceptions |
 | `make workflows-report` | Show every YAML file the workflow gate reads, how many expressions it validated, and its verdict |
@@ -1905,6 +1905,17 @@ The merge runs with the owner PAT (`secrets.BUMP_TOKEN`), never the job token: a
 images — would never happen. Right after merging, `make verify-closure` reads the PR's own
 `closingIssuesReferences` and **fails, naming the issue**, when a claimed `closes #n` did not bind, so an
 unbound keyword is a red run instead of an issue left open on the board.
+
+**A landing has two halves and each carries its own exit code (issue #5024).** Run 46992887298 merged PR
+#5021 and then read `[verify-closure] #5015: OPEN` five seconds before the close landed, exiting 1: the
+closure read was the last statement of `make auto-merge`, so the lane reported a landed merge as a failed
+merge. `scripts/auto_merge.py::landing_verdict` now names the halves — `0` (`LANDING_OK`) landed and
+verified, `3` (`CLOSURE_UNVERIFIED`) landed with an unbound keyword, `2` (`NOT_MERGED`) never merged — and
+the workflow passes `CLOSURE_STEP=1` so the merge step exits on the merge decision alone, writes
+`landed=true|false` to `$GITHUB_OUTPUT`, and the closure read runs as the step
+`verify the merged PR closed its issues`, gated on `steps.merge.outputs.landed == 'true'`. A merge that
+landed is never reddened by the keyword read, and an unbound keyword still reddens the lane — on the step
+that can actually fix it.
 
 **The merge runs in `.github/workflows/auto-merge.yml`, a `workflow_run` workflow — not a job in `ci.yml`**
 (issue #493). A `pull_request` run **from a fork** receives no repository secrets, so the job that used to live

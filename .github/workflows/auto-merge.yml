@@ -181,6 +181,7 @@ jobs:
         run: make auto-merge-channel REPO="$REPO" HEAD_SHA="$HEAD_SHA"
 
       - name: make auto-merge (merge only a green, conflict-free PR; everything else defers to a human)
+        id: merge
         # A `CI` completion decides on its own; a `ci-scope` completion decides only a head with no
         # CI run (a docs-only head) — a code head is left to the CI completion that will fire it.
         # A head whose PR already MERGED/CLOSED resolves to an empty `number=` (a non-event, never a
@@ -214,7 +215,19 @@ jobs:
         # at 02:23:28Z on red row 136684722878 while its green row landed at 02:23:38Z). Every other
         # red still defers: the per-attempt `ci-verdict` JOB row lives in ci.yml and keeps blocking,
         # and the recheck half (no green trigger) keeps the strict reading.
-        run: make auto-merge PR="$PR" REPO="$REPO" HEAD_SHA="$HEAD_SHA" APPROVE=1 ACTOR="$ACTOR" TRIGGER_GREEN=1 DECIDING_RUN_ID="$DECIDING_RUN_ID"
+        run: make auto-merge PR="$PR" REPO="$REPO" HEAD_SHA="$HEAD_SHA" APPROVE=1 ACTOR="$ACTOR" TRIGGER_GREEN=1 DECIDING_RUN_ID="$DECIDING_RUN_ID" CLOSURE_STEP=1
+
+      # The landing has two halves (issue #5024): the merge above, and this read. A separate step means a
+      # closing keyword that never bound reddens THIS step while the merge step stays green — so the job's
+      # status names the half that failed instead of reporting a merge that landed as a failed merge.
+      # The read needs no token of its own: `gh` takes the Actions-provided GITHUB_TOKEN, and the merge
+      # keeps the owner PAT (the job token starts no workflows on merge, issue #493).
+      - name: verify the merged PR closed its issues (#5024)
+        if: steps.merge.outputs.landed == 'true'
+        env:
+          REPO: ${{ github.repository }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: make verify-closure PR="$PR" REPO="$REPO"
 
   recheck:
     # THE RETRY MUST NOT BE CANCELLABLE BY THE THING IT RETRIES (issue #2101). This job gets its own

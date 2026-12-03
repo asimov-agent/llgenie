@@ -43,7 +43,9 @@ TWO things make a deferral honest rather than silent (issue #491):
 The merge itself is `gh pr merge --squash [--delete-branch] --match-head-commit <sha>` with the OWNER PAT by
 the caller (a merge with the job's own token starts no workflows), and `--delete-branch` is omitted for a fork
 head (the base token cannot delete a branch in the fork). Afterwards `scripts/verify_closure.py` proves the
-body's `closes #n` bound.
+body's `closes #n` bound. The landing has two halves and each carries its own exit code (issue #5024):
+`0` landed and verified, `3` landed but closure unverified, `2` the PR never merged. With `--closure-step`
+the merge step exits on the merge decision alone and the closure read becomes the next workflow step.
 
 The ORDER a review block takes is the point (issue #524): approve as the identity that is NOT the author, then
 merge normally — the path `trending-local-llms` gets for free because its `master` carries no review rule.
@@ -827,8 +829,59 @@ def commit_checkbox_hold(gh: str, repo: str, pr: int) -> "str | None":
     return " || ".join(f"{f['key']}: {f['detail']}" for f in findings)
 
 
+#: The two halves of a landing (issue #5024): the merge, and the closure read that proves the merge closed
+#: what the PR claimed. Each half gets its own exit code so the lane's status names the half that failed.
+LANDING_OK = 0
+NOT_MERGED = 2
+CLOSURE_UNVERIFIED = 3
+
+
+def _emit_output(name: str, value: str) -> None:
+    """Write `name=value` to `$GITHUB_OUTPUT` when the caller is a workflow step (issue #5024)."""
+    path = (os.environ.get("GITHUB_OUTPUT") or "").strip()
+    if not path:
+        return
+    with open(path, "a") as fh:
+        fh.write(f"{name}={value}\n")
+
+
+def landing_verdict(gh: str, repo: str, pr: int, merged: bool) -> int:
+    """Report the landing as two halves, each with its own exit code (issue #5024).
+
+    `make auto-merge` used to end with the closure read, so a merge that landed and a closing keyword that
+    never bound shared exit code 1 with every other failure: measured on run 46992887298 (job `merge`, head
+    `72576418fa6b`) the PR merged, `[verify-closure] #5015: OPEN` printed, and the lane redded as if the
+    merge had failed. `0` = landed AND verified; `3` = landed, closure unverified (the merge is not the
+    failure); `2` = the PR never merged.
+    """
+    rc = verify_closure.verify(gh, repo, pr)
+    if rc == 0:
+        return LANDING_OK
+    if rc == 2 or not merged:
+        print(f"[auto-merge] PR #{pr}: landing FAILED (the PR is not merged) — the merge half is the "
+              f"failure", file=sys.stderr)
+        return NOT_MERGED
+    print(f"[auto-merge] PR #{pr}: landing OK (the merge landed); closure unverified "
+          f"(verify-closure rc={rc}) — the defect is the closing keyword, not the merge", file=sys.stderr)
+    return CLOSURE_UNVERIFIED
+
+
+def _landing(gh: str, repo: str, pr: int, merged: bool, closure_step: bool) -> int:
+    """End a merge path either with both halves in one verdict, or with the merge half alone (#5024).
+
+    `--closure-step` is what the CI lane passes: the merge step's exit code is the merge decision only, and
+    `landed=` goes to `$GITHUB_OUTPUT` so the closure read runs as the step named for it.
+    """
+    if not closure_step:
+        return landing_verdict(gh, repo, pr, merged)
+    _emit_output("landed", "true" if merged else "false")
+    print(f"[auto-merge] PR #{pr}: merge half {'landed' if merged else 'did not land'}; the closure read "
+          f"is its own step (#5024)")
+    return LANDING_OK if merged else NOT_MERGED
+
+
 def _merge(gh: str, repo: str, pr: int, head_sha: str, state: dict, dry: bool,
-          admin: bool = False, outcome: "dict | None" = None) -> int:
+           admin: bool = False, outcome: "dict | None" = None, closure_step: bool = False) -> int:
     same = _same_repo(state, repo)
     keeps = " (its branch stays in the fork)" if not same else ""
     bypass = " (admin: the required review cannot be self-approved)" if admin else ""
@@ -852,14 +905,15 @@ def _merge(gh: str, repo: str, pr: int, head_sha: str, state: dict, dry: bool,
             print(f"[auto-merge] PR #{pr}: merge at {(head_sha or '')[:8]} was refused because a "
                   f"sibling run already merged it — treating the already-done merge as success, "
                   f"never a red run (#2236)")
-            return verify_closure.verify(gh, repo, pr)
+            return _landing(gh, repo, pr, merged=True, closure_step=closure_step)
+        _emit_output("landed", "false")
         defer(gh, repo, pr, head_sha,
               f"GitHub refused the merge at {(head_sha or '')[:8]}: {exc}", dry=dry,
               outcome=outcome)
         return 0
     _record(outcome, "merged", pr)
     announce_merge(gh, repo, pr, head_sha, admin=admin)
-    return verify_closure.verify(gh, repo, pr)
+    return _landing(gh, repo, pr, merged=True, closure_step=closure_step)
 
 
 #: GitHub computes `mergeStateStatus` asynchronously after a review, so the read taken the instant the
@@ -916,7 +970,8 @@ def wait_for_merge_state(gh: str, repo: str, pr: int, attempts: int = 0,
 
 
 def _clear_review(gh: str, repo: str, pr: int, head_sha: str, state: dict, dry: bool,
-                  outcome: "dict | None" = None, trigger_green: bool = False) -> int:
+                  outcome: "dict | None" = None, trigger_green: bool = False,
+                  closure_step: bool = False) -> int:
     """Clear the one procedural block a bot may clear: a required review (issue #524).
 
     Order matters, and it is the order `trending-local-llms` gets for free: approve as the identity that is
@@ -934,7 +989,8 @@ def _clear_review(gh: str, repo: str, pr: int, head_sha: str, state: dict, dry: 
         state = wait_for_merge_state(gh, repo, pr)      # bounded: the approval is not instant
         reason = decide(state, head_sha, repo_owner=repo.split("/")[0])
         if reason is None:
-            return _merge(gh, repo, pr, head_sha, state, dry, outcome=outcome)
+            return _merge(gh, repo, pr, head_sha, state, dry, outcome=outcome,
+                          closure_step=closure_step)
         # The approval DID land; say so, and name the state it was still stuck in — never `None`.
         why = (f"the approval landed, but the PR did not become mergeable within the wait "
                f"(mergeStateStatus {state.get('mergeStateStatus') or 'UNKNOWN'}: {reason})")
@@ -964,12 +1020,14 @@ def _clear_review(gh: str, repo: str, pr: int, head_sha: str, state: dict, dry: 
         # never let a run that could not merge look like one that chose not to (#513).
         defer(gh, repo, pr, head_sha, f"{why}; the admin merge was refused too: {exc}", dry=dry,
               outcome=outcome)
+        _emit_output("landed", "false")
         return 0
-    return verify_closure.verify(gh, repo, pr)
+    return _landing(gh, repo, pr, merged=True, closure_step=closure_step)
 
 
 def _merge_review_cleared(gh: str, repo: str, pr: int, head_sha: str, state: dict, dry: bool,
-                          outcome: "dict | None" = None, trigger_green: bool = False) -> int:
+                          outcome: "dict | None" = None, trigger_green: bool = False,
+                          closure_step: bool = False) -> int:
     """Merge a review-blocked PR whose block was cleared by a BOT VERDICT at this head (issue #852).
 
     The verdict is the review, but GitHub's `reviewDecision` cannot be moved by it (an approval of a
@@ -1003,15 +1061,16 @@ def _merge_review_cleared(gh: str, repo: str, pr: int, head_sha: str, state: dic
         defer(gh, repo, pr, head_sha,
               f"a bot verdict at {(head_sha or '')[:8]} from `{who}` cleared the review, but GitHub "
               f"refused the merge: {exc}", dry=dry, outcome=outcome)
+        _emit_output("landed", "false")
         return 0
     _record(outcome, "merged", pr)
-    return verify_closure.verify(gh, repo, pr)
+    return _landing(gh, repo, pr, merged=True, closure_step=closure_step)
 
 
 def run(gh: str, repo: str, pr: int, head_sha: str, dry: bool = False,
         approve_when_review_required: bool = False, actor: str = "",
         settle: bool = True, outcome: "dict | None" = None,
-        trigger_green: bool = False) -> int:
+        trigger_green: bool = False, closure_step: bool = False) -> int:
     state = pr_state(gh, repo, pr)
     if (state.get("mergeable") or "").upper() == "UNKNOWN" and not dry:
         state = settle_mergeable(gh, repo, pr)
@@ -1043,7 +1102,7 @@ def run(gh: str, repo: str, pr: int, head_sha: str, dry: bool = False,
     reason = decide(state, head_sha, repo_owner=repo.split("/")[0])
     if reason and approve_when_review_required and review_blocked(state):
         return _clear_review(gh, repo, pr, head_sha, state, dry, outcome=outcome,
-                             trigger_green=trigger_green)
+                             trigger_green=trigger_green, closure_step=closure_step)
     if reason:
         defer(gh, repo, pr, head_sha, reason, dry=dry, outcome=outcome)
         return 0
@@ -1054,8 +1113,9 @@ def run(gh: str, repo: str, pr: int, head_sha: str, dry: bool = False,
     if review_blocked(state):
         # decide() cleared the review block: only a bot verdict at this head can do that (#852).
         return _merge_review_cleared(gh, repo, pr, head_sha, state, dry, outcome=outcome,
-                                     trigger_green=trigger_green)
-    return _merge(gh, repo, pr, head_sha, state, dry, outcome=outcome)
+                                     trigger_green=trigger_green, closure_step=closure_step)
+    return _merge(gh, repo, pr, head_sha, state, dry, outcome=outcome,
+                  closure_step=closure_step)
 
 
 def deferred_for_head(gh: str, repo: str, pr: int, head_sha: str) -> bool:
@@ -1331,6 +1391,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="approve a green, review-blocked PR with the other allowed identity, then merge")
     m.add_argument("--actor", default="",
                    help="who triggered the CI run; authorises a bot-authored PR (owner, write collaborator, or the bot)")
+    m.add_argument("--closure-step", action="store_true",
+                   help="the CI lane: exit on the merge decision alone and write `landed=` to "
+                        "$GITHUB_OUTPUT so the closure read runs as its own step (issue #5024)")
     m.add_argument("--trigger-green", action="store_true",
                    help="this sweep was triggered by a run that CONCLUDED GREEN at this head "
                         "(auto-merge.yml's merge job gate); a red row posted by the verdict lane's "
@@ -1384,7 +1447,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "explain":
         return explain(args.gh, args.repo, args.pr, args.head_sha)
     return run(args.gh, args.repo, args.pr, args.head_sha, args.dry,
-               args.approve_when_review_required, args.actor, trigger_green=args.trigger_green)
+               args.approve_when_review_required, args.actor, trigger_green=args.trigger_green,
+               closure_step=args.closure_step)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,12 @@ Every read is therefore repeated inside a settle window before a verdict is repo
 is printed so a settle is visible in the log: a keyword that truly never bound still fails, naming the
 issue, once the window is spent.
 
+Exit codes are the closure half only, and the contract is stated so the two halves cannot be conflated
+(issue #5024): `0` every claimed reference is closed, `1` one is still open, `2` the PR is not merged.
+`scripts/auto_merge.py::landing_verdict` is what turns them into a landing verdict — `0` landed and
+verified, `3` landed with an unbound keyword, `2` never merged — and in the CI lane the merge step and this
+read are separate steps, so a `1` here reddens the closure step and never the merge step.
+
 Commands (stdlib only, the GitHub API only through a `gh` on PATH):
   verify --repo R --pr N [--gh gh] [--window 6] [--delay 3]
       print every closing reference and its state; exit 1 if one is still open after the settle window.
