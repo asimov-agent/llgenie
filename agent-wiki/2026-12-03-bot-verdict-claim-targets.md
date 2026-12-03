@@ -1,4 +1,4 @@
-# bot-verdict claim targets (#5032, PR #PR)
+# bot-verdict claim targets (#5032, PR #5035)
 
 ## What was verified against the spec
 
