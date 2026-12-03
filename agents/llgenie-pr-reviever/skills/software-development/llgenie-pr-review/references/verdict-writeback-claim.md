@@ -11,16 +11,16 @@ only a `bot-claim:` on the PR is. So the verdict is not written into a void.
 
 ```bash
 # 1. before you start: announce the work on the PR
-python3 scripts/bot_verdict.py claim --repo asimov-agent/llgenie --pr <n> \
-  --bot llgenie-pr-reviever --ttl 45 --run <run-or-task-id>
+make bot-verdict-claim REPO=asimov-agent/llgenie PR=<n> \
+  BOT=llgenie-pr-reviever TTL=45 RUN=<run-or-task-id>
 
 # 2. immediately before the write-back: re-measure the head and gate the write
-python3 scripts/bot_verdict.py claim-check --repo asimov-agent/llgenie --pr <n> \
-  --head <full-sha-the-verdict-judged> --bot llgenie-pr-reviever
+make bot-verdict-claim-check REPO=asimov-agent/llgenie PR=<n> \
+  HEAD=<full-sha-the-verdict-judged> BOT=llgenie-pr-reviever
 
 # 3. when the verdict lands or is abandoned: release
-python3 scripts/bot_verdict.py done --repo asimov-agent/llgenie --pr <n> \
-  --bot llgenie-pr-reviever --what done|cancelled|gave-up
+make bot-verdict-done REPO=asimov-agent/llgenie PR=<n> \
+  BOT=llgenie-pr-reviever WHAT=done|cancelled|gave-up
 ```
 
 `claim-check` reads the PR's CURRENT `headRefOid` and exits 2 when it differs from
