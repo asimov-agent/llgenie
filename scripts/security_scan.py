@@ -420,6 +420,41 @@ def _local_image_digest(image_ref: str) -> str:
 # against the local build, not against the registry (issue #2609).
 _DEFERRAL_BUILT: set[str] = set()
 
+#: A deferral is a fact about the RUN, not about the process that made it: every `make` step of the
+#: lane is its own process, so the set above dies with the step that built the image. Measured
+#: 2026-12-03 on run 47028079534: step `structure` built `ghcr.io/asimov-agent/llgenie/syft:1844da087d23`
+#: at digest sha256:4d9631d189ab9ae10276d5b890fa097a012e4f9f0ff46c65f5a958113da9df0, step `images` then
+#: asked the registry for that same ref, got nothing, and aborted the lane with "the registry cannot
+#: answer for ..." (issue #5063).
+DEFERRAL_STATE = Path(os.environ.get("SCANNER_DEFERRAL_STATE") or (REPORTS / ".scanner-deferrals.json"))
+
+
+def _read_deferrals() -> dict[str, str]:
+    """The refs this run built itself, with the digest the daemon reported for each (issue #5063)."""
+    if not DEFERRAL_STATE.is_file():
+        return {}
+    try:
+        data = json.loads(DEFERRAL_STATE.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"[security-scan] the deferral record {DEFERRAL_STATE} does not parse: "
+                         f"{exc} — a scan cannot trust a half-written record (issue #5063)")
+    if not isinstance(data, dict):
+        raise SystemExit(f"[security-scan] the deferral record {DEFERRAL_STATE} is not an object "
+                         "(issue #5063)")
+    return {str(key): str(value) for key, value in data.items()}
+
+
+def _record_deferral(ref: str, digest: str) -> None:
+    """Persist a deferral so the lane's other steps honour it (issue #5063).
+
+    The ref is the fact; the digest is what the daemon reports for it later. A ref with no digest
+    yet is still a ref this run built, so it is recorded and the digest fills in on the next step.
+    """
+    state = _read_deferrals()
+    state[ref] = digest
+    DEFERRAL_STATE.parent.mkdir(parents=True, exist_ok=True)
+    DEFERRAL_STATE.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
 
 def verify_pinned_digest(tool: str, ref: str, *, built: bool) -> None:
     """Prove the image about to run IS the image `digests.json` pinned (issue #2609).
@@ -444,9 +479,15 @@ def verify_pinned_digest(tool: str, ref: str, *, built: bool) -> None:
                          "run `make pin-scanner-image-digests`")
     actual = _local_image_digest(ref)
     if built:
+        earlier = _read_deferrals().get(ref, "")
+        if earlier and actual and earlier != actual:
+            raise SystemExit(f"[security-scan] {tool}: the daemon's copy of {ref} is {actual}, not "
+                            f"the {earlier} this run built — the local scanner image changed under "
+                            "the scan (issue #2609)")
+        _record_deferral(ref, actual or earlier)
         print(f"[security-scan] {tool}: executed {ref} built locally (deferral, issue #2518) at "
-              f"digest {actual}; the registry pin {recorded} is not registry-verifiable for an "
-              "unpublished ref")
+              f"digest {actual or earlier}; the registry pin {recorded} is not registry-verifiable "
+              "for an unpublished ref (issue #5063)")
         return
     man = registry_manifest_digests(ref)
     index = man.get("index") or ""
@@ -485,7 +526,9 @@ def ensure_image(tool: str) -> str:
         # A ref this run built locally (issue #2518) is not in the registry, so re-verifying it
         # against the registry on a later call would exit on "the registry cannot answer" — the
         # deferral it already took is the truth about this image (run 46444723557, syft).
-        verify_pinned_digest(tool, ref, built=ref in _DEFERRAL_BUILT)
+        # The deferral record file (issue #5063) carries the fact into the lane's other steps, each
+        # of which is its own process; the in-process set is the fast path of the same step.
+        verify_pinned_digest(tool, ref, built=ref in _DEFERRAL_BUILT or ref in _read_deferrals())
         return ref
     pull = subprocess.run([RUNTIME, "pull", ref], capture_output=True, text=True)  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
     if pull.returncode == 0:
