@@ -669,3 +669,136 @@ def test_snapshot_keeps_incidents_when_one_pr_has_no_checks():
     # Then  the real PR-CHECKS incident survives and the alarm does not fire
     assert "PR-CHECKS pr=3012" in snapshot
     assert "MONITOR-ERROR" not in snapshot
+
+
+# ---- stalled-clock detection (issue #5057) ------------------------------------
+
+CLOCK_NOW = datetime(2026, 12, 4, 5, 0, 0, tzinfo=timezone.utc)
+# The measured stall: zero-job-pending's newest run is from 2026-11-15 while its clock merged
+# 2026-12-03 (PR #5054) — workflow 403822620, run 43701802231, no schedule event ever.
+STALE_RUN = {"databaseId": 43701802231, "event": "workflow_run", "status": "completed",
+             "conclusion": "success", "updatedAt": "2026-11-15T09:58:36Z"}
+FRESH_RUN = {"databaseId": 47269305644, "event": "schedule", "status": "completed",
+             "conclusion": "success", "updatedAt": "2026-12-04T04:48:55Z"}
+TWO_HOUR = [{"file": "zero-job-pending.yml", "cron": "11 */2 * * *", "interval_hours": 2.0}]
+
+
+class ClockFetch(FakeFetch):
+    """FakeFetch plus the per-lane schedule-run read the real Fetch has."""
+
+    def __init__(self, main_runs, open_prs, checks_by_pr, schedule_runs):
+        super().__init__(main_runs, open_prs, checks_by_pr)
+        self._schedule_runs = schedule_runs
+
+    def schedule_runs(self, workflow_file):
+        return self._schedule_runs.get(workflow_file, [])
+
+
+def _workflows(tmp_path, entries):
+    for name, body in entries.items():
+        (tmp_path / name).write_text(body, encoding="utf-8")
+    return tmp_path
+
+
+def test_cron_interval_hours_reads_the_fields_actions_schedules_on():
+    assert ci_monitor.cron_interval_hours("11 */2 * * *") == 2.0
+    assert ci_monitor.cron_interval_hours("0 12 * * 0") == 168.0  # weekly
+    assert ci_monitor.cron_interval_hours("0 */6 * * *") == 6.0
+    assert ci_monitor.cron_interval_hours("0 3 * * *") == 24.0  # daily
+    assert ci_monitor.cron_interval_hours("15 4 1 * *") == 720.0  # monthly
+    assert ci_monitor.cron_interval_hours("garbage") == 24.0  # unparsable = largest grace
+    assert ci_monitor.clock_grace_hours(2.0) == 4.0
+    assert ci_monitor.clock_grace_hours(0.5) == 3.0  # never below the 3 h floor
+
+
+def test_scheduled_lanes_finds_every_cron_carrying_workflow(tmp_path):
+    # Given three workflow files, two carrying schedules
+    workflows = _workflows(tmp_path, {
+        "zero-job-pending.yml": 'name: zero\non:\n  schedule:\n    - cron: "11 */2 * * *"\njobs: {}\n',
+        "engine-bump.yml": 'on:\n  schedule:\n    - cron: "0 12 * * 0"\njobs: {}\n',
+        "no-schedule.yml": "on:\n  push:\n    branches: [main]\njobs: {}\n",
+    })
+
+    # When the monitor collects lanes
+    lanes = ci_monitor.scheduled_lanes(workflows)
+
+    # Then only the two scheduled files are tracked, with the interval each cron implies
+    assert [lane["file"] for lane in lanes] == ["engine-bump.yml", "zero-job-pending.yml"]
+    assert lanes[1]["cron"] == "11 */2 * * *" and lanes[1]["interval_hours"] == 2.0
+    assert lanes[0]["interval_hours"] == 168.0
+
+
+def test_a_lane_stale_beyond_its_grace_is_a_clock_stall():
+    # Given a 2 h lane whose newest completed run ended 19 days ago
+    lines = ci_monitor.clock_stall_lines(TWO_HOUR, {"zero-job-pending.yml": [STALE_RUN]},
+                                         now=CLOCK_NOW)
+
+    # Then the snapshot names it, with the newest run id and no age bytes
+    assert lines == ["CLOCK-STALL workflow=zero-job-pending.yml cron=11 */2 * * * "
+                     "last_run=43701802231"]
+
+
+def test_a_lane_that_ran_inside_its_grace_is_not_a_stall():
+    # Given the same lane with a run that finished 34 minutes ago (inside the 4 h grace)
+    lines = ci_monitor.clock_stall_lines(TWO_HOUR, {"zero-job-pending.yml": [FRESH_RUN]},
+                                         now=CLOCK_NOW)
+
+    # Then nothing is reported
+    assert lines == []
+
+
+def test_a_lane_that_never_ran_is_stalled_with_no_run():
+    lines = ci_monitor.clock_stall_lines(TWO_HOUR, {}, now=CLOCK_NOW)
+    assert lines == ["CLOCK-STALL workflow=zero-job-pending.yml cron=11 */2 * * * last_run=none"]
+
+
+def test_clock_stall_lines_are_byte_stable_across_ticks():
+    # Given the same stall read six hours later
+    later = CLOCK_NOW + timedelta(hours=6)
+    first = ci_monitor.clock_stall_lines(TWO_HOUR, {"zero-job-pending.yml": [STALE_RUN]},
+                                         now=CLOCK_NOW)
+    second = ci_monitor.clock_stall_lines(TWO_HOUR, {"zero-job-pending.yml": [STALE_RUN]},
+                                         now=later)
+
+    # Then the two ticks render identical bytes, so the cron hash-gate suppresses the wake
+    assert first == second
+
+
+def test_build_snapshot_reports_a_stalled_clock_end_to_end(tmp_path, monkeypatch):
+    # Given a board with no reds and one scheduled lane whose newest run is from 2026-11-15
+    workflows = _workflows(tmp_path, {
+        "zero-job-pending.yml": 'on:\n  schedule:\n    - cron: "11 */2 * * *"\njobs: {}\n',
+    })
+    monkeypatch.setattr(ci_monitor, "WORKFLOWS_DIR", workflows)
+    fetch = ClockFetch([], [], {}, {"zero-job-pending.yml": [STALE_RUN]})
+
+    # When the real snapshot is built against the wall clock
+    snapshot = ci_monitor.build_snapshot(fetch)
+
+    # Then the stall is an incident line, not MONITOR-OK
+    assert snapshot.startswith("CLOCK-STALL workflow=zero-job-pending.yml")
+    assert "last_run=43701802231" in snapshot
+
+
+def test_triage_prints_a_stall_but_routes_nothing_for_it(capsys, monkeypatch, tmp_path):
+    # Given a stall-only board: no red main runs, no failing PR checks, one stopped clock
+    workflows = _workflows(tmp_path, {
+        "zero-job-pending.yml": 'on:\n  schedule:\n    - cron: "11 */2 * * *"\njobs: {}\n',
+    })
+    routed = []
+    monkeypatch.setattr(ci_monitor, "WORKFLOWS_DIR", workflows)
+    monkeypatch.setattr(ci_monitor.run_failure_reactor, "route", _fake_route(routed))
+    monkeypatch.setattr(
+        ci_monitor, "Fetch",
+        lambda **kw: ClockFetch([], [], {}, {"zero-job-pending.yml": [STALE_RUN]}),
+    )
+
+    # When triage runs dry
+    rc = ci_monitor.main(["--triage", "--dry"])
+    out = capsys.readouterr().out
+
+    # Then the snapshot names the stall and no run is routed — there is no failed run to explain
+    assert rc == 0
+    assert "CLOCK-STALL workflow=zero-job-pending.yml" in out
+    assert "TRIAGE-" not in out
+    assert not routed
