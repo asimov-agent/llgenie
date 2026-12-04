@@ -245,3 +245,49 @@ def test_the_audit_and_poster_share_the_proc_seam():
     src = (REPO / "scripts" / "audit_acceptance_ticks.py").read_text()
     assert "from proc import" in src
     assert "subprocess.run" not in src  # one subprocess policy, the seam (issue #797)
+
+
+# ------------------------------------------------ #3425: the proven marker is the proof
+
+QUOTE_CRIT = ("- [x] `claim_comment(..., run_id='t_8d737592')` returns a marker containing "
+              "`run=t_8d737592`; decimal `run_id=327001` still emits `run=327001` "
+              "(proven: pytest rc=0 101 passed, run=43000000002)")
+RED_NARRATIVE_CRIT = ("- [x] a fresh registry-sync run green at the resulting head, or the "
+                      "unblock condition recorded (proven: unblock condition recorded in the "
+                      "AC1 comment; lane stays red by design — first red `run=42608937982`)")
+RED_NARRATIVE_PLAIN_CRIT = ("- [x] the lane lands green (proven: unblock condition recorded; "
+                           "first red run=43000000001)")
+LEGACY_CRIT = "- [x] the bump was confirmed in CI run=43000000001"
+
+
+def test_proof_tokens_are_read_only_from_the_proven_marker():
+    assert aat.proof_run_ids(QUOTE_CRIT) == ["43000000002"]
+    assert aat.proof_run_ids(RED_NARRATIVE_CRIT) == []
+    assert aat.proof_run_ids(RED_NARRATIVE_PLAIN_CRIT) == []
+    assert aat.proof_run_ids(RED_CRIT) == ["43000000001"]
+    assert aat.proof_run_ids(GREEN_CRIT) == ["43000000002"]
+    assert aat.proof_run_ids(LEGACY_CRIT) == ["43000000001"]
+
+
+def test_quoted_and_red_narrative_ticks_are_not_stale_while_real_ones_still_red(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path) + ":" + os.environ["PATH"])
+    fixtures = _fixtures(pages=[{"nodes": [
+        {"number": 10, "body": f"## Acceptance criteria\n{RED_CRIT}\n{GREEN_CRIT}\n"},
+        {"number": 11, "body": f"## Acceptance criteria\n{UNREAD_CRIT}\n"},
+        {"number": 12, "body": f"## Acceptance criteria\n{QUOTE_CRIT}\n"},
+        {"number": 13, "body": f"## Acceptance criteria\n{RED_NARRATIVE_CRIT}\n"},
+        {"number": 14, "body": f"## Acceptance criteria\n{RED_NARRATIVE_PLAIN_CRIT}\n"},
+        {"number": 15, "body": f"## Acceptance criteria\n{LEGACY_CRIT}\n"},
+    ]}])
+    _fake_gh(tmp_path, fixtures)
+    roster = tmp_path / "roster.json"
+    rc = aat.audit("o/r", roster, quiet=True)
+    data = json.loads(roster.read_text())
+    assert rc == 1
+    assert sorted(int(k) for k in data["stale"]) == [10, 11, 15]
+    # 12/13/14 are the #3425 shapes: narrative tokens are not proof, so they leave
+    # the stale set (and 12's green proven token keeps it honest).
+    assert str(12) not in data["stale"] and str(13) not in data["stale"] and str(14) not in data["stale"]
+    # denominator: RED, GREEN, UNREAD, QUOTE (green token) and LEGACY; the two
+    # red-narrative ticks cite no proof and drop out.
+    assert data["ticked_criteria_citing_runs"] == 5
