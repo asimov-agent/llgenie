@@ -51,12 +51,14 @@ compares against the same tree CI does.
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -66,6 +68,7 @@ sys.path.insert(0, str(REPO / "scripts"))
 
 import engine_image as ei  # noqa: E402
 import base_ref  # noqa: E402
+from proc import run_ok  # noqa: E402
 
 
 def repinned_cells(base: str, root: Path | None = None) -> list[tuple[str, str]]:
@@ -203,13 +206,86 @@ def pr_pending_mode(env: "dict | None" = None) -> bool:
     return False
 
 
+#: A published image is only as fresh as the distro packages it was built with.
+#: The publish lane keeps a cell's publish-time scan artifact for 30 days
+#: (.github/workflows/engine-build.yml `retention-days: 30`), so a cell whose tag
+#: was created longer ago has no publish scan of its own and still ships the
+#: package set from that build — the advisories those packages report can only
+#: clear by rebuilding the cell (issue #5873).
+PUBLISH_FRESHNESS_DAYS = 30
+
+
+def _ref_package(ref: str) -> tuple[str, str, str]:
+    """(owner, package, tag) of a `ghcr.io/<owner>/<pkg>:<tag>` ref.
+
+    The package segment may itself contain a slash (`asimov-agent/llgenie/ollama`),
+    which the registry versions endpoint addresses percent-encoded.
+    """
+    rest = ref.split("://", 1)[-1]
+    if rest.startswith("ghcr.io/"):
+        rest = rest[len("ghcr.io/"):]
+    owner, _, tail = rest.partition("/")
+    package, _, tag = tail.partition(":")
+    return owner, package, tag
+
+
+def published_at(ref: str, fetch: Callable[[str], list[dict]]) -> str | None:
+    """The `created_at` of the registry version carrying REF's exact tag, or None.
+
+    `fetch` is the version-index seam: it takes the `gh api` path and returns the
+    version list. A registry that will not answer returns None — that is an
+    unknown age, never an assertion that a rebuild is due.
+    """
+    owner, package, tag = _ref_package(ref)
+    path = f"users/{owner}/packages/container/{urllib.parse.quote(package, safe='')}" \
+           f"/versions?per_page=100"
+    try:
+        versions = fetch(path) or []
+    except Exception as exc:  # the index is best-effort: never red the gate on it
+        print(f"[pins] AGE-UNKNOWN {ref}: the version index did not answer ({exc}) "
+              f"(issue #5873)", file=sys.stderr)
+        return None
+    for version in versions:
+        tags = ((version.get("metadata") or {}).get("container") or {}).get("tags") or []
+        if tag in tags:
+            return str(version.get("created_at") or "") or None
+    return None
+
+
+def age_days(created_at: str | None, clock: Callable[[], datetime.datetime] | None = None) -> int | None:
+    """Whole days between a registry `created_at` and now; None when unreadable."""
+    if not created_at:
+        return None
+    try:
+        when = datetime.datetime.strptime(created_at, "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=datetime.timezone.utc)
+    except (TypeError, ValueError):
+        return None
+    now = clock() if clock is not None else datetime.datetime.now(datetime.timezone.utc)
+    return max(0, int((now - when).total_seconds() // 86400))
+
+
+def _live_version_index(path: str) -> list[dict]:
+    """The GHCR versions index for one package, through `gh` (issue #5873).
+
+    Self-contained on purpose: the age census is called per cell from the probe, so
+    it owns its own `gh` call rather than borrowing a handle from another scope.
+    """
+    r = run_ok(["gh", "api", path], timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout).strip()[-160:] or f"rc={r.returncode}")
+    return json.loads(r.stdout or "[]")
+
+
 def _probe(cells: list[tuple[str, str]], probe: Callable[[str], tuple[str, str]],
            registry: str, what: str, patience_seconds: float = 0.0,
            sleep: Callable[[float], None] = time.sleep,
            clock: Callable[[], float] = time.monotonic,
            retry_seconds: float = 120.0,
            alias_check: bool = False,
-           pending: bool = False) -> int:
+           pending: bool = False,
+           age_fetch: Callable[[str], list[dict]] | None = None,
+           age_clock: Callable[[], datetime.datetime] | None = None) -> int:
     """Probe every (engine, variant) cell's exact tag; exit 1 when any is not published.
 
     `cells` is the scope being verified (the repin diff, or the full committed set);
@@ -252,9 +328,28 @@ def _probe(cells: list[tuple[str, str]], probe: Callable[[str], tuple[str, str]]
     missing: list[str] = []
     deferred: list[str] = []
     inconclusive: list[str] = []
+    aged: list[tuple[str, str]] = []
+    ages: list[tuple[int, str]] = []
     for ref, (engine, variant) in tags.items():
         if ref in resolved:
             print(f"[pins] PUBLISHED {ref}")
+            if age_fetch is not None:
+                created = published_at(ref, age_fetch)
+                age = age_days(created, age_clock)
+                if age is None:
+                    print(f"[pins] AGE-UNKNOWN {ref}: the version index has no "
+                          f"created_at for this tag (issue #5873)")
+                else:
+                    ages.append((age, f"{engine}/{variant}"))
+                    if age > PUBLISH_FRESHNESS_DAYS:
+                        aged.append((engine, variant))
+                        print(f"[pins] AGED {ref} published {created} ({age}d) — outside "
+                              f"the {PUBLISH_FRESHNESS_DAYS}-day freshness window: only a "
+                              f"rebuild clears the packages that image shipped (issue #5873)")
+                        # The dispatch contract line, shaped exactly like [select] (#2561):
+                        # committed engine id (dots intact), variant, committed tag suffix.
+                        print(f"[aged] {engine} {variant} "
+                              f"{exact_tags(engine, variant).split(':')[-1]}")
         elif pending:
             # Issue #3051: this ref is a tag THIS change repins, and the lane's own producer job
             # (`engine-build-pr-trigger`) is what publishes it. Until that job concludes the absent
@@ -353,6 +448,17 @@ def _probe(cells: list[tuple[str, str]], probe: Callable[[str], tuple[str, str]]
                     print(f"[pins] ALIAS LAG {latest_ref} ({reason}) behind committed {ref}")
                     print(f"[aliasmove] {engine} {variant} "
                           f"{exact_tags(engine, variant).split(':')[-1]} {resolved[ref][2]}")
+    if ages:
+        oldest_age, oldest = max(ages)
+        print(f"[pins] publish age: {len(ages)} {what} cell(s) measured against the "
+              f"{PUBLISH_FRESHNESS_DAYS}-day window; oldest {oldest_age}d ({oldest}) "
+              f"(issue #5873)")
+    if aged:
+        # Report-only: an aged cell is published, so the gate is not red — it is a
+        # cell whose image predates the freshness window and needs a rebuild.
+        print(f"[pins] {len(aged)} {what} cell(s) published outside the "
+              f"{PUBLISH_FRESHNESS_DAYS}-day freshness window: the [aged] lines name "
+              f"them for a coalesced engine-build push=true sweep (issue #5873)")
     if missing:
         print(f"[pins] FAIL {len(missing)} {what} image(s) are not published "
               f"(of {len(tags)} checked): dispatch engine-build with push=true, "
@@ -423,8 +529,11 @@ def check_committed(digest: Callable[[str], tuple[str, str]] | None = None,
                     cells: list[tuple[str, str]] | None = None,
                     patience_seconds: float | None = None,
                     alias_check: bool | None = None,
+                    age_check: bool | None = None,
                     sleep: Callable[[float], None] = time.sleep,
-                    clock: Callable[[], float] = time.monotonic) -> int:
+                    clock: Callable[[], float] = time.monotonic,
+                    age_fetch: Callable[[str], list[dict]] | None = None,
+                    age_clock: Callable[[], datetime.datetime] | None = None) -> int:
     """Exit 0 only when EVERY committed enabled engine cell's tag resolves a manifest.
 
     The committed set, not the repin diff: a cell whose committed tag is absent
@@ -467,11 +576,26 @@ def check_committed(digest: Callable[[str], tuple[str, str]] | None = None,
             print(f"[pins] WARN ENGINE_PINS_ALIAS={raw!r} is neither on nor off; "
                   "staying without the alias check (issue #2987)", file=sys.stderr)
             alias_check = False
+    if age_check is None:
+        # Issue #5873: registry-liveness turns the age probe on so an aged published
+        # cell is named for a rebuild. Every other lane leaves it off: age never
+        # reddens a gate, so no other gate needs the extra registry reads.
+        age_raw = os.environ.get("ENGINE_PINS_AGE", "0").strip().lower()
+        if age_raw in ("1", "true"):
+            age_check = True
+        elif age_raw in ("", "0", "false"):
+            age_check = False
+        else:
+            print(f"[pins] WARN ENGINE_PINS_AGE={age_raw!r} is neither on nor off; "
+                  "staying without the age check (issue #5873)", file=sys.stderr)
+            age_check = False
+    if age_fetch is None and age_check:
+        age_fetch = _live_version_index
     if not scope:
         print("[pins] no committed engine cells; nothing to check")
         return 0
     return _probe(scope, probe, registry, "committed", patience_seconds, sleep,
-                  clock, alias_check=alias_check)
+                  clock, alias_check=alias_check, age_fetch=age_fetch)
 
 
 def _enabled_variants(engine: str) -> list[str]:
@@ -612,6 +736,12 @@ def main(argv=None) -> int:
             return check_sources(all_pins)
         scope = set(repinned_engine_ids(base))
         return check_sources([p for p in all_pins if p["engine"] in scope])
+    if args.all:
+        # The `ALL=1` fleet gate (#2190) and the dispatch step's `[select]`/`[aged]`
+        # contract both come from the committed sweep. Routing `--all` into the
+        # repin-diff instead makes every scheduled fleet gate vacuously green, which
+        # is how publish gaps stop being swept at all (issue #5873).
+        return check_committed()
     return check(base)
 
 

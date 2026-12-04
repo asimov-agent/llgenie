@@ -21,6 +21,8 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import urllib.parse
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -39,7 +41,7 @@ def _head() -> str:
                           capture_output=True, text=True).stdout.strip()
 
 
-def _fake_digest(resolve_map: dict[str, str], reason: str = "404 Not Found") -> tuple[object, list[str]]:
+def _fake_digest(resolve_map: dict[str, str], reason: str = "404 Not Found") -> tuple[Callable[[str], tuple[str, str]], list[str]]:
     """Digest probe answering from `resolve_map` ('' = failure with `reason`); logs every lookup."""
     calls: list[str] = []
 
@@ -1383,3 +1385,182 @@ def test_check_sources_is_wired_into_the_pins_gate_targets():
     text = makefiles_text()
     assert "check_engine_pins_published.py check-sources" in text, \
         "make check-engine-pins-published/valid must run the git-ref source probe (issue #3529)"
+
+
+# ---------------------------------------------------------------------------
+# Issue #5873: a published cell is only as safe as the build that published it.
+# Measured 2026-12-04: the publish lane republishes a cell only when its pin moves,
+# so six matrix cells had no publish artifact in a 45-day walk while their tags sat
+# published for months — and the distro packages inside those images (the 90
+# linux-libc-dev advisories on llama.cpp/rocm, 18 on freetoken/rocm) can only clear
+# by rebuilding the cell. Hermetic: the digest probe and the version index are both
+# stubbed; nothing touches the network.
+# ---------------------------------------------------------------------------
+
+NOW = __import__("datetime").datetime(2026, 12, 4, tzinfo=__import__("datetime").timezone.utc)
+
+
+def _index(tags: dict[str, str]):
+    """A GHCR versions index keyed by tag -> created_at, wrapped in the real shape."""
+    def fetch(path: str):
+        return [{"created_at": created, "metadata": {"container": {"tags": [tag]}}}
+                for tag, created in tags.items()]
+    return fetch
+
+
+def test_an_aged_published_cell_names_itself_for_a_sweep_and_stays_green(monkeypatch, capsys):
+    """AC1: a tag older than the freshness window prints `[aged] <engine> <variant>
+    <tag-suffix>` and the summary, without reddening a gate that found no publish gap."""
+    engine, variant = "llama.cpp", "rocm"
+    pin_ref, alias_ref, latest_ref = _cell_refs(engine, variant)
+    fake, _ = _fake_digest({pin_ref: "sha256:pin", alias_ref: "sha256:pin", latest_ref: "sha256:pin"})
+    suffix = cpp.exact_tags(engine, variant).split(":")[-1]
+    rc = cpp.check_committed(digest=fake, registry=REGISTRY,
+                            cells=[(engine, variant)],
+                            age_fetch=_index({suffix: "2026-10-01T00:00:00Z"}),
+                            age_clock=lambda: NOW)
+    out = capsys.readouterr().out
+    assert rc == 0, "an aged cell is published — age is a report, never a publish gap"
+    assert f"[aged] {engine} {variant} {suffix}" in out
+    assert "published outside the" in out and "freshness window" in out
+
+
+def test_a_cell_inside_the_window_reports_no_age(monkeypatch, capsys):
+    """AC2: a tag published within the window is not named, so the sweep never fires
+    for a cell that was just rebuilt."""
+    engine, variant = "ollama", "cpu"
+    pin_ref, alias_ref, latest_ref = _cell_refs(engine, variant)
+    fake, _ = _fake_digest({pin_ref: "sha256:pin", alias_ref: "sha256:pin", latest_ref: "sha256:pin"})
+    suffix = cpp.exact_tags(engine, variant).split(":")[-1]
+    rc = cpp.check_committed(digest=fake, registry=REGISTRY, cells=[(engine, variant)],
+                            age_fetch=_index({suffix: "2026-11-29T00:00:00Z"}),
+                            age_clock=lambda: NOW)
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "[aged]" not in out and "AGE-UNKNOWN" not in out
+
+
+def test_the_age_probe_is_off_until_a_lane_asks_for_it(monkeypatch, capsys):
+    """AC3: with no ENGINE_PINS_AGE every other lane keeps today's registry reads — the
+    live version index is never wired in, so no gate pays for the extra calls."""
+    monkeypatch.delenv("ENGINE_PINS_AGE", raising=False)
+    engine, variant = "llama.cpp", "rocm"
+    fake, _ = _fake_digest({f"{REGISTRY}/{cpp.exact_tags(engine, variant)}": "sha256:pin"})
+    calls: list[str] = []
+    monkeypatch.setattr(cpp, "_live_version_index", lambda path: calls.append(path))
+
+    assert cpp.check_committed(digest=fake, registry=REGISTRY, cells=[(engine, variant)]) == 0
+    assert not calls, "the version index is read only when the lane turns the age check on"
+    assert "[aged]" not in capsys.readouterr().out
+
+    monkeypatch.setenv("ENGINE_PINS_AGE", "1")
+    assert cpp.check_committed(digest=fake, registry=REGISTRY, cells=[(engine, variant)]) == 0
+    assert calls, "registry-liveness (ENGINE_PINS_AGE=1) does read the version index (#5873)"
+
+
+def test_an_unreadable_index_reports_age_unknown_and_never_asserts_a_rebuild(monkeypatch, capsys):
+    """AC4: a version index that will not answer is an unknown age, not a rebuild order."""
+    engine, variant = "sglang", "cuda"
+    fake, _ = _fake_digest({f"{REGISTRY}/{cpp.exact_tags(engine, variant)}": "sha256:pin"})
+
+    def fetch(path: str):
+        raise RuntimeError("registry index unreachable")
+
+    rc = cpp.check_committed(digest=fake, registry=REGISTRY, cells=[(engine, variant)],
+                            age_fetch=fetch)
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert "AGE-UNKNOWN" in captured.err + captured.out
+    assert "[aged]" not in captured.out
+
+
+def test_the_freshness_window_is_the_publish_lane_retention_window():
+    """The bound is not invented: it is the retention the publish lane itself keeps
+    for a cell's publish-time scan (.github/workflows/engine-build.yml retention-days)."""
+    text = (REPO / ".github/workflows/engine-build.yml").read_text(encoding="utf-8")
+    published = [int(m) for m in re.findall(r"retention-days:\s*(\d+)", text)]
+    assert published, "engine-build.yml keeps no publish-scan retention to read"
+    assert cpp.PUBLISH_FRESHNESS_DAYS in published, (
+        f"the age window {cpp.PUBLISH_FRESHNESS_DAYS} disagrees with the publish lane "
+        f"retention {published} (issue #5873)")
+
+
+def test_age_days_reads_the_registry_timestamp():
+    assert cpp.age_days("2026-11-04T00:00:00Z", clock=lambda: NOW) == 30
+    assert cpp.age_days("2026-11-05T00:00:00Z", clock=lambda: NOW) == 29
+    assert cpp.age_days(None) is None
+    assert cpp.age_days("not a date") is None
+
+
+def test_registry_liveness_reads_the_aged_lines_before_its_green_exit():
+    """The dispatch step must parse [aged] BEFORE the "nothing to dispatch" exit, and
+    bound the sweep with a cooldown — registry-liveness fires three times a day."""
+    text = (REPO / ".github/workflows/registry-liveness.yml").read_text(encoding="utf-8")
+    step = text[text.index("make check-engine-pins-published ALL=1 > dispatch.out"):]
+    assert "ENGINE_PINS_AGE" in text
+    assert "grep -E '^\\[aged\\] ' dispatch.out" in step
+    assert step.index("aged.txt") < step.index('"all committed engine tags published and fresh'), (
+        "the aged lines are parsed only after the green exit, so an aged cell could never "
+        "be swept (issue #5873)")
+    assert "dispatch_sweep() {" in step and "dispatch_sweep\n" in step, (
+        "the age sweep must reuse the one coalesced dispatch statement, not a second copy "
+        "that can drift from the publish-gap sweep (#2579)")
+    assert "AGE_SWEEP_COOLDOWN_DAYS" in step, (
+        "registry-liveness fires three times a day: the sweep needs a cooldown bound (#5873)")
+    assert "publisher_failed" in step[:step.index("AGE_SWEEP_COOLDOWN_DAYS")], (
+        "the age sweep inherits the #2592 publisher guard before it dispatches")
+    assert "gh workflow run engine-build.yml" in step
+
+
+def test_the_package_of_a_registry_ref_is_read_whole():
+    """The versions endpoint addresses `llgenie/ollama` as ONE percent-encoded package.
+    Splitting on the first slash after the host names `ghcr.io` as the owner and 404s
+    every cell — the census then reports nothing at all (issue #5873)."""
+    assert cpp._ref_package("ghcr.io/asimov-agent/llgenie/ollama:8ae8acb8-d4d8a223-cpu") == \
+        ("asimov-agent", "llgenie/ollama", "8ae8acb8-d4d8a223-cpu")
+    assert cpp._ref_package("https://ghcr.io/asimov-agent/llgenie/llama.cpp:779b413a-cpu") == \
+        ("asimov-agent", "llgenie/llama.cpp", "779b413a-cpu")
+    owner, package, tag = cpp._ref_package(
+        "ghcr.io/asimov-agent/llgenie/llama-cpp:779b413a-810aa922-rocm")
+    assert "llama-cpp" in package and tag == "779b413a-810aa922-rocm"
+    assert urllib.parse.quote(package, safe="") == "llgenie%2Fllama-cpp"
+
+
+def test_a_fresh_census_still_reports_the_publish_age_of_every_cell(monkeypatch, capsys):
+    """AC1b: the census is observable even when nothing is aged — otherwise a green
+    fleet gate tells a reviewer nothing about how stale the published images are."""
+    engine, variant = "ollama", "cpu"
+    pin_ref, alias_ref, latest_ref = _cell_refs(engine, variant)
+    fake, _ = _fake_digest({pin_ref: "sha256:pin", alias_ref: "sha256:pin", latest_ref: "sha256:pin"})
+    suffix = cpp.exact_tags(engine, variant).split(":")[-1]
+    rc = cpp.check_committed(digest=fake, registry=REGISTRY, cells=[(engine, variant)],
+                            age_fetch=_index({suffix: "2026-11-25T00:00:00Z"}),
+                            age_clock=lambda: NOW)
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert f"publish age: 1 {engine} cell(s)" in out or "publish age: 1 committed cell(s)" in out, out
+    assert "oldest 9d" in out, out
+
+
+def test_check_all_routes_the_committed_sweep_not_the_repin_diff(monkeypatch):
+    """The fleet gate's whole meaning is the committed sweep. When `--all` falls
+    through to `check(base)` the gate is vacuously green on every scheduled run and
+    publish gaps stop being swept — the regression that let cells age out (#5873).
+    """
+    calls = []
+    monkeypatch.setattr(cpp.base_ref, "resolve_base", lambda **kw: "HEAD~1")
+    monkeypatch.setattr(cpp, "check", lambda base: calls.append(("repin", base)) or 0)
+    monkeypatch.setattr(cpp, "check_committed", lambda **kw: calls.append("committed") or 0)
+    assert cpp.main(["check", "--all"]) == 0
+    assert calls == ["committed"], f"`check --all` ran {calls}; the fleet sweep must run"
+    calls.clear()
+    assert cpp.main(["check"]) == 0
+    assert calls == [("repin", "HEAD~1")], f"`check` without --all ran {calls}"
+
+
+def test_the_fleet_gate_line_still_announces_a_clean_committed_fleet(capsys):
+    cpp.check_committed(digest=lambda ref: ("ok", "sha256:x"), registry=REGISTRY,
+                       cells=[("ollama", "cpu")])
+    captured = capsys.readouterr()
+    assert "every committed engine image (1) is published" in captured.out, captured.out
+
