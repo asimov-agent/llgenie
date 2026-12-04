@@ -2311,6 +2311,72 @@ def test_an_unattributed_publish_report_never_covers_a_cell(tmp_path):
         ss.scanned_cells(reports=reports, manifest={"images": []})
 
 
+def test_a_published_cell_no_report_judged_becomes_a_scan_target(tmp_path, monkeypatch):
+    """Issue #5867: the daily lane scans the published cells nobody else measures — the census is
+    the publish matrix, the coverage is the folded artifacts, and the difference is the target list."""
+    dig = "sha256:" + "ab" * 32
+    monkeypatch.setattr(ss, "published_cells",
+                        lambda: [("llama.cpp", "cuda"), ("sglang", "cuda"), ("tensorrt-llm", "cuda")])
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "published-scan-llama-cpp-cuda.meta.json").write_text(json.dumps({
+        "engine": "llama.cpp", "variant": "cuda",
+        "ref": f"ghcr.io/x/llama-cpp:pin-cuda@{dig}"}), encoding="utf-8")
+    monkeypatch.setattr(ss, "_resolve_engine_ref",
+                        lambda engine, variant: f"ghcr.io/x/{engine}:pin-{variant}")
+    monkeypatch.setattr(ss, "registry_manifest_digests", lambda ref: {"index": dig})
+
+    # When  the lane asks what published cells still need measuring
+    targets = ss.uncovered_published_targets(reports=reports)
+
+    # Then  every uncovered cell is a digest-pinned target and the covered one is not
+    assert [(e, v) for _, _, e, v in targets] == [("sglang", "cuda"), ("tensorrt-llm", "cuda")]
+    for slug, ref, _, _ in targets:
+        assert re.fullmatch(r"[a-z0-9._/-]+:pin-cuda@sha256:[0-9a-f]{64}", ref), ref
+    assert targets[0][0] == "sglang-cuda", targets
+
+
+def test_a_cell_the_daily_lane_scanned_counts_as_covered(tmp_path, monkeypatch):
+    """Issue #5867: a scan the lane itself ran is evidence. Its meta names the cell and the digest
+    it judged, so the coverage census counts it and the cell stops being MISSING."""
+    dig = "sha256:" + "ab" * 32
+    monkeypatch.setattr(ss, "published_cells", lambda: [("strata", "rocm")])
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "image-strata-rocm.meta.json").write_text(
+        json.dumps({"ref": f"ghcr.io/x/strata:pin-rocm@{dig}", "engine": "strata",
+                    "variant": "rocm"}), encoding="utf-8")
+    monkeypatch.setattr(ss, "REPORTS", reports)
+
+    assert ss.coverage(reports=reports, manifest={"images": []})["missing"] == []
+    assert ss.check_coverage() == 0
+
+
+def test_a_scan_meta_naming_a_cell_without_a_digest_is_refused(tmp_path):
+    """An unattributed scan is not a measurement (issue #3036): the cell it claims cannot be
+    pinned to a manifest, so the census refuses it instead of counting it (issue #5867)."""
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "image-strata-rocm.meta.json").write_text(
+        json.dumps({"ref": "ghcr.io/x/strata:rocm", "engine": "strata", "variant": "rocm"}),
+        encoding="utf-8")
+    with pytest.raises(SystemExit, match="3036"):
+        ss.scanned_cells(reports=reports, manifest={"images": []})
+
+
+def test_an_unpublished_uncovered_cell_fails_the_target_walk(tmp_path, monkeypatch):
+    """Issue #5867: a cell the publish matrix builds but the registry cannot answer for is a hard
+    failure, never a silent skip — the #2706 digest rule holds for the new targets too."""
+    monkeypatch.setattr(ss, "published_cells", lambda: [("sglang", "cuda")])
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    monkeypatch.setattr(ss, "_resolve_engine_ref",
+                        lambda engine, variant: f"ghcr.io/x/{engine}:pin-{variant}")
+    monkeypatch.setattr(ss, "registry_manifest_digests", lambda ref: {})
+    with pytest.raises(SystemExit, match="no index digest"):
+        ss.uncovered_published_targets(reports=reports)
+
+
 def test_published_cells_are_read_from_the_live_matrix(tmp_path, monkeypatch):
     """The published set is `engine_image.matrix(ci=True)` — no hand-written roster to drift, and
     DISABLED cells are already excluded by that call (issue #3157)."""

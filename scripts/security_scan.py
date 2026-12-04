@@ -682,7 +682,8 @@ def scanned_images() -> dict:
     return json.loads(SCANNED_IMAGES.read_text(encoding="utf-8"))
 
 
-def scan_image(ref: str, slug: str = "target") -> int:
+def scan_image(ref: str, slug: str = "target", engine: str | None = None,
+              variant: str | None = None) -> int:
     """ONE published image, scanned BY DIGEST with the pinned trivy/syft/grype (issue #2706).
 
     `ref` MUST carry `@sha256:<64 hex>`. Trivy scans the image's vulnerability set (`vuln` only:
@@ -701,9 +702,13 @@ def scan_image(ref: str, slug: str = "target") -> int:
     if not IMAGE_SLUG_RE.fullmatch(slug):
         raise SystemExit(f"[security-scan] image slug {slug!r} is not a lowercase slug")
     REPORTS.mkdir(parents=True, exist_ok=True)
-    (REPORTS / f"image-{slug}.meta.json").write_text(
-        json.dumps({"ref": ref, "scanned_at": _dt.date.today().isoformat()}, indent=2) + "\n",
-        encoding="utf-8")
+    meta = {"ref": ref, "scanned_at": _dt.date.today().isoformat()}
+    if engine and variant:
+        # The cell this scan judged, recorded with the digest so the coverage census can count it
+        # (issue #5867): a daily scan of a published cell is a measurement of that cell.
+        meta["engine"], meta["variant"] = str(engine), str(variant)
+    (REPORTS / f"image-{slug}.meta.json").write_text(json.dumps(meta, indent=2) + "\n",
+                                                    encoding="utf-8")
     volumes = [f"{REPORTS.resolve()}:/reports:rw"]
     rc = _run(["image", "--severity", "CRITICAL,HIGH,MEDIUM", "--scanners", "vuln",
                "--timeout", "30m",  # CUDA-scale base layers exceed trivy's default 10m analysis
@@ -841,13 +846,40 @@ def resolve_scan_targets(manifest: dict | None = None) -> list[tuple[str, str]]:
     return out
 
 
+def uncovered_published_targets(reports: Path | None = None) -> list[tuple[str, str, str, str]]:
+    """`(slug, ref@digest, engine, variant)` for every published cell no report has judged.
+
+    The census is the committed publish matrix (issue #3157) and the coverage is the folded
+    artifacts, so the difference is exactly the set of shipped images nobody measures (issue #5867).
+    Each target is addressed by the index digest the registry serves for its pinned tag; a ref with
+    no index digest is a hard failure, never a silent skip (issue #2706's rule, applied to the new
+    targets).
+    """
+    covered = scanned_cells(reports=reports)
+    out: list[tuple[str, str, str, str]] = []
+    for engine, variant in published_cells():
+        if (engine, variant) in covered:
+            continue
+        ref = _resolve_engine_ref(engine, variant)
+        index = (registry_manifest_digests(ref) or {}).get("index") or ""
+        if not DIGEST_RE.fullmatch(index):
+            raise SystemExit(f"[security-scan] the publish matrix builds {engine}/{variant} but the "
+                             f"registry serves no index digest for {ref} — an image scan never "
+                             "proceeds undigested (issues #2706, #5867)")
+        out.append((published_scan_slug(engine, variant), f"{ref}@{index}", engine, variant))
+    return out
+
+
 def scan_images_all() -> int:
-    """The lane step: every image the manifest allows, each resolved to its current ref and
-    scanned by the digest the registry serves for it (issue #2706)."""
+    """The lane step: every image the manifest allows, plus every published cell no report has
+    judged this run — each scanned by the digest the registry serves for it (issues #2706, #5867)."""
     rc = 0
     for slug, ref in resolve_scan_targets():
         print(f"[security-scan] image scan: {slug} -> {ref}")
         rc |= scan_image(ref, slug=slug)
+    for slug, ref, engine, variant in uncovered_published_targets():
+        print(f"[security-scan] image scan (published cell with no report): {engine}/{variant} -> {ref}")
+        rc |= scan_image(ref, slug=slug, engine=engine, variant=variant)
     return rc
 
 
@@ -962,6 +994,19 @@ def scanned_cells(reports: Path | None = None, manifest: dict | None = None) -> 
         if entry.get("engine") and entry.get("variant"):
             out.add((str(entry["engine"]), str(entry["variant"])))
     reports = reports or REPORTS
+    # A scan this lane ran is a measurement too: its meta names the cell and the digest it judged
+    # (issue #5867), so the census counts it beside the publish handoff.
+    for path in sorted(reports.glob("image-*.meta.json")):
+        try:
+            meta = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            raise SystemExit(f"[security-scan] {path} does not parse — the run is not green")
+        engine, variant = str(meta.get("engine") or ""), str(meta.get("variant") or "")
+        if engine and variant and not DIGEST_RE.search(str(meta.get("ref") or "")):
+            raise SystemExit(f"[security-scan] {path} names a cell without a digest-pinned ref — an "
+                             "unattributed scan cannot cover a published image (issue #3036)")
+        if engine and variant:
+            out.add((engine, variant))
     for path in sorted(reports.glob("published-scan-*.meta.json")):
         try:
             meta = json.loads(path.read_text(encoding="utf-8"))
