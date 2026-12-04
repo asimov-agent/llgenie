@@ -29,6 +29,7 @@ import argparse
 import json
 import os
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 try:  # package-relative first, then the flat scripts/ layout CI imports it with
@@ -43,7 +44,8 @@ WORKFLOW = "engine-build.yml"
 ARTIFACT_PATTERN = ss.PUBLISHED_ARTIFACT_PREFIX + "*"
 PAGE = 100  # the runs/artifacts endpoints cap at 100 per page
 MAX_PAGES = 10
-DEFAULT_LIMIT = 60  # the walk stops early; the limit is only the ceiling (issue #5064)
+RETENTION_DAYS = 30  # actions/upload-artifact retention-days in engine-build.yml: older artifacts are gone
+DEFAULT_LIMIT = 500  # the walk stops early or at the retention boundary; the limit is only a ceiling
 
 
 def gh_json(path: str, jq: str) -> list[str]:
@@ -59,17 +61,32 @@ def gh_json(path: str, jq: str) -> list[str]:
 def run_ids(repo: str, limit: int = DEFAULT_LIMIT) -> list[str]:
     """Newest-first ids of successful publish runs, paged past the first page (issue #5064).
 
-    A build-only run has no artifacts to fetch; paging is bounded by MAX_PAGES so a very old
-    publish history cannot turn the walk into an unbounded API storm.
+    The walk is bounded by the artifact RETENTION_DAYS, not by a run count: an artifact older than
+    the retention window no longer exists to download, so paging past it buys nothing, while a
+    cell whose last publish is inside the window but beyond the newest 60 runs was simply never
+    reached (issue #5866). A build-only run has no artifacts to fetch.
     """
     ids: list[str] = []
+    cutoff = datetime.now(timezone.utc) - timedelta(days=RETENTION_DAYS)
     for page in range(1, MAX_PAGES + 1):
-        page_ids = gh_json(f"repos/{repo}/actions/workflows/{WORKFLOW}/runs"
-                           f"?status=success&per_page={PAGE}&page={page}",
-                           ".workflow_runs[].id")
-        if not page_ids:
+        rows = gh_json(f"repos/{repo}/actions/workflows/{WORKFLOW}/runs"
+                       f"?status=success&per_page={PAGE}&page={page}",
+                       ".workflow_runs[] | [.id, .created_at] | join(\" \")")
+        if not rows:
             break
-        ids.extend(page_ids)
+        stale = False
+        for row in rows:
+            run_id, _, created = row.partition(" ")
+            if not run_id:
+                continue
+            try:
+                if datetime.fromisoformat(created.replace("Z", "+00:00")) < cutoff:
+                    stale = True
+            except ValueError:
+                pass
+            ids.append(run_id)
+        if stale:
+            break
         if len(ids) >= limit:
             break
     return ids[:limit]

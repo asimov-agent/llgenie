@@ -8,6 +8,7 @@ lands, what it calls a failure) is the behaviour under test, and the fold it end
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from scripts import fetch_published_scans as fps
@@ -124,3 +125,61 @@ def test_folded_cells_reads_the_meta_of_a_nested_artifact(tmp_path):
     meta.parent.mkdir(parents=True)
     meta.write_text(json.dumps({"engine": "ollama", "variant": "cpu", "ref": REF}), encoding="utf-8")
     assert fps.folded_cells(tmp_path) == {("ollama", "cpu")}
+
+
+def _dated(days: float) -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat().replace("+00:00", "Z")
+
+
+def _paged(runs: list[tuple[int, float]], path: str) -> list[str]:
+    """The `gh api` rows of a runs page, in the shape run_ids parses: `id created_at`."""
+    page = int(path.split("page=")[-1])
+    return [f"{rid} {_dated(days)}" for rid, days in runs[(page - 1) * fps.PAGE:page * fps.PAGE]]
+
+
+def test_the_walk_pages_past_the_newest_run_to_reach_an_old_publish(tmp_path, monkeypatch, capsys):
+    """Given 200 successful publish runs inside the retention window, When the walk collects run ids,
+    Then a cell whose only artifact lives on the 150th-newest run is downloaded: the old 60-run
+    ceiling stopped before it, and the coverage gate called a scanned image unmeasured (issue #5866)."""
+    runs = [(1000 - i, i * 0.1) for i in range(200)]  # 200 runs, all younger than 30 days
+    fake = FakeGh([], {"850": [f"{PREFIX}llama.cpp-rocm"]})
+    monkeypatch.setattr(fps, "gh_json", lambda path, jq: (
+        _paged(runs, path) if "/runs?status=success" in path
+        else fake.artifacts.get(path.split("/runs/")[1].split("/")[0], [])))
+    monkeypatch.setattr(fps, "download_artifact", fake.download_artifact)
+    monkeypatch.setattr(ss, "published_cells", lambda: [("llama.cpp", "rocm")])
+
+    ids = fps.run_ids("owner/repo")
+    assert len(ids) > 60, "the walk must not stop at the newest 60 runs (issue #5866)"
+    assert "850" in ids
+
+    fps.fetch("owner/repo", ids, tmp_path)
+    assert f"850:{PREFIX}llama.cpp-rocm" in fake.downloads
+    assert "MISSING: llama.cpp/rocm" not in capsys.readouterr().out
+
+
+def test_the_walk_stops_where_the_retention_window_ends(tmp_path, monkeypatch):
+    """An artifact older than `retention-days: 30` no longer exists to download; paging past it is
+    an API storm with no payload (issue #5866)."""
+    runs = [(1000 - i, float(i)) for i in range(120)]  # run 900 is 100 days old: its upload is gone
+    fake = FakeGh([], {"975": [f"{PREFIX}ollama-rocm"], "900": [f"{PREFIX}ollama-cpu"]})
+    monkeypatch.setattr(fps, "gh_json", lambda path, jq: (
+        _paged(runs, path) if "/runs?status=success" in path
+        else fake.artifacts.get(path.split("/runs/")[1].split("/")[0], [])))
+    monkeypatch.setattr(fps, "download_artifact", fake.download_artifact)
+    monkeypatch.setattr(ss, "published_cells", lambda: [("ollama", "rocm"), ("ollama", "cpu")])
+
+    ids = fps.run_ids("owner/repo")
+    assert "975" in ids and "900" not in ids
+
+    fetched = fps.fetch("owner/repo", ids, tmp_path)
+    assert fetched == 1
+    assert f"900:{PREFIX}ollama-cpu" not in fake.downloads
+
+
+def test_retention_bound_matches_the_publish_lane_upload():
+    """The walk bound and the upload retention must be the same number, or the walk reads runs that
+    have nothing to hand back."""
+    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/engine-build.yml"
+    assert "retention-days: 30" in workflow.read_text(encoding="utf-8")
+    assert fps.RETENTION_DAYS == 30
