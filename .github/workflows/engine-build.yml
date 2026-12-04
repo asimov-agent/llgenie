@@ -284,7 +284,17 @@ jobs:
       - name: "published-image-scan: make security-scan-published ENGINE=${{ matrix.engine }} ARCH=${{ matrix.variant }} — scan the image this cell just pushed BY DIGEST with the pinned trivy/Syft/Grype (issue #2706): the wheels and base-OS packages the runtime ships are invisible to the tree scans, so the artifact is measured at publish time. Report-only here — the digest-tagged reports are uploaded as a named artifact for the daily security lane to judge/file under data/security-policy.json (issue #3157), never left to die in this log; a scanner hiccup must not red a cell whose image is already published and binary-verified, so this step continues on error."
         if: ${{ matrix.engine != 'none' && inputs.push == 'true' }}
         continue-on-error: true
-        run: make security-scan-published ENGINE=${{ matrix.engine }} ARCH=${{ matrix.variant }}
+        run: |
+          # issue #5062: a scanner hiccup here must be NAMED, not swallowed. On failure the cell
+          # writes a scan-failed sentinel meta so the daily coverage lane reports the cell as
+          # UNSCANNED with its cause instead of counting a silent MISSING cell.
+          if ! make security-scan-published ENGINE=${{ matrix.engine }} ARCH=${{ matrix.variant }}; then
+            mkdir -p security-reports
+            printf '{"engine": "%s", "variant": "%s", "status": "scan-failed", "error": "published-image-scan step exited non-zero (issue #5062)"}\n' \
+              "${{ matrix.engine }}" "${{ matrix.variant }}" \
+              > "security-reports/published-scan-${{ matrix.engine }}-${{ matrix.variant }}.meta.json"
+            echo "UNSCANNED ${{ matrix.engine }}/${{ matrix.variant }}: the publish-time scan failed (issue #5062)" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - name: "published-image-scan-artifact: upload this cell's digest-tagged reports so the daily security lane can judge/file them (issue #3157) — one artifact per engine x variant, keyed by the scanned ref@sha256 in the folded meta (#3036); a missing report is a warn here and a COVERAGE failure daily, never a skipped scan"
         if: ${{ matrix.engine != 'none' && inputs.push == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -1,0 +1,6 @@
+- [x] 1. `.github/workflows/engine-build.yml`: the `published-image-scan` step catches failure, writes the `scan-failed` sentinel meta into `security-reports/`, and prints `UNSCANNED <engine>/<variant>` to the step summary (keep `continue-on-error: true`). (proven: make check-workflows rc=0)
+- [x] 2. `scripts/security_scan.py`: `scanned_cells()` skips `status: "scan-failed"` metas; new `unscanned_published()`; `check_coverage()` prints each sentinel as `UNSCANNED <cell> (scan failed: ...)`. (proven: pytest tests/test_security_scan.py rc=0, 103 passed)
+- [x] 3. `make check-security-scan` guard: the publish lane's scan step carries the sentinel branch. (proven: make check-security-scan rc=0)
+- [x] 4. `tests/test_security_scan.py`: sentinel excluded from coverage and named as unscanned; targeted pytest rc=0. (proven: 103 passed rc=0)
+- [x] 5. Docs trio: `agent-wiki/2026-12-04-published-scan-coverage-5062.md` + `docs/changes.d/2026-12-04-published-scan-coverage-5062.md` + `make changes-index` + `make check-docs` rc=0. (proven: make check-docs rc=0)
+- [x] 6. Pre-push proofs at the final head: `make openspec-validate NAME=published-scan-coverage` rc=0, `make check-workflows` rc=0, `make lint` rc=0, `make lane-preflight` prints `preflight: OK`. (proven: all rc=0, preflight OK)
