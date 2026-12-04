@@ -120,8 +120,15 @@ RUN useradd -r -m -d /home/agent -s /bin/bash agent \
     && mkdir -p /home/agent/.local/bin /home/agent/.hermes
 ENV HOME=/home/agent HERMES_HOME=/home/agent/.hermes
 
-# git/gh: the bots commit, push (owner PAT) and comment. curl/ca-certificates: install and
-# API calls. docker CLI: the loop runs the repo's own containerised gates (llgenie/test).
+# git/gh: the bots commit, push (owner PAT) and comment. The docker CLI the loop needs
+# (it runs the repo's own containerised gates, llgenie/test) comes from the upstream,
+# version-pinned CLI stage below, not from the distro deb: the Ubuntu docker package
+# ships a binary built with Go 1.24.4, and grype reports that as a HIGH cluster inside
+# the published agent image (GO-2026-66xx in stdlib / golang.org/x/net / x/text, issues
+# #5849-#5865). An explicit CLI version makes the image's Go stack a named, re-scannable
+# one instead of a distro build frozen at the base image's date.
+COPY --from=docker:29.10.1-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker:29.10.1-cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 RUN set -eux; \
     apt-get update; \
     # Upgrade the debs INHERITED from the base image: the base's package set is
@@ -130,7 +137,7 @@ RUN set -eux; \
     # libapt-pkg7.0, zlib1g, tar carried HIGH advisories; issue #2836).
     apt-get upgrade -y; \
     apt-get install -y --no-install-recommends \
-        git curl ca-certificates gnupg jq docker.io; \
+        git curl ca-certificates gnupg jq; \
     rm -rf /var/lib/apt/lists/*; \
     curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
         -o /usr/share/keyrings/githubcli-archive-keyring.gpg; \
