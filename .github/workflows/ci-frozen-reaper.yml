@@ -99,6 +99,10 @@ jobs:
     needs: [guard]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # issue #5884: `make ci-frozen-reaper` reaches `gh`; name the credential instead of relying on
+    # the ambient one (#5883).
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # pinned
       - name: Collapse a run stuck in_progress past its threshold

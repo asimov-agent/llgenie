@@ -107,6 +107,10 @@ jobs:
     needs: guard
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # issue #5884: `make run-failure-reactor` and `make verify-bot-outcome` reach `gh`; the
+    # credential is named, not ambient (#5883).
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 

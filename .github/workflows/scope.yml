@@ -101,6 +101,10 @@ jobs:
       contents: read
       pull-requests: read
       checks: write
+    # issue #5884: `make ci-scope` reads the pull request through `gh`; name the credential rather
+    # than rely on the one the runner happens to inject (#5883).
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
