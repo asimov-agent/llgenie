@@ -1044,13 +1044,63 @@ def unscanned_published(reports: Path | None = None) -> dict[tuple[str, str], st
     return out
 
 
+# The publish lane keeps its scan artifacts for 30 days (`.github/workflows/engine-build.yml`,
+# `retention-days: 30`). A cell that last published outside that window has stale evidence, and the
+# census has to say so — a covered count that hides its own dates is not a measurement (issue #5868).
+PUBLISH_RETENTION_DAYS = 30
+
+
+def last_measured(reports: Path | None = None) -> dict[tuple[str, str], str]:
+    """The newest `scanned_at` each published cell's report carries (issue #5868).
+
+    A `scan-failed` sentinel is not a measurement: its date belongs to a run that judged nothing, so
+    it never enters the age census (issue #5062).
+    """
+    out: dict[tuple[str, str], str] = {}
+    for path in sorted((reports or REPORTS).glob(PUBLISHED_ARTIFACT_PREFIX + "*.meta.json")):
+        try:
+            meta = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            raise SystemExit(f"[security-scan] {path} does not parse — the run is not green")
+        if str(meta.get("status") or "") == "scan-failed":
+            continue
+        engine, variant = str(meta.get("engine") or ""), str(meta.get("variant") or "")
+        scanned = str(meta.get("scanned_at") or "")
+        if not engine or not variant or not scanned:
+            continue
+        key = (engine, variant)
+        if key not in out or scanned > out[key]:
+            out[key] = scanned
+    return out
+
+
+def report_age(scanned_at: str) -> int | None:
+    """Days between a report's `scanned_at` date and today; None when the stamp carries no date."""
+    match = re.search(r"\d{4}-\d{2}-\d{2}", scanned_at)
+    if not match:
+        return None
+    return (_dt.date.today() - _dt.date.fromisoformat(match.group(0))).days
+
+
+def stale_reports(measured: dict[tuple[str, str], str]) -> dict[tuple[str, str], int]:
+    """Cells whose newest report predates the publish retention window, with its age in days."""
+    ages = {}
+    for key, scanned_at in measured.items():
+        age = report_age(scanned_at)
+        if age is not None and age > PUBLISH_RETENTION_DAYS:
+            ages[key] = age
+    return ages
+
+
 def coverage(reports: Path | None = None, manifest: dict | None = None) -> dict:
     """`published <= scanned`: the cells that reach the verdict and the ones that do not."""
     published = set(published_cells())
     scanned = scanned_cells(reports=reports, manifest=manifest)
     missing = sorted(published - scanned)
+    measured = last_measured(reports=reports)
     return {"published": sorted(published), "scanned": sorted(scanned), "missing": missing,
-            "unscanned": unscanned_published(reports)}
+            "unscanned": unscanned_published(reports), "measured": measured,
+            "stale": stale_reports(measured)}
 
 
 def check_coverage() -> int:
@@ -1059,6 +1109,11 @@ def check_coverage() -> int:
     covered = len(cov["published"]) - len(cov["missing"])
     print(f"[security-scan] published-image coverage: {covered}/{len(cov['published'])} published "
           "engine x variant cells reach the verdict (allow-list + publish artifacts, issue #3157)")
+    for (engine, variant), scanned_at in sorted(cov["measured"].items()):
+        print(f"  LAST MEASURED: {engine}/{variant} {scanned_at[:10]}")
+    for (engine, variant), age in sorted(cov["stale"].items()):
+        print(f"  STALE: {engine}/{variant} last measured {age} days ago, outside the "
+              f"{PUBLISH_RETENTION_DAYS}-day publish retention window (issue #5868)")
     if cov["missing"]:
         for engine, variant in cov["missing"]:
             if (engine, variant) in cov["unscanned"]:
