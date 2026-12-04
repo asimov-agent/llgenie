@@ -43,6 +43,11 @@ with open({str(log)!r}, "a") as fh:
 if args[:2] == ["run", "cancel"] or args[:2] == ["run", "rerun"]:
     if args[:2] == ["run", "cancel"] and len(args) > 2 and args[2] == "777":
         print("Cannot cancel a workflow run that is completed", file=sys.stderr); sys.exit(1)
+    if args[:2] == ["run", "rerun"] and len(args) > 2:
+        if (here / "refuse_rerun.json").exists() and args[2] in json.loads((here / "refuse_rerun.json").read_text()):
+            print("run " + args[2] + " cannot be rerun; This workflow is already running", file=sys.stderr); sys.exit(1)
+        if (here / "rerun_error.json").exists() and args[2] in json.loads((here / "rerun_error.json").read_text()):
+            print("HTTP 403: Resource not accessible by integration", file=sys.stderr); sys.exit(1)
     print(""); sys.exit(0)
 if "issues/" in args[0] and "/comments" in args[0]:
     print("{{}}"); sys.exit(0)
@@ -105,6 +110,48 @@ def test_a_frozen_run_on_an_open_pr_is_collapsed(tmp_path, monkeypatch, capsys):
     assert "andyholst" in body and "run `111`" in body and "PR #7" in body, body
     out = capsys.readouterr().out
     assert "collapsed 1 frozen run(s)" in out and "left 0 alone" in out
+
+
+def test_a_refused_rerun_defers_the_lane_instead_of_reddening_it(tmp_path, monkeypatch, capsys):
+    """The negative control for #5881: GitHub refuses the rerun while the workflow is already running.
+
+    GIVEN a frozen PR run whose `cancel` lands and whose `rerun` answers
+    `run 111 cannot be rerun; This workflow is already running` (measured on main tip 28282ddd8,
+    scheduled run 47309364411, run 47277057110)
+    WHEN the reaper runs
+    THEN the lane exits 0, the cancel is recorded, the rerun is attempted once and named as deferred,
+    and the summary says the run was not collapsed.
+    """
+    now = dt.datetime.now(dt.timezone.utc)
+    frozen = _run(111, "a" * 40, 180, now, 240)
+    gh, log = _fake_gh(tmp_path, [frozen], {"a" * 40: [_pr(7, "andyholst")]})
+    (tmp_path / "refuse_rerun.json").write_text(json.dumps(["111"]))
+    monkeypatch.setenv("CI_FROZEN_GH", str(gh))
+
+    rc = fr.main(["run", "--repo", "asimov-agent/llgenie"])
+    allc = _calls(log)
+    out = capsys.readouterr().out
+    assert rc == 0, out
+    assert [c for c in allc if c[:2] == ["run", "cancel"]] == [["run", "cancel", "111", "--repo", "asimov-agent/llgenie"]]
+    assert [c for c in allc if c[:2] == ["run", "rerun"]] == [["run", "rerun", "111", "--repo", "asimov-agent/llgenie"]]
+    assert "rerun deferred" in out and "5881" in out, out
+    assert "collapsed 0 frozen run(s); left 0 alone; 1 cancelled but rerun-deferred" in out, out
+
+
+def test_a_genuine_rerun_failure_is_still_fatal(tmp_path, monkeypatch, capsys):
+    """The deferral is narrow: any other rerun error still reddens the lane (#5881)."""
+    now = dt.datetime.now(dt.timezone.utc)
+    frozen = _run(112, "b" * 40, 180, now, 240)
+    gh, _ = _fake_gh(tmp_path, [frozen], {"b" * 40: [_pr(8, "andyholst")]})
+    (tmp_path / "rerun_error.json").write_text(json.dumps(["112"]))
+    monkeypatch.setenv("CI_FROZEN_GH", str(gh))
+
+    try:
+        fr.main(["run", "--repo", "asimov-agent/llgenie"])
+    except SystemExit as exc:
+        assert "403" in str(exc), str(exc)
+        return
+    raise AssertionError("a genuine rerun failure must not be swallowed as a deferral")
 
 
 def test_an_advancing_run_is_left_alone(tmp_path, monkeypatch, capsys):

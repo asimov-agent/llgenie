@@ -1,0 +1,1 @@
+| 2026-12-04 | the frozen-run reaper no longer reddens `main` when GitHub refuses the rerun of a run it has already cancelled: the refusal is recorded as a deferral, the lane exits 0, and the summary reports collapsed, deferred and retired runs separately | [2026-12-04-reaper-rerun-refusal-5881.md](agent-wiki/2026-12-04-reaper-rerun-refusal-5881.md) | #5881, #3142 |

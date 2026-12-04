@@ -214,10 +214,16 @@ def _post_orphan_evidence(repo: str, run: dict, dry: bool) -> None:
     _gh("issue", "create", "--repo", repo, "--title", title, "--body", body)
 
 
-def _cancel_and_rerun(repo: str, run_id: int, dry: bool, orphan: bool = False) -> None:
+#: GitHub refuses a rerun while the workflow's concurrency group still holds a run (#5881). The
+#: cancel already cleared the wedge, so the retry is a deferral, not a lane failure.
+RERUN_REFUSAL = "cannot be rerun"
+
+
+def _cancel_and_rerun(repo: str, run_id: int, dry: bool, orphan: bool = False) -> str:
+    """Cancel a frozen run and re-run it. Returns `collapsed`, `deferred` or `retired`."""
     if dry:
         print(f"[frozen] DRY would cancel + re-run run {run_id}")
-        return
+        return "dry"
     try:
         _gh("run", "cancel", str(run_id), "--repo", repo)
     except SystemExit as exc:
@@ -227,10 +233,22 @@ def _cancel_and_rerun(repo: str, run_id: int, dry: bool, orphan: bool = False) -
         if orphan and "Cannot cancel a workflow run that is completed" in str(exc):
             print(f"[frozen] run {run_id} already completed upstream (cancel refused); "
                   f"no rerun — evidence recorded (issue #3142)")
-            return
+            return "retired"
         raise
-    _gh("run", "rerun", str(run_id), "--repo", repo)
+    try:
+        _gh("run", "rerun", str(run_id), "--repo", repo)
+    except SystemExit as exc:
+        # Measured on run 47309364411 (main tip 28282ddd8, 2026-12-04T09:44:59Z): the cancel of
+        # 47277057110 landed and the rerun answered `cannot be rerun; This workflow is already
+        # running`. The lane reddened for a retry GitHub will not start while a run of the same
+        # workflow is in flight - the next sweep retries it (issue #5881).
+        if RERUN_REFUSAL in str(exc):
+            print(f"[frozen] run {run_id} cancelled; rerun deferred - GitHub already has a run of "
+                  f"that workflow in flight; the next sweep retries it (issue #5881)")
+            return "deferred"
+        raise
     print(f"[frozen] cancelled + re-ran run {run_id}")
+    return "collapsed"
 
 
 def _evidence(run: dict) -> str:
@@ -252,18 +270,28 @@ def main(argv: list[str] | None = None) -> int:
 
     threshold = parse_threshold(a.threshold)
     freezing, kept = plan(a.repo, threshold)
+    outcomes: list[str] = []
     for run in freezing:
         if run.get("orphan"):
             _post_orphan_evidence(a.repo, run, dry=a.dry or a.cmd == "plan")
         else:
             _comment(a.repo, str(run["pr_number"]), _evidence(run), dry=a.dry or a.cmd == "plan")
-        _cancel_and_rerun(a.repo, run["id"], dry=a.dry or a.cmd == "plan",
-                          orphan=bool(run.get("orphan")))
+        outcomes.append(_cancel_and_rerun(a.repo, run["id"], dry=a.dry or a.cmd == "plan",
+                                         orphan=bool(run.get("orphan"))))
     for run in kept:
         print(f"[frozen] keep {run['id']} "
               f"{(run.get('head_branch') or '')}@{str(run.get('head_sha'))[:7]} - {run['why']}")
     verb = "would collapse" if (a.dry or a.cmd == "plan") else "collapsed"
-    print(f"[frozen] {verb} {len(freezing)} frozen run(s); left {len(kept)} alone")
+    dry_run = a.dry or a.cmd == "plan"
+    deferred = outcomes.count("deferred")
+    retired = outcomes.count("retired")
+    collapsed = len(freezing) if dry_run else len(outcomes) - deferred - retired
+    line = f"[frozen] {verb} {collapsed} frozen run(s); left {len(kept)} alone"
+    if deferred:
+        line += f"; {deferred} cancelled but rerun-deferred (issue #5881)"
+    if retired:
+        line += f"; {retired} already completed upstream (issue #3142)"
+    print(line)
     return 0
 
 
