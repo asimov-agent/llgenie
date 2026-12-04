@@ -32,7 +32,12 @@ THE DISCRIMINATOR (issue #1704): `jobs.total_count == 0` alone is NOT a "no runn
 group reads `queued`, zero jobs, past the threshold — but it is QUEUEING, not stranded, and six
 consecutive filings mis-named it as "no runner matched labels" (#1473/#1536/#1569/#1699/#1700/#1701,
 all true false positives). A run is only the genuine #1410 case when its concurrency group is FREE —
-no same-workflow run is `in_progress` holding it — AND the zero jobs persist. This module classifies
+no same-workflow run is `in_progress` holding it — AND the zero jobs persist. A sibling that is
+`in_progress` with ZERO jobs is NOT a holder: it never got a runner, so it holds nothing, and the
+runs queued behind it are stranded (issue #5889, measured 2026-12-04 at main 0d2e69e0e9: engine-build
+runs 47301348492 and 47301503725 frozen at 08:52:40Z and 09:05:19Z with an empty jobs array while
+eight dispatches created 10:04:13Z–10:07:46Z stayed `pending` behind them and the gate printed the
+benign line). This module classifies
 each zero-job run, keeps the queued-behind ones out of the report, files only the stranded ones, and
 FORCES a stranded run's head RED via the `ci-verdict` check-run path (a `pending` run has no decision,
 and no-decision is already red — see `scripts/ci_scope.py::verify`), so a truly-unrunnable dispatch
@@ -124,6 +129,25 @@ def _gh(args: list[str]) -> str:
     return r.stdout
 
 
+def _instantiated_jobs(repo: str, rid: int, cache: dict[int, int]) -> int:
+    """How many jobs run `rid` has instantiated, read at most once per run (issue #5889).
+
+    `gh run view --json jobs` returns the `jobs` ARRAY with no `total_count` key (measured
+    2026-11-06, run 42141213441): the array length is the honest total. The cache means the holder
+    test reuses the read a candidate already paid for instead of issuing a second round-trip.
+    """
+    if rid in cache:
+        return cache[rid]
+    try:
+        jobs = json.loads(_gh(["run", "view", str(rid), "--repo", repo, "--json", "jobs"]) or "{}")
+    except (RuntimeError, ValueError):
+        cache[rid] = 0
+        return 0
+    total = len((jobs.get("jobs") if isinstance(jobs, dict) else None) or [])
+    cache[rid] = total
+    return total
+
+
 def _age_minutes(created: str | None, now: dt.datetime) -> float | None:
     """Minutes since a run's creation. GitHub sets created_at when the dispatch is accepted."""
     if not created:
@@ -136,6 +160,31 @@ def _age_minutes(created: str | None, now: dt.datetime) -> float | None:
         except ValueError:
             return None
     return round((now - t).total_seconds() / 60.0, 1)
+
+
+def _frozen_minutes(updated: str | None, now: dt.datetime) -> float | None:
+    """Minutes since a run row was last touched by GitHub.
+
+    A run that instantiated jobs has an `updated_at` that moves with its jobs; a run that never got a
+    runner keeps the timestamp it was created with (measured 2026-11-12: four zero-job runs frozen at
+    their creation time for 12 hours). `updated_at` missing falls back to nothing known.
+    """
+    return _age_minutes(updated, now)
+
+
+def _sibling_is_holder(repo: str, sibling: dict, minutes: float, now: dt.datetime,
+                       cache: dict[int, int]) -> bool:
+    """Does an `in_progress` sibling actually hold the concurrency group (issue #5889)?
+
+    It holds it if it instantiated jobs, or if it is still young — a dispatch that has not yet got a
+    runner but was touched recently is queueing like the run behind it, and calling it a zombie is
+    exactly the #1704 false-positive class. A sibling with ZERO jobs whose row has been frozen past
+    the threshold is a zombie: it holds nothing, and every run queued behind it is stranded.
+    """
+    if _instantiated_jobs(repo, sibling["databaseId"], cache):
+        return True
+    frozen = _frozen_minutes(sibling.get("updatedAt") or sibling.get("createdAt"), now)
+    return frozen is None or frozen < minutes
 
 
 def zero_job_pending_runs(repo: str, minutes: float = 30.0, now: dt.datetime | None = None,
@@ -154,12 +203,17 @@ def zero_job_pending_runs(repo: str, minutes: float = 30.0, now: dt.datetime | N
     per engine×arch concurrency group (#917) and the later dispatch legally waits with zero jobs until
     its turn. The discriminator keeps a queued run OUT of the report so "no runner matched the labels"
     is never filed for a run that is simply waiting its turn — the 6/6-false-positive reactor class
-    (#1704).
+    (#1704). A sibling counts as a holder only while it has jobs or is still fresh: an `in_progress`
+    sibling frozen at zero jobs past the threshold is a zombie and holds nothing, so the runs behind
+    it are stranded (issue #5889).
     """
     now = now or dt.datetime.now(dt.timezone.utc)
     seen: set[int] = set()
     candidates: list[dict] = []
-    in_progress: set[tuple[str, str]] = set()
+    # (workflow, branch) -> its `in_progress` siblings. A LIST OF ROWS, not a set of ids, because the
+    # holder test needs each sibling's job count and freshness (issue #5889).
+    holders: dict[tuple[str, str], list[dict]] = {}
+    job_counts: dict[int, int] = {}
     # GitHub spells a dispatch that has not started `pending`, not `queued` (issue #5036): reading
     # only `queued`/`in_progress` leaves the #1410 class unfetched, so the gate reports the benign
     # line over 40 zero-job `pending` rows. All three statuses are read; `seen` dedupes a run that
@@ -167,7 +221,7 @@ def zero_job_pending_runs(repo: str, minutes: float = 30.0, now: dt.datetime | N
     for status in ("queued", "pending", "in_progress"):
         runs = json.loads(_gh(["run", "list", "--repo", repo, "--status", status,
                                "--limit", str(limit),
-                               "--json", "databaseId,workflowName,headBranch,headSha,createdAt,url,status"])
+                               "--json", "databaseId,workflowName,headBranch,headSha,createdAt,updatedAt,url,status"])
                           or "[]")
         for run in runs:
             rid = run.get("databaseId")
@@ -175,9 +229,12 @@ def zero_job_pending_runs(repo: str, minutes: float = 30.0, now: dt.datetime | N
                 continue
             seen.add(rid)
             if status == "in_progress":
-                # A currently-running sibling is the concurrency holder: anything else with the same
-                # (workflow, branch) is queued behind it, not stranded.
-                in_progress.add((run.get("workflowName", ""), run.get("headBranch", "")))
+                # A running sibling is the CANDIDATE holder: anything else with the same
+                # (workflow, branch) may be queued behind it. Whether it really holds the group is
+                # decided by its job count (issue #5889) — a sibling with zero jobs never got a
+                # runner and is holding nothing.
+                key = (run.get("workflowName", ""), run.get("headBranch", ""))
+                holders.setdefault(key, []).append(run)
             candidates.append(run)
     if stats is not None:
         stats["scanned"] = len(seen)
@@ -185,16 +242,26 @@ def zero_job_pending_runs(repo: str, minutes: float = 30.0, now: dt.datetime | N
     zombies: list[dict] = []
     for run in candidates:
         key = (run.get("workflowName", ""), run.get("headBranch", ""))
-        # A QUEUED run behind an in_progress sibling that holds the same concurrency group is waiting
-        # its turn, not short of runners — the benign #917 serialisation case (#1704). An IN_PROGRESS
-        # run with zero jobs is itself the stalled one: it took the group and still instantiated
-        # nothing, so it stays a candidate. This key is computed before the jobs read so the queued
-        # skip never pays a `run view` round-trip.
-        if run.get("status") in ("queued", "pending") and key in in_progress:
+        # A QUEUED run behind an in_progress sibling that HOLDS the same concurrency group is waiting
+        # its turn, not short of runners — the benign #917 serialisation case (#1704). A sibling that
+        # is `in_progress` with ZERO jobs holds nothing: it never got a runner, so the run behind it
+        # is stranded too (issue #5889, measured 2026-12-04: eight engine-build dispatches queued
+        # behind three frozen zero-job runs while the gate reported nothing). An IN_PROGRESS run with
+        # zero jobs is itself the stalled one: it took the group and still instantiated nothing, so it
+        # stays a candidate. This key is computed before the jobs read so the queued skip never pays a
+        # `run view` round-trip for a run that is not a candidate at all.
+        if run.get("status") in ("queued", "pending") and key in holders:
+            if any(_sibling_is_holder(repo, sibling, minutes, now, job_counts)
+                   for sibling in holders[key]):
+                if stats is not None:
+                    stats["queued_behind"] = stats.get("queued_behind", 0) + 1
+                continue
             if stats is not None:
-                stats["queued_behind"] = stats.get("queued_behind", 0) + 1
-            continue
+                stats.setdefault("zombie_holders", set()).update(
+                    s.get("databaseId") for s in holders[key])
         rid = run.get("databaseId")
+        if rid is None:
+            continue
         if rid in retired:
             # A retirement record confirmed this run concluded earlier (issue #2600): the stale list
             # row reappears forever, but it is no longer a finding. Named, never counted.
@@ -207,14 +274,11 @@ def zero_job_pending_runs(repo: str, minutes: float = 30.0, now: dt.datetime | N
             if stats is not None:
                 stats["retired"] = stats.get("retired", 0) + 1
             continue
-        jobs = json.loads(_gh(["run", "view", str(rid), "--repo", repo, "--json", "jobs"]) or "{}")
-        # `gh run view --json jobs` returns `{"jobs":[...]}` — the jobs ARRAY, with NO `total_count`
-        # key (measured 2026-11-06: run 42141213441 reported 3 live jobs, the key was absent). Counting
-        # the array is the honest total: a run whose jobs array is non-empty has instantiated jobs and is
-        # NOT this monitor's zero-job case, however long it has run (a live 2h compile must never be
-        # named a "no runner matched" false positive — the #1822/#1823 class).
-        total = len((jobs.get("jobs") if isinstance(jobs, dict) else None) or [])
+        total = _instantiated_jobs(repo, rid, job_counts)
         if total != 0:
+            # A run whose jobs array is non-empty has instantiated jobs and is NOT this monitor's
+            # zero-job case, however long it has run (a live 2h compile must never be named a
+            # "no runner matched" false positive — the #1822/#1823 class).
             continue
         age = _age_minutes(run.get("createdAt"), now)
         if age is None or age < minutes:
@@ -504,7 +568,7 @@ def queued_dispatch_rows(repo: str, workflow: str, limit: int = 100) -> list[dic
     for status in ("queued", "pending"):
         runs = json.loads(_gh(["run", "list", "--repo", repo, "--status", status,
                                "--limit", str(limit),
-                               "--json", "databaseId,workflowName,headBranch,headSha,createdAt,url,status"])
+                               "--json", "databaseId,workflowName,headBranch,headSha,createdAt,updatedAt,url,status"])
                           or "[]")
         for run in runs:
             if workflow not in (run.get("workflowName") or ""):
@@ -617,6 +681,12 @@ def main(argv: list[str] | None = None) -> int:
           f"(queued/pending/in_progress): {stats.get('queued_behind', 0)} zero-job row(s) "
           f"queued-behind (#1704), {stats.get('stranded', 0)} stranded (#1410), "
           f"{stats.get('retired', 0)} retired (#2600)", flush=True)
+    if stats.get("zombie_holders"):
+        # A green verdict must say WHY nothing was queued-behind: the siblings that looked like
+        # holders had no jobs at all, so the runs behind them were stranded (issue #5889).
+        print(f"[{MARKER}] {len(stats['zombie_holders'])} in_progress run(s) instantiated ZERO jobs "
+            f"and were looked through as holders, not counted as queueing (#5889): "
+            + ", ".join(f"run {z}" for z in sorted(stats["zombie_holders"])), flush=True)
     if zombies:
         print(f"[{MARKER}] zombie-retired {len(zombies)} run(s): retirement records on issue markers "
               f"(confirmed concluded per the cancel endpoint, issue #2600) — named, never counted: "

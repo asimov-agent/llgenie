@@ -27,28 +27,37 @@ def _iso(minutes_ago: float) -> str:
     return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _gh_stub(tmp_path: Path, runs: list[dict], jobs_total: dict[int, int], monkeypatch) -> Path:
-    """A `gh` answering run list (queued+in_progress) and run view (jobs)."""
+def _gh_stub(tmp_path: Path, runs: list[dict], jobs_total: dict[int, int], monkeypatch,
+             calls: Path | None = None) -> Path:
+    """A `gh` answering run list (queued+pending+in_progress) and run view (jobs).
+
+    `calls`, when given, records every `run view` run id in order — the cache tests use it to prove
+    a run's jobs are read once, not twice (issue #5889).
+    """
     bindir = tmp_path / "bin"
     bindir.mkdir(exist_ok=True)
     scenario = tmp_path / "sc.json"
     # the jobs reply uses REAL gh shape: {"jobs":[...]} with NO total_count key (measured 2026-11-06)
     jobs_reply = {str(rid): {"jobs": [{"name": f"j{n}", "status": "in_progress"} for n in range(total)]}
                   for rid, total in jobs_total.items()}
-    scenario.write_text(json.dumps({"runs": runs, "jobs_reply": jobs_reply}))
+    scenario.write_text(json.dumps({"runs": runs, "jobs_reply": jobs_reply,
+                                    "calls": str(calls) if calls else ""}))
     gh = bindir / "gh"
-    gh.write_text(f"""#!/usr/bin/env python3
+    gh.write_text("""#!/usr/bin/env python3
 import json, pathlib, sys
-sc = json.loads(pathlib.Path("{scenario}").read_text())
+sc = json.loads(pathlib.Path(SCENARIO).read_text())
 a = sys.argv[1:]
 if a[:2] == ["run", "list"]:
     status = a[a.index("--status") + 1]
     runs = [r for r in sc["runs"] if r.get("status") == status]
     print(json.dumps(runs)); sys.exit(0)
 if a[:2] == ["run", "view"]:
-    print(json.dumps(sc["jobs_reply"].get(a[2], {{"jobs": []}}))); sys.exit(0)
+    if sc.get("calls"):
+        with open(sc["calls"], "a") as fh:
+            fh.write(a[2] + "\\n")
+    print(json.dumps(sc["jobs_reply"].get(a[2], {"jobs": []}))); sys.exit(0)
 print("unhandled: " + " ".join(a), file=sys.stderr); sys.exit(1)
-""")
+""".replace("SCENARIO", repr(str(scenario))))
     gh.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bindir}:{__import__('os').environ['PATH']}")
     return gh
@@ -78,25 +87,75 @@ def test_a_run_with_jobs_is_not_flagged(tmp_path, monkeypatch, capsys):
     assert rc == 0, capsys.readouterr().out
 
 
-def test_a_zero_job_run_behind_an_in_progress_sibling_is_not_flagged(tmp_path, monkeypatch, capsys):
-    """A zero-job run QUEUED behind an in_progress sibling (the #917 serialisation case) is waiting its
-    turn, not short of runners — #1704's 6/6-false-positive class must not be filed as "no runner matched".
+def test_a_zero_job_run_behind_a_holder_that_has_jobs_is_not_flagged(tmp_path, monkeypatch, capsys):
+    """A zero-job run QUEUED behind an in_progress sibling that DID instantiate jobs (the #917
+    serialisation case) is waiting its turn, not short of runners — #1704's 6/6-false-positive class
+    must not be filed as "no runner matched".
     """
     _gh_stub(
         tmp_path,
         [
-            # an in_progress sibling of the SAME (workflow, branch) holds the concurrency group —
-            # itself stalled with zero jobs past threshold, so it SHOULD be flagged
+            # an in_progress sibling of the SAME (workflow, branch) genuinely holds the group:
+            # its jobs are running, so the later dispatch is queueing, not stranded
             _run(41420879842, "in_progress", 60.0),
-            # this later zero-job dispatch is queued behind it — waiting its turn, NOT stranded
             _run(41763202522, "queued", 60.0),
         ],
-        {41420879842: 0, 41763202522: 0}, monkeypatch)
+        {41420879842: 3, 41763202522: 0}, monkeypatch)
     rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30"])
     out = capsys.readouterr().out
-    # the queued-behind-one is EXCLUDED; only the in_progress holder itself (stalled with zero jobs) stays
+    assert rc == 0, out
     assert "41763202522" not in out, out
-    assert "41420879842" in out, out
+    assert "1 zero-job row(s) queued-behind (#1704)" in out, out
+
+
+def test_a_zero_job_run_behind_a_zero_job_sibling_is_stranded(tmp_path, monkeypatch, capsys):
+    """Issue #5889: an `in_progress` sibling with ZERO jobs is not holding the group — it never got a
+    runner. Measured 2026-12-04 at main 0d2e69e0e9: engine-build runs 47301348492/47301503725 frozen
+    at 08:52:40Z/09:05:19Z with an empty jobs array, eight dispatches created 10:04:13Z-10:07:46Z
+    still `pending` behind them, and the gate printed the benign line. Both are findings now.
+    """
+    _gh_stub(
+        tmp_path,
+        [
+            _run(47301348492, "in_progress", 150.0),
+            _run(47312978143, "pending", 78.0),
+        ],
+        {47301348492: 0, 47312978143: 0}, monkeypatch)
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30"])
+    out = capsys.readouterr().out
+    assert rc == 1, out
+    assert "2 run(s) pending/queued longer than 30 minutes with ZERO jobs" in out, out
+    assert "47312978143" in out, out
+    assert "47301348492" in out, out
+    assert "looked through as holders" in out, out
+
+
+def test_a_zero_job_run_behind_a_fresh_zero_job_sibling_is_still_queued(tmp_path, monkeypatch, capsys):
+    """The #1704 protection survives the #5889 fix: a sibling that has not yet got a runner but is
+    only minutes old still holds the group. A young dispatch is queueing, not a zombie — filing it as
+    "no runner matched the labels" is exactly the six-false-positive class (#1473/#1536/#1569)."""
+    _gh_stub(tmp_path, [_run(1, "in_progress", 5.0), _run(2, "pending", 60.0)],
+             {1: 0, 2: 0}, monkeypatch)
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30"])
+    out = capsys.readouterr().out
+    assert rc == 0, out
+    assert "run 2" not in out, out
+    assert "1 zero-job row(s) queued-behind (#1704)" in out, out
+
+
+def test_the_holder_test_reads_each_run_once(tmp_path, monkeypatch, capsys):
+    """The holder test must not double-read (issue #5889): a run that is both a holder candidate and a
+    stranded candidate has its job count served from the cache, so each run id is fetched once."""
+    calls = tmp_path / "calls.txt"
+    calls.write_text("")
+    _gh_stub(tmp_path, [_run(1, "in_progress", 120.0), _run(2, "pending", 120.0)],
+             {1: 0, 2: 0}, monkeypatch, calls=calls)
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30"])
+    out = capsys.readouterr().out
+    assert rc == 1, out
+    # run 1 is read once while classifying run 2, then its cached count answers its own candidacy;
+    # run 2 is read once. Without the cache this would be ["1", "1", "2"].
+    assert calls.read_text().split() == ["1", "2"], calls.read_text()
 
 
 def test_the_verdict_reports_the_classification_counts(tmp_path, monkeypatch, capsys):
@@ -108,8 +167,9 @@ def test_the_verdict_reports_the_classification_counts(tmp_path, monkeypatch, ca
     out = capsys.readouterr().out
     assert rc == 1, out
     assert "scanned 2 run(s)" in out, out
-    assert "1 zero-job row(s) queued-behind (#1704)" in out, out
-    assert "1 stranded (#1410)" in out, out
+    assert "0 zero-job row(s) queued-behind (#1704)" in out, out
+    assert "2 stranded (#1410)" in out, out
+    assert "1 in_progress run(s) instantiated ZERO jobs" in out, out
 
 
 def test_a_zero_job_run_with_pending_status_is_flagged(tmp_path, monkeypatch, capsys):
@@ -124,18 +184,19 @@ def test_a_zero_job_run_with_pending_status_is_flagged(tmp_path, monkeypatch, ca
     assert "ZERO jobs" in out, out
 
 
-def test_a_pending_run_behind_an_in_progress_sibling_is_queued_not_stranded(tmp_path, monkeypatch, capsys):
-    """The #1704 discriminator applies to `pending` too: the same (workflow, branch) pair is running,
-    so the zero jobs are queue-behind (#917 serialisation), not a missing runner. The holder itself,
-    stalled with zero jobs past the threshold, is the finding."""
+def test_a_pending_run_behind_a_holder_that_has_jobs_is_queued_not_stranded(tmp_path, monkeypatch, capsys):
+    """The #1704 discriminator applies to `pending` too: when the same (workflow, branch) pair is
+    actually RUNNING — jobs instantiated — the zero-job row behind it is queue-behind (#917
+    serialisation), not a missing runner."""
     _gh_stub(
         tmp_path,
         [_run(46957930723, "in_progress", 300.0), _run(46970339738, "pending", 120.0)],
-        {46957930723: 0, 46970339738: 0}, monkeypatch)
+        {46957930723: 4, 46970339738: 0}, monkeypatch)
     rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30"])
     out = capsys.readouterr().out
+    assert rc == 0, out
     assert "46970339738" not in out, out
-    assert "46957930723" in out, out
+    assert "46957930723" not in out, out
 
 
 def test_a_run_surfaced_by_two_status_filters_is_classified_once(tmp_path, monkeypatch, capsys):
@@ -409,22 +470,39 @@ def test_cancel_skips_a_run_whose_runner_arrived_between_classification_and_canc
 
 def test_cancel_stranded_never_touches_a_queued_behind_run(tmp_path, monkeypatch, capsys):
     """#1704's discriminator holds for cancelling too: a zero-job run QUEUED behind an in_progress
-    sibling of the same (workflow, branch) is waiting its turn — it is neither filed nor cancelled.
+    sibling that DID instantiate jobs is waiting its turn — it is neither filed nor cancelled.
     Cancel-only mode (--cancel-stranded without --file) files nothing at all."""
-    holder = _run(210, "in_progress", 60.0)                  # stalled holder: stranded, cleared
+    holder = _run(210, "in_progress", 60.0)                  # a REAL holder: its jobs are running
     behind = _run(211, "queued", 60.0)                       # same wf+branch → waiting, never touched
     other = _run(213, "queued", 60.0); other["headBranch"] = "fix/other"
     gh, events = _gh_stub_recorded(tmp_path, [holder, behind, other],
-                                   {210: 0, 211: 0, 213: 0}, open_issues=[], monkeypatch=monkeypatch)
+                                   {210: 3, 211: 0, 213: 0}, open_issues=[], monkeypatch=monkeypatch)
     rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30", "--cancel-stranded"])
     out = capsys.readouterr().out
     assert rc == 1, out
     ev = _events(events)
     cancels = sorted(int(e.split(":", 1)[1]) for e in ev if e.startswith("run_cancel"))
-    assert cancels == [210, 213], ev                          # 211 is never on the cancel list
+    assert cancels == [213], ev                              # 211 is never on the cancel list
     assert not any("211" in e for e in ev), ev
     assert not any(e.startswith("issue_create") for e in ev), ev  # cancel-only files nothing
-    assert "cancelled 2 stranded" in out, out
+    assert "cancelled 1 stranded" in out, out
+
+
+def test_cancel_stranded_clears_a_zombie_holder_and_the_run_behind_it(tmp_path, monkeypatch, capsys):
+    """Issue #5889, the measured engine-build storm: the `in_progress` sibling has ZERO jobs, so it
+    holds nothing — both it and the dispatch queued behind it are stranded and both get cancelled."""
+    zombie = _run(47301348492, "in_progress", 150.0)
+    stranded = _run(47312978143, "pending", 78.0)
+    gh, events = _gh_stub_recorded(tmp_path, [zombie, stranded],
+                                   {47301348492: 0, 47312978143: 0}, open_issues=[],
+                                   monkeypatch=monkeypatch)
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30", "--cancel-stranded"])
+    out = capsys.readouterr().out
+    assert rc == 1, out
+    ev = _events(events)
+    cancels = sorted(int(e.split(":", 1)[1]) for e in ev if e.startswith("run_cancel"))
+    assert cancels == [47301348492, 47312978143], ev
+    assert "looked through as holders" in out, out
 
 
 def test_cancel_refusal_retires_the_run_with_a_record_and_clears_the_gate(tmp_path, monkeypatch, capsys):
