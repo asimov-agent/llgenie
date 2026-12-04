@@ -7,3 +7,4 @@
 - [x] Cover the head mismatch in `tests/test_post_merge_live_check.py`.
 - [x] Write the docs trio (`agent-wiki/` note, `docs/changes.d/` row, `make changes-index`) and pass `make check-docs`.
 - [x] Measure the pre-push proofs: `make -s check-workflows`, `make -s lane-preflight`, the two test modules, and a live `make -s post-merge-live-check`.
+- [x] Make the verdict tests hermetic: patch `main_tip` in the two tests that call `main([])` outside the `_runs` helper, and add `test_no_live_seam_is_left_unpatched_in_the_live_check_tests` as the guard (proven: `pytest tests/test_workflows_valid.py tests/test_post_merge_live_check.py -q` 71 passed rc=0 in `llgenie/test:latest`, the CI image, which has no `gh`).

@@ -53,3 +53,21 @@ Every workflow named by the landing checker's battery roster (`scripts/post_merg
 - **Given** a battery run whose `head_sha` equals the current `main` tip and whose conclusion is `success`.
 - **When** the landing check runs.
 - **Then** the line names the run id, the event, the conclusion and the head sha, and the check exits 0.
+
+### Requirement: A verdict test SHALL patch every live seam it reads
+
+Every test in `tests/test_post_merge_live_check.py` that calls `post_merge_live_check.main()` SHALL patch
+the run seam and the tip seam (`main_runs` and `main_tip`), so the exit code under test comes from the
+seam being exercised and not from the environment the test happens to run in.
+
+#### Scenario: a red-battery test leaves the tip seam live
+
+- **Given** a test that patches `main_runs` only and calls `main([])`.
+- **When** the unit suite runs in the CI container, where `gh` is not on the PATH.
+- **Then** the verdict exits 2 (`CANNOT READ`) instead of the asserted 1, and the module's own guard names the test.
+
+#### Scenario: the guard reads the module's own source
+
+- **Given** a new test that calls `pmc.main([])` with neither a direct `main_tip` patch nor a `_runs` helper call.
+- **When** `pytest tests/test_post_merge_live_check.py` runs.
+- **Then** `test_no_live_seam_is_left_unpatched_in_the_live_check_tests` fails naming that test, and the lane reddens.

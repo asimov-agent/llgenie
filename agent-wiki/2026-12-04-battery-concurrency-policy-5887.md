@@ -32,3 +32,18 @@ than the landing being certified.
 Implemented in `fix/step-scoped-credentials`; the targeted modules
 (`tests/test_workflows_valid.py`, `tests/test_post_merge_live_check.py`) and `make lint` /
 `make check-workflows` were run on the tree before the push.
+
+## The CI failure this lane then had to fix
+
+CI run `47343410444` (job `145085488549`) reddened `linux / unit` on
+`test_a_battery_that_never_ran_on_main_is_red_never_a_silent_zero`: `assert 2 == 1`, with the captured
+stderr `post-merge-live-check: CANNOT READ ('list' object has no attribute 'get')`. The test canned the
+run seam but not the tip seam, so `main()` reached a live `gh` call — the exit code was a property of the
+environment, not of the assertion. Reproduced hermetically in `llgenie/test:latest` (no `gh` on the PATH):
+the same test exits 2 with `CANNOT READ ([Errno 2] No such file or directory: 'gh')`.
+
+Fix: both tests that call `main([])` outside the `_runs` helper now patch `main_tip`, and
+`test_no_live_seam_is_left_unpatched_in_the_live_check_tests` reads the module's own AST and names any
+test that calls `main()` without canning the tip seam. Measured: the guard reports the two offenders
+against the pre-fix head and `[]` at the fixed tree; the two modules pass 71/71 in the CI image and on
+the host.

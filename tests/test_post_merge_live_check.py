@@ -9,6 +9,7 @@ drive the seams with canned gh payloads (the gh subprocess seam itself is proven
 """
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
 
@@ -163,6 +164,7 @@ def test_only_superseded_runs_is_red_never_a_pending_pass(monkeypatch, capsys):
 
 def test_a_battery_that_never_ran_on_main_is_red_never_a_silent_zero(monkeypatch, capsys):
     monkeypatch.setattr(pmc, "main_runs", lambda repo, workflow: [])
+    monkeypatch.setattr(pmc, "main_tip", lambda repo: TIP)  # the tip seam must be canned too (issue #5887)
     _jobs(monkeypatch, False)
     _fingerprint(monkeypatch, True)
     assert pmc.main([]) == 1
@@ -184,8 +186,44 @@ def test_an_unreadable_stream_is_exit_two_never_silent_zero(monkeypatch, capsys)
     def boom(repo: str, workflow: str):
         raise RuntimeError("gh api failed: HTTP 500")
     monkeypatch.setattr(pmc, "main_runs", boom)
+    monkeypatch.setattr(pmc, "main_tip", lambda repo: TIP)  # the exit 2 must come from the seam under test
     assert pmc.main([]) == 2
     assert "CANNOT READ" in capsys.readouterr().err
+
+
+def _tests_calling_main_without_a_canned_tip(path: Path) -> list[str]:
+    """Every test that calls `pmc.main([])` must patch the tip seam, directly or through `_runs`."""
+    offenders: list[str] = []
+    for node in ast.parse(path.read_text()).body:
+        if not isinstance(node, ast.FunctionDef) or not node.name.startswith("test_"):
+            continue
+        calls_main = any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                         and n.func.attr == "main" and isinstance(n.func.value, ast.Name)
+                         and n.func.value.id == "pmc" for n in ast.walk(node))
+        cans_tip = any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                       and n.func.attr == "setattr"
+                       and any((isinstance(a, ast.Constant) and a.value == "main_tip")
+                               or (isinstance(a, ast.Attribute) and a.attr == "main_tip")
+                               for a in n.args)
+                       for n in ast.walk(node)) or any(isinstance(n, ast.Call)
+                       and isinstance(n.func, ast.Name) and n.func.id == "_runs" for n in ast.walk(node))
+        if calls_main and not cans_tip:
+            offenders.append(node.name)
+    return offenders
+
+
+def test_no_live_seam_is_left_unpatched_in_the_live_check_tests():
+    """Given this test module's source, When every test that calls `main()` is read, Then it patches
+    the tip seam as well as the run seam.
+
+    Then: `tests/test_post_merge_live_check.py::test_no_live_seam_is_left_unpatched_in_the_live_check_tests`
+    maps to the spec's "A verdict test patches every live seam it reads" scenario. An unpatched seam
+    makes the exit code a property of the environment: measured on CI run 47343410444 (job
+    145085488549) the red case exited 2 with `CANNOT READ` because `main()` reached the live tip call,
+    and the same test exits 2 on any host without `gh` installed (reproduced in `llgenie/test:latest`).
+    """
+    offenders = _tests_calling_main_without_a_canned_tip(REPO / "tests" / "test_post_merge_live_check.py")
+    assert not offenders, f"these tests read the live main tip instead of a canned one: {offenders}"
 
 
 def test_json_output_carries_both_batteries_the_state_and_the_fingerprint(monkeypatch, capsys):
