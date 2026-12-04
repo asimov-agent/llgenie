@@ -55,6 +55,14 @@ DISPATCH_STEPS = [
     ("run-failure-reactor.yml", "make run-failure-reactor", "actions"),
 ]
 
+#: issue #5877: a step that comments on a PULL REQUEST needs `pull-requests: write`. `gh issue
+#: comment <pr>` reaches the pull request through GraphQL `addComment` on the pull-request node, so
+#: `issues: write` on its own is not enough — the stalled-job watchdog's cancel landed and its
+#: comment was refused for exactly that reason (run `47298775344`, job `monitor`, target PR #5048).
+PR_COMMENT_STEPS = [
+    ("zero-job-pending.yml", "make check-stalled-jobs", "pull-requests"),
+]
+
 
 @dataclass(frozen=True)
 class Writer:
@@ -333,6 +341,55 @@ def test_negative_control_the_rebase_sweep_recorder_without_scope_is_named(tmp_p
     assert any("rebase-bot.yml" in v and "rebase-sweep-record" in v for v in bad), bad
     (root / ".github" / "workflows" / "rebase-bot.yml").write_text(_scope(original, True))
     assert _violations(root) == [], "the current declaration must green the derived gate"
+
+
+def test_a_pr_commenting_step_declares_the_pull_requests_scope():
+    """Given a workflow step whose make target comments on a PULL REQUEST (issue #5877),
+    When its effective permissions are read, Then `pull-requests` is declared `write`.
+
+    Then: `tests/test_bot_write_tokens.py::test_a_pr_commenting_step_declares_the_pull_requests_scope`
+    maps to the spec's "The scope is declared" scenario. `issues: write` is NOT enough: `gh issue
+    comment <pr>` reaches the pull request through GraphQL `addComment` on the pull-request node,
+    which is exactly how run `47298775344` lost its stalled-job comment.
+    """
+    for wf_name, phrase, need in PR_COMMENT_STEPS:
+        job_name, job, step = find_step(wf_name, phrase)
+        granted = permission(job, workflow(wf_name), need)
+        assert granted == "write", (
+            f"{wf_name}:{job_name} step {step.get('name')!r} comments on a pull request but "
+            f"its permissions grant {need}: {granted!r} (issue #5877)"
+        )
+        assert effective_token(Writer(wf_name, job_name, job, step, ("<direct>",))) == TOKEN, (
+            f"{wf_name}:{job_name} comments on a pull request without the repo-scoped token"
+        )
+
+
+def test_a_pr_commenting_step_without_the_scope_is_caught(tmp_path):
+    """Given the stalled-jobs step with `pull-requests` stripped from its workflow,
+    When the assertion runs on that copy, Then it is named as missing the scope.
+
+    Then: `tests/test_bot_write_tokens.py::test_a_pr_commenting_step_without_the_scope_is_caught`
+    maps to the spec's "The stalled-job watchdog has no pull-requests scope" scenario — and it keeps
+    the trap visible: `issues: write` is still granted in the stripped copy, which is what made the
+    original lane look correctly scoped.
+    """
+    wf_name, phrase, need = PR_COMMENT_STEPS[0]
+    text = (REPO / ".github" / "workflows" / wf_name).read_text()
+    stripped = re.sub(rf"^[ \t]*{need}:[^\n]*\n", "", text, flags=re.M)
+    assert re.search(r"issues:\s*write", stripped), (
+        "the negative control must remove only the pull-requests scope, leaving issues: write"
+    )
+    root = _fixture_root(tmp_path)
+    (root / ".github" / "workflows" / wf_name).write_text(stripped)
+    wf = workflow(wf_name, root)
+    assert wf["permissions"].get(need) != "write", (
+        f"the stripped copy still declares {need} in its permissions block: {wf['permissions']}"
+    )
+    job = next(j for j in wf["jobs"].values() if any(phrase in (s.get("run") or "")
+                                                     for s in j.get("steps") or []))
+    granted = permission(job, wf, need)
+    assert granted != "write", f"the stripped copy still grants {need}"
+    assert permission(job, wf, "issues") == "write", "issues: write alone must remain — that is the trap"
 
 
 def test_a_push_still_uses_the_owner_pat():

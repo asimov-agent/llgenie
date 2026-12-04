@@ -69,6 +69,16 @@ permissions:
   actions: write  # read for the run scan; WRITE to cancel stranded zero-job runs (--cancel-stranded;
                   # POST /actions/runs/{id}/cancel needs it. Only zero-job runs are ever cancelled.)
   issues: write   # files the deduped per-run issue
+  pull-requests: write  # issue #5877: the stalled-job watchdog posts its deduped comment on the
+                        # stalled run's PR with the job token. `gh issue comment` on a pull request
+                        # goes through GraphQL `addComment` on the pull-request node, which the
+                        # GITHUB_TOKEN may only mutate with the pull-requests scope. Without it the
+                        # cancel lands and the comment is refused: run `47298775344` (main
+                        # `c902d2f721307ebd5b6934d8c8410bf15a3f9a2c`, event `schedule`) logged
+                        # `FAILED to comment on PR #5048: GraphQL: Resource not accessible by
+                        # integration (addComment)` and died on `check-stalled-jobs Error 3`.
+                        # `ci-frozen-reaper.yml` declares this same scope for its PR evidence
+                        # comment (line 39) and its comment on the very PR landed.
   checks: write   # forces a stranded run's head RED via the ci-verdict check-run path (#1704)
 
 # stacking is intended — each run files per-run issues idempotently (a marker each read back), so a
