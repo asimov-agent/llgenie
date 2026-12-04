@@ -871,6 +871,133 @@ def test_a_genuinely_short_check_run_listing_still_raises(monkeypatch):
     raise AssertionError("check_runs_of accepted a genuinely short multi-page listing as a verdict")
 
 
+def test_a_run_listing_that_drifts_mid_walk_is_re_walked_not_refused(monkeypatch, capsys):
+    """#5897: a walk that ends short of a `total_count` that moved mid-walk is drift, not truncation.
+
+    Measured 2026-12-04 on the two `ci-verdict` runs that judged the
+    `fix/engine-base-tags-internal-only` lane (47356884257, 47356841352): the branch listing
+    reported 487 runs and the pages delivered 486, so the judge exited 2 and the head carried no
+    `ci-verdict` row. A walk of the same branch minutes later was whole (490 = 100+100+100+100+90).
+    The first walk falls short; the second walk, over a settled snapshot, is complete — and the
+    verdict must reach a decision, not refuse.
+    """
+    rows = [{"id": 900000 + i, "workflow_id": 7, "head_branch": "fix/x",
+             "created_at": "2026-12-04T14:00:00Z", "run_attempt": 1} for i in range(486)]
+    state = {"walk": 1}
+
+    def fake_api(path):
+        marker = "&page="
+        idx = path.find(marker)
+        pg = int(path[idx + len(marker):].split("&")[0]) if idx != -1 else 1
+        if pg > 5:                      # the exhausted page ends THIS snapshot walk
+            state["walk"] += 1
+            return {"workflow_runs": [], "total_count": 487}
+        # walk 1: one run was created while the pages were being read, so every page still says 487
+        return {"workflow_runs": rows[(pg - 1) * 100:pg * 100],
+                "total_count": 487 if state["walk"] == 1 else 486}
+
+    monkeypatch.setattr(cv, "_api", fake_api)
+    monkeypatch.setattr(cv, "DRIFT_RETRY_DELAY", 0)
+
+    out = cv.branch_runs("o/r", "fix/x")
+
+    assert len(out) == 486, len(out)
+    logged = capsys.readouterr().out
+    assert "listing drift" in logged, logged
+    assert "486 of the reported 487" in logged, logged
+
+
+def test_a_genuinely_short_run_listing_is_refused_after_the_bounded_re_walks(monkeypatch):
+    """#5897 keeps the #1582/#1610 guard binding: a listing short on EVERY walk is still refused.
+
+    The drift tolerance must never turn a real truncation into a verdict: total 150, the pages only
+    ever deliver 100, three walks deep — the refusal still names `truncated listing`, so every
+    consumer of that string (the reactor, the sweep, these tests) keeps working.
+    """
+    page = [{"id": 100000 + i, "workflow_id": 7, "head_branch": "main",
+             "created_at": "2026-10-30T18:00:00Z", "run_attempt": 1} for i in range(100)]
+    walks = {"n": 0}
+
+    def fake_api(path):
+        marker = "&page="
+        idx = path.find(marker)
+        pg = int(path[idx + len(marker):].split("&")[0]) if idx != -1 else 1
+        if pg == 1:
+            walks["n"] += 1
+            return {"workflow_runs": page, "total_count": 150}
+        return {"workflow_runs": [], "total_count": 150}
+
+    monkeypatch.setattr(cv, "_api", fake_api)
+    monkeypatch.setattr(cv, "DRIFT_RETRY_DELAY", 0)
+
+    try:
+        cv.branch_runs("o/r", "main")
+    except RuntimeError as exc:
+        assert "truncated listing" in str(exc), str(exc)
+        assert "150 run(s) and the pages returned 100" in str(exc), str(exc)
+        assert walks["n"] == cv.DRIFT_RETRIES, walks["n"]
+        return
+    raise AssertionError("branch_runs accepted a genuinely short listing as a verdict")
+
+
+def test_the_drift_re_walk_is_bounded_so_a_verdict_never_loops(monkeypatch):
+    """#5897: a listing that drifts forever is re-walked `DRIFT_RETRIES` times, then refused.
+
+    The tolerance cannot become an infinite poll of a busy branch: the walk count is exactly
+    `DRIFT_RETRIES`, and the verdict then refuses with the last attempt's numbers.
+    """
+    calls = {"n": 0}
+
+    def fake_api(path):
+        calls["n"] += 1
+        marker = "&page="
+        idx = path.find(marker)
+        pg = int(path[idx + len(marker):].split("&")[0]) if idx != -1 else 1
+        if pg == 1:
+            return {"workflow_runs": [{"id": 1, "workflow_id": 7, "head_branch": "main",
+                                       "created_at": "2026-10-30T18:00:00Z", "run_attempt": 1}],
+                    "total_count": 2}
+        return {"workflow_runs": [], "total_count": 2}
+
+    monkeypatch.setattr(cv, "_api", fake_api)
+    monkeypatch.setattr(cv, "DRIFT_RETRY_DELAY", 0)
+
+    try:
+        cv.branch_runs("o/r", "main")
+    except RuntimeError as exc:
+        assert "truncated listing" in str(exc), str(exc)
+        # one page-1 fetch plus one exhausted page per walk, exactly DRIFT_RETRIES walks
+        assert calls["n"] == 2 * cv.DRIFT_RETRIES, calls["n"]
+        return
+    raise AssertionError("branch_runs looped on a permanently drifting listing")
+
+
+def test_a_check_run_listing_that_drifts_mid_walk_is_re_walked(monkeypatch):
+    """#5897: the head's check-run listing gets the same bounded re-walk as the run listing.
+
+    Same shape as the branch case: walk 1 reports 192 and delivers 191 (a check was posted while the
+    pages were read), walk 2 reports 191 and delivers all 191. The verdict reads the settled snapshot.
+    """
+    rows = [{"id": 300000 + i} for i in range(191)]
+    state = {"walk": 1}
+
+    def fake_api(path):
+        suffix = path.split("filter=latest", 1)[1] if "filter=latest" in path else ""
+        if suffix == "&page=3":         # the exhausted page ends THIS snapshot walk
+            state["walk"] += 1
+            return {"check_runs": [], "total_count": 192}
+        # walk 1: 100 + 91 rows delivered while the total had already moved to 192
+        return {"check_runs": rows[:100] if suffix == "" else rows[100:],
+                "total_count": 192 if state["walk"] == 1 else 191}
+
+    monkeypatch.setattr(cv, "_api", fake_api)
+    monkeypatch.setattr(cv, "DRIFT_RETRY_DELAY", 0)
+
+    out = cv.check_runs_of("o/r", "5" * 40)
+
+    assert len(out) == 191, len(out)
+
+
 def test_an_empty_check_run_listing_is_not_truncation(monkeypatch):
     """A head with no check-runs (`total_count=0`) is a clean empty list, never a shortfall.
 
