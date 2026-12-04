@@ -11,8 +11,11 @@ from __future__ import annotations
 import json
 import os
 import stat
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 from scripts import security_issues as si
@@ -900,3 +903,41 @@ def test_a_clear_close_names_the_run_and_the_sha_it_measured(tmp_path, monkeypat
     assert run, "the stale finding must close"
     assert "actions/runs/42" in " ".join(run[0])
     assert "deadbeefcafe" in " ".join(run[0])
+
+
+def test_every_tracker_call_carries_a_timeout(monkeypatch):
+    """A filing loop that makes hundreds of `gh` calls must bound each one (issue #5892).
+
+    Given the seam records the timeout each call asks for,
+    When  both tracker helpers are exercised,
+    Then  both pass the bounded timeout rather than `None`.
+    """
+    seen: list[float | None] = []
+
+    def fake_run_ok(cmd, *, timeout=None, **kw):
+        seen.append(timeout)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(si, "run_ok", fake_run_ok)
+    si._gh(["issue", "list"], "o/r")
+    si._gh_api(["repos/o/r/issues/labels"])
+
+    assert seen == [si.GH_CALL_TIMEOUT, si.GH_CALL_TIMEOUT], seen
+    assert si.GH_CALL_TIMEOUT > 0
+
+
+def test_a_stalled_tracker_call_fails_loudly_with_its_command(monkeypatch):
+    """The measured failure mode (issue #5892): a call that never answered ate the job's ceiling.
+
+    Given a seam that raises TimeoutExpired,
+    When  a tracker call is made,
+    Then  the step exits naming the command and the bound, instead of hanging or tracebacking.
+    """
+    def stalled(cmd, *, timeout=None, **kw):
+        raise subprocess.TimeoutExpired(cmd, timeout if timeout is not None else 0)
+
+    monkeypatch.setattr(si, "run_ok", stalled)
+    with pytest.raises(SystemExit) as exc:
+        si._gh(["issue", "comment", "7", "--body", "x"], "o/r")
+    text = str(exc.value)
+    assert "issue comment 7" in text and str(int(si.GH_CALL_TIMEOUT)) in text, text
