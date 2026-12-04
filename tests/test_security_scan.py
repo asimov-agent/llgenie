@@ -11,6 +11,7 @@ NO-SKIP POLICY: a missing prerequisite is a LOUD FAILURE, never a skip.
 from __future__ import annotations
 
 import json
+import datetime
 import hashlib
 import os
 import re
@@ -2258,6 +2259,74 @@ def test_a_failed_publish_scan_is_reported_unscanned_not_silent(tmp_path, monkey
     assert rc == 1, "an unscanned published cell never greens the gate"
     assert "UNSCANNED: sglang/cuda (scan failed: trivy hiccup" in printed
     assert "MISSING: sglang/cuda" not in printed
+
+
+def _dated(days: int) -> str:
+    return (datetime.date.today() - datetime.timedelta(days=days)).isoformat() + "T00:00:00Z"
+
+
+def test_the_census_prints_when_each_published_cell_was_measured(tmp_path, monkeypatch, capsys):
+    """Issue #5868: a covered count that hides its own dates is not a measurement.
+
+    Given a reports dir whose publish metas carry their scan dates
+    When  the coverage census prints
+    Then  every published cell names the date its report was last measured
+    """
+    monkeypatch.setattr(ss, "published_cells", lambda: [("llama.cpp", "cuda"), ("ollama", "rocm")])
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    for engine, variant, day in (("llama.cpp", "cuda", 4), ("ollama", "rocm", 12)):
+        (reports / f"published-scan-{engine}-{variant}.meta.json").write_text(json.dumps({
+            "engine": engine, "variant": variant, "scanned_at": _dated(day),
+            "ref": "ghcr.io/x/" + engine + ":tag@sha256:" + "ab" * 32}), encoding="utf-8")
+    monkeypatch.setattr(ss, "REPORTS", reports)
+
+    rc = ss.check_coverage()
+    printed = capsys.readouterr().out
+    assert rc == 0
+    assert f"LAST MEASURED: llama.cpp/cuda {_dated(4)[:10]}" in printed
+    assert f"LAST MEASURED: ollama/rocm {_dated(12)[:10]}" in printed
+
+
+def test_a_report_outside_the_retention_window_is_named_stale(tmp_path, monkeypatch, capsys):
+    """Given a publish report 40 days old, When the census prints, Then the cell is named STALE
+    with its age — not silently counted as covered (issue #5868)."""
+    monkeypatch.setattr(ss, "published_cells", lambda: [("strata", "rocm")])
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "published-scan-strata-rocm.meta.json").write_text(json.dumps({
+        "engine": "strata", "variant": "rocm", "scanned_at": _dated(40),
+        "ref": "ghcr.io/x/strata:tag@sha256:" + "ab" * 32}), encoding="utf-8")
+    monkeypatch.setattr(ss, "REPORTS", reports)
+
+    rc = ss.check_coverage()
+    printed = capsys.readouterr().out
+    assert rc == 0
+    assert "STALE: strata/rocm last measured 40 days ago" in printed
+    assert "30-day publish retention window" in printed
+
+
+def test_a_failed_scan_carries_no_measurement_date(tmp_path, monkeypatch):
+    """Given only a scan-failed sentinel for a cell, When the age census reads the reports,
+    Then the cell has no measurement date — a run that judged nothing cannot be an age (issue #5062)."""
+    monkeypatch.setattr(ss, "published_cells", lambda: [("sglang", "cuda")])
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "published-scan-sglang-cuda.meta.json").write_text(json.dumps({
+        "engine": "sglang", "variant": "cuda", "status": "scan-failed", "scanned_at": _dated(2),
+        "error": "trivy hiccup"}), encoding="utf-8")
+
+    assert ss.last_measured(reports=reports) == {}
+
+
+def test_the_stale_bound_is_the_retention_the_publish_lane_uses():
+    """The census must call a report stale at exactly the window the publish lane keeps artifacts
+    for, or the two halves disagree about what 'fresh' means (issue #5868)."""
+    workflow = Path(__file__).resolve().parents[1] / ".github/workflows/engine-build.yml"
+    text = workflow.read_text(encoding="utf-8")
+    assert f"retention-days: {ss.PUBLISH_RETENTION_DAYS}" in text, (
+        "engine-build.yml keeps publish scan artifacts for a different window than the census assumes"
+    )
 
 
 def test_published_coverage_is_a_subset_with_a_negative_control(tmp_path, monkeypatch):
