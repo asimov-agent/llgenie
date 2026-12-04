@@ -1507,3 +1507,83 @@ def test_the_rollout_lane_finding_names_the_pointer_shape_remedy(tmp_path, monke
     text = " ".join(f["evidence"] for f in findings)
     assert "Not covered" in text, text
     assert "https://github.com/asimov-agent/llgenie/issues/101" in text, text
+
+
+# ---------------------------------------------------------------------------
+# Issue #3476: the sole-vehicle `body` gate must judge `run=<id>` LIVE with the
+# same negative controls the issue side has. A body-side tick that names a run
+# is worth exactly the run's live conclusion — never the token alone.
+
+def _body_checklist(ticked: list[int], total: int, head_token: str = "abc1234") -> str:
+    """A repo-shaped PR body whose own acceptance list ticks `ticked` criteria, each
+    proven with the canonical `(proven: … run=<id>)` token."""
+    lines = ["## Issue:", "", "closes #1000", "", "## Acceptance criteria", ""]
+    for i in range(1, total + 1):
+        state = "x" if i in ticked else " "
+        text = f"criterion {i} is met"
+        if state == "x":
+            text += ("  (proven: reviewer=llgenie-pr-reviever comment=1 "
+                    f"head={head_token} run=42191377162)")
+        lines.append(f"- [{state}] {text}")
+    lines += ["", "## Technical", "", "- details", ""]
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def test_body_gate_reads_the_run_conclusion_live():
+    """The #3476 core: the same body, the same run id — `failure` reds, `success` at the
+    measured head is clear. A gate that never reads the conclusion returns identical
+    findings for both, so this pair is the proof it reads."""
+    body = _body_checklist([1], 1)
+    red = g.pr_body_acceptance_findings(
+        body, set(), run_lookup=lambda rid: ("completed", "failure", _ELSEWHERE),
+        rev_sha="f" * 40)
+    green = g.pr_body_acceptance_findings(
+        body, set(), run_lookup=lambda rid: ("completed", "success", _MEASURED),
+        rev_sha=_MEASURED)
+    assert any(f["key"] == "tick-cites-red-run" and f["blocking"] for f in red)
+    assert not [f for f in green if f["blocking"]]
+
+
+def test_body_gate_flags_a_green_run_measured_at_an_unrelated_head():
+    findings = g.pr_body_acceptance_findings(
+        _body_checklist([1], 1), set(),
+        run_lookup=lambda rid: ("completed", "success", _ELSEWHERE),
+        rev_sha=_MEASURED)
+    assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"] for f in findings)
+
+
+def test_body_gate_flags_an_unreadable_run_citation():
+    findings = g.pr_body_acceptance_findings(
+        _body_checklist([1], 1), set(), run_lookup=lambda rid: None,
+        rev_sha="f" * 40)
+    assert any(f["key"] == "tick-run-unreadable" and f["blocking"] for f in findings)
+
+
+def test_body_gate_reports_an_unfinished_run_as_awaiting_not_proven():
+    findings = g.pr_body_acceptance_findings(
+        _body_checklist([1], 1), set(),
+        run_lookup=lambda rid: ("in_progress", "", _MEASURED), rev_sha=_MEASURED)
+    assert any(f["key"] == "acceptance-proven-awaiting-writer" and not f["blocking"]
+               for f in findings)
+    assert not [f for f in findings if f["blocking"]]
+
+
+def test_cli_body_gate_holds_on_a_failed_cited_run(tmp_path, monkeypatch):
+    """End-to-end wiring: the `body` subcommand reaches the live run seam (#3476).
+
+    The body closes nothing (the #2267 sole-vehicle shape), so its own boxes are held here."""
+    _fake_gh(tmp_path, "no linked issue here", monkeypatch,
+             runs={"42191377162": {"status": "completed", "conclusion": "failure",
+                                   "head_sha": _ELSEWHERE}})
+    body = tmp_path / "pr.md"
+    body.write_text(_body_checklist([1], 1).replace("closes #1000", "pure chore, closes nothing"))
+    assert run_cli(["body", "--body-file", str(body), "--rev", _MEASURED]) != 0
+
+
+def test_cli_body_gate_passes_a_green_run_at_the_measured_head(tmp_path, monkeypatch):
+    _fake_gh(tmp_path, "no linked issue here", monkeypatch,
+             runs={"42191377162": {"status": "completed", "conclusion": "success",
+                                   "head_sha": _MEASURED}})
+    body = tmp_path / "pr.md"
+    body.write_text(_body_checklist([1], 1).replace("closes #1000", "pure chore, closes nothing"))
+    assert run_cli(["body", "--body-file", str(body), "--rev", _MEASURED]) == 0
