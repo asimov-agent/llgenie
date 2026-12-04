@@ -26,6 +26,7 @@ probe `wait_published` uses (issue #169). LLGENIE_REGISTRY overrides the registr
 
 Usage:
     python3 scripts/check_engine_pins_published.py check [--base REF] [--all]   # exit 1 on an unavailable tag
+    python3 scripts/check_engine_pins_published.py check-sources [--base REF] [--all]  # exit 1 on a git-ref pin whose commit 404s upstream (issue #3529)
     python3 scripts/check_engine_pins_published.py report [--base REF]  # print the repinned set
 
 `--all` verifies EVERY committed enabled engine cell's exact tag (the full params
@@ -33,6 +34,16 @@ matrix, all backends) instead of only engines THIS change repins — the guard f
 the recurring publish-gap class (#1365/#1622) where a bumped pin's image was
 never rebuilt (issue #2190: tensorfold/cuda at ef27f74f sat committed while no
 PR re-pinned it, so the repin-only gate never fired).
+
+`check-sources` closes the sibling hole for the SOURCE half of a pin (issue #3529):
+a committed `repo`+`ref`+`pinned` params entry can name a commit the upstream repo
+no longer has (force-push, prune). The published image tag can never unpublish, so
+the manifest probe stays green forever while the next rebuild dies mid-`git clone`.
+The gate asks upstream, per git-ref pin: anonymous
+`GET /repos/<owner>/<name>/commits/<sha>` — 404 means DANGLING and reddens; any
+other non-200 answer (rate limit, dropped connection) is reported inconclusive and
+never dressed as either verified or dangling. Same scope rule as `check`: the repin
+diff by default, the whole committed fleet with `--all`.
 
 `--base` is resolved by scripts/base_ref (issue #925) when not given, so it
 compares against the same tree CI does.
@@ -45,6 +56,8 @@ import os
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
@@ -474,9 +487,118 @@ def report(base: str) -> int:
     return 0
 
 
+def git_ref_pins(root: Path | None = None) -> list[dict]:
+    """Committed params that pin engine SOURCE by git ref: engine, repo, ref, pinned.
+
+    A params file without both `repo` and `pinned` (prebuilt-wheel engines) pins no
+    source and is never probed (issue #3529).
+    """
+    root = root or REPO
+    out: list[dict] = []
+    for path in sorted((root / "containers" / "engines" / "params").glob("*.json")):
+        try:
+            params = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        repo, pinned = params.get("repo"), params.get("pinned")
+        if repo and pinned:
+            out.append({"engine": params.get("id", path.stem), "repo": repo,
+                        "ref": params.get("ref", ""), "pinned": pinned})
+    return out
+
+
+def _github_api(path: str) -> tuple[int | None, str]:
+    """Anonymous GET of an api.github.com path -> (status, body); None status = no answer."""
+    url = f"https://api.github.com/{path.lstrip('/')}"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "llgenie-engine-pins (issue #3529)"})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return resp.status, resp.read().decode(errors="replace")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read().decode(errors="replace") if exc.fp is not None else ""
+    except (urllib.error.URLError, OSError) as exc:
+        return None, f"upstream unreachable: {exc}"
+
+
+def github_commit_exists(repo: str, ref: str, pinned: str) -> tuple[bool | None, str]:
+    """Does the upstream repo still have the pinned source? (#3529; probe-injectable.)
+
+    Accepts the repo as a full URL or a bare `owner/name`. (True, "") resolves,
+    (False, reason) is a gone commit AND a gone ref, and (None, reason) means
+    upstream never answered (rate limit, 5xx, dropped connection): an inconclusive
+    probe asserts neither a dangling pin nor a clean one. The commits endpoint
+    answers an annotated-tag pin with 422 "No commit found for SHA" — the sha is
+    the tag OBJECT, not a commit — so every miss is checked against the ref itself
+    (git/refs/tags/<ref>) before it is called dangling. Measured: sgl-project/sglang
+    v0.5.23's pinned tag object 422s on /commits and 200s on git/refs/tags. The
+    anonymous endpoint needs no token, matching how `_digest_http` probes the
+    registry without one.
+    """
+    if repo.startswith("https://github.com/"):
+        owner_name = repo[len("https://github.com/"):].strip("/")
+    elif "/" in repo:
+        owner_name = repo.strip("/")
+    else:
+        return None, f"no upstream probe defined for {repo!r} (issue #3529)"
+    status, _ = _github_api(f"repos/{owner_name}/commits/{pinned}")
+    if status == 200:
+        return True, ""
+    if status in (404, 422):
+        if ref:
+            ref_status, ref_body = _github_api(f"repos/{owner_name}/git/refs/tags/{ref}")
+            if ref_status == 200:
+                try:
+                    obj = json.loads(ref_body)
+                except (json.JSONDecodeError, TypeError):
+                    obj = {}
+                if obj.get("sha") == pinned or obj.get("object", {}).get("sha") == pinned:
+                    return True, "tag ref still resolves"
+        return False, f"HTTP {status}: neither the pinned commit nor its ref exists upstream"
+    return None, f"HTTP {status if status is not None else 'no answer'}: upstream did not answer"
+
+
+def check_sources(pins: list[dict],
+                  probe: Callable[[str, str, str], tuple[bool | None, str]] = github_commit_exists) -> int:
+    """Exit 1 when a git-ref pin names a source upstream no longer has (issue #3529).
+
+    Each distinct (repo, pinned) is probed once, even when several cells fork the
+    same engine. A transient failure is INCONCLUSIVE — it never reddens and never
+    claims the pin is verified.
+    """
+    if not pins:
+        print("[pins] no git-ref pins in scope; nothing to check")
+        return 0
+    seen: set[tuple[str, str]] = set()
+    dangling = 0
+    for pin in pins:
+        key = (pin["repo"], pin["pinned"])
+        if key in seen:
+            continue
+        seen.add(key)
+        ok, err = probe(pin["repo"], pin["ref"], pin["pinned"])
+        upstream = pin["repo"].removeprefix("https://github.com/")
+        where = f"{upstream}@{pin['ref']}" if pin["ref"] else upstream
+        if ok:
+            print(f"[pins] SOURCE OK {pin['engine']} pinned {pin['pinned'][:12]} ({where})")
+        elif ok is False:
+            dangling += 1
+            print(f"[pins] SOURCE DANGLING {pin['engine']} ref={pin['ref'] or '-'} "
+                  f"pinned {pin['pinned']} ({where}) — {err} (issue #3529)")
+        else:
+            print(f"[pins] SOURCE UNREACHABLE {pin['engine']} pinned {pin['pinned'][:12]} "
+                  f"({where}): {err} — not asserting a dangling pin (issue #3529)")
+    if dangling:
+        print(f"[pins] FAIL {dangling} git-ref pin(s) name a commit upstream no longer "
+              "has: re-pin the engine to a commit that exists, or the next rebuild dies "
+              "mid-clone (issue #3529)", file=sys.stderr)
+        return 1
+    print(f"[pins] {len(seen)} git-ref pin(s) probed against upstream (issue #3529)")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("cmd", choices=("check", "report"), nargs="?", default="check")
+    ap.add_argument("cmd", choices=("check", "check-sources", "report"), nargs="?", default="check")
     ap.add_argument("--base", default="")
     ap.add_argument("--all", action="store_true",
                     help="verify EVERY committed enabled engine cell's tag, not just engines this change repins")
@@ -484,8 +606,12 @@ def main(argv=None) -> int:
     base = base_ref.resolve_base(explicit=args.base, quiet=True)
     if args.cmd == "report":
         return report(base)
-    if args.all:
-        return check_committed()
+    if args.cmd == "check-sources":
+        all_pins = git_ref_pins()
+        if args.all:
+            return check_sources(all_pins)
+        scope = set(repinned_engine_ids(base))
+        return check_sources([p for p in all_pins if p["engine"] in scope])
     return check(base)
 
 

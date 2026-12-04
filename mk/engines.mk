@@ -331,8 +331,9 @@ engine-launchers-report: ## Print, per engine, the image tag this host's launche
 check-engine-serving-drift: ## HOST gate (NOT ci-unit): name each stale ~/bin launcher as SERVING DRIFT <engine> <old-tag> -> <committed-tag>, check GHCR, and fail on stale/unpublished drift (issue #3172)
 	python3 scripts/check_engine_launchers.py drift $(if $(BIN),--bin "$(BIN)",) $(if $(ARCH),--arch "$(ARCH)",)
 
-check-engine-pins-published: ## CI: fail when an engine THIS CHANGE repins is not yet published in the registry — a pin bump may merge only once its exact image tag resolves a manifest (issue #1622; PRE-BASE resolves via scripts/base_ref, issue #925; no engine repinned => green and no network; ALL=1 sweeps the WHOLE committed fleet — every enabled cell's exact tag, red on any committed manifest unknown, issue #2190)
+check-engine-pins-published: ## CI: fail when an engine THIS CHANGE repins is not yet published in the registry — a pin bump may merge only once its exact image tag resolves a manifest (issue #1622; PRE-BASE resolves via scripts/base_ref, issue #925; no engine repinned => green and no network; ALL=1 sweeps the WHOLE committed fleet — every enabled cell's exact tag, red on any committed manifest unknown, issue #2190); the same scope also probes each git-ref pin's SOURCE commit upstream, red when it 404s (issue #3529)
 	python3 scripts/check_engine_pins_published.py check $(if $(BASE),--base "$(BASE)",) $(if $(ALL),--all,)
+	python3 scripts/check_engine_pins_published.py check-sources $(if $(BASE),--base "$(BASE)",) $(if $(ALL),--all,)
 # Deliberately internal (no ## help line): the committed-set sweep's own routable hook is the
 # @pytest.mark.network live test in tests/test_check_engine_pins_published.py (ci-network pipeline,
 # issue #1000), so this target exists for a manual/all-new-backend call, never a CI gate that would
@@ -340,6 +341,7 @@ check-engine-pins-published: ## CI: fail when an engine THIS CHANGE repins is no
 
 check-engine-pins-valid:
 	python3 scripts/check_engine_pins_published.py check --all
+	python3 scripts/check_engine_pins_published.py check-sources --all
 
 engine-pins-await: ## CI: await the engine image producer THIS lane started (engine-build-pr-trigger) before the pins gate reads GHCR — the ordering `needs:` cannot express across workflows (issue #3051). Bounded by ENGINE_PINS_AWAIT_SECONDS (default 0 = one lookup, no wait); read-only (never dispatches, re-triggers or re-runs); never reddens: the verdict belongs to make check-engine-pins-published, which reports PINS-PENDING for a ref the producer never published in the window (no engine repinned => green, no lookup)
 	python3 scripts/engine_pins_await.py $(if $(BASE),--base "$(BASE)",) $(if $(SECONDS),--seconds "$(SECONDS)",) $(if $(WORKFLOW),--workflow "$(WORKFLOW)",)

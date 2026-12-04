@@ -1282,3 +1282,104 @@ def test_a_real_gap_still_reds_alongside_an_outage(tmp_path, monkeypatch, capsys
     assert f"[select] tensorfold cuda {suffix}" in out
     assert f"UNREACHABLE {outage}" in out
     assert out.count("[select]") == 1, "the outage must not ride the dispatch wave"
+
+
+def _pin(engine: str, sha: str) -> dict:
+    return {"engine": engine, "repo": f"https://github.com/acme/{engine}",
+            "ref": "main", "pinned": sha}
+
+
+def test_a_dangling_git_ref_pin_reddens_naming_the_commit(capsys):
+    """Issue #3529: a git-ref pin whose commit upstream 404s is named and reddens the gate."""
+    pin = _pin("edge0", "deadbeef" * 8)
+    rc = cpp.check_sources([pin], probe=lambda repo, ref, sha: (False, "404: the pinned commit no longer exists upstream"))
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert f"SOURCE DANGLING edge0 ref=main pinned {pin['pinned']}" in out
+    assert "acme/edge0@main" in out, "the finding names the repo and ref"
+
+
+def test_resolving_git_ref_pins_are_green(capsys):
+    """AC2: the unmodified fleet exits 0 when every probed commit resolves."""
+    rc = cpp.check_sources([_pin("llama.cpp", "ab" * 40), _pin("ollama", "cd" * 40)],
+                           probe=lambda repo, ref, sha: (True, "HTTP 200"))
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert out.count("SOURCE OK") == 2
+
+
+def test_an_unreachable_upstream_never_asserts_a_dangling_pin(capsys):
+    """A rate limit or dropped connection is INCONCLUSIVE: not red, not claimed verified."""
+    rc = cpp.check_sources([_pin("strata", "ef" * 40)], probe=lambda repo, ref, sha: (None, "HTTP 403: rate limited"))
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "SOURCE UNREACHABLE strata" in out
+    assert "DANGLING" not in out
+    assert "SOURCE OK" not in out, "an unanswered probe never claims the pin is verified"
+
+
+def test_each_distinct_commit_is_probed_once():
+    """Fork-cells sharing a repo+commit issue one upstream call, not one per cell."""
+    calls = []
+
+    def probe(repo, ref, sha):
+        calls.append((repo, sha))
+        return True, ""
+
+    rc = cpp.check_sources([_pin("llama.cpp", "ab" * 40),
+                            {"engine": "llama.cpp-fork", "repo": "https://github.com/acme/llama.cpp",
+                             "ref": "perf", "pinned": "ab" * 40}], probe=probe)
+    assert rc == 0
+    assert len(calls) == 1
+
+
+def test_an_annotated_tag_pin_resolves_through_its_ref():
+    """The commits endpoint 422s a tag OBJECT sha; the ref must be checked before
+    calling the pin dangling (issue #3529, measured on sgl-project/sglang v0.5.23)."""
+    sha = "ab" * 40
+
+    def fake_api(path):
+        if "/commits/" in path:
+            return 422, '{"message": "No commit found for SHA", "status": "422"}'
+        return 200, json.dumps({"type": "tag", "sha": sha})
+
+    real, cpp._github_api = cpp._github_api, fake_api
+    try:
+        ok, why = cpp.github_commit_exists("sgl-project/sglang", "v0.5.23", sha)
+    finally:
+        cpp._github_api = real
+    assert ok is True, "a still-published tag ref is a resolving pin, not a dangling one"
+
+
+def test_a_gone_commit_and_gone_ref_is_dangling():
+    def fake_api(path):
+        return 404, '{"message": "Not Found", "status": "404"}'
+
+    real, cpp._github_api = cpp._github_api, fake_api
+    try:
+        ok, why = cpp.github_commit_exists("acme/gone", "v1.0.0", "cd" * 20)
+    finally:
+        cpp._github_api = real
+    assert ok is False
+    assert "404" in why
+
+
+def test_git_ref_pins_reads_params_and_skips_sourceless_cells(tmp_path):
+    """Params with repo+pinned enter the probe; wheel-only cells never do."""
+    params = tmp_path / "containers" / "engines" / "params"
+    params.mkdir(parents=True)
+    (params / "edge0.json").write_text(json.dumps(
+        {"id": "edge0", "repo": "https://github.com/Edge0-AI/Edge0", "ref": "main",
+         "pinned": "31cd70cf741bb6d041ab6e19400525f894297154", "variants": {"cpu": {}}}))
+    (params / "mlx.json").write_text(json.dumps(
+        {"id": "mlx", "wheel": "mlx-lm==0.32.2", "variants": {"cpu": {}}}))
+    pins = cpp.git_ref_pins(root=tmp_path)
+    assert [p["engine"] for p in pins] == ["edge0"]
+    assert pins[0]["pinned"] == "31cd70cf741bb6d041ab6e19400525f894297154"
+
+
+def test_check_sources_is_wired_into_the_pins_gate_targets():
+    """The gate the CI lane runs must carry the upstream probe, not just the manifest check."""
+    text = makefiles_text()
+    assert "check_engine_pins_published.py check-sources" in text, \
+        "make check-engine-pins-published/valid must run the git-ref source probe (issue #3529)"
