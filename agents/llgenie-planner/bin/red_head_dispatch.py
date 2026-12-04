@@ -82,15 +82,19 @@ def plan(rows: list[dict]) -> list[dict]:
     return actions
 
 
+# complete refuses these. A cancelled card for a merged pull request is already terminal.
+TERMINAL = {"done", "cancelled", "archived"}
+
+
 def stale_merged(cards: list[dict], merged_numbers: set[int]) -> list[dict]:
     """Cards whose every ``PR #N`` is merged, and that name at least one.
 
-    A title that also names an open pull request is left alone. ``done`` cards
-    are left alone. A title with no ``PR #N`` is left alone.
+    A title that also names an open pull request is left alone. Done, cancelled,
+    and archived cards are left alone. A title with no ``PR #N`` is left alone.
     """
     out: list[dict] = []
     for card in cards:
-        if (card.get("status") or "") == "done":
+        if (card.get("status") or "") in TERMINAL:
             continue
         nums = [int(n) for n in PR_REF.findall(card.get("title") or "")]
         if nums and all(n in merged_numbers for n in nums):
@@ -373,9 +377,13 @@ def execute(apply: bool, repo: Path) -> int:
     for card in finishing:
         nums = [int(n) for n in PR_REF.findall(card.get("title") or "")]
         sha = merged.get(nums[0], "") if nums else ""
-        lines.append(f"complete {card.get('id')} PR #{nums[0] if nums else '?'} merge={sha}")
         if apply:
-            _complete(card, sha)
+            try:
+                _complete(card, sha)
+            except RuntimeError as exc:
+                lines.append(f"complete-error {card.get('id')} {exc}")
+                continue
+        lines.append(f"complete {card.get('id')} PR #{nums[0] if nums else '?'} merge={sha}")
         completed += 1
     for action in actions:
         decision, key = hold_decision(cards, action["number"], action["sha"], action["check"])

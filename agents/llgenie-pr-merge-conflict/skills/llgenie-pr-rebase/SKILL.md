@@ -354,6 +354,9 @@ be exactly the branch's own row) — a hand-inserted row renders away on the nex
 - Re-read the PR's `.head.ref`/`.head.repo` before fetching: the ref in a brief may be stale, and a fork-headed PR must be lease-pushed to the fork wire, never the canonical branch.
 - Attribute a new-head CI `check-pr-acceptance` violation to the rebase only after reading the old-head failing job's own log; an identical violation there is pre-existing and belongs to the author/reviewer proof write-back.
 
+- After any rebase that invalidates a verdict, post the new head on the PR immediately and state explicitly that the reviewer must re-anchor with a fresh run; the planner times a gated re-anchor task off that comment. The rebase lane never re-anchors ticks itself.
+- A collision report from another lane is not a stop signal when the PR is measured CONFLICTING/DIRTY: post the plan publicly, rebase mechanically, and report the new head so the other lane's write-back can be retimed.
+
 ## Pitfalls
 
 Every measured pitfall this lane has hit, with what each one cost, is in

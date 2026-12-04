@@ -1,0 +1,1 @@
+| 2026-12-04 | five truncated profile copies fold live behaviour back into `agents/` (red_head_dispatch terminal set, teams-pipeline plugin install, rebase re-anchor rules, #3376 rebase-target clause, #3314 verdict=withdraw) | [2026-12-04-agent-profile-tree-fold-3537.md](agent-wiki/2026-12-04-agent-profile-tree-fold-3537.md) | #3537, #3540, #3541, #5899 |

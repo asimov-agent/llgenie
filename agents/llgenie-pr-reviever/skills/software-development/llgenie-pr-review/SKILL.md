@@ -22,6 +22,37 @@ The Hermes live SOUL/skills are the LATEST and authoritative — the tree's `age
 
 See `references/body-gate-agents-base.md`; SOUL change: `references/authoring-versioned-soul-change.md`; polling: `references/ci-check-state-polling.md`. Write `$HOME`, never `/home/<user>`, in anything this profile authors: `references/write-home-not-absolute.md` (#2145). Acceptance write-back evidence (run at head OR `command rc=<n> <sha>`; never tick pending): `references/acceptance-writeback-evidence.md`.
 
+## A retraction is not done until the verdict is cleared on the wire (issue #3314)
+
+A prose "withdrawn" sentence is invisible to `bot_verdict.verdict_for_head` (`scripts/bot_verdict.py`):
+the merge gate reads only `<!-- bot-verdict: head=… run=… verdict=… reviewer=… -->` markers at the
+EXACT head that was reviewed. Before you call a retraction complete, post a fresh machine-readable
+act for that SAME head with a NEW run id:
+
+```bash
+make bot-verdict VERDICT=withdraw HEAD=<same full sha> RUN=<fresh run id> REPO=asimov-agent/llgenie PR=<n>
+```
+
+`verdict=withdraw` cancels that trusted reviewer's earlier accepting verdict at that head and
+authorizes nothing — it is neither an approve nor a blocking finding. `verdict_for_head` (the one seam
+`auto_merge` reads) then returns no verdict, so a review-blocked PR stays blocked until a fresh
+explicit approve. Cite BOTH run ids — the withdrawn verdict's run and the superseding withdrawal's
+run — in the retraction comment on the PR thread. A marker naming a different head, an untrusted
+author, or a marker naming a reviewer other than its own author clears nothing; prose never changes
+verdict state. The old marker stays in the thread as history and a later explicit approve wins
+(newest wins). The hand-over below was supplied verbatim in PR #3318 comment `7256667785`; its
+`verdict=changes` wording was the pre-implementation stopgap and is superseded by the dedicated
+`verdict=withdraw` act above (#3314):
+
+**A retraction is not complete until the machine-readable verdict is cleared (issue #3314).** The prose
+"withdrawn" above is invisible to `bot_verdict.verdict_for_head` (`scripts/bot_verdict.py:84-154`), which
+reads only `<!-- bot-verdict: head=… run=… verdict=… reviewer=… -->` markers: a withdrawn `approve` stays
+load-bearing for `auto_merge` until a newer marker from the same trusted reviewer supersedes it at the SAME
+head. Before you call a retraction done, post a second marker for that head with a fresh run id —
+`verdict=changes` is the safe replacement (it holds, it authorizes nothing) until a dedicated withdrawal
+state exists (#3314) — and cite both the withdrawn marker's run id and the superseding marker's run id in
+the retraction comment. A marker at a different head clears nothing; prose alone never changes verdict state.
+
 <!-- host-bot-tools:begin -->
 
 ## Tools
