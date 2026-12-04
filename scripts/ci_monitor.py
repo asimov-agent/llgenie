@@ -12,6 +12,10 @@ is forbidden by AGENTS) — and prints the incident snapshot:
 - `PR-CHECKS pr=<n> head=<sha9> failed=<k>` — an open non-draft PR with `k` failing check buckets;
 - `PR-MERGE pr=<n> head=<sha9> merge=<DIRTY|BEHIND>` — an open PR that cannot auto-merge as-is;
 - `PR-REVIEW pr=<n> head=<sha9> decision=CHANGES_REQUESTED` — a reviewer holding the PR;
+- `CLOCK-STALL workflow=<file> cron=<expr> last_run=<id|none>` — a lane that carries `on: schedule:`
+  whose newest completed run is older than twice its cron interval (minimum 3 h grace), or that has
+  never run at all: a stopped clock is invisible to a monitor that only reads red runs (issue #5057:
+  the `zero-job-pending` clock merged 2026-12-03 and had zero `schedule`-event runs days later);
 - `MONITOR-OK` — nothing needs attention;
 - `MONITOR-ERROR gh-fetch-failed` — the reads themselves failed (detail on stderr).
 
@@ -49,6 +53,7 @@ import json
 import re
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 import run_failure_reactor
@@ -70,12 +75,78 @@ MONITOR_ERROR = "MONITOR-ERROR gh-fetch-failed"
 # gh's documented answer for a PR with no CI run (a conflicted PR gets no merge ref, so GitHub
 # builds nothing). It is a state to report, not a failed read. Issue #3254.
 NO_CHECKS_STDERR = re.compile(r"^no checks reported on the .+ branch$")
+# A lane that carries `on: schedule:` must actually run: a stopped clock verifies nothing, and a
+# monitor that only reads RED runs cannot see it (issue #5057 — the `zero-job-pending` clock merged
+# 2026-12-03 and had zero `schedule`-event runs days later with the snapshot saying MONITOR-OK).
+# Grace = twice the cron interval, floored at 3 h so batched ticks and queue jitter never wake it.
+CLOCK_MIN_GRACE_HOURS = 3
+# The workflows tree of THIS repo (scripts/ sits one level under the root), so lane discovery works
+# from any cwd — the same repo-relative resolution the wiring guard uses.
+WORKFLOWS_DIR = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 
 
 def is_no_checks_error(exc: BaseException) -> bool:
     """True only for gh's documented no-checks stderr; every other failure stays loud."""
     stderr = str(getattr(exc, "stderr", "") or "").strip()
     return NO_CHECKS_STDERR.match(stderr) is not None
+
+
+def cron_interval_hours(cron: str) -> float:
+    """How often a cron expression fires, in hours (the grace the clock check uses).
+
+    Only the fields GitHub schedules on matter: a fixed day-of-week is weekly, a fixed
+    day-of-month is monthly, an `*/N` hour field is N hours, an `*/N` minute field is N minutes,
+    and a fixed clock on an unrestricted day is daily. Anything unparsable is treated as daily —
+    the largest plausible grace, so a weird cron can never manufacture a false stall.
+    """
+    parts = str(cron or "").split()
+    if len(parts) < 5:
+        return 24.0
+    minute, hour, dom, month, dow = parts[:5]
+    if dow not in ("*", "?"):
+        return 7 * 24.0
+    if dom not in ("*", "?"):
+        return 30 * 24.0
+    if hour.startswith("*/"):
+        try:
+            return max(1.0, float(hour[2:]))
+        except ValueError:
+            return 24.0
+    if minute.startswith("*/"):
+        try:
+            return max(1.0, float(minute[2:]) / 60.0)
+        except ValueError:
+            return 24.0
+    return 24.0
+
+
+def scheduled_lanes(workflows_dir: Path | None = None) -> list[dict[str, Any]]:
+    """Every workflow file in the repo that carries an `on: schedule:` cron.
+
+    Returns `{"file", "cron", "interval_hours"}` sorted by file name; a file with several crons
+    is tracked at its SHORTEST interval (it fires at least that often). Text parsing, not YAML:
+    the check is "does this file schedule", and check_ci_discipline owns the YAML semantics.
+    """
+    directory = workflows_dir or WORKFLOWS_DIR
+    lanes: list[dict[str, Any]] = []
+    for path in sorted(directory.glob("*.yml")):
+        text = path.read_text(encoding="utf-8")
+        if "schedule:" not in text:
+            continue
+        crons = re.findall(r'-\s*cron:\s*["\']([^"\']+)["\']', text)
+        if not crons:
+            continue
+        lanes.append({
+            "file": path.name,
+            "cron": crons[0],
+            "interval_hours": min(cron_interval_hours(c) for c in crons),
+        })
+    return lanes
+
+
+def clock_grace_hours(interval_hours: float) -> float:
+    """Twice the interval, floored at CLOCK_MIN_GRACE_HOURS."""
+    return max(CLOCK_MIN_GRACE_HOURS, 2.0 * interval_hours)
 
 
 class Fetch:
@@ -91,6 +162,18 @@ class Fetch:
                 "gh", "run", "list", "--repo", self.repo, "--branch", "main",
                 "--limit", str(self.main_limit),
                 "--json", "databaseId,workflowName,headBranch,event,status,conclusion,updatedAt",
+            ],
+            timeout=120,
+        )
+        return json.loads(out)
+
+    def schedule_runs(self, workflow_file: str) -> list[dict[str, Any]]:
+        """The newest few runs of ONE workflow file, whatever event triggered them."""
+        out = run_checked(
+            [
+                "gh", "run", "list", "--repo", self.repo, "--workflow", workflow_file,
+                "--limit", "5",
+                "--json", "databaseId,event,status,conclusion,updatedAt",
             ],
             timeout=120,
         )
@@ -158,7 +241,7 @@ class Fetch:
                 if str(j.get("conclusion")) in MAIN_RED_CONCLUSIONS]
 
 
-def _aged_out(run: Mapping[str, Any], now: datetime | None, max_age_hours: int | None) -> bool:
+def _aged_out(run: Mapping[str, Any], now: datetime | None, max_age_hours: float | None) -> bool:
     """True when the run's `updatedAt` stamp is older than the age window. A payload without an
     `updatedAt` (recorded probe data) is never age-filtered, so replayed snapshots stay byte-stable."""
     updated = str(run.get("updatedAt") or "")
@@ -241,6 +324,36 @@ def pr_check_failures(
     return out
 
 
+def clock_stall_lines(
+    lanes: Sequence[Mapping[str, Any]],
+    schedule_runs: Mapping[str, Sequence[Mapping[str, Any]]],
+    now: datetime | None = None,
+) -> list[str]:
+    """CLOCK-STALL incident lines for schedule lanes whose newest completed run is stale.
+
+    A lane is stalled when its newest COMPLETED run (any trigger event — the clock may have fired
+    via workflow_run too) sits outside `clock_grace_hours`, or when it has no completed run at all
+    (`last_run=none`). The line carries no age or timestamp on purpose: the same stall renders the
+    same bytes every tick, so the cron hash-gate keeps suppressing it (issue #3013).
+    """
+    lines: list[str] = []
+    for lane in lanes:
+        runs = [r for r in schedule_runs.get(str(lane["file"]), [])
+                if str(r.get("status")) == "completed"]
+        if not runs:
+            lines.append(
+                f"CLOCK-STALL workflow={lane['file']} cron={lane['cron']} last_run=none"
+            )
+            continue
+        newest = max(runs, key=_run_order)
+        if _aged_out(newest, now, clock_grace_hours(float(lane["interval_hours"]))):
+            lines.append(
+                f"CLOCK-STALL workflow={lane['file']} cron={lane['cron']} "
+                f"last_run={newest.get('databaseId')}"
+            )
+    return lines
+
+
 def snapshot_lines(
     main_runs: Sequence[dict[str, Any]],
     open_prs: Sequence[dict[str, Any]],
@@ -248,6 +361,8 @@ def snapshot_lines(
     now: datetime | None = None,
     max_age_hours: int | None = None,
     include_superseded: bool = False,
+    clock_lanes: Sequence[Mapping[str, Any]] | None = None,
+    clock_runs: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
 ) -> list[str]:
     """Pure snapshot: recorded payloads in, deterministic incident lines out.
 
@@ -279,6 +394,8 @@ def snapshot_lines(
             lines.append(f"PR-MERGE pr={pr['number']} head={head} merge={merge_state}")
         if str(pr.get("reviewDecision") or "") in PR_REVIEW_INCIDENTS:
             lines.append(f"PR-REVIEW pr={pr['number']} head={head} decision=CHANGES_REQUESTED")
+    if clock_lanes:
+        lines.extend(clock_stall_lines(clock_lanes, clock_runs or {}, now=now))
     return sorted(lines)
 
 
@@ -485,9 +602,15 @@ def triage_incidents(
     return verdicts
 
 
-def fetch_incidents(fetch: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]],
-                                         dict[int, list[dict[str, Any]]]]:
-    """The three gh reads the snapshot and the triage share (one read path for both modes)."""
+def fetch_incidents(fetch: Any, clock_workflows_dir: Path | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]],
+                                         dict[int, list[dict[str, Any]]],
+                                         list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+    """The reads the snapshot and the triage share (one read path for both modes): main runs,
+    open PRs, per-PR checks, the scheduled lanes and each lane's newest runs.
+
+    The clock check runs only when the seam can read lane runs (the real `Fetch` can); a replay
+    seam that cannot stays clock-blind, exactly as before.
+    """
     main_runs = fetch.main_runs()
     open_prs = [pr for pr in fetch.open_prs() if not pr.get("isDraft")]
     checks_by_pr: dict[int, list[dict[str, Any]]] = {}
@@ -501,14 +624,29 @@ def fetch_incidents(fetch: Any) -> tuple[list[dict[str, Any]], list[dict[str, An
                 checks_by_pr[number] = []
             else:
                 raise
-    return main_runs, open_prs, checks_by_pr
+    if hasattr(fetch, "schedule_runs"):
+        clock_lanes = scheduled_lanes(clock_workflows_dir)
+        clock_runs: dict[str, list[dict[str, Any]]] = {}
+        for lane in clock_lanes:
+            try:
+                clock_runs[lane["file"]] = fetch.schedule_runs(lane["file"])
+            except Exception as exc:
+                # A lane Actions cannot resolve is a lane that never ran: report it stalled,
+                # do not let one bad read collapse the whole snapshot (issue #3254 precedent).
+                if isinstance(exc, ProcError):
+                    clock_runs[lane["file"]] = []
+                else:
+                    raise
+    else:
+        clock_lanes, clock_runs = [], {}
+    return main_runs, open_prs, checks_by_pr, clock_lanes, clock_runs
 
 
 def build_snapshot(
     fetch: Any, max_age_hours: int = MONITOR_MAX_AGE_HOURS, include_superseded: bool = False
 ) -> str:
     try:
-        main_runs, open_prs, checks_by_pr = fetch_incidents(fetch)
+        main_runs, open_prs, checks_by_pr, clock_lanes, clock_runs = fetch_incidents(fetch)
     except Exception as exc:  # the snapshot stays byte-stable even when the reads fail
         print(f"{MONITOR_ERROR}: {exc}", file=sys.stderr)
         return MONITOR_ERROR
@@ -516,6 +654,7 @@ def build_snapshot(
         main_runs, open_prs, checks_by_pr,
         now=datetime.now(timezone.utc), max_age_hours=max_age_hours,
         include_superseded=include_superseded,
+        clock_lanes=clock_lanes, clock_runs=clock_runs,
     )
     return "\n".join(lines) if lines else MONITOR_OK
 
@@ -565,7 +704,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                              include_superseded=args.include_superseded))
         return 0
     try:
-        main_runs, open_prs, checks_by_pr = fetch_incidents(fetch)
+        main_runs, open_prs, checks_by_pr, clock_lanes, clock_runs = fetch_incidents(fetch)
     except Exception as exc:
         print(f"{MONITOR_ERROR}: {exc}", file=sys.stderr)
         return 0
@@ -573,6 +712,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     lines = snapshot_lines(
         main_runs, open_prs, checks_by_pr, now=now, max_age_hours=args.max_age_hours,
         include_superseded=args.include_superseded,
+        clock_lanes=clock_lanes, clock_runs=clock_runs,
     )
     print("\n".join(lines) if lines else MONITOR_OK)
     if lines:
