@@ -12,7 +12,10 @@ cells, in the same breath as the landing record); re-running the battery away is
 Read discipline: `gh` owns the API read (the same seam `queued_run_alarm` uses); the fingerprint
 read shells out to the battery's own script, not a second matrix implementation. A stream that
 cannot be read exits 2 — never a silent zero. A battery with no completed main run is itself red
-("never ran on main"). Only names, run ids, event names and conclusions are printed — never raw
+("never ran on main"). The cited run must measure the LANDING head: the current `main` tip is read
+from the API and a battery whose newest run is headed at a different sha is red — a shared
+concurrency group drops queued runs, so a landing can end up with no measurement of its own
+(issue #5887). Only names, run ids, event names, head shas and conclusions are printed — never raw
 payloads, never token-shaped values (`GITHUB_TOKEN` reaches `gh` through the job environment and
 this module never forwards or prints it).
 
@@ -84,8 +87,14 @@ def main_runs(repo: str, workflow: str) -> list[dict]:
         if run.get("head_branch") == "main":
             # the LIST endpoint names its fields `id`/`event` (only the single-run GET has run_id)
             out.append({"run_id": run.get("id"), "event": run.get("event"),
-                        "conclusion": run.get("conclusion"), "status": run.get("status")})
+                        "conclusion": run.get("conclusion"), "status": run.get("status"),
+                        "head_sha": run.get("head_sha", "")})
     return out
+
+
+def main_tip(repo: str) -> str:
+    """The head the landing is certifying — `main` as the API sees it, never the local checkout."""
+    return json.loads(_gh(["api", "-X", "GET", f"/repos/{repo}/commits/main"])).get("sha", "")
 
 
 def jobs_failed(repo: str, run_id: int) -> bool:
@@ -96,12 +105,17 @@ def jobs_failed(repo: str, run_id: int) -> bool:
     return any(job.get("conclusion") in RED_CONCLUSIONS for job in doc.get("jobs", []))
 
 
-def battery_verdict(repo: str, workflow: str, *, run_reader=None, job_reader=None) -> dict:
-    """Green / red / pending for one battery, walking past runs the concurrency group dropped."""
+def battery_verdict(repo: str, workflow: str, *, run_reader=None, job_reader=None,
+                    tip: str = "") -> dict:
+    """Green / red / pending for one battery, walking past runs the concurrency group dropped.
+
+    A green run certifies the landing only if it measured the landing head (issue #5887): a shared
+    concurrency group lets a sibling head's run answer for a merge that never had a run of its own.
+    """
     runs = (run_reader or main_runs)(repo, workflow)
     if not runs:
         return {"workflow": workflow, "run_id": None, "event": None, "conclusion": None,
-                "state": "red", "green": False, "superseded": [],
+                "head_sha": None, "state": "red", "green": False, "superseded": [],
                 "note": "battery never completed a run on main"}
     failed_job = job_reader or (lambda repo_, run_id: jobs_failed(repo_, run_id))
     superseded: list[int] = []
@@ -112,6 +126,12 @@ def battery_verdict(repo: str, workflow: str, *, run_reader=None, job_reader=Non
                     "superseded": superseded,
                     "note": f"run {run['run_id']} is still in flight (issue #5886)"}
         if conclusion == "success":
+            if tip and run.get("head_sha") and run["head_sha"] != tip:
+                return {**run, "workflow": workflow, "state": "red", "green": False,
+                        "superseded": superseded,
+                        "note": f"run {run['run_id']} measured head {run['head_sha'][:12]}, not the "
+                               f"landing head {tip[:12]} — this landing has no battery run of its "
+                               f"own (issue #5887)"}
             return {**run, "workflow": workflow, "state": "green", "green": True,
                     "superseded": superseded,
                     "note": f"superseded {', '.join(str(r) for r in superseded)}" if superseded else ""}
@@ -128,7 +148,7 @@ def battery_verdict(repo: str, workflow: str, *, run_reader=None, job_reader=Non
         return {**run, "workflow": workflow, "state": "red", "green": False,
                 "superseded": superseded, "note": f"unrecognised conclusion {conclusion}"}
     return {"workflow": workflow, "run_id": None, "event": None, "conclusion": None,
-            "state": "red", "green": False, "superseded": superseded,
+            "head_sha": None, "state": "red", "green": False, "superseded": superseded,
             "note": "every main run of this battery was dropped while queued (issue #5886)"}
 
 
@@ -142,7 +162,8 @@ def main(argv=None) -> int:
 
     batteries = args.workflow or list(BATTERIES)
     try:
-        verdicts = [battery_verdict(args.repo, wf) for wf in batteries]
+        tip = main_tip(args.repo)
+        verdicts = [battery_verdict(args.repo, wf, tip=tip) for wf in batteries]
     except Exception as exc:  # noqa: BLE001  (a stream that cannot be read is exit 2, never silent zero)
         print(f"post-merge-live-check: CANNOT READ ({exc})", file=sys.stderr)
         return 2
@@ -155,7 +176,8 @@ def main(argv=None) -> int:
     else:
         for v in verdicts:
             print(f"post-merge-live-check: {v['workflow']} run={v['run_id']} event={v['event']} "
-                  f"conclusion={v['conclusion']} state={v['state']} green={int(v['green'])}"
+                  f"conclusion={v['conclusion']} state={v['state']} "
+                  f"head={(v.get('head_sha') or '')[:12]} green={int(v['green'])}"
                   + (f" superseded={','.join(str(r) for r in v['superseded'])}" if v["superseded"] else "")
                   + (f" note={v['note']}" if v["note"] else ""))
         print(f"post-merge-live-check: {fp['fingerprint']} green={int(fp['green'])}"

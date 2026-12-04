@@ -39,10 +39,14 @@ on:
 permissions:
   contents: read
 
-# concurrency: A bot never cancels an in-progress run (issue #275): the group is this workflow's own,
-# and `cancel-in-progress` is false so a second run (merge + nightly) waits instead of killing one.
+# concurrency (issue #5887): A bot never cancels an in-progress run (issue #275), so `cancel-in-progress`
+# is false — but the GROUP is keyed to the head the run measures (a push to main) or to the run itself
+# (a scheduled probe). A bare shared group drops queued runs anyway: GitHub cancels a run waiting in a
+# group when a newer run in that group is created — measured 2026-12-04, ci-hf-live schedule run
+# 47310434586 was cancelled at 09:53:40Z, one second after push run 47310773995 was created, so that
+# landing head had no battery run of its own.
 concurrency:
-  group: ci-hf-live
+  group: ci-hf-live-${{ github.event_name == 'push' && github.sha || github.run_id }}
   cancel-in-progress: false
 
 jobs:

@@ -936,6 +936,87 @@ def check_security_scan_ceiling(root: Path = REPO_ROOT) -> list[dict]:
     return out
 
 
+def battery_roster(root: Path = REPO_ROOT) -> list[str]:
+    """The live batteries, read from the landing checker's own roster (issue #5887).
+
+    Derived, never a literal list in the validator: a battery added to
+    `scripts/post_merge_live_check.py::BATTERIES` is judged by this rule automatically.
+    """
+    path = root / "scripts" / "post_merge_live_check.py"
+    if not path.exists():
+        return []                       # a tree with no landing checker has no batteries to judge
+    m = re.search(r"BATTERIES\s*=\s*\((.*?)\)", path.read_text(), re.S)
+    if not m:
+        return []
+    return [w.strip().strip("'\"") for w in m.group(1).replace("\n", " ").split(",") if w.strip()]
+
+
+def check_battery_concurrency(root: Path = REPO_ROOT) -> list[dict]:
+    """A live battery must measure the head it landed on, not a sibling run (issue #5887).
+
+    `registry-liveness.yml` and `ci-hf-live.yml` run on every push to `main`. A bare shared
+    concurrency group is not a queue — GitHub cancels a run waiting in a group when a newer run
+    in that group is created, so a burst of merges leaves landing heads with no battery run at
+    all (measured 2026-12-04: registry-liveness run 47310773975 cancelled 09:57:46Z one second
+    after push run 47311398526 was created; ci-hf-live schedule run 47310434586 cancelled
+    09:53:40Z one second after push run 47310773995). The group must therefore be keyed to the
+    head (`github.sha`) or to the run (`github.run_id`), and `cancel-in-progress` must stay
+    false (issue #275: a bot never cancels an in-progress run).
+    """
+    out: list[dict] = []
+    for name in battery_roster(root):
+        where = f".github/workflows/{name}"
+        path = root / WORKFLOWS / name
+        if not path.exists():
+            out.append({
+                "key": f"battery-concurrency/{name}",
+                "title": f"ci: the live battery `{name}` named by the landing checker has no workflow file",
+                "evidence": f"`scripts/post_merge_live_check.py` reads `{name}` but "
+                            f"`{where}` does not exist, so that battery can never run (issue #5887).",
+                "where": where,
+            })
+            continue
+        lines = path.read_text().splitlines()
+        idx = next((i for i, line in enumerate(lines)
+                    if re.match(r"^concurrency:\s*(#.*)?$", line)), None)
+        if idx is None:
+            out.append({
+                "key": f"battery-concurrency/{name}",
+                "title": f"ci: the live battery `{name}` declares no concurrency group",
+                "evidence": f"`{where}` has no `concurrency:` block, so every push to main races "
+                            "the previous one uncontrolled and the landing checker reads whichever "
+                            "run happened to finish (issue #5887).",
+                "where": where,
+            })
+            continue
+        block = lines[idx:idx + 6]
+        group = next((line for line in block if re.match(r"^ {2}group:", line)), "")
+        cancel = next((line for line in block if re.match(r"^ {2}cancel-in-progress:", line)), "")
+        keyed = "github.sha" in group or "github.run_id" in group
+        bad = []
+        if not keyed:
+            bad.append("a bare shared group")
+        if re.search(r"cancel-in-progress:\s*true", cancel):
+            bad.append("cancel-in-progress: true")
+        if not bad:
+            continue
+        out.append({
+            "key": f"battery-concurrency/{name}",
+            "title": f"ci: the live battery `{name}` groups runs by {', '.join(bad)}",
+            "evidence": (
+                f"`{where}` keys its concurrency group as {group.strip() or '(none)'} with "
+                f"{cancel.strip() or 'no cancel-in-progress'}. A queued run in a shared group is "
+                "cancelled when a newer run in that group is created, so a landing head can end up "
+                "with no battery run of its own — measured on 2026-12-04, registry-liveness run "
+                "47310773975 was cancelled one second after push run 47311398526 was created. Key "
+                "the group to the head (`${{ github.sha }}`) or the run (`${{ github.run_id }}`) and "
+                "keep `cancel-in-progress: false` (issue #275, #5887)."
+            ),
+            "where": where,
+        })
+    return out
+
+
 def check_inline_agent_preflight(root: Path = REPO_ROOT) -> list[dict]:
     """A bot workflow that inlines BOTH agent-leg preflight `make` calls is a regression (#798).
 
@@ -1219,6 +1300,7 @@ def findings(root: Path = REPO_ROOT) -> list[dict]:
             + check_manual_only(root)
             + check_uses_job_keys(root) + check_scheduled_job_timeouts(root)
             + check_security_scan_ceiling(root)
+            + check_battery_concurrency(root)
             + check_inline_agent_preflight(root) + check_scheduled_crons(root)
             + check_verdict_roster(root)
             + check_top_level_permissions(root) + check_forbidden_triggers(root)
@@ -1235,7 +1317,9 @@ def render(items: list[dict]) -> str:
                 "judgement decision the verdict can name, no `uses:` job carries a job-level "
                 "key GitHub rejects at load time, every job of a schedule-triggered workflow "
                 "declares a `timeout-minutes` ceiling (#2317) and the daily security-scan lane its "
-                "measured 120-minute ceiling (#5892), every `on.schedule` cron fits "
+                "measured 120-minute ceiling (#5892), every live battery keys its concurrency group "
+                "to the head or the run it measures and keeps `cancel-in-progress: false` (#5887), "
+                "every `on.schedule` cron fits "
                 "GitHub's grammar (#2472), no agent leg inlines the "
                 "agent-leg preflight instead of calling the reusable composite action (#798), "
                 "every workflow declares an explicit top-level `permissions:` block and none "
