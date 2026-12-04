@@ -13,6 +13,10 @@ name: engine-bump — bumps pinned engines to their newest upstream release and 
 # and a push made with GITHUB_TOKEN starts no workflows.
 # Trigger surface: schedule weekly Monday 06:53 UTC (`53 6 * * 1`), and workflow_dispatch (owner/collaborator;
 #                  `engine` limits the run to one engine id, empty = every engine).
+# Issue #5875: the schedule path ALSO sweeps the whole matrix. A bump PR builds only the engine it
+#                  bumps, so a cell that is never bumped publishes only when something else touches it:
+#                  on the weekly clock the `whole-matrix` job dispatches ONE engine-build.yml run with
+#                  push=true and no narrowing, which is the coalesced full-matrix shape (#2579).
 # Flow: guard (owner/collaborator/bot, BEFORE any secret is read) -> make engine-bump
 #       (scripts/engine_bump.py: move the pin, re-derive, write the parameter list) ->
 #       make test-engine-bump-live (tensorfold only, after that pin is written: list, checksum,
@@ -293,4 +297,40 @@ jobs:
           else
             gh pr create --base main --head "$branch" --title "chore(engine): bump ${ID} to ${REF}@${NEW:0:8}" --body-file /tmp/pr-body.md
           fi
+
+  # Issue #5875: the weekly clock sweeps the WHOLE matrix, not just the engine it bumped. A bump PR
+  # builds only its own engine (ci.yml's CHANGED gate), so a cell nobody bumps publishes only when
+  # the age probe (#5873) or a human dispatch touches it — sglang, strata and tensorrt-llm cells had
+  # no publish run at all in 45 days (#5867), which is what makes a MISSING line in the coverage
+  # census (#3157) ambiguous between a real failure and a cadence gap.
+  # ONE dispatch with no narrowing is the coalesced full-matrix shape the fleet already uses (#2579):
+  # every cell in one wave instead of N dispatches contending for the single engine-build-push
+  # concurrency group (#2570). A `workflow_dispatch` of this lane stays narrow — only the cron pays
+  # for the sweep, so a human bumping one engine never triggers a 27-cell rebuild.
+  whole-matrix:
+    needs: [guard]
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The dispatch step below starts engine-build.yml in THIS repository, which requires
+      # `actions: write` (issue #2259); the registry write stays in engine-build.yml's own
+      # `packages: write`, unchanged.
+      actions: write
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+      - name: Dispatch the coalesced full-matrix publish sweep (issue #5875)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          cells=$(make -s engine-build-matrix | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["include"]))')
+          echo "engine-bump whole-matrix sweep: dispatching ONE engine-build push=true run for the $cells committed cell(s) (issue #5875)"
+          gh workflow run engine-build.yml --repo "$REPO" --ref main -f push=true -f producer_run="$RUN" \
+            || echo "sweep dispatch failed (rc $?); the age sweep (#5873) still covers the gap"
 
