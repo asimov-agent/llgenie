@@ -57,6 +57,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -116,6 +117,17 @@ EXIT_GREEN = 0
 EXIT_RED = 1
 EXIT_ERROR = 2
 
+#: A page walk is a SNAPSHOT, and GitHub's `total_count` moves while the pages are being read: a branch
+#: that is actively landing pushes gains a run between page 1 and page 5. Measured 2026-12-04 on `main`
+#: (runs 47356884257 and 47356841352, both judging the `fix/engine-base-tags-internal-only` lane): the
+#: walk ended with `reports 487 run(s) and the pages returned 486` while a walk minutes later was whole
+#: (490 = 100+100+100+100+90). A shortfall on the FIRST walk is therefore drift, not truncation: it is
+#: re-walked, bounded so a verdict can never loop on a drifting listing, and refused only when EVERY
+#: walk falls short of its own reported `total_count` (issue #5897; the #1582/#1610/#2156 wording is
+#: unchanged so every consumer of the string keeps working).
+DRIFT_RETRIES = int(os.environ.get("VERDICT_DRIFT_RETRIES") or 3)
+DRIFT_RETRY_DELAY = float(os.environ.get("VERDICT_DRIFT_RETRY_DELAY") or 1.0)
+
 
 def _gh(*args: str) -> str:
     """Run `gh` (the binary `CI_VERDICT_GH` names, so a test can drive a stub)."""
@@ -158,11 +170,32 @@ def check_runs_of(repo: str, head_sha: str) -> list[dict]:
     can be read still fall short of the reported `total_count`, or a page ends before `total_count` and
     its next adds nothing. A truncated listing is never a verdict; a well-formed multi-page listing is
     not truncation.
+
+    `total_count` is a SNAPSHOT, not a promise: a head whose checks are still being posted gains a row
+    between page 1 and page 5, so a walk can end one row short of a total it never had the chance to
+    read (issue #5897). Such a shortfall is re-walked — `DRIFT_RETRIES` times, `DRIFT_RETRY_DELAY` apart
+    — and the guard fires only when EVERY walk falls short.
     """
+    for attempt in range(1, DRIFT_RETRIES + 1):
+        collected, total = _walk_check_runs(repo, head_sha)
+        if not total or len(collected) >= total:
+            return collected
+        if attempt >= DRIFT_RETRIES:
+            raise RuntimeError(
+                f"head {head_sha} reports {total} check-run(s) and the pages returned {len(collected)}: "
+                f"a truncated listing cannot be a verdict")
+        print(f"{TAG} listing drift on head {head_sha}: the pages delivered {len(collected)} of the "
+              f"reported {total} (attempt {attempt}); re-walking (issue #5897)")
+        time.sleep(DRIFT_RETRY_DELAY)
+    return []
+
+
+def _walk_check_runs(repo: str, head_sha: str) -> tuple[list[dict], int]:
+    """One snapshot walk of the head's check-run pages: (unique rows, the `total_count` read)."""
     collected: list[dict] = []
     seen: set[int] = set()
     page = 1
-    total: int | None = None
+    total: int = 0
     while True:
         # Page 1 carries NO `&page=` (GitHub treats a bare listing as page 1, and the shape is the
         # one every existing stub and the workflow's older reads matched); only later pages add it.
@@ -177,16 +210,12 @@ def check_runs_of(repo: str, head_sha: str) -> list[dict]:
         if total and len(seen) >= total:
             break
         # An empty page, or a page with only already-seen rows, is the end of the listing — never a
-        # verdict by itself. The truncation guard below binds only when the pages read still fall
-        # short of `total_count` (exactly `branch_runs`'s #1617 contract).
+        # verdict by itself. The truncation guard in `check_runs_of` binds only when the pages read
+        # still fall short of `total_count` (exactly `branch_runs`'s #1617 contract).
         if not rows or not fresh:
             break
         page += 1
-    if total and len(seen) < total:
-        raise RuntimeError(
-            f"head {head_sha} reports {total} check-run(s) and the pages returned {len(seen)}: "
-            f"a truncated listing cannot be a verdict")
-    return collected
+    return collected, total
 
 
 def workflow_of(repo: str, check_run: dict, cache: dict | None = None) -> dict:
@@ -347,11 +376,35 @@ def branch_runs(repo: str, branch: str, per_page: int = 100) -> list[dict]:
 
     The only fetch the guard now refuses is a real truncation: a page that ends before `total_count`
     and whose next page adds nothing (an exhausted listing) still raises the #1582/#1610 error.
+
+    `total_count` is read per page, so it is a SNAPSHOT that can move while the walk is in progress: a
+    branch that is landing pushes gains a run between page 1 and page 5, and the walk then ends one row
+    short of a total it never had the chance to read. Measured 2026-12-04 on the two `ci-verdict` runs
+    that judged the `fix/engine-base-tags-internal-only` lane (47356884257, 47356841352): `reports 487
+    run(s) and the pages returned 486`, while a walk of the same branch minutes later was whole
+    (490 = 100+100+100+100+90). A first-walk shortfall is therefore re-walked, bounded by
+    `DRIFT_RETRIES`, and the guard fires only when EVERY walk falls short (issue #5897).
     """
+    for attempt in range(1, DRIFT_RETRIES + 1):
+        collected, total = _walk_branch_runs(repo, branch, per_page)
+        if not total or len(collected) >= total:
+            return collected
+        if attempt >= DRIFT_RETRIES:
+            raise RuntimeError(
+                f"branch {branch} reports {total} run(s) and the pages returned {len(collected)}: "
+                "a truncated listing cannot be a verdict")
+        print(f"{TAG} listing drift on branch {branch}: the pages delivered {len(collected)} of the "
+              f"reported {total} (attempt {attempt}); re-walking (issue #5897)")
+        time.sleep(DRIFT_RETRY_DELAY)
+    return []
+
+
+def _walk_branch_runs(repo: str, branch: str, per_page: int) -> tuple[list[dict], int]:
+    """One snapshot walk of the branch's run pages: (unique rows, the `total_count` read)."""
     collected: list[dict] = []
     seen: set[int] = set()
     page = 1
-    total: int | None = None
+    total: int = 0
     while True:
         listing = _api(
             f"repos/{repo}/actions/runs?branch={branch}&per_page={per_page}&page={page}")
@@ -365,11 +418,7 @@ def branch_runs(repo: str, branch: str, per_page: int = 100) -> list[dict]:
         if not rows or not fresh:
             break
         page += 1
-    if total and len(seen) < total:
-        raise RuntimeError(
-            f"branch {branch} reports {total} run(s) and the pages returned {len(seen)}: "
-            "a truncated listing cannot be a verdict")
-    return collected
+    return collected, total
 
 
 def superseding_run(repo: str, run: dict) -> dict | None:
