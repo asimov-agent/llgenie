@@ -877,6 +877,65 @@ def check_scheduled_job_timeouts(root: Path = REPO_ROOT) -> list[dict]:
     return out
 
 
+#: The security-scan lane's measured ceiling (issue #5892). Run 47270596227 (main `b906b7ad4`, head
+#: `765c4b3ae25f`) started its `scan` job at 05:00:16Z and was killed at the 60-minute bound with
+#: step 12 `make security-issues` still `in_progress` (last log line 05:41:38Z) and steps 13-17 —
+#: reconcile, bumps, SARIF, SBOM, the verdict hand-off — never run. Run 46758350349 lasted 65
+#: minutes before the same kind of cancel. A ceiling under this re-strands the lane that is the
+#: repo's only source of vulnerability truth.
+SECURITY_SCAN_MIN_CEILING = 120
+SECURITY_SCAN_WORKFLOW = "security-scan.yml"
+SECURITY_SCAN_JOB = "scan"
+
+
+def check_security_scan_ceiling(root: Path = REPO_ROOT) -> list[dict]:
+    """The daily security-scan `scan` job must declare at least the measured ceiling (#5892).
+
+    `check_scheduled_job_timeouts` only proves a ceiling EXISTS (#2317). The measured failure here
+    is the opposite: a ceiling that exists and is too small. The daily scan walks every scanner,
+    every published image and every finding (hundreds of tracker calls); measured on main
+    `b906b7ad4` the 60-minute bound killed it mid-filing, so reconcile, bumps, SARIF, SBOM and the
+    verdict never ran and the advisories it filed stayed open.
+    """
+    out: list[dict] = []
+    path = root / ".github/workflows" / SECURITY_SCAN_WORKFLOW
+    if not path.exists():
+        return out
+    where = str(path.relative_to(root))
+    lines = path.read_text().splitlines()
+    found = _jobs_block(lines)
+    if found is None:
+        return out
+    _, body = found
+    job_starts = [i for i, line in enumerate(body)
+                  if re.match(r"^ {2}[A-Za-z0-9_-]+:\s*(#.*)?$", line)]
+    for n, idx in enumerate(job_starts):
+        name = body[idx].strip().rstrip(":").strip()
+        if name != SECURITY_SCAN_JOB:
+            continue
+        chunk = "\n".join(body[idx + 1:job_starts[n + 1] if n + 1 < len(job_starts) else len(body)])
+        match = re.search(r"^ {4}timeout-minutes:\s*(\d+)", chunk, re.M)
+        if match is None:
+            ceiling = None
+        else:
+            ceiling = int(match.group(1))
+        if ceiling is not None and ceiling >= SECURITY_SCAN_MIN_CEILING:
+            continue
+        out.append({
+            "key": f"workflow-scan-ceiling/{where}#{name}",
+            "title": f"ci: {where} scan job declares {ceiling if ceiling is not None else 'no'} "
+                     f"timeout-minutes, under the measured {SECURITY_SCAN_MIN_CEILING}",
+            "evidence": (
+                f"`{where}`'s `{name}` job runs the daily scan. Measured on main `b906b7ad4`: run "
+                f"47270596227 was killed at the 60-minute bound with `make security-issues` still "
+                f"in progress and reconcile/bumps/SARIF/SBOM/verdict never reached (issue #5892). "
+                f"Declare at least {SECURITY_SCAN_MIN_CEILING} minutes."
+            ),
+            "where": where,
+        })
+    return out
+
+
 def check_inline_agent_preflight(root: Path = REPO_ROOT) -> list[dict]:
     """A bot workflow that inlines BOTH agent-leg preflight `make` calls is a regression (#798).
 
@@ -1159,6 +1218,7 @@ def findings(root: Path = REPO_ROOT) -> list[dict]:
             + check_security_exemption_count(root)
             + check_manual_only(root)
             + check_uses_job_keys(root) + check_scheduled_job_timeouts(root)
+            + check_security_scan_ceiling(root)
             + check_inline_agent_preflight(root) + check_scheduled_crons(root)
             + check_verdict_roster(root)
             + check_top_level_permissions(root) + check_forbidden_triggers(root)
@@ -1174,7 +1234,8 @@ def render(items: list[dict]) -> str:
                 "`pull_request` workflow carries a "
                 "judgement decision the verdict can name, no `uses:` job carries a job-level "
                 "key GitHub rejects at load time, every job of a schedule-triggered workflow "
-                "declares a `timeout-minutes` ceiling (#2317), every `on.schedule` cron fits "
+                "declares a `timeout-minutes` ceiling (#2317) and the daily security-scan lane its "
+                "measured 120-minute ceiling (#5892), every `on.schedule` cron fits "
                 "GitHub's grammar (#2472), no agent leg inlines the "
                 "agent-leg preflight instead of calling the reusable composite action (#798), "
                 "every workflow declares an explicit top-level `permissions:` block and none "

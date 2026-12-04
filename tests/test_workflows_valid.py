@@ -837,6 +837,76 @@ def test_every_scheduled_job_in_this_repository_declares_a_ceiling():
     assert cw.check_scheduled_job_timeouts(REPO) == [], cw.render(cw.findings(REPO))
 
 
+# ---------------------------------------------------------------------------
+# issue #5892: a ceiling that EXISTS but is too small still strands the lane.
+# Measured: run 47270596227 died at the 60-minute bound of the daily security-scan `scan` job with
+# `make security-issues` in progress and reconcile/bumps/SARIF/SBOM/verdict never reached.
+def _scan_workflow(tmp_path, ceiling: str) -> Path:
+    return _wf(tmp_path, "security-scan.yml", f"""
+name: security-scan
+on:
+  schedule:
+    - cron: "5 4 * * *"
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: echo guard
+  scan:
+    needs: [guard]
+    runs-on: ubuntu-latest
+    timeout-minutes: {ceiling}
+    steps:
+      - run: echo scan
+""")
+
+
+def test_a_scan_ceiling_under_the_measured_bound_is_reported(tmp_path):
+    """The exact defect: the daily scan declares a ceiling, and it is the 60 minutes that killed
+    run 47270596227 mid-filing."""
+    items = cw.check_security_scan_ceiling(_scan_workflow(tmp_path, "60"))
+
+    assert [i["key"].split("/")[0] for i in items] == ["workflow-scan-ceiling"], items
+    assert "60" in items[0]["title"] and "120" in items[0]["evidence"], items[0]
+
+
+def test_a_scan_ceiling_at_the_measured_bound_is_accepted(tmp_path):
+    """The fixed shape: the ceiling the measured work needs passes."""
+    assert cw.check_security_scan_ceiling(_scan_workflow(tmp_path, "120")) == []
+
+
+def test_a_scan_job_with_no_ceiling_at_all_is_still_reported(tmp_path):
+    """No ceiling is a violation of both this rule and #2317; the ceiling rule names it too so the
+    lane is never unbounded."""
+    root = _wf(tmp_path, "security-scan.yml", """
+name: security-scan
+on:
+  schedule:
+    - cron: "5 4 * * *"
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo scan
+""")
+
+    items = cw.check_security_scan_ceiling(root)
+    assert len(items) == 1 and "no timeout-minutes" in items[0]["title"], items
+
+
+def test_the_shipped_scan_lane_carries_the_measured_ceiling():
+    """The tree itself: the daily scan's ceiling is the measured 120 minutes, and an edit that
+    lowers it back to 60 reds `make check-workflows` (issue #5892)."""
+    assert cw.check_security_scan_ceiling(REPO) == [], cw.render(cw.findings(REPO))
+
+
+def test_a_scan_ceiling_claim_is_in_the_ok_render():
+    """The rule is stated in the gate's own OK line, so a reader learns the bound from the gate."""
+    text = cw.render(cw.findings(REPO))
+    assert "120-minute ceiling (#5892)" in text, text[-400:]
+
+
 def test_the_shipped_bad_cron_is_a_violation(tmp_path):
     """The exact defect (issue #2472): `1 6 * * 15` puts 15 in the DAY-OF-WEEK field (max 7) and
     GitHub refuses the whole file — every event then ghosts a 0-job `startup_failure` run named for

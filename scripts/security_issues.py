@@ -43,6 +43,10 @@ import security_scan as ss  # noqa: E402
 from proc import run_ok  # noqa: E402  the subprocess policy seam (issue #797)
 
 REPORTS = Path(os.environ.get("SECURITY_REPORTS") or (REPO / "security-reports"))
+#: Every tracker call this step makes is bounded (issue #5892). The filing loop runs hundreds of
+#: `gh` calls; an unbounded one that stalls consumes the job's whole ceiling, which is how run
+#: 47270596227 was cancelled with reconcile/bumps/SARIF/SBOM/verdict never reached.
+GH_CALL_TIMEOUT = float(os.environ.get("SECURITY_ISSUE_CALL_TIMEOUT") or 60)
 MARKER = "<!-- security-finding: {source}:{advisory}:{package} -->"
 MARKER_RE = re.compile(r"<!--\s*security-finding:\s*([^:\s]+):([^:\s]+):([^>\s]+)\s*-->")
 #: The acceptance line that turns an issue's close into an evidence round-trip. The security loop
@@ -413,7 +417,15 @@ def _gh(args: list[str], repo: str) -> subprocess.CompletedProcess:
     cmd = ["gh", *args, "--repo", repo]
     print(f"[security-issues] $ {' '.join(cmd)}")
     # policy: run_ok — the caller inspects rc (issue #797, scripts/proc.py is the one seam).
-    return run_ok(cmd)
+    # The call is BOUNDED (issue #5892): the filing step makes hundreds of tracker calls, and an
+    # unbounded one that stalls eats the job's ceiling instead of failing, which is how run
+    # 47270596227 died with steps 13-17 never reached.
+    try:
+        return run_ok(cmd, timeout=GH_CALL_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"[security-issues] {' '.join(cmd)} did not answer within "
+                         f"{GH_CALL_TIMEOUT}s — a tracker call is bounded so a stalled one cannot "
+                         f"strand the lane (issue #5892)")
 
 
 def _gh_api(args: list[str]) -> subprocess.CompletedProcess:
@@ -421,7 +433,12 @@ def _gh_api(args: list[str]) -> subprocess.CompletedProcess:
     cmd = ["gh", "api", *args]
     print(f"[security-issues] $ {' '.join(cmd)}")
     # policy: run_ok — the caller inspects rc (issue #797, scripts/proc.py is the one seam).
-    return run_ok(cmd)
+    try:
+        return run_ok(cmd, timeout=GH_CALL_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"[security-issues] {' '.join(cmd)} did not answer within "
+                         f"{GH_CALL_TIMEOUT}s — a tracker call is bounded so a stalled one cannot "
+                         f"strand the lane (issue #5892)")
 
 
 def labels_of(repo: str, number: int) -> set[str]:

@@ -113,7 +113,12 @@ jobs:
   scan:
     needs: [guard]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Measured ceiling, not a guess (issue #5892): run 47270596227 (head 765c4b3ae25f) started the
+    # job at 05:00:16Z and was killed at the 60-minute bound with step 12 `make security-issues`
+    # still in progress (last log line 05:41:38Z) and steps 13-17 — reconcile, bumps, SARIF, SBOM,
+    # the verdict hand-off — never run. The earlier cancelled run 46758350349 lasted 65 minutes.
+    # `make check-workflows` refuses a ceiling below the measured minimum.
+    timeout-minutes: 120
     permissions:
       contents: write          # the `fix/security-floors` bump branch (#738)
       actions: read            # the publish lane's per-cell scan artifacts (issue #3157)
