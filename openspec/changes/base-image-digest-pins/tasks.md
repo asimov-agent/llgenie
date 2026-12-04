@@ -1,0 +1,7 @@
+# Tasks
+
+- [x] Write `scripts/base_pins.py`: resolve each `DEFAULT_BASE` ref's digest from its registry (GHCR direct, Docker Hub via the anonymous pull token) and commit the pins in `containers/base-pins.json` (proven: `make refresh-base-pins` rc=0 '4 pin(s) in containers/base-pins.json (0 moved)' at head c4a20fefdc56f13f923bde57bcece79c53ebb521)
+- [x] Render the pin in the generated base Dockerfiles via `pin_base()` and regenerate them (proven: `make generate-engine-params` rc=0 '0 file(s) changed' at head c4a20fefdc56f13f923bde57bcece79c53ebb521)
+- [x] Add `make refresh-base-pins` / `make check-base-pins` to `mk/engines.mk` and register the gate in `scripts/ci_unit.py` + `tests/test_ci_unit_stage.py` + `scripts/issue_bot_gates.py` (proven: `make check-wiring` rc=0 '458 make targets, CI calls 165 of them' and `make issue-bot-gates-check` rc=0 '7 fast gate(s) run before the push, 48 deferred with a reason' at head c4a20fefdc56f13f923bde57bcece79c53ebb521)
+- [x] Cover the seam with hermetic tests: pin moves the base tag, unpinned ref renders bare, malformed pin is refused, gate is red on a missing pin (proven: `pytest tests/test_base_pins.py -q` rc=0 '9 passed' at head c4a20fefdc56f13f923bde57bcece79c53ebb521)
+- [x] Prove the gates before pushing: lint, openspec validate, docs, preflight (proven: `make lane-preflight` rc=0 'preflight: OK (7 gate(s))' at head 293bcf84d5b464be16640f20ecbc9ab770d2d8ea)
