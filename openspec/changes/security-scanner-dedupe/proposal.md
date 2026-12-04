@@ -26,10 +26,7 @@ e.g. CVE-2026-45447 in openssl as #4505 (grype) and #4504 (trivy). GitHub issue:
   scanner still reports it.
 - `make check-security-issues` gains guards: the dedupe key must not contain the scanner source,
   and a body built with extra markers must round-trip every marker through `MARKER_RE`.
-- The board read moves to the issues REST endpoint: `gh issue list` rejects `--page` outright
-  (measured, gh 2.106.1: "unknown flag: --page"), so the page-by-page read shipped with #5004
-  crashed on the real tracker instead of paginating. `repos/<repo>/issues?state=…&labels=…&page=N`
-  is the seam that actually walks the whole board.
+- The board read pages through the issues REST endpoint (`repos/<repo>/issues?state=…&labels=…&page=N`): `gh issue list` has no `--page` flag (measured, gh 2.106.1), so the CLI form crashed the real lane instead of paginating. `security_bumps.matched_issues` looks up the dedupe key, so the bump PR closes the canonical issue whichever scanner filed it.
 - `make security-dedupe` is a new one-off command (issue #5066 acceptance): it merges the 37
   existing duplicate pairs now — fold each extra's markers into the canonical body, comment the
   merge link, close the extras with `state_reason=duplicate` — instead of waiting for the next
