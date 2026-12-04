@@ -472,6 +472,89 @@ def test_a_gh_reading_step_without_a_credential_is_caught(tmp_path):
     assert findings and "verify-closure" in findings[0], findings
 
 
+def _recipe_reaches_gh_rooted(target: str, recipes: dict[str, str], root: Path,
+                              seen: frozenset[str] = frozenset()) -> bool:
+    """Does this make target's recipe — transitively, through the scripts it runs — invoke `gh`?
+
+    Same walk as `_recipe_reaches_gh`, rooted at an arbitrary tree so a negative-control fixture can
+    carry its own Makefile/mk/scripts (issue #5884).
+    """
+    if target in seen or target not in recipes:
+        return False
+    seen = seen | {target}
+    text = recipes[target]
+    if GH_IN_SHELL.search(text):
+        return True
+    for script in SCRIPT_CALL.findall(text):
+        path = root / script
+        if path.exists() and (GH_IN_SHELL.search(path.read_text()) or GH_IN_PY.search(path.read_text())):
+            return True
+    return any(_recipe_reaches_gh_rooted(sub, recipes, root, seen) for sub in MAKE_CALL.findall(text))
+
+
+def gh_roster_findings(root: Path = REPO) -> list[str]:
+    """Every workflow step that runs a make target whose recipe reaches `gh` with no declared token.
+
+    DERIVED, never a literal roster: issue #5884 measured seven such steps on `origin/main`
+    `cd7ab9dff22dd4107e5f72296a3c0f279374158e` — ci.yml/guard (`make ci-scope`, twice in one step),
+    scope.yml/scope (`make ci-scope`), engine-build.yml/build (`make build-engine`,
+    `make push-engine`), fix-bot.yml/fix (`make bot-body-write`), security-bot.yml/fix
+    (`make check-security-bot`, `make security-bot`). A hand-written list would go stale the way the
+    six-entry roster did for #3165.
+    """
+    recipes = make_recipes(root)
+    findings: list[str] = []
+    for path in sorted((root / ".github" / "workflows").glob("*.yml")):
+        wf = yaml.safe_load(path.read_text())
+        for job_name, job, step in steps_of(wf):
+            run = "\n".join(line.split("#", 1)[0] for line in (step.get("run") or "").splitlines())
+            targets = [t for t in dict.fromkeys(MAKE_CALL.findall(run))
+                       if _recipe_reaches_gh_rooted(t, recipes, root)]
+            if targets and declared_token(wf, job, step) == AMBIENT:
+                findings.append(f"{path.name}:{job_name} step {step.get('name') or '<unnamed>'!r} "
+                                f"runs make {' '.join(targets)} whose recipe reaches gh with no "
+                                f"declared credential (issue #5884)")
+    return findings
+
+
+def test_a_make_step_that_reaches_gh_declares_a_credential():
+    """Given every workflow step in this repository, When its make targets are walked into the
+    scripts those recipes run, Then no step that reaches `gh` relies on an ambient token.
+
+    Then: `tests/test_bot_write_tokens.py::test_a_make_step_that_reaches_gh_declares_a_credential`
+    maps to the spec's "A make step that reaches gh names its credential" scenario. Issue #5883
+    proved the ambient token is not a guarantee: the auto-merge closure step's tokenless `gh` call
+    exited 4 with "set the GH_TOKEN environment variable" and reddened a run whose merge succeeded.
+    """
+    findings = gh_roster_findings()
+    assert not findings, "\n".join(findings)
+
+
+def test_negative_control_a_tokenless_make_step_reaching_gh_is_named(tmp_path):
+    """Given a fixture step that runs `make probe-gh` whose recipe shells out to gh with no env,
+    When the derived scan runs on that tree, Then the step is named; adding the token greens it.
+
+    Then: `tests/test_bot_write_tokens.py::test_negative_control_a_tokenless_make_step_reaching_gh_is_named`
+    maps to the spec's "The scan is derived, so a new step is named automatically" scenario.
+    """
+    root = _fixture_root(tmp_path)
+    (root / "mk" / "probe.mk").write_text("probe-gh:\n\tpython3 scripts/probe_gh.py\n")
+    (root / "scripts" / "probe_gh.py").write_text('import subprocess\nsubprocess.run(["gh", "issue", "view", "1"])\n')
+    step = ("      - name: probe\n"
+           "        run: make probe-gh\n")
+    good = ("      - name: probe\n"
+           "        env:\n          GH_TOKEN: ${{ github.token }}\n"
+           "        run: make probe-gh\n")
+    wf = ("name: Probe\npermissions:\n  contents: read\njobs:\n  probe:\n"
+          "    runs-on: ubuntu-latest\n    steps:\n"
+          "      - uses: actions/checkout@v4\n" + step)
+    (root / ".github" / "workflows" / "probe.yml").write_text(wf)
+    bad = gh_roster_findings(root)
+    assert bad and "probe.yml" in bad[0] and "probe-gh" in bad[0], bad
+    (root / ".github" / "workflows" / "probe.yml").write_text(wf.replace(step, good))
+    assert gh_roster_findings(root) == [], "the declared credential must green the derived gate"
+
+
 def test_a_push_still_uses_the_owner_pat():
     """A GITHUB_TOKEN push does not re-trigger CI, so a pushing job keeps the PAT.
 

@@ -61,6 +61,10 @@ jobs:
   liveness:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # issue #5884: `make check-engine-pins-published` probes published tags through `gh`; the
+    # credential is named, not ambient (#5883).
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

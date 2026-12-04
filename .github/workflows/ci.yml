@@ -117,6 +117,11 @@ jobs:
   guard:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # issue #5884: the guard steps run make targets (ci-scope, check-pr-authors, git-identity) whose
+    # recipes shell out to `gh`. The runner injects a token, but a credential a leg depends on and
+    # never names is a latent red — #5883 proved it with a tokenless `gh` exiting 4.
+    env:
+      GH_TOKEN: ${{ github.token }}
     # WHICH HEAVY ROWS THIS RUN SCHEDULES (issue #859). `linux / top-tier` downloads and serves a
     # real model — a property of `main` and of the weekly engine/registry data, not of an arbitrary
     # diff — and it is one of the longest rows. It is therefore NOT scheduled on a pull request and

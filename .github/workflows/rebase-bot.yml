@@ -130,6 +130,9 @@ jobs:
     # and the job keeps the 120-minute budget the other bots use.
     timeout-minutes: 120
     env:
+      # issue #5884: the sweep's make recipes reach `gh`; name the credential rather than lean on
+      # the ambient one (#5883).
+      GH_TOKEN: ${{ github.token }}
       NOUS_API_KEY: ${{ secrets.NOUS_PORTAL_API_TOKEN }}
       TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
       REPO: ${{ github.repository }}
