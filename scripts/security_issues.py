@@ -9,6 +9,9 @@ The lookup key is an HTML comment marker in the body, so the lookup needs no loc
 
     <!-- security-finding: trivy:CVE-2024-1234:numpy -->
 
+An advisory reported by several scanners is ONE issue carrying one such line per scanner: the
+board groups on `(advisory, package)`, never on the scanner (issue #5066).
+
 Re-running against the same reports **updates** that issue (last-seen, current → fixed, the run
 link) and never opens a duplicate; a finding that is no longer reported is commented with the run
 that cleared it and closed. Nothing is closed while a remediation PR is open (the bot comments on
@@ -99,6 +102,15 @@ class Finding:
         return f"{self.source}:{self.advisory}:{self.package}"
 
     @property
+    def dedupe_key(self) -> str:
+        """One finding is ONE issue: the scanner is provenance, not identity (issue #5066).
+
+        The full `key` keeps the source for the marker line; the board groups on this pair so
+        trivy and grype reporting the same advisory+package update one issue, not two.
+        """
+        return f"{self.advisory}:{self.package}"
+
+    @property
     def title(self) -> str:
         return f"security({self.severity}): {self.advisory} in {self.package} ({self.source})"
 
@@ -164,7 +176,7 @@ def issue_findings(reports: Path = REPORTS, policy: dict | None = None) -> list[
         )
         finding.component = component_of(finding.package, finding.source, finding.image)
         finding.labels = labels_for(finding.severity, finding.component, bool(finding.fixed))
-        if finding.key in seen:  # one issue per (advisory, package), even across scanners
+        if finding.key in seen:  # the same scanner reporting the same pair twice
             continue
         seen.add(finding.key)
         out.append(finding)
@@ -325,12 +337,15 @@ def _container_body(finding: Finding, run_url: str) -> str:
     )
 
 
-def body_for(finding: Finding, run_url: str = "") -> str:
+def body_for(finding: Finding, run_url: str = "", extra_markers: list[str] | None = None) -> str:
     """The issue body: the shape every issue in this repository carries (issue #745).
 
     The marker stays the first line (`MARKER_RE` reads it back, so a re-scan updates this issue
     instead of opening a duplicate); the advisory detail lives in `## Technical`, where a reviewer
     verifies it, and the four readable sections say what is wrong and what fixing it buys.
+    `extra_markers` are the markers of the OTHER scanners reporting the same (advisory, package):
+    they ride directly after the first line, so every scanner's own key finds this issue and
+    neither re-files the pair (issue #5066).
 
     The remediation narrative branches on the finding's component (issue #1560): a `component:code`
     finding (a SAST or committed-secret finding) gets the *edit-the-code* body — the matched source is
@@ -341,52 +356,57 @@ def body_for(finding: Finding, run_url: str = "") -> str:
     the component label and the verdict's `require_fix` classification.
     """
     if finding.component == "component:code":
-        return _code_body(finding, run_url)
-    if finding.image:
-        return _container_body(finding, run_url)
-    return issue_body.render(
-        marker=finding.marker,
-        problem=(
-            f"`{finding.source}` reports `{finding.advisory}` against `{finding.package}` "
-            f"`{finding.current}`, which this repository ships as a {finding.component} dependency. "
-            f"Severity: {finding.severity}."
-        ),
-        why=(
-            "The advisory is in a version this repository actually ships, so every build carries a "
-            "known-vulnerable dependency and the scan re-reports it on every run until the pin "
-            "moves. Nothing in the product can make it go away by itself."
-        ),
-        how=[
-            f"Move `{finding.package}` from `{finding.current}` to "
-            f"`{finding.fixed or '(no fixed version named)'}` — or drop the dependency — through the "
-            "generated `tools/requirements*.in` -> `requirements*.txt` path, never by editing a "
-            "compiled file.",
-            "Let the pipeline re-scan: the next run of the security pipeline reports whether the "
-            "advisory is gone.",
-            "Close the loop without a human: when no scanner reports this advisory any more, the "
-            "next run comments the run that cleared it and closes this issue.",
-        ],
-        benefit=(
-            f"A shipped dependency stops being known-vulnerable at `{finding.severity}` severity, "
-            "the scan that reported it has a run it can point at as the clearing run, and the work "
-            "is tracked in the issue the remediation path closes instead of in a SARIF file nobody "
-            "reads."
-        ),
-        acceptance=[
-            f"`{finding.package}` is pinned at `{finding.fixed or '(no fixed version named)'}` or "
-            "later in the compiled `requirements*.txt`",
-            f"`make security-scan TOOL={finding.source}` no longer reports `{finding.advisory}` for "
-            f"`{finding.package}`",
-            "the next scan closes this issue with the run that cleared it",
-        ],
-        technical=_technical(finding, run_url),
-        not_covered=[
-            "Transitive dependencies this advisory pulls in are separate findings: each gets its own "
-            "issue with its own advisory id.",
-            "A scanner that could not run (its report is absent) is not a clean result for this "
-            "package: `make security-verdict` refuses instead of passing.",
-        ],
-    )
+        body = _code_body(finding, run_url)
+    elif finding.image:
+        body = _container_body(finding, run_url)
+    else:
+        body = issue_body.render(
+            marker=finding.marker,
+            problem=(
+                f"`{finding.source}` reports `{finding.advisory}` against `{finding.package}` "
+                f"`{finding.current}`, which this repository ships as a {finding.component} "
+                f"dependency. Severity: {finding.severity}."
+            ),
+            why=(
+                "The advisory is in a version this repository actually ships, so every build "
+                "carries a known-vulnerable dependency and the scan re-reports it on every run "
+                "until the pin moves. Nothing in the product can make it go away by itself."
+            ),
+            how=[
+                f"Move `{finding.package}` from `{finding.current}` to "
+                f"`{finding.fixed or '(no fixed version named)'}` — or drop the dependency — "
+                "through the generated `tools/requirements*.in` -> `requirements*.txt` path, "
+                "never by editing a compiled file.",
+                "Let the pipeline re-scan: the next run of the security pipeline reports whether "
+                "the advisory is gone.",
+                "Close the loop without a human: when no scanner reports this advisory any more, "
+                "the next run comments the run that cleared it and closes this issue.",
+            ],
+            benefit=(
+                f"A shipped dependency stops being known-vulnerable at `{finding.severity}` "
+                "severity, the scan that reported it has a run it can point at as the clearing "
+                "run, and the work is tracked in the issue the remediation path closes instead "
+                "of in a SARIF file nobody reads."
+            ),
+            acceptance=[
+                f"`{finding.package}` is pinned at `{finding.fixed or '(no fixed version named)'}` "
+                "or later in the compiled `requirements*.txt`",
+                f"`make security-scan TOOL={finding.source}` no longer reports `{finding.advisory}` "
+                f"for `{finding.package}`",
+                "the next scan closes this issue with the run that cleared it",
+            ],
+            technical=_technical(finding, run_url),
+            not_covered=[
+                "Transitive dependencies this advisory pulls in are separate findings: each gets "
+                "its own issue with its own advisory id.",
+                "A scanner that could not run (its report is absent) is not a clean result for "
+                "this package: `make security-verdict` refuses instead of passing.",
+            ],
+        )
+    if extra_markers:
+        head, _, rest = body.partition("\n")
+        body = head + "\n" + "\n".join(extra_markers) + "\n" + rest
+    return body
 
 
 def _gh(args: list[str], repo: str) -> subprocess.CompletedProcess:
@@ -499,36 +519,52 @@ def _board_rows(repo: str, state: str, label: str = "security") -> list[dict]:
         page += 1
 
 
-def _marker_key(body: str) -> str | None:
+def _marker_keys(body: str) -> list[tuple[str, str, str]]:
+    """Every `(source, advisory, package)` marker in a body.
+
+    A merged issue carries one marker per scanner (issue #5066), so the clear loop and the
+    reconcile guard must read ALL markers, not just the first.
+    """
+    return [(m.group(1), m.group(2), m.group(3)) for m in MARKER_RE.finditer(body or "")]
+
+
+def _body_dedupe_key(body: str) -> str | None:
+    """The `(advisory, package)` an issue tracks — the scanner name is NOT part of the key.
+
+    `trivy:CVE-1:numpy` and `grype:CVE-1:numpy` are the SAME finding (issue #5066): keying the
+    board on the source is what filed one advisory in one package as two open issues.
+    """
     m = MARKER_RE.search(body or "")
-    return None if not m else f"{m.group(1)}:{m.group(2)}:{m.group(3)}"
+    return None if m is None else f"{m.group(2)}:{m.group(3)}"
 
 
-def board_index(repo: str, label: str = "security") -> tuple[dict[str, dict], dict[str, list[int]]]:
-    """`({marker key: canonical issue}, {marker key: [extra issue numbers]})` for the open board.
+def board_index(repo: str, label: str = "security") -> tuple[dict[str, dict], dict[str, list[dict]]]:
+    """`{dedupe key: canonical issue}, {dedupe key: [duplicate rows]}` for the open board.
 
     The canonical issue is the LOWEST number carrying the key: a key filed twice is one finding,
-    and the extra rows are what the un-paginated read re-created (issue #5003).
+    and the extra rows are what the un-paginated read re-created (issue #5003) or what the
+    second scanner filed for the same advisory+package (issue #5066).
     """
     index: dict[str, dict] = {}
-    extras: dict[str, list[int]] = {}
+    extras: dict[str, dict[int, dict]] = {}
     for issue in _board_rows(repo, "open", label):
-        key = _marker_key(issue.get("body") or "")
+        key = _body_dedupe_key(issue.get("body") or "")
         if key is None:
             continue
         number = int(issue.get("number") or 0)
         if key not in index:
             index[key] = issue
         elif number < int(index[key].get("number") or 0):
-            extras.setdefault(key, []).append(int(index[key].get("number") or 0))
+            extras.setdefault(key, {})[int(index[key].get("number") or 0)] = index[key]
             index[key] = issue
         else:
-            extras.setdefault(key, []).append(number)
-    return index, {key: sorted(set(n for n in numbers if n)) for key, numbers in extras.items()}
+            extras.setdefault(key, {})[number] = issue
+    return index, {key: sorted(rows.values(), key=lambda r: int(r.get("number") or 0))
+                   for key, rows in extras.items()}
 
 
 def existing_issues(repo: str, label: str = "security") -> dict[str, dict]:
-    """`{marker key: {number, body, labels}}` for every open security issue, the whole board."""
+    """`{dedupe key: {number, body, labels}}` for every open security issue, the whole board."""
     return board_index(repo, label)[0]
 
 
@@ -585,18 +621,19 @@ def reconcile(findings: list[Finding], repo: str, run_url: str = "", sha: str = 
     A closed issue that DOES carry the pipeline's clearing comment is a genuine pipeline clear and
     is left untouched (no behaviour change to the honest loop).
     """
-    keys = {f.key for f in findings}
+    keys = {f.dedupe_key for f in findings}
     reopened: list[str] = []
     evidenced: list[str] = []
     for issue in _closed_scan_evidence(repo):
         number = int(issue["number"])
         if _has_pipeline_clear(repo, number):
             continue  # the honest loop already closed it with evidence — untouched
-        m = MARKER_RE.search(issue.get("body") or "")
-        if m is None:  # unreachable: _closed_scan_evidence requires the marker — fail loudly
+        if not _marker_keys(issue.get("body") or ""):
+            # unreachable: _closed_scan_evidence requires the marker — fail loudly
             raise SystemExit(f"[security-issues] #{number} has no scan-finding marker: "
                              f"{issue.get('body') or ''!r}")
-        key = f"{m.group(1)}:{m.group(2)}:{m.group(3)}"
+        key = _body_dedupe_key(issue.get("body") or "")
+        # ANY scanner still reporting the (advisory, package) means the finding lives (issue #5066).
         if key in keys:
             if dry:
                 reopened.append(f"#{number} ({key})")
@@ -629,13 +666,85 @@ def reconcile(findings: list[Finding], repo: str, run_url: str = "", sha: str = 
     return 0
 
 
+def dedupe(repo: str, dry: bool = False) -> int:
+    """One-off merge of the duplicate pairs already on the board (issue #5066).
+
+    For every `(advisory, package)` carried by more than one open issue: fold every extra's
+    markers into the canonical body (the lowest number), comment each extra with the merge link,
+    and close it with `state_reason=duplicate`. Idempotent: with no duplicate groups it does
+    nothing.
+    """
+    index, duplicates = board_index(repo)
+    if not duplicates:
+        print("[security-issues] dedupe: the board has no duplicate (advisory, package) group")
+        return 0
+    merged = closed = 0
+    for key, rows in sorted(duplicates.items()):
+        canonical = index[key]
+        number = int(canonical["number"])
+        body = canonical.get("body") or ""
+        seen = set(_marker_keys(body))
+        markers = set(seen)
+        for dup in rows:
+            markers.update(_marker_keys(dup.get("body") or ""))
+        extra = sorted(markers - seen)
+        if extra and not dry:
+            head, _, rest = body.partition("\n")
+            new_body = head + "\n" + "\n".join(
+                MARKER.format(source=s, advisory=a, package=p) for (s, a, p) in extra) + "\n" + rest
+            res = _gh(["issue", "edit", str(number), "--body", new_body], repo)
+            if res.returncode != 0:
+                raise SystemExit(f"[security-issues] dedupe could not merge markers into #{number}: "
+                                 f"{res.stderr.strip()}")
+            merged += 1
+        for dup in rows:
+            dup_no = int(dup["number"])
+            if dry:
+                print(f"[security-issues] dedupe (dry): #{dup_no} -> #{number} ({key})")
+                continue
+            res = _gh(["issue", "close", str(dup_no), "--reason", "duplicate", "--comment",
+                       f"Duplicate filing of the same finding ({key}). The canonical issue is "
+                       f"#{number}, which now carries every scanner's marker."], repo)
+            if res.returncode != 0:
+                print(f"[security-issues] dedupe WARN: could not close duplicate #{dup_no}: "
+                      f"{res.stderr.strip()}")
+            else:
+                closed += 1
+    print(f"[security-issues] dedupe: merged markers into {merged} canonical issue(s), "
+          f"closed {closed} duplicate issue(s)")
+    return 0
+
+
+def _pair_markers(finding: Finding, findings: list[Finding]) -> list[str]:
+    """Markers of the OTHER scanners that reported this same (advisory, package) in this scan.
+
+    A merged issue answers every scanner's own marker key, so neither re-files the pair on the
+    next run (issue #5066).
+    """
+    others = {(f.source, f.advisory, f.package) for f in findings
+              if f.dedupe_key == finding.dedupe_key}
+    others.discard((finding.source, finding.advisory, finding.package))
+    return [MARKER.format(source=s, advisory=a, package=p) for (s, a, p) in sorted(others)]
+
+
 def plan(findings: list[Finding], existing: dict[str, dict]) -> dict[str, list]:
-    """What apply would do: create the new keys, update the known ones, clear the vanished ones."""
-    keys = {f.key for f in findings}
+    """What apply would do: create new findings, update known ones, clear vanished keys.
+
+    One finding per (advisory, package): when both scanners report the same pair, exactly one
+    finding takes the create/update slot — the one naming a fixed version — and the other's
+    marker rides into the merged body (issue #5066).
+    """
+    keys = {f.dedupe_key for f in findings}
+    chosen: dict[str, Finding] = {}
+    for f in findings:
+        key = f.dedupe_key
+        current = chosen.get(key)
+        if current is None or (not current.fixed and f.fixed):
+            chosen[key] = f
     return {
-        "create": [f for f in findings if f.key not in existing],
-        "update": [f for f in findings if f.key in existing],
-        "clear": [k for k in existing if k not in keys],
+        "create": [f for key, f in chosen.items() if key not in existing],
+        "update": [f for key, f in chosen.items() if key in existing],
+        "clear": [key for key in existing if key not in keys],
     }
 
 
@@ -646,29 +755,42 @@ def apply(findings: list[Finding], repo: str, run_url: str = "", sha: str = "") 
         _gh(["label", "create", label, "--color", colour, "--description", description,
              "--force"], repo)
     for finding in actions["create"]:
-        body = body_for(finding, run_url)
+        body = body_for(finding, run_url, _pair_markers(finding, findings))
         args = ["issue", "create", "--title", finding.title, "--body", body]
         for label in finding.labels:
             args += ["--label", label]
         res = _gh(args, repo)
         if res.returncode != 0:
-            raise SystemExit(f"[security-issues] create failed for {finding.key}: {res.stderr.strip()}")
+            raise SystemExit(f"[security-issues] create failed for {finding.dedupe_key}: {res.stderr.strip()}")
         number = res.stdout.strip().rstrip("/").rsplit("/", 1)[-1]
         if not number.isdigit():
-            raise SystemExit(f"[security-issues] create for {finding.key} printed no issue number: "
+            raise SystemExit(f"[security-issues] create for {finding.dedupe_key} printed no issue number: "
                              f"{res.stdout.strip()!r}")
         # The `--label` flags above are not trusted: they are dropped on the runner path (#724,
         # #781-#784). The POST + read-back is what makes the issue routable.
         set_labels(repo, int(number), finding.labels)
         print(f"[security-issues] created: {finding.key} -> {res.stdout.strip()}")
     for finding in actions["update"]:
-        issue = existing[finding.key]
-        res = _gh(["issue", "edit", str(issue["number"]), "--body", body_for(finding, run_url)], repo)
+        issue = existing[finding.dedupe_key]
+        # One issue stands for every scanner that reports this (advisory, package): merge the
+        # markers of the current canonical body, of this scan's other findings for the pair,
+        # and of every duplicate row, so no scanner re-files on the next run (issue #5066).
+        markers = set(_marker_keys(issue.get("body") or ""))
+        for other in findings:
+            if other.dedupe_key == finding.dedupe_key:
+                markers.add((other.source, other.advisory, other.package))
+        for dup in duplicates.get(finding.dedupe_key, []):
+            markers.update(_marker_keys(dup.get("body") or ""))
+        markers.discard((finding.source, finding.advisory, finding.package))
+        extra = [MARKER.format(source=s, advisory=a, package=p) for (s, a, p) in sorted(markers)]
+        res = _gh(["issue", "edit", str(issue["number"]), "--body",
+                   body_for(finding, run_url, extra)], repo)
         if res.returncode != 0:
             raise SystemExit(f"[security-issues] update failed for #{issue['number']}: {res.stderr.strip()}")
         # An existing issue that lost its labels is re-labelled, not left unroutable (#724).
         set_labels(repo, int(issue["number"]), finding.labels)
-        print(f"[security-issues] updated: {finding.key} -> #{issue['number']}")
+        print(f"[security-issues] updated: {finding.dedupe_key} -> #{issue['number']} "
+              f"(markers: {len(extra) + 1})")
     for key in actions["clear"]:
         issue = existing[key]
         # The close names the scan that cleared it — run URL and measured sha — so a closed
@@ -678,20 +800,23 @@ def apply(findings: list[Finding], repo: str, run_url: str = "", sha: str = "") 
         if res.returncode != 0:
             # A remediation PR may still reference it (#717); report, never crash the run.
             print(f"[security-issues] WARN: could not close #{issue['number']}: {res.stderr.strip()}")
-    # One marker key is one finding: the extra issues are the duplicates a single-page read
-    # re-created, and they close with a pointer to the canonical one (issue #5003).
-    for key, numbers in duplicates.items():
+    # One (advisory, package) is one finding: the extra issues are the duplicates a single-page
+    # read re-created (#5003) or the second scanner's separate filing (#5066), and they close
+    # with a pointer to the canonical one.
+    for key, rows in duplicates.items():
         canonical = existing[key]["number"]
-        for number in numbers:
+        for dup in rows:
+            number = int(dup["number"])
             res = _gh(["issue", "close", str(number), "--comment",
                        f"Duplicate filing of the same finding ({key}). The canonical issue is "
-                       f"#{canonical}; {CLEAR_COMMENT} it on the next run "
-                       f"({run_url or 'local run'})."], repo)
+                       f"#{canonical}, which carries every scanner's marker; {CLEAR_COMMENT} "
+                       f"it on the next run ({run_url or 'local run'})."], repo)
             if res.returncode != 0:
                 print(f"[security-issues] WARN: could not collapse duplicate #{number}: "
                       f"{res.stderr.strip()}")
     print(f"[security-issues] created={len(actions['create'])} updated={len(actions['update'])} "
-          f"cleared={len(actions['clear'])} duplicates-closed={len(duplicates)}")
+          f"cleared={len(actions['clear'])} duplicates-closed="
+          f"{sum(len(rows) for rows in duplicates.values())}")
     return 0
 
 
@@ -908,6 +1033,21 @@ def check() -> int:
     if "--page" not in src or "BOARD_PAGE" not in src:
         problems.append("the tracker board is read as one newest-first page again — findings past "
                         "that page are re-filed and cleared findings never close (issue #5003)")
+    # Issue #5066: the grouping key is (advisory, package); the scanner is provenance, not identity.
+    if _body_dedupe_key(MARKER.format(source="grype", advisory="GHSA-2", package="openssl")) \
+            != "GHSA-2:openssl":
+        problems.append("the board dedupe key still carries the scanner — trivy and grype would "
+                        "file the same advisory as two issues (issue #5066)")
+    merged = body_for(Finding(advisory="CVE-9", package="numpy", current="1.0", fixed="1.1",
+                              severity="high", source="trivy"),
+                      "https://github.com/o/r/actions/runs/1",
+                      extra_markers=[MARKER.format(source="grype", advisory="CVE-9", package="numpy")])
+    groups = {m.groups() for m in MARKER_RE.finditer(merged)}
+    if {("trivy", "CVE-9", "numpy"), ("grype", "CVE-9", "numpy")} - groups:
+        problems.append("the extra scanner markers do not round-trip through MARKER_RE "
+                        "(issue #5066)")
+    if not merged.startswith(MARKER.format(source="trivy", advisory="CVE-9", package="numpy")):
+        problems.append("a merged body's first line is no longer its own marker (issues #745, #5066)")
     if problems:
         print(f"[security-issues] {len(problems)} problem(s):")
         for item in problems:
@@ -920,7 +1060,7 @@ def check() -> int:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("command", choices=("plan", "apply", "check", "reconcile",
+    ap.add_argument("command", choices=("plan", "apply", "check", "reconcile", "dedupe",
                                         "rollup-nofix", "ownership"))
     ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
     ap.add_argument("--reports", default=str(REPORTS))
@@ -933,6 +1073,10 @@ def main(argv: list[str]) -> int:
     args = ap.parse_args(argv)
     if args.command == "check":
         return check()
+    if args.command == "dedupe":
+        if not args.repo:
+            raise SystemExit("[security-issues] set --repo (or $GITHUB_REPOSITORY) to dedupe the board")
+        return dedupe(args.repo, dry=args.dry)
     if args.command == "rollup-nofix":
         findings = nofix_findings(Path(args.reports))
         if not args.repo:
