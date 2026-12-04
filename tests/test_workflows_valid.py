@@ -837,6 +837,7 @@ def test_every_scheduled_job_in_this_repository_declares_a_ceiling():
     assert cw.check_scheduled_job_timeouts(REPO) == [], cw.render(cw.findings(REPO))
 
 
+
 # ---------------------------------------------------------------------------
 # issue #5892: a ceiling that EXISTS but is too small still strands the lane.
 # Measured: run 47270596227 died at the 60-minute bound of the daily security-scan `scan` job with
@@ -905,6 +906,97 @@ def test_a_scan_ceiling_claim_is_in_the_ok_render():
     """The rule is stated in the gate's own OK line, so a reader learns the bound from the gate."""
     text = cw.render(cw.findings(REPO))
     assert "120-minute ceiling (#5892)" in text, text[-400:]
+
+
+# ---------------------------------------------------------------------------
+# issue #5887: a live battery must measure the head it landed on, never cancel a run in flight.
+
+
+def _battery_root(tmp_path, group: str, cancel: str = "false",
+                  batteries: tuple[str, ...] = ("registry-liveness.yml",)):
+    """A tree whose only live battery is the workflow under test, plus the roster file the
+    validator derives the battery list from (issue #5887)."""
+    root = _wf(tmp_path, "registry-liveness.yml", f"""
+name: registry-liveness
+on:
+  push:
+    branches: [main]
+concurrency:
+  group: {group}
+  cancel-in-progress: {cancel}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - run: echo hi
+""")
+    scripts = root / "scripts"
+    scripts.mkdir(parents=True, exist_ok=True)
+    (scripts / "post_merge_live_check.py").write_text(
+        "BATTERIES = (" + ", ".join(f'"{b}"' for b in batteries) + ")\n", encoding="utf-8")
+    return root
+
+
+def test_a_battery_with_a_bare_shared_group_is_reported(tmp_path):
+    """The exact defect (#5887): one shared group means a queued landing run is cancelled when a
+    newer run in the group is created, so the landing head has no battery measurement of its own."""
+    root = _battery_root(tmp_path, "registry-liveness")
+
+    items = cw.check_battery_concurrency(root)
+
+    assert [i["key"].split("/")[0] for i in items] == ["battery-concurrency"], items
+    assert "bare shared group" in items[0]["title"], items[0]
+    assert "47310773975" in items[0]["evidence"], items[0]["evidence"]
+
+
+def test_a_battery_keyed_to_its_head_or_run_is_accepted(tmp_path):
+    """The fix shape: a group keyed to the head (push) or the run (schedule) measures every landing."""
+    root = _battery_root(
+        tmp_path, "${{ github.event_name == 'push' && github.sha || github.run_id }}")
+
+    assert cw.check_battery_concurrency(root) == []
+
+
+def test_a_battery_that_cancels_an_in_progress_run_is_reported(tmp_path):
+    """Even keyed, `cancel-in-progress: true` kills a measurement in flight — the #275 rule says a
+    bot never cancels an in-progress run."""
+    root = _battery_root(tmp_path, "registry-liveness-${{ github.sha }}", cancel="true")
+
+    items = cw.check_battery_concurrency(root)
+
+    assert len(items) == 1 and "cancel-in-progress: true" in items[0]["title"], items
+
+
+def test_the_battery_rule_follows_the_landing_checker_roster(tmp_path):
+    """The roster is derived, not a literal list: a battery added to the landing checker is judged
+    by the same rule with no edit to the validator (#3165's derived-roster precedent, #5887)."""
+    root = _battery_root(tmp_path, "registry-liveness-${{ github.sha }}",
+                        batteries=("registry-liveness.yml", "nightly-probe.yml"))
+    (root / ".github" / "workflows" / "nightly-probe.yml").write_text("""
+name: nightly-probe
+on:
+  schedule:
+    - cron: "41 4 * * *"
+concurrency:
+  group: nightly-probe
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - run: echo hi
+""", encoding="utf-8")
+
+    items = cw.check_battery_concurrency(root)
+
+    assert len(items) == 1 and items[0]["where"] == f"{cw.WORKFLOWS}/nightly-probe.yml", items
+
+
+def test_every_live_battery_in_this_repository_measures_its_own_head():
+    """The tree itself: the two batteries the landing checker reads are keyed per head/run."""
+    assert cw.check_battery_concurrency(REPO) == [], cw.render(cw.findings(REPO))
 
 
 def test_the_shipped_bad_cron_is_a_violation(tmp_path):

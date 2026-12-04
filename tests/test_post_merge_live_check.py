@@ -15,19 +15,26 @@ from pathlib import Path
 from scripts import post_merge_live_check as pmc
 
 REPO = Path(__file__).resolve().parent.parent
-GREEN = [{"run_id": 44213000001, "event": "schedule", "conclusion": "success", "status": "completed"}]
+TIP = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"
+GREEN = [{"run_id": 44213000001, "event": "schedule", "conclusion": "success", "status": "completed",
+          "head_sha": TIP}]
 #: Measured shape of registry-liveness run 47310773975 (issue #5886): cancelled, its only job success.
-SUPERSEDED = {"run_id": 47310773975, "event": "push", "conclusion": "cancelled", "status": "completed"}
-SUCCESSOR = {"run_id": 47311398526, "event": "push", "conclusion": "success", "status": "completed"}
-IN_FLIGHT = {"run_id": 47311398526, "event": "push", "conclusion": None, "status": "in_progress"}
+SUPERSEDED = {"run_id": 47310773975, "event": "push", "conclusion": "cancelled", "status": "completed",
+              "head_sha": TIP}
+SUCCESSOR = {"run_id": 47311398526, "event": "push", "conclusion": "success", "status": "completed",
+             "head_sha": TIP}
+IN_FLIGHT = {"run_id": 47311398526, "event": "push", "conclusion": None, "status": "in_progress",
+             "head_sha": TIP}
 #: GitHub's own spelling of a run that has not started yet (measured on run 47317423286).
-NOT_STARTED = {"run_id": 47317423286, "event": "push", "conclusion": None, "status": "pending"}
+NOT_STARTED = {"run_id": 47317423286, "event": "push", "conclusion": None, "status": "pending",
+               "head_sha": TIP}
 
 
 def _runs(monkeypatch, **by_workflow):
     def fake(repo: str, workflow: str):
         return list(by_workflow.get(workflow, GREEN))
     monkeypatch.setattr(pmc, "main_runs", fake)
+    monkeypatch.setattr(pmc, "main_tip", lambda repo: TIP)
 
 
 def _jobs(monkeypatch, failed: bool):
@@ -61,8 +68,8 @@ def test_landing_with_both_batteries_green_and_matching_fingerprint_exits_zero(m
     _fingerprint(monkeypatch, True, "[trend-list-matrix] OK tests/fixtures/trend-list-matrix.json")
     assert pmc.main([]) == 0
     out = capsys.readouterr().out
-    assert "registry-liveness.yml run=44213000001 event=schedule conclusion=success state=green green=1" in out
-    assert "ci-hf-live.yml run=44213000001 event=schedule conclusion=success state=green green=1" in out
+    assert "registry-liveness.yml run=44213000001 event=schedule conclusion=success state=green head=a1b2c3d4e5f6 green=1" in out
+    assert "ci-hf-live.yml run=44213000001 event=schedule conclusion=success state=green head=a1b2c3d4e5f6 green=1" in out
     assert "check-trend-list-matrix green=1" in out
     assert "post-merge-live-check: OK" in out
 
@@ -71,14 +78,35 @@ def test_a_red_battery_on_main_exits_nonzero_and_names_the_trend_refresh_action(
     _runs(monkeypatch, **{
         "registry-liveness.yml": GREEN,
         "ci-hf-live.yml": [{"run_id": 44212692903, "event": "schedule", "conclusion": "failure",
-                            "status": "completed"}],
+                            "status": "completed", "head_sha": TIP}],
     })
     _jobs(monkeypatch, False)
     _fingerprint(monkeypatch, True)
     assert pmc.main([]) == 1
     out = capsys.readouterr().out
-    assert "ci-hf-live.yml run=44212692903 event=schedule conclusion=failure state=red green=0" in out
+    assert "ci-hf-live.yml run=44212692903 event=schedule conclusion=failure state=red head=a1b2c3d4e5f6 green=0" in out
     assert "trend-refresh issue" in out
+
+
+def test_a_green_battery_that_measured_an_older_head_is_red_naming_both_shas(monkeypatch, capsys):
+    """The landing head must be the head the run measured (issue #5887).
+
+    Measured 2026-12-04: registry-liveness run 47310773975 was cancelled one second after push run
+    47311398526 was created, so a landing in a burst has no battery run of its own — a green run from
+    a sibling head certifies a tree that is not the landing.
+    """
+    _runs(monkeypatch, **{
+        "registry-liveness.yml": GREEN,
+        "ci-hf-live.yml": [{"run_id": 47310434586, "event": "schedule", "conclusion": "success",
+                            "status": "completed",
+                            "head_sha": "d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0"}],
+    })
+    _jobs(monkeypatch, False)
+    _fingerprint(monkeypatch, True)
+    assert pmc.main([]) == 1
+    out = capsys.readouterr().out
+    assert "state=red head=d0d0d0d0d0d0 green=0" in out
+    assert "not the landing head a1b2c3d4e5f6" in out
 
 
 def test_a_run_dropped_while_queued_is_walked_past_and_named(monkeypatch, capsys):
@@ -99,7 +127,7 @@ def test_an_in_flight_battery_is_pending_exit_three_never_red(monkeypatch, capsy
     _fingerprint(monkeypatch, True)
     assert pmc.main(["--workflow", "registry-liveness.yml"]) == 3
     out = capsys.readouterr().out
-    assert "state=pending green=0 note=run 47311398526 is still in flight" in out
+    assert "state=pending head=a1b2c3d4e5f6 green=0 note=run 47311398526 is still in flight" in out
     assert "PENDING" in out
     assert "NOT DONE" not in out
 

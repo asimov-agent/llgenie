@@ -53,8 +53,15 @@ permissions:
   # packages only, and no build or engine execution happens here.
   packages: write
 
+# concurrency (issue #5887): the group is keyed to the HEAD this run measures (a push to main) or to
+# the run itself (a scheduled probe), so a burst of merges never drops a landing's battery run. A
+# bare shared group drops queued runs even with `cancel-in-progress: false`: GitHub cancels a run
+# waiting in a group when a newer run in that group is created — measured 2026-12-04, registry-liveness
+# run 47310773975 (created 09:53:38Z) was cancelled at 09:57:46Z, one second after push run
+# 47311398526 was created, leaving that merge's head with no run of its own. `cancel-in-progress`
+# stays false: a bot never cancels an in-progress run (issue #275).
 concurrency:
-  group: registry-liveness
+  group: registry-liveness-${{ github.event_name == 'push' && github.sha || github.run_id }}
   cancel-in-progress: false
 
 jobs:
