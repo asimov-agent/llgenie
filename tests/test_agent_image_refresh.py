@@ -26,9 +26,16 @@ def test_test_image_docker_cli_is_current():
     # When the docker CLI COPY stages are read
     copies = re.findall(r"COPY --from=(docker:\S+) ", text)
 
-    # Then both copies pin the current CLI stage and the superseded one is gone
-    assert copies == ["docker:29-cli", "docker:29-cli"], text
+    # Then every copy pins an explicit CLI version (issue #5871: a floating tag is
+    # not re-scannable, and the Go stack grype reports is whatever that tag resolved
+    # to at build time), all copies agree, and the superseded tags are gone.
+    versions = [c.split(":", 1)[1].split("-")[0] for c in copies]
+    assert versions, "the test image must COPY the docker CLI from a docker:<version>-cli stage"
+    assert all(v.count(".") >= 2 for v in versions), f"floating CLI tag: {versions}"
+    assert len(set(versions)) == 1, f"the CLI stages disagree: {versions}"
+    assert tuple(int(p) for p in versions[0].split(".")) >= (29, 10, 1), versions[0]
     assert "docker:27-cli" not in text
+    assert "docker:29-cli" not in text
 
 
 def test_test_image_upgrades_build_toolchain():
