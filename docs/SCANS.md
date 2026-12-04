@@ -142,11 +142,18 @@ merge-close was premature and would otherwise re-file it as a duplicate) or post
 clearing comment on one it genuinely no longer does. Genuine pipeline clears are left untouched
 (issue #1693).
 
+**One advisory in one package is ONE issue, whichever scanner found it** (issue #5066): the board
+groups by `(advisory, package)`, not by `source:advisory:package`, and a merged issue carries a
+marker line per scanner so neither re-files. `make security-dedupe` is the one-off merge of pairs
+the old key already created. The board read pages through the issues REST endpoint — `gh issue
+list` has no `--page` flag, so the CLI form cannot walk a board of more than one page.
+
 | Target | What it does |
 |---|---|
 | `make security-issues-plan` | print the plan (no GitHub write) |
 | `make security-issues SLUG=owner/name RUN_URL=<link>` | create/update/close through `gh` |
 | `make security-issues-reconcile SLUG=owner/name RUN_URL=<link> SHA=<head sha> [DRY=1]` | never let a merged PR's bare `closes #N` clear a scan-evidence box — re-opens a still-reported finding or posts the run id + sha clearing comment (issue #1693) |
+| `make security-dedupe SLUG=owner/name [DRY=1]` | merge duplicate (advisory, package) issues: fold each extra's markers into the canonical body and close the extras with `state_reason=duplicate` (issue #5066) |
 | `make check-security-issues` | **The gate** (inside `make ci-unit`): `issue_severities` empty or not a subset of `fail_on`, a missing label, or a marker that does not round-trip fails |
 | `make security-nofix-rollup SLUG=owner/name REPORTS=<dir> RUN_URL=<link> SHA=<head sha> [DRY=1]` | file/update ONE SHA-named rollup issue listing every no-fixed-version advisory with its image and owner file — the #3319 backfill, no gate change |
 | `make security-findings-ownership SLUG=owner/name VEHICLE=<issue/PR URL> SHA=<head sha> [DRY=1]` | observe OPEN `severity:high` findings with no comment/PR/milestone and claim each with a concrete republish vehicle and owner file (#3319) |

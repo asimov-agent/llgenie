@@ -46,3 +46,11 @@ so neither scanner re-files the pair on a later scan.
 - **When** `make security-dedupe` runs
 - **Then** #120's body carries both markers
 - **And** #900 is closed with `state_reason=duplicate` and a comment naming #120
+
+#### Scenario: the whole board is paged through an endpoint that accepts a page
+
+- **Given** a board with more than `BOARD_PAGE` open security issues
+- **And** `gh issue list` has no `--page` flag (measured, gh 2.106.1)
+- **When** the tracker reads the board
+- **Then** each page is fetched from `repos/<repo>/issues?state=…&labels=…&page=N` until a page
+  comes back short, so findings past row 100 are matched, not re-filed

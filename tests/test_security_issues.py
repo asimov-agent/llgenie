@@ -84,6 +84,9 @@ def _gh_stub(tmp_path: Path, monkeypatch) -> Path:
         "    for i, a in enumerate(sys.argv):\n"
         "        if a == '--page' and i + 1 < len(sys.argv):\n"
         "            pg = int(sys.argv[i + 1])\n"
+        "    for tok in ' '.join(sys.argv).split('&'):\n"
+        "        if tok.startswith('page='):\n"
+        "            pg = int(tok.split('=', 1)[1])\n"
         "    return json.loads(pages).get(f'{state}:{pg}', [])\n"
         "if sys.argv[1:2] == ['api'] and any('comments' in a for a in sys.argv):\n"
         "    print(os.environ.get('GH_STUB_COMMENTS', '[]'))\n"
@@ -105,6 +108,10 @@ def _gh_stub(tmp_path: Path, monkeypatch) -> Path:
         "                    cur.remove(gone)\n"
         "        save(cur)\n"
         "    print('\\n'.join(cur))\n"
+        "elif sys.argv[1:2] == ['api'] and '/issues' in ' '.join(sys.argv):\n"
+        "    state = 'closed' if 'state=closed' in ' '.join(sys.argv) else 'open'\n"
+        "    rows = board_page(state)\n"
+        "    print(json.dumps(rows) if rows is not None else os.environ.get('GH_STUB_CLOSED' if state == 'closed' else 'GH_STUB_LIST', '[]'))\n"
         "elif 'list' in sys.argv[1:3]:\n"
         "    rows = board_page('open')\n"
         "    print(json.dumps(rows) if rows is not None else os.environ.get('GH_STUB_LIST', '[]'))\n"
@@ -849,7 +856,7 @@ def test_the_board_is_read_page_by_page_not_only_its_newest_rows(tmp_path, monke
     calls = _calls(log)
 
     # Then  the second page was actually fetched, and neither finding is created a second time
-    assert any("--page" in c and "2" in c for c in calls), "the read stopped at the first page"
+    assert any("page=2" in " ".join(c) for c in calls), "the read stopped at the first page"
     assert not [c for c in calls if c[:2] == ["issue", "create"]], calls
     assert len([c for c in calls if c[:2] == ["issue", "edit"]]) == 2
 

@@ -28,8 +28,17 @@ report of the same advisory in the same package are two keys, and each files its
 ## Current status
 
 `scripts/security_issues.py` groups the board by `dedupe_key`, merges marker sets at create and
-update, and collapses the cross-scanner extras; `tests/test_security_issues.py` adds four tests
-(one create for a pair, merged markers on the canonical, reopen by the other scanner, key shape)
-and updates the plan test to the new key. The 37 existing duplicate issues close on the next
-real `make security-issues` run, which merges their markers into the canonical bodies. See
-issue #5066 for the goal and the PR for the implementation.
+update, and collapses the cross-scanner extras; `tests/test_security_issues.py` adds six tests
+(one create for a pair, merged markers on the canonical, reopen by the other scanner, key shape,
+dedupe merge, dedupe dry) and updates the plan test to the new key — 33 passed rc=0.
+
+The merge ran for real on 2026-12-04: `make security-dedupe` folded markers into 37 canonical
+bodies and closed the extras with `state_reason=duplicate` (verified: #4504 now carries both the
+trivy and the grype marker for CVE-2026-45447; #4505 is `closed`/`duplicate`). A second dry run
+finds zero groups — the operation is idempotent.
+
+One implementation discovery worth recording: `gh issue list` has no `--page` flag (measured,
+gh 2.106.1: "unknown flag: --page"). The full-board paging shipped with #5004 therefore crashed
+on the real tracker rather than walking the pages; the read now uses
+`repos/<repo>/issues?state=…&labels=…&page=N`. See issue #5066 for the goal and the PR for the
+implementation.

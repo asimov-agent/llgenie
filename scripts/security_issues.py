@@ -501,9 +501,11 @@ def _board_rows(repo: str, state: str, label: str = "security") -> list[dict]:
     rows: list[dict] = []
     page = 1
     while True:
-        res = _gh(["issue", "list", "--label", label, "--state", state,
-                   "--limit", str(BOARD_PAGE), "--page", str(page),
-                   "--json", "number,body,labels,title"], repo)
+        # `gh issue list` has no `--page` flag (measured, gh 2.106.1: "unknown flag: --page"),
+        # so the page-by-page read of issue #5004 must go through the REST endpoint, which
+        # accepts `page` — the CLI form crashed the real lane instead of paginating it.
+        res = _gh_api([f"repos/{repo}/issues?state={state}&labels={label}"
+                       f"&per_page={BOARD_PAGE}&page={page}"])
         if res.returncode != 0:
             raise SystemExit(f"[security-issues] cannot list {state} issues (page {page}): "
                              f"{res.stderr.strip()}")
@@ -1029,8 +1031,10 @@ def check() -> int:
             problems.append(f"the marker does not round-trip for {source}:{advisory}:{package}")
     # Issue #5003: the board is only reconciled if the read walks every page. A single
     # newest-first page silently re-files findings past row 200 and can never clear them.
+    # Issue #5066: the page parameter has to ride the REST endpoint — `gh issue list`
+    # rejects `--page` outright.
     src = Path(__file__).read_text()
-    if "--page" not in src or "BOARD_PAGE" not in src:
+    if "page=" not in src or "BOARD_PAGE" not in src:
         problems.append("the tracker board is read as one newest-first page again — findings past "
                         "that page are re-filed and cleared findings never close (issue #5003)")
     # Issue #5066: the grouping key is (advisory, package); the scanner is provenance, not identity.
