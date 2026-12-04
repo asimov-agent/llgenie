@@ -16,9 +16,18 @@ cannot be read exits 2 — never a silent zero. A battery with no completed main
 payloads, never token-shaped values (`GITHUB_TOKEN` reaches `gh` through the job environment and
 this module never forwards or prints it).
 
+A `main` run that never concluded is not a landing verdict (issue #5886): the batteries share one
+concurrency group with `cancel-in-progress: false`, so a push that arrives while a battery is running
+queues, and GitHub drops the queued run as `cancelled` the moment the next run in the group starts
+(measured 2026-12-04: registry-liveness 47310773975 cancelled at 09:57:46Z, one second after its
+successor 47311398526 was created). The read therefore walks past superseded runs to the newest one that
+actually ran, reads a cancelled run's own jobs before calling it anything, and reports an in-flight
+battery as pending rather than red.
+
 Usage: post_merge_live_check.py [--repo OWNER/REPO] [--workflow NAME ...] [--json]
 Exit: 0 = every battery green on main + fingerprint matches; 1 = a battery is red on main or the
-fingerprint mismatched; 2 = the read failed.
+fingerprint mismatched; 3 = a battery is still in flight, so the landing is not yet certifiable;
+2 = the read failed.
 """
 
 from __future__ import annotations
@@ -35,6 +44,13 @@ DEFAULT_REPO = "asimov-agent/llgenie"
 #: The batteries a landing must read (issue #2900): the registry/engine trend liveness battery
 #: and the live trending battery. A new battery is added here once, with its issue.
 BATTERIES = ("registry-liveness.yml", "ci-hf-live.yml")
+
+#: A conclusion that is a real failure of the battery (issue #5886).
+RED_CONCLUSIONS = frozenset({"failure", "timed_out", "startup_failure"})
+#: A run that has not concluded yet: an in-flight battery is pending, never red (issue #5886).
+#: GitHub spells the not-yet-started state `pending`, a running one `in_progress` (measured: run
+#: 47317423286 `status=pending conclusion=null`, run 47311398526 `status=in_progress conclusion=null`).
+PENDING_STATES = frozenset({"in_progress", "queued", "pending"})
 
 
 def _gh(args: list[str]) -> str:
@@ -57,25 +73,63 @@ def _matrix_check() -> tuple[bool, str]:
     return r.returncode == 0, (line[0][:200] if line else "")
 
 
-def newest_main_run(repo: str, workflow: str) -> dict | None:
-    """The newest completed run of `workflow` headed at `main` — a landing read, not a PR read."""
+def main_runs(repo: str, workflow: str) -> list[dict]:
+    """Every run of `workflow` headed at `main`, newest first. The supersession is the evidence
+    (issue #5886): reading only the newest run that "completed" reads a run GitHub dropped while it
+    was queued in the workflow's concurrency group."""
     rows = json.loads(_gh(["api", "-X", "GET",
-                           f"/repos/{repo}/actions/workflows/{workflow}/runs"
-                           "?branch=main&per_page=10"]))
+                           f"/repos/{repo}/actions/workflows/{workflow}/runs?branch=main&per_page=20"]))
+    out = []
     for run in rows.get("workflow_runs", []):
-        if run.get("head_branch") == "main" and run.get("status") == "completed":
+        if run.get("head_branch") == "main":
             # the LIST endpoint names its fields `id`/`event` (only the single-run GET has run_id)
-            return {"run_id": run.get("id"), "event": run.get("event"),
-                    "conclusion": run.get("conclusion")}
-    return None
+            out.append({"run_id": run.get("id"), "event": run.get("event"),
+                        "conclusion": run.get("conclusion"), "status": run.get("status")})
+    return out
 
 
-def battery_verdict(repo: str, workflow: str, *, run_reader=None) -> dict:
-    run = (run_reader or newest_main_run)(repo, workflow)
-    if run is None:
+def jobs_failed(repo: str, run_id: int) -> bool:
+    """A `cancelled` run says nothing until its own jobs are read (issue #5886): registry-liveness
+    run 47310773975 is `cancelled` while its only job `ci-verdict` is `completed success`."""
+    doc = json.loads(_gh(["api", "-X", "GET",
+                          f"/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100"]))
+    return any(job.get("conclusion") in RED_CONCLUSIONS for job in doc.get("jobs", []))
+
+
+def battery_verdict(repo: str, workflow: str, *, run_reader=None, job_reader=None) -> dict:
+    """Green / red / pending for one battery, walking past runs the concurrency group dropped."""
+    runs = (run_reader or main_runs)(repo, workflow)
+    if not runs:
         return {"workflow": workflow, "run_id": None, "event": None, "conclusion": None,
-                "green": False, "note": "battery never completed a run on main"}
-    return {"workflow": workflow, **run, "green": run["conclusion"] == "success", "note": ""}
+                "state": "red", "green": False, "superseded": [],
+                "note": "battery never completed a run on main"}
+    failed_job = job_reader or (lambda repo_, run_id: jobs_failed(repo_, run_id))
+    superseded: list[int] = []
+    for run in runs:
+        status, conclusion = run.get("status"), run.get("conclusion")
+        if status in PENDING_STATES or conclusion is None:
+            return {**run, "workflow": workflow, "state": "pending", "green": False,
+                    "superseded": superseded,
+                    "note": f"run {run['run_id']} is still in flight (issue #5886)"}
+        if conclusion == "success":
+            return {**run, "workflow": workflow, "state": "green", "green": True,
+                    "superseded": superseded,
+                    "note": f"superseded {', '.join(str(r) for r in superseded)}" if superseded else ""}
+        if conclusion in RED_CONCLUSIONS:
+            return {**run, "workflow": workflow, "state": "red", "green": False,
+                    "superseded": superseded, "note": f"conclusion {conclusion}"}
+        if conclusion == "cancelled":
+            if failed_job(repo, run["run_id"]):
+                return {**run, "workflow": workflow, "state": "red", "green": False,
+                        "superseded": superseded,
+                        "note": "cancelled run had a failed job (issue #5886)"}
+            superseded.append(run["run_id"])
+            continue
+        return {**run, "workflow": workflow, "state": "red", "green": False,
+                "superseded": superseded, "note": f"unrecognised conclusion {conclusion}"}
+    return {"workflow": workflow, "run_id": None, "event": None, "conclusion": None,
+            "state": "red", "green": False, "superseded": superseded,
+            "note": "every main run of this battery was dropped while queued (issue #5886)"}
 
 
 def main(argv=None) -> int:
@@ -101,7 +155,8 @@ def main(argv=None) -> int:
     else:
         for v in verdicts:
             print(f"post-merge-live-check: {v['workflow']} run={v['run_id']} event={v['event']} "
-                  f"conclusion={v['conclusion']} green={int(v['green'])}"
+                  f"conclusion={v['conclusion']} state={v['state']} green={int(v['green'])}"
+                  + (f" superseded={','.join(str(r) for r in v['superseded'])}" if v["superseded"] else "")
                   + (f" note={v['note']}" if v["note"] else ""))
         print(f"post-merge-live-check: {fp['fingerprint']} green={int(fp['green'])}"
               + (f" note={fp['note']}" if fp["note"] else ""))
@@ -110,10 +165,15 @@ def main(argv=None) -> int:
         print("post-merge-live-check: OK — batteries green on main, trend matrix matches the "
               "vendored trending (the live trending truth is the ci-hf-live verdict above)")
         return 0
-    print("post-merge-live-check: NOT DONE — a battery is red on main or the trend matrix "
-          "drifted; open (or link) one trend-refresh issue naming the disagreeing cells and "
-          "land nothing on main over a red battery (issue #2900; the staleness home is #2901)")
-    return 1
+    if any(v["state"] == "red" for v in verdicts) or not fp["green"]:
+        print("post-merge-live-check: NOT DONE — a battery is red on main or the trend matrix "
+              "drifted; open (or link) one trend-refresh issue naming the disagreeing cells and "
+              "land nothing on main over a red battery (issue #2900; the staleness home is #2901)")
+        return 1
+    print("post-merge-live-check: PENDING — a battery is still in flight, so the landing is not yet "
+          "certifiable; read it again once that run concludes (a run dropped while queued is not a "
+          "failed battery, issue #5886)")
+    return 3
 
 
 if __name__ == "__main__":
