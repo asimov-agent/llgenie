@@ -2238,6 +2238,28 @@ def test_the_fixture_proves_the_image_scan_path_end_to_end(tmp_path, monkeypatch
 # test edit), and a NEGATIVE CONTROL proves the pre-fix class of gap is actually caught.
 
 
+def test_a_failed_publish_scan_is_reported_unscanned_not_silent(tmp_path, monkeypatch, capsys):
+    """Issue #5062: a publish cell whose scan step FAILED is neither counted as scanned nor left
+    a silent MISSING — the census names it UNSCANNED with its cause."""
+    monkeypatch.setattr(ss, "published_cells", lambda: [("sglang", "cuda"), ("llama.cpp", "cuda")])
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "published-scan-sglang-cuda.meta.json").write_text(json.dumps({
+        "engine": "sglang", "variant": "cuda", "status": "scan-failed",
+        "error": "trivy hiccup (issue #5062)"}), encoding="utf-8")
+    monkeypatch.setattr(ss, "REPORTS", reports)
+
+    cov = ss.coverage(reports=reports, manifest={"images": []})
+    assert ("sglang", "cuda") not in cov["scanned"]
+    assert cov["unscanned"] == {("sglang", "cuda"): "trivy hiccup (issue #5062)"}
+
+    rc = ss.check_coverage()
+    printed = capsys.readouterr().out
+    assert rc == 1, "an unscanned published cell never greens the gate"
+    assert "UNSCANNED: sglang/cuda (scan failed: trivy hiccup" in printed
+    assert "MISSING: sglang/cuda" not in printed
+
+
 def test_published_coverage_is_a_subset_with_a_negative_control(tmp_path, monkeypatch):
     """A published cell with no report reds the gate; covering it passes; an EXTRA scanned cell
     never reds it (issue #3157). No exact-count equality to edit when an engine is added."""

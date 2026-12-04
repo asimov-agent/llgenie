@@ -968,6 +968,10 @@ def scanned_cells(reports: Path | None = None, manifest: dict | None = None) -> 
         except json.JSONDecodeError:
             raise SystemExit(f"[security-scan] {path} does not parse — the run is not green")
         engine, variant = str(meta.get("engine") or ""), str(meta.get("variant") or "")
+        if str(meta.get("status") or "") == "scan-failed":
+            # issue #5062: a NAMED failed scan is not a scanned cell — the sentinel exists so the
+            # census reports the cell as UNSCANNED with its cause instead of a silent MISSING.
+            continue
         ref = str(meta.get("ref") or "")
         if not engine or not variant or not re.search(r"@sha256:[0-9a-f]{64}$", ref):
             raise SystemExit(f"[security-scan] {path} names no digest-pinned engine cell — an "
@@ -976,12 +980,32 @@ def scanned_cells(reports: Path | None = None, manifest: dict | None = None) -> 
     return out
 
 
+def unscanned_published(reports: Path | None = None) -> dict[tuple[str, str], str]:
+    """Cells whose publish-time scan FAILED, read from the sentinel metas (issue #5062).
+
+    The publish lane writes `status: "scan-failed"` metas so a scanner hiccup is a reported state
+    rather than a swallowed one; the census names each such cell and its error.
+    """
+    out: dict[tuple[str, str], str] = {}
+    for path in sorted((reports or REPORTS).glob(PUBLISHED_ARTIFACT_PREFIX + "*.meta.json")):
+        try:
+            meta = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        if str(meta.get("status") or "") == "scan-failed":
+            engine, variant = str(meta.get("engine") or ""), str(meta.get("variant") or "")
+            if engine and variant:
+                out[(engine, variant)] = str(meta.get("error") or "scan step exited non-zero")
+    return out
+
+
 def coverage(reports: Path | None = None, manifest: dict | None = None) -> dict:
     """`published <= scanned`: the cells that reach the verdict and the ones that do not."""
     published = set(published_cells())
     scanned = scanned_cells(reports=reports, manifest=manifest)
     missing = sorted(published - scanned)
-    return {"published": sorted(published), "scanned": sorted(scanned), "missing": missing}
+    return {"published": sorted(published), "scanned": sorted(scanned), "missing": missing,
+            "unscanned": unscanned_published(reports)}
 
 
 def check_coverage() -> int:
@@ -992,7 +1016,10 @@ def check_coverage() -> int:
           "engine x variant cells reach the verdict (allow-list + publish artifacts, issue #3157)")
     if cov["missing"]:
         for engine, variant in cov["missing"]:
-            print(f"  MISSING: {engine}/{variant}")
+            if (engine, variant) in cov["unscanned"]:
+                print(f"  UNSCANNED: {engine}/{variant} (scan failed: {cov['unscanned'][(engine, variant)]})")
+            else:
+                print(f"  MISSING: {engine}/{variant}")
         print("[security-scan] a published image with no report in this run is an unmeasured "
               "artifact (issue #3157): upload the publish-time reports and consume them here — "
               "never skip or weaken a scan to make this number green")
@@ -1612,6 +1639,10 @@ def check() -> int:
             problems.append(f"{_display(ENGINE_WORKFLOW)}: no `{PUBLISHED_ARTIFACT_PREFIX}` — "
                             "the publish cell must upload its scan reports as a named artifact "
                             "keyed by engine and variant (issue #3157)")
+        if "scan-failed" not in engine_workflow:
+            problems.append(f"{_display(ENGINE_WORKFLOW)}: the published-image-scan step has no "
+                            "`scan-failed` sentinel — a scanner hiccup on a published cell dies "
+                            "silently instead of being reported as UNSCANNED (issue #5062)")
         for target, why in (
             ("security-published-reports",
              "the daily lane must fold those reports before judging them"),
