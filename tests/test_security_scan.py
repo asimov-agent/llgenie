@@ -679,6 +679,7 @@ def _docker_stub(tmp_path: Path, monkeypatch, *, pull_ok: bool, build_ok: bool =
     stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("DOCKER_STUB_LOG", str(log))
     ss._DEFERRAL_BUILT.clear()  # a stub is a fresh run: no ref built in an earlier test is real here
+    monkeypatch.setattr(ss, "DEFERRAL_STATE", tmp_path / "scanner-deferrals.json")  # issue #5063
     monkeypatch.setenv("DOCKER_STUB_INSPECT", "1" if inspect_ok else "0")
     monkeypatch.setenv("DOCKER_STUB_PULL", "1" if pull_ok else "0")
     monkeypatch.setenv("DOCKER_STUB_BUILD", "1" if build_ok else "0")
@@ -737,6 +738,53 @@ def test_a_deferral_built_ref_is_not_re_verified_against_the_registry(tmp_path, 
     lines = log.read_text().splitlines()
     assert any('"build"' in line for line in lines)
     assert not [line for line in lines if "buildx" in line and "syft" in line]
+
+
+def test_a_deferral_built_in_one_step_is_honoured_in_the_next(tmp_path, monkeypatch):
+    r"""The deferral must survive the step that made it: every `make` step of the lane is its own
+    process, so the in-process set cannot cross the step boundary (issue #5063).
+
+    Measured 2026-12-03 on run 47028079534: step `structure` built
+    `ghcr.io/asimov-agent/llgenie/syft:1844da087d23` locally at digest
+    sha256:4d9631d189ab9ae10276d5b890fa097a012e4f9f0ff46c65f5a958113da9df0, and step `images` asked
+    the registry for that same ref, got nothing, and exited 2 on "the registry cannot answer for ..."
+    before any published image was scanned.
+    """
+    digest = "sha256:4d9631d189ab9ae10276d5b890fa097a012e4f9f0ff46c65f5a958113da9df0"
+    log = _docker_stub(tmp_path, monkeypatch, pull_ok=False)
+    ss._DEFERRAL_BUILT.clear()
+
+    # When  step 1 builds the deferral and step 2 — a fresh process — resolves the same ref
+    first = ss.ensure_image("syft")
+    # the runner's daemon now holds the image step 1 built, and reports its digest
+    monkeypatch.setenv("DOCKER_STUB_IMAGE", "1")
+    monkeypatch.setenv("DOCKER_STUB_MANIFESTS", json.dumps(
+        {tool: {"manifest": _digest_pair(tool)["manifest"]} for tool in ss.ALL_TOOLS}
+        | {"syft": {"manifest": _digest_pair("syft")["manifest"], "id": digest}}))
+    ss._DEFERRAL_BUILT.clear()  # a new process: the set is gone, the run's record file is not
+    second = ss.ensure_image("syft")
+
+    # Then  the second resolution takes the deferral path: no registry index is queried for it
+    assert first == second == ss.image_ref("syft")
+    assert not [line for line in log.read_text().splitlines() if "buildx" in line and "syft" in line]
+    assert json.loads(ss.DEFERRAL_STATE.read_text())[ss.image_ref("syft")] == digest
+
+
+def test_a_local_copy_that_differs_from_the_deferral_it_recorded_is_refused(tmp_path, monkeypatch):
+    r"""Honouring a deferral cannot mean trusting whatever the daemon happens to hold (issue #2609):
+    the digest this run built is the proof, and a local copy that no longer matches it exits non-zero.
+    """
+    built = "sha256:4d9631d189ab9ae10276d5b890fa097a012e4f9f0ff46c65f5a958113da9df0"
+    ref = ss.image_ref("syft")
+    _docker_stub(tmp_path, monkeypatch, pull_ok=False,
+                 image={"syft": {"manifest": _digest_pair("syft")["manifest"],
+                                 "id": "sha256:" + "b" * 64}})
+    ss.DEFERRAL_STATE.write_text(json.dumps({ref: built}), encoding="utf-8")  # step 1's record
+    ss._DEFERRAL_BUILT.clear()
+
+    with pytest.raises(SystemExit) as exc:
+        ss.ensure_image("syft")
+    assert "not the" in str(exc.value) and built in str(exc.value)
 
 
 def test_a_pull_miss_delegates_the_build_to_scanner_image_build(tmp_path, monkeypatch):
