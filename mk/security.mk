@@ -109,6 +109,9 @@ security-issues-reconcile: ## Reconcile closed scan-evidence issues a merged PR'
 	python3 scripts/security_issues.py reconcile --repo "$(if $(SLUG),$(SLUG),asimov-agent/llgenie)" --run-url "$(RUN_URL)" --sha "$(SHA)" $(if $(DRY),--dry,)
 	python3 scripts/negated_close_reconcile.py reconcile --repo "$(if $(SLUG),$(SLUG),asimov-agent/llgenie)" --run-url "$(RUN_URL)" --sha "$(SHA)" $(if $(DRY),--dry,)
 
+security-dedupe: ## One-off merge of duplicate (advisory, package) security issues: fold each extra's markers into the canonical issue, comment the merge link, close the extras with state_reason=duplicate (SLUG=owner/name, DRY=1 previews; issue #5066)
+	python3 scripts/security_issues.py dedupe --repo "$(if $(SLUG),$(SLUG),asimov-agent/llgenie)" $(if $(DRY),--dry,)
+
 check-security-issues: ## CI: fail when the issue policy/label roster/marker disagree (issue_severities not a subset of fail_on, a missing label, a marker that does not round-trip) (issue #716)
 	python3 scripts/security_issues.py check
 

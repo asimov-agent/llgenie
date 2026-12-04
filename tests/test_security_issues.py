@@ -84,6 +84,9 @@ def _gh_stub(tmp_path: Path, monkeypatch) -> Path:
         "    for i, a in enumerate(sys.argv):\n"
         "        if a == '--page' and i + 1 < len(sys.argv):\n"
         "            pg = int(sys.argv[i + 1])\n"
+        "    for tok in ' '.join(sys.argv).split('&'):\n"
+        "        if tok.startswith('page='):\n"
+        "            pg = int(tok.split('=', 1)[1])\n"
         "    return json.loads(pages).get(f'{state}:{pg}', [])\n"
         "if sys.argv[1:2] == ['api'] and any('comments' in a for a in sys.argv):\n"
         "    print(os.environ.get('GH_STUB_COMMENTS', '[]'))\n"
@@ -105,6 +108,10 @@ def _gh_stub(tmp_path: Path, monkeypatch) -> Path:
         "                    cur.remove(gone)\n"
         "        save(cur)\n"
         "    print('\\n'.join(cur))\n"
+        "elif sys.argv[1:2] == ['api'] and '/issues' in ' '.join(sys.argv):\n"
+        "    state = 'closed' if 'state=closed' in ' '.join(sys.argv) else 'open'\n"
+        "    rows = board_page(state)\n"
+        "    print(json.dumps(rows) if rows is not None else os.environ.get('GH_STUB_CLOSED' if state == 'closed' else 'GH_STUB_LIST', '[]'))\n"
         "elif 'list' in sys.argv[1:3]:\n"
         "    rows = board_page('open')\n"
         "    print(json.dumps(rows) if rows is not None else os.environ.get('GH_STUB_LIST', '[]'))\n"
@@ -529,16 +536,154 @@ def test_plan_classifies_without_mutating(tmp_path):
 
     # Given two findings and one existing issue
     findings = si.issue_findings(_reports(tmp_path), POLICY)
-    existing = {findings[0].key: {"number": 1, "body": "", "labels": [], "title": ""},
-                "trivy:CVE-GONE:numpy": {"number": 2, "body": "", "labels": [], "title": ""}}
+    existing = {findings[0].dedupe_key: {"number": 1, "body": "", "labels": [], "title": ""},
+                "CVE-GONE:numpy": {"number": 2, "body": "", "labels": [], "title": ""}}
 
     # When  the plan is computed
     actions = si.plan(findings, existing)
 
     # Then  one create, one update, one clear
-    assert [f.key for f in actions["create"]] == [findings[1].key]
-    assert [f.key for f in actions["update"]] == [findings[0].key]
-    assert actions["clear"] == ["trivy:CVE-GONE:numpy"]
+    assert [f.dedupe_key for f in actions["create"]] == [findings[1].dedupe_key]
+    assert [f.dedupe_key for f in actions["update"]] == [findings[0].dedupe_key]
+    assert actions["clear"] == ["CVE-GONE:numpy"]
+
+
+def test_two_scanners_filing_the_same_advisory_create_one_issue(tmp_path, monkeypatch):
+    """Issue #5066: trivy and grype report the same (advisory, package) — ONE issue is filed.
+
+    Keying the board on `source:advisory:package` made the same advisory in the same package two
+    findings: measured 2026-12-04, 37 open security issues were the second scanner's separate filing
+    of an advisory the board already tracked (e.g. #4053 `grype:CVE-2025-68973:keyboxd` beside
+    #4052 `trivy:CVE-2025-68973:keyboxd`).
+    """
+
+    # Given reports where both scanners see CVE-1 in numpy
+    log = _gh_stub(tmp_path, monkeypatch)
+    reports = _reports(tmp_path)
+    (reports / "grype.json").write_text(json.dumps({"matches": [
+        {"vulnerability": {"id": "CVE-1", "severity": "Critical"},
+         "artifact": {"name": "numpy", "version": "1.0"},
+         "fix": {"versions": ["1.1"]}}]}), encoding="utf-8")
+    findings = si.issue_findings(reports, POLICY)
+    assert len(findings) == 3  # the pair is still two findings with two marker keys
+
+    # When  apply files them on an empty board
+    si.apply(findings, "o/r")
+    calls = _calls(log)
+
+    # Then  the pair is created ONCE, and its body carries BOTH scanners' markers
+    creates = [c for c in calls if c[:2] == ["issue", "create"]]
+    assert len(creates) == 2, creates  # numpy (merged) + libssl, not numpy twice
+    body = next(" ".join(c) for c in creates if "CVE-1" in " ".join(c))
+    assert si.MARKER.format(source="trivy", advisory="CVE-1", package="numpy") in body
+    assert si.MARKER.format(source="grype", advisory="CVE-1", package="numpy") in body
+
+
+def test_a_cross_scanner_duplicate_updates_the_canonical_and_closes_the_extra(tmp_path, monkeypatch):
+    """Issue #5066: an already-filed pair merges into the lowest-numbered issue, marker by marker."""
+
+    # Given #120 carrying trivy's marker and #900 carrying grype's for the same advisory+package
+    log = _gh_stub(tmp_path, monkeypatch)
+    trivy = si.Finding("CVE-1", "numpy", "1.0", "1.1", "critical", "trivy",
+                       component="component:python")
+    grype = si.Finding("CVE-1", "numpy", "1.0", "1.1", "critical", "grype",
+                       component="component:python")
+    monkeypatch.setenv("GH_STUB_PAGES", json.dumps({"open:1": [
+        {"number": 120, "body": trivy.marker, "labels": [], "title": "t"},
+        {"number": 900, "body": grype.marker, "labels": [], "title": "t"}]}))
+
+    # When  both scanners report the pair again
+    si.apply([trivy, grype], "o/r")
+    calls = _calls(log)
+
+    # Then  #120 is edited exactly once with BOTH markers in the body, and #900 closes pointing at it
+    edits = [c for c in calls if c[:2] == ["issue", "edit"]]
+    assert len(edits) == 1 and "120" in edits[0], edits
+    body = edits[0][edits[0].index("--body") + 1]
+    assert si.MARKER.format(source="grype", advisory="CVE-1", package="numpy") in body
+    assert si.MARKER.format(source="trivy", advisory="CVE-1", package="numpy") in body
+    closes = [c for c in calls if c[:2] == ["issue", "close"]]
+    assert any("900" in c and "#120" in " ".join(c) for c in closes), closes
+    assert not any(c[2] == "120" for c in closes), closes
+
+
+def test_a_closed_pair_still_reported_by_any_scanner_reopens(tmp_path, monkeypatch):
+    """Issue #5066 in the reconcile leg: a merged body is read by ALL its markers, not one."""
+
+    # Given a merge-closed scan-evidence issue whose only scanner is trivy
+    log = _gh_stub(tmp_path, monkeypatch)
+    finding = si.Finding("CVE-7", "sudo", "1.0", "2.0", "high", "trivy",
+                         component="component:container")
+    monkeypatch.setenv("GH_STUB_CLOSED", json.dumps(
+        [{"number": 55, "body": si.body_for(finding, "https://github.com/o/r/actions/runs/1"),
+          "labels": [], "title": "t"}]))
+
+    # When  reconcile runs against a board where trivy still reports the pair
+    si.reconcile([finding], "o/r")
+
+    # Then  the issue is reopened: the finding lives, whichever scanner named it
+    calls = _calls(log)
+    assert any(c[:2] == ["issue", "reopen"] and "55" in c for c in calls), calls
+    assert not any(c[:2] == ["issue", "close"] and "55" in c for c in calls), calls
+
+
+def test_a_dedupe_key_never_carries_the_scanner_name():
+    """Issue #5066: the grouping key is the advisory+package; the source is provenance only."""
+
+    # Given the two marker lines that filed the same advisory twice on the board
+    trivy_marker = si.MARKER.format(source="trivy", advisory="CVE-2025-68973", package="keyboxd")
+    grype_marker = si.MARKER.format(source="grype", advisory="CVE-2025-68973", package="keyboxd")
+
+    # When  the board keys each body
+    # Then  both bodies group under the same pair, and the pair names no scanner
+    assert si._body_dedupe_key(trivy_marker) == si._body_dedupe_key(grype_marker) == "CVE-2025-68973:keyboxd"
+    assert len(si._marker_keys(trivy_marker + "\n" + grype_marker)) == 2
+
+
+def test_dedupe_merges_markers_and_closes_extras_as_duplicate(tmp_path, monkeypatch):
+    """Issue #5066: `make security-dedupe` merges the existing pairs and closes the extras."""
+
+    # Given #120 with trivy's marker and #900 with grype's for the same advisory+package
+    log = _gh_stub(tmp_path, monkeypatch)
+    trivy = si.Finding("CVE-1", "numpy", "1.0", "1.1", "critical", "trivy",
+                       component="component:python")
+    grype_marker = si.MARKER.format(source="grype", advisory="CVE-1", package="numpy")
+    monkeypatch.setenv("GH_STUB_PAGES", json.dumps({"open:1": [
+        {"number": 120, "body": trivy.marker, "labels": [], "title": "t"},
+        {"number": 900, "body": grype_marker, "labels": [], "title": "t"}]}))
+
+    # When  the one-off merge runs
+    rc = si.dedupe("o/r")
+    calls = _calls(log)
+
+    # Then  #120 carries both markers and #900 closes with reason duplicate pointing at #120
+    assert rc == 0
+    edits = [c for c in calls if c[:2] == ["issue", "edit"]]
+    assert len(edits) == 1 and "120" in edits[0]
+    body = edits[0][edits[0].index("--body") + 1]
+    assert trivy.marker in body and grype_marker in body
+    closes = [c for c in calls if c[:2] == ["issue", "close"]]
+    assert len(closes) == 1 and "900" in closes[0]
+    assert "duplicate" in closes[0] and "#120" in " ".join(closes[0])
+
+
+def test_dedupe_dry_mutates_nothing(tmp_path, monkeypatch):
+    """Issue #5066: the merge previews with DRY=1, touching no issue."""
+
+    # Given the same duplicate pair
+    log = _gh_stub(tmp_path, monkeypatch)
+    monkeypatch.setenv("GH_STUB_PAGES", json.dumps({"open:1": [
+        {"number": 120, "body": si.MARKER.format(source="trivy", advisory="CVE-1", package="numpy"),
+         "labels": [], "title": "t"},
+        {"number": 900, "body": si.MARKER.format(source="grype", advisory="CVE-1", package="numpy"),
+         "labels": [], "title": "t"}]}))
+
+    # When  the merge runs in dry mode
+    rc = si.dedupe("o/r", dry=True)
+
+    # Then  nothing was written
+    assert rc == 0
+    assert not [c for c in _calls(log) if c[:2] in (["issue", "edit"], ["issue", "close"])], _calls(log)
 
 
 def test_the_real_policy_and_labels_are_sane():
@@ -711,7 +856,7 @@ def test_the_board_is_read_page_by_page_not_only_its_newest_rows(tmp_path, monke
     calls = _calls(log)
 
     # Then  the second page was actually fetched, and neither finding is created a second time
-    assert any("--page" in c and "2" in c for c in calls), "the read stopped at the first page"
+    assert any("page=2" in " ".join(c) for c in calls), "the read stopped at the first page"
     assert not [c for c in calls if c[:2] == ["issue", "create"]], calls
     assert len([c for c in calls if c[:2] == ["issue", "edit"]]) == 2
 

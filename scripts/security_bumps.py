@@ -207,12 +207,16 @@ def _gh(args: list[str], repo: str) -> subprocess.CompletedProcess:
 
 
 def matched_issues(fl: dict[str, Floor], repo: str) -> dict[int, Floor]:
-    """`{issue number: the floor that closes it}` for the tagged issues this bump fixes."""
+    """`{issue number: the floor that closes it}` for the tagged issues this bump fixes.
+
+    The lookup is the dedupe key `(advisory, package)` (issue #5066): the bump closes the
+    canonical issue whichever scanner filed it.
+    """
     existing = si.existing_issues(repo)
     out: dict[int, Floor] = {}
     for package, floor in fl.items():
         for source, advisory in floor.advisories:
-            issue = existing.get(f"{source}:{advisory}:{package}")
+            issue = existing.get(f"{advisory}:{package}")
             if issue:
                 out[int(issue["number"])] = floor
     return dict(sorted(out.items()))
