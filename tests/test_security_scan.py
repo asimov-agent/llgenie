@@ -680,7 +680,7 @@ def _docker_stub(tmp_path: Path, monkeypatch, *, pull_ok: bool, build_ok: bool =
     stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("DOCKER_STUB_LOG", str(log))
     ss._DEFERRAL_BUILT.clear()  # a stub is a fresh run: no ref built in an earlier test is real here
-    monkeypatch.setattr(ss, "DEFERRAL_STATE", tmp_path / "scanner-deferrals.json")  # issue #5063
+    monkeypatch.setattr(ss, "RUN_STATE_DIR", tmp_path / "security-reports")  # issues #5063, #5893: the record belongs to the run
     monkeypatch.setenv("DOCKER_STUB_INSPECT", "1" if inspect_ok else "0")
     monkeypatch.setenv("DOCKER_STUB_PULL", "1" if pull_ok else "0")
     monkeypatch.setenv("DOCKER_STUB_BUILD", "1" if build_ok else "0")
@@ -768,7 +768,7 @@ def test_a_deferral_built_in_one_step_is_honoured_in_the_next(tmp_path, monkeypa
     # Then  the second resolution takes the deferral path: no registry index is queried for it
     assert first == second == ss.image_ref("syft")
     assert not [line for line in log.read_text().splitlines() if "buildx" in line and "syft" in line]
-    assert json.loads(ss.DEFERRAL_STATE.read_text())[ss.image_ref("syft")] == digest
+    assert json.loads(ss.deferral_state().read_text())[ss.image_ref("syft")] == digest
 
 
 def test_a_local_copy_that_differs_from_the_deferral_it_recorded_is_refused(tmp_path, monkeypatch):
@@ -780,12 +780,67 @@ def test_a_local_copy_that_differs_from_the_deferral_it_recorded_is_refused(tmp_
     _docker_stub(tmp_path, monkeypatch, pull_ok=False,
                  image={"syft": {"manifest": _digest_pair("syft")["manifest"],
                                  "id": "sha256:" + "b" * 64}})
-    ss.DEFERRAL_STATE.write_text(json.dumps({ref: built}), encoding="utf-8")  # step 1's record
+    ss.deferral_state().parent.mkdir(parents=True, exist_ok=True)
+    ss.deferral_state().write_text(json.dumps({ref: built}), encoding="utf-8")  # step 1's record
     ss._DEFERRAL_BUILT.clear()
 
     with pytest.raises(SystemExit) as exc:
         ss.ensure_image("syft")
     assert "not the" in str(exc.value) and built in str(exc.value)
+
+
+def test_a_step_that_reports_elsewhere_still_reads_the_runs_deferral_record(tmp_path, monkeypatch):
+    r"""A step's report directory is not its memory (issue #5893, measured on run 47270596227,
+    step 10): `make security-scan-fixture` sends its reports to `security-reports-fixture/`, and when
+    the deferral record was keyed to that directory it could not see the syft deferral an earlier
+    step had recorded, asked the registry for a ref that was never published, and aborted the lane.
+
+    Given step `structure` built syft as a deferral and wrote the record beside its own reports,
+    When  a later step runs with SECURITY_REPORTS pointing at `security-reports-fixture/`,
+    Then  the deferral is honoured and the fixture directory holds no record of its own.
+    """
+    built = "sha256:4d9631d189ab9ae10276d5b890fa097a012e4f9f0ff46c65f5a958113da9df0"
+    ref = ss.image_ref("syft")
+    run_reports = tmp_path / "security-reports"
+    fixture_reports = tmp_path / "security-reports-fixture"
+    run_reports.mkdir()
+    fixture_reports.mkdir()
+    (run_reports / ".scanner-deferrals.json").write_text(json.dumps({ref: built}), encoding="utf-8")
+    _docker_stub(tmp_path, monkeypatch, pull_ok=False,
+                 image={"syft": {"manifest": _digest_pair("syft")["manifest"], "id": built}})
+    monkeypatch.setattr(ss, "RUN_STATE_DIR", run_reports)  # the lane's report directory, not this step's
+    monkeypatch.setenv("SECURITY_REPORTS", str(fixture_reports))
+    ss._DEFERRAL_BUILT.clear()  # a later step is its own process
+
+    assert ss.ensure_image("syft") == ref
+    assert ss.deferral_state() == run_reports / ".scanner-deferrals.json"
+    assert not (fixture_reports / ".scanner-deferrals.json").exists()
+
+
+def test_a_deferral_recorded_elsewhere_is_the_failure_the_record_fixes(tmp_path, monkeypatch):
+    r"""The negative control (issue #5893): a step whose record lives only in its own report
+    directory sees no deferral, so the registry is asked for a ref that was never pushed and the
+    step exits naming the missing index — the exact line run 47270596227 printed at 05:11:06Z.
+
+    Given a deferral written into a step-private directory and a registry with no index for the ref,
+    When  that step resolves the same ref with the record pointed at its own directory,
+    Then  it exits with "the registry cannot answer", never a silent pass.
+    """
+    built = "sha256:4d9631d189ab9ae10276d5b890fa097a012e4f9f0ff46c65f5a958113da9df0"
+    ref = ss.image_ref("syft")
+    fixture_reports = tmp_path / "security-reports-fixture"
+    fixture_reports.mkdir()
+    # the record the OLD keying wrote: inside the step's own report directory, invisible to the run
+    (fixture_reports / ".scanner-deferrals.json").write_text(json.dumps({ref: built}), encoding="utf-8")
+    _docker_stub(tmp_path, monkeypatch, pull_ok=False,
+                 image={"syft": {"manifest": _digest_pair("syft")["manifest"], "id": built}})
+    monkeypatch.setenv("DOCKER_STUB_BUILDX", "0")  # the registry answers nothing for an unpublished deferral
+    monkeypatch.setenv("SCANNER_DEFERRAL_STATE", str(tmp_path / "security-reports" / ".scanner-deferrals.json"))
+    ss._DEFERRAL_BUILT.clear()
+
+    with pytest.raises(SystemExit) as exc:
+        ss.ensure_image("syft")
+    assert "registry cannot answer" in str(exc.value) and ref in str(exc.value)
 
 
 def test_a_pull_miss_delegates_the_build_to_scanner_image_build(tmp_path, monkeypatch):

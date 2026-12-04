@@ -83,7 +83,7 @@ security-published-reports: ## Fetch the publish-time engine-image scan artifact
 	PUBLISHED_STAGING="$(STAGING)" python3 scripts/fetch_published_scans.py --staging "$(STAGING)" $(if $(REPO),--repo "$(REPO)",) $(if $(LIMIT),--limit "$(LIMIT)",)
 
 security-scan-fixture: ## Loud proof of the image-scan path (issue #2706): the declared known-vulnerable fixture image, scanned by digest into security-reports-fixture/ and normalized through findings(); exits non-zero when the fixture proves NOTHING — report-only, never filed, never gating
-	SECURITY_REPORTS="$(CURDIR)/security-reports-fixture" python3 scripts/security_scan.py scan-fixture
+	SECURITY_REPORTS="$(CURDIR)/security-reports-fixture" SCANNER_STATE_DIR="$(CURDIR)/security-reports" python3 scripts/security_scan.py scan-fixture
 
 security-verdict: ## Apply data/security-policy.json to the reports (EVENT=<github event> decides whether that event may gate; ENFORCE=pr forces report-only; issue #715, #738)
 	python3 scripts/security_scan.py verdict --event "$(EVENT)" $(if $(ENFORCE),--mode "$(ENFORCE)",)

@@ -426,20 +426,37 @@ _DEFERRAL_BUILT: set[str] = set()
 #: at digest sha256:4d9631d189ab9ae10276d5b890fa097a012e4f9f0ff46c65f5a958113da9df0, step `images` then
 #: asked the registry for that same ref, got nothing, and aborted the lane with "the registry cannot
 #: answer for ..." (issue #5063).
-DEFERRAL_STATE = Path(os.environ.get("SCANNER_DEFERRAL_STATE") or (REPORTS / ".scanner-deferrals.json"))
+#: The deferral record belongs to the RUN, not to the report directory a step writes. Keyed to
+#: `REPORTS` it broke the daily lane (issue #5893): the fixture step (`mk/security.mk:86`) points
+#: `SECURITY_REPORTS` at `security-reports-fixture/`, so it could not see the syft deferral the
+#: `structure` and `images` steps had recorded, re-asked the registry for a ref that was never
+#: published, and aborted on "the registry cannot answer" (measured on run 47270596227, step 10,
+#: 2026-12-04T05:11:06Z). One shared file, one resolution path.
+RUN_STATE_DIR = Path(os.environ.get("SCANNER_STATE_DIR") or (REPO / "security-reports"))
+
+
+def deferral_state() -> Path:
+    """Where THIS run keeps its deferral record (issue #5063, #5893).
+
+    Given a step that sends its reports elsewhere,
+    When  the scan resolves a scanner image,
+    Then  the deferral record it reads is the run's, not a directory only that step can see.
+    """
+    return Path(os.environ.get("SCANNER_DEFERRAL_STATE") or (RUN_STATE_DIR / ".scanner-deferrals.json"))
 
 
 def _read_deferrals() -> dict[str, str]:
     """The refs this run built itself, with the digest the daemon reported for each (issue #5063)."""
-    if not DEFERRAL_STATE.is_file():
+    state_path = deferral_state()
+    if not state_path.is_file():
         return {}
     try:
-        data = json.loads(DEFERRAL_STATE.read_text(encoding="utf-8"))
+        data = json.loads(state_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        raise SystemExit(f"[security-scan] the deferral record {DEFERRAL_STATE} does not parse: "
+        raise SystemExit(f"[security-scan] the deferral record {state_path} does not parse: "
                          f"{exc} — a scan cannot trust a half-written record (issue #5063)")
     if not isinstance(data, dict):
-        raise SystemExit(f"[security-scan] the deferral record {DEFERRAL_STATE} is not an object "
+        raise SystemExit(f"[security-scan] the deferral record {state_path} is not an object "
                          "(issue #5063)")
     return {str(key): str(value) for key, value in data.items()}
 
@@ -452,8 +469,9 @@ def _record_deferral(ref: str, digest: str) -> None:
     """
     state = _read_deferrals()
     state[ref] = digest
-    DEFERRAL_STATE.parent.mkdir(parents=True, exist_ok=True)
-    DEFERRAL_STATE.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    state_path = deferral_state()
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def verify_pinned_digest(tool: str, ref: str, *, built: bool) -> None:
