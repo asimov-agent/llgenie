@@ -932,19 +932,39 @@ def test_the_sweep_group_is_repo_wide_within_each_outcome_not_per_branch():
     assert "cancel-in-progress: true" in block, block
 
 
+def _step_text(workflow: str, needle: str) -> str:
+    """The text of the step whose run contains `needle` (issue #5883).
+
+    The owner-PAT rule is a rule about the MERGE step, not about every step in the file: the closure read
+    beside it is a read and may carry the job token. Pinning the whole file to one token is what made a
+    correct read look like a violation.
+    """
+    for step in re.split(r"\n      - ", workflow):
+        if needle in step:
+            return step
+    raise AssertionError(f"no step in the workflow runs {needle!r}")
+
+
 def test_the_merge_uses_the_owner_pat_and_a_make_target():
-    """The PAT, so the post-merge run on main happens; and CI runs a make target, not a script."""
+    """The PAT for the merge, so the post-merge run on main happens; CI runs a make target, not a script."""
 
-    # Given the merge workflow
+    # Given the merge workflow and the step that merges
     block = MERGE_WF
+    merge = _step_text(block, "run: make auto-merge PR=")
 
-    # When  its env and run are read
+    # When  that step's env and run are read
     # Then  the MERGE is made with the owner PAT — never the job token, which starts no workflows …
-    assert "GH_TOKEN: ${{ secrets.BUMP_TOKEN }}" in block, block[:800]
-    assert "GH_TOKEN: ${{ github.token }}" not in block, (
+    assert "GH_TOKEN: ${{ secrets.BUMP_TOKEN }}" in merge, merge[:800]
+    assert "GH_TOKEN: ${{ github.token }}" not in merge, (
         "a merge made with the job token starts no workflows, so the merge must keep the owner PAT")
-    assert "make auto-merge" in block, block[:800]
-    assert "python3 scripts/auto_merge.py" not in block, "the workflow must call the make target"
+    assert "make auto-merge" in merge, merge[:800]
+    assert "python3 scripts/auto_merge.py" not in merge, "the workflow must call the make target"
+    # … and every step given the job token is a READ, never a merge (issue #5883).
+    for step in re.split(r"\n      - ", block):
+        if "GH_TOKEN: ${{ github.token }}" in step:
+            assert "verify-closure" in step, (
+                "the job token may only credential a read; a merge needs the owner PAT (#493): "
+                + step[:200])
     # … while the REVIEW is exactly the job token, which is a DIFFERENT account from the author (#874):
     # `github-actions[bot]` approves, `andyholst` authored, so the approval is legal without an owner PAT.
     assert "APPROVER_TOKEN: ${{ github.token }}" in block, block[:800]

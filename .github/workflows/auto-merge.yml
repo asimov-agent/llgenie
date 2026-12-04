@@ -220,11 +220,16 @@ jobs:
       # The landing has two halves (issue #5024): the merge above, and this read. A separate step means a
       # closing keyword that never bound reddens THIS step while the merge step stays green — so the job's
       # status names the half that failed instead of reporting a merge that landed as a failed merge.
-      # The read needs no token of its own: `gh` takes the Actions-provided GITHUB_TOKEN, and the merge
-      # keeps the owner PAT (the job token starts no workflows on merge, issue #493).
+      # The read needs a credential of its own. With only REPO and PR in the env, `gh` has no token and
+      # the step dies on `gh: To use GitHub CLI in a GitHub Actions workflow, set the GH_TOKEN
+      # environment variable` — measured on run 47309031061 (job `merge`, step 10 of 11,
+      # 2026-12-04T09:42:55Z, merged PR #5872), the same class as #4987 and #307. The job token is enough
+      # for a read (issue #874); the merge above keeps the owner PAT, because the job token starts no
+      # workflows on merge (issue #493).
       - name: verify the merged PR closed its issues (#5024)
         if: steps.merge.outputs.landed == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ steps.pr.outputs.number }}
         run: make verify-closure PR="$PR" REPO="$REPO"

@@ -63,6 +63,34 @@ PR_COMMENT_STEPS = [
     ("zero-job-pending.yml", "make check-stalled-jobs", "pull-requests"),
 ]
 
+#: issue #5883: a step that READS through `gh` needs a credential too. The auto-merge landing's closure
+#: half ran `make verify-closure` with only REPO and PR in its env and `gh` had no token: run 47309031061
+#: (job `merge`, step 10 of 11, 2026-12-04T09:42:55Z, merged PR #5872) died on `gh: To use GitHub CLI in
+#: a GitHub Actions workflow, set the GH_TOKEN environment variable`. A step that reaches `gh` through a
+#: make target is judged for a declared token, derived from the target's own recipe.
+GH_READ_STEPS = [
+    ("auto-merge.yml", "make verify-closure"),
+]
+
+GH_IN_SHELL = re.compile(r"\bgh\s+(pr|issue|api|run|workflow|search|label)\b")
+#: a script that builds the argv itself (`_gh(gh, ["pr", "view", ...])`, `subprocess.run(["gh", ...])`)
+GH_IN_PY = re.compile(r"""["']gh["']""")
+
+
+def _recipe_reaches_gh(target: str, recipes: dict[str, str], seen: frozenset[str] = frozenset()) -> bool:
+    """Does this make target's recipe (or a script it runs) actually invoke `gh`?"""
+    if target in seen or target not in recipes:
+        return False
+    seen = seen | {target}
+    text = recipes[target]
+    if GH_IN_SHELL.search(text):
+        return True
+    for script in SCRIPT_CALL.findall(text):
+        path = REPO / script
+        if path.exists() and (GH_IN_SHELL.search(path.read_text()) or GH_IN_PY.search(path.read_text())):
+            return True
+    return any(_recipe_reaches_gh(sub, recipes, seen) for sub in MAKE_CALL.findall(text))
+
 
 @dataclass(frozen=True)
 class Writer:
@@ -390,6 +418,58 @@ def test_a_pr_commenting_step_without_the_scope_is_caught(tmp_path):
     granted = permission(job, wf, need)
     assert granted != "write", f"the stripped copy still grants {need}"
     assert permission(job, wf, "issues") == "write", "issues: write alone must remain — that is the trap"
+
+
+def declared_token(wf: dict, job: dict, step: dict) -> str:
+    """The credential a step actually has: its own env, then the job's, then the workflow's."""
+    for src in (step.get("env") or {}, job.get("env") or {}, wf.get("env") or {}):
+        if src.get("GH_TOKEN") or src.get("GITHUB_TOKEN"):
+            return "declared"
+    return AMBIENT
+
+
+def gh_read_findings(root: Path = REPO) -> list[str]:
+    """Every rostered gh-reading step that reaches `gh` through a make target but declares no token."""
+    recipes = make_recipes(root if (root / "Makefile").exists() else REPO)
+    findings: list[str] = []
+    for name, phrase in GH_READ_STEPS:
+        target = phrase.split()[-1]
+        if not _recipe_reaches_gh(target, recipes):
+            findings.append(f"{name}: {phrase!r} names a target whose recipe never reaches gh — vacuous roster")
+            continue
+        wf = workflow(name, root)
+        for job_name, job, step in steps_of(wf):
+            if phrase in (step.get("run") or ""):
+                if declared_token(wf, job, step) == AMBIENT:
+                    findings.append(f"{name}:{job_name} step {step.get('name')!r} runs {phrase} "
+                                    f"whose recipe reaches gh with no declared credential (issue #5883)")
+                break
+        else:
+            findings.append(f"{name}: no step runs {phrase!r}")
+    return findings
+
+
+def test_a_gh_reading_step_declares_a_credential():
+    """The closure read of a landing is a `gh` call site, so it must carry a token (issue #5883).
+
+    Measured on `main`: run 47309031061, job `merge`, step 10 of 11 —
+    `gh pr view 5872 ... failed (4): gh: To use GitHub CLI in a GitHub Actions workflow, set the GH_TOKEN
+    environment variable`, `make: *** [mk/bots.mk:421: verify-closure] Error 1`.
+    """
+    findings = gh_read_findings()
+    assert not findings, "\n".join(findings)
+
+
+def test_a_gh_reading_step_without_a_credential_is_caught(tmp_path):
+    """The negative control: strip the token and the same check names the step."""
+    root = tmp_path / "repo"
+    (root / ".github" / "workflows").mkdir(parents=True)
+    text = (REPO / ".github" / "workflows" / "auto-merge.yml").read_text()
+    stripped = text.replace("          GH_TOKEN: ${{ github.token }}\n", "")
+    assert stripped != text, "the token line is not where the fix put it"
+    (root / ".github" / "workflows" / "auto-merge.yml").write_text(stripped)
+    findings = gh_read_findings(root)
+    assert findings and "verify-closure" in findings[0], findings
 
 
 def test_a_push_still_uses_the_owner_pat():
