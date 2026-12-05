@@ -25,8 +25,13 @@ bare host; the GitHub write is the thin `gh api PATCH` wrapper around it.
 
 Usage:
     acceptance_writeback.py apply    --body-file BODY --proven 1,3 --verdict-ref '...'
-    acceptance_writeback.py writeback --issue N --proven 1,3 --verdict-ref '...' [--dry]
+    acceptance_writeback.py writeback --issue N --proven 1,3 --verdict-ref '...' [--dry] [--pr M]
     acceptance_writeback.py check    --body-file BODY --proven 1,3 --verdict-ref '...'
+
+Read-back (issue #3503): after the PATCH, the seam re-fetches each body it wrote and
+asserts every `run=<id>` and head sha in the verdict-ref is actually present. A write
+that loses its own evidence — a token stamped then dropped from the durable body, as
+happened on #3316/#3329 — fails the step, naming the body and the missing token.
 
 Exit codes: 0 ok, 2 a `gh` call failed or a body is not writable-shaped.
 """
@@ -226,6 +231,31 @@ def _fetch_body(gh: str, repo: str, issue: int) -> str:
     return json.loads(out)["body"]
 
 
+def _verify_readback(gh: str, repo: str, number: int, ref: str, kind: str) -> None:
+    """Assert the durable body carries every token the write-back just stamped (issue #3503).
+
+    A verdict-ref claim is only as durable as the body that holds it: #3316/#3329 lost
+    `run=46279136031` while reviewer comments claimed it was preserved. The seam writes,
+    then re-reads, and refuses with a BodyError naming the body and each missing token.
+    """
+    body = _fetch_body(gh, repo, number)
+    section = _acceptance_section(body) or body
+    missing: list[str] = []
+    for m in RUN_REF.finditer(str(ref or "")):
+        rid = m.group(1)
+        if f"run={rid}" not in section:
+            missing.append(f"run={rid}")
+    for m in HEAD_SHA_REF.finditer(str(ref or "")):
+        sha = m.group(0)
+        if sha not in section:
+            missing.append(f"head {sha}")
+    if missing:
+        raise BodyError(
+            f"read-back of {kind} #{number} does not carry {', '.join(sorted(set(missing)))} — "
+            f"the stamped proof is not in the durable body (issue #3503)")
+    print(f"[acceptance-writeback] read-back OK: {kind} #{number} carries the cited run/head tokens")
+
+
 def assert_runs_green(gh: str, repo: str, ref: str) -> None:
     """Every `run=<id>` a verdict-ref cites must have CONCLUDED GREEN before a tick is written (#2288).
 
@@ -275,6 +305,8 @@ def main(argv: list[str] | None = None) -> int:
     wp.add_argument("--repo", default=BASE_REPO)
     wp.add_argument("--gh", default="gh")
     wp.add_argument("--dry", action="store_true")
+    wp.add_argument("--pr", type=int, default=0,
+                    help="mirror the ticks onto this PR's body and read it back too (#3503)")
     args = p.parse_args(argv)
 
     if args.cmd in ("apply", "check"):
@@ -294,6 +326,23 @@ def main(argv: list[str] | None = None) -> int:
     body = _fetch_body(args.gh, args.repo, args.issue)
     out = tick_acceptance(body, _proven(args.proven), args.verdict_ref)
     _write(args.gh, args.repo, args.issue, out, args.dry)
+    if args.pr:
+        # The PR mirror must carry the same ticks as the issue (#3503: issue body and PR
+        # body are one acceptance record, and both must be readable after the write).
+        pr_body = _fetch_body(args.gh, args.repo, args.pr)
+        pr_out = tick_acceptance(pr_body, _proven(args.proven), args.verdict_ref)
+        r = run_ok([args.gh, "api", "--method", "PATCH", f"repos/{args.repo}/pulls/{args.pr}",
+                    "-f", f"body={pr_out}"])
+        if r.returncode != 0:
+            raise SystemExit(f"[acceptance-writeback] PATCH PR #{args.pr} failed ({r.returncode}): "
+                             + (r.stderr or "").strip())
+        print(f"[acceptance-writeback] PATCHED PR #{args.pr}")
+    if not args.dry:
+        # #3503: write, then read back — a stamped token that is not in the durable body is
+        # a failed write-back, not a completed one.
+        _verify_readback(args.gh, args.repo, args.issue, args.verdict_ref, "issue")
+        if args.pr:
+            _verify_readback(args.gh, args.repo, args.pr, args.verdict_ref, "PR mirror")
     return 0
 
 

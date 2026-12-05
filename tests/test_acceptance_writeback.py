@@ -206,11 +206,13 @@ def test_missing_section_canary_names_actual_headings():
 NO_SHA_REF = "reviewer=llgenie-pr-reviever review=42 comment=180 run=99"
 
 
-def _fake_gh(tmp_path, runs: dict, issue_body: str = ""):
+def _fake_gh(tmp_path, runs: dict, issue_body: str = "", drop_run: bool = False):
     """Hermetic fake `gh`: answers `actions/runs/<id>` / `issue view` / the PATCH, logs every call.
 
     `runs` maps a run id to (status, conclusion, head_sha); a None entry makes the run unreadable
     (exit 1). Every argv is appended to calls.log so tests can assert what WAS and WAS NOT called.
+    `drop_run=True` simulates the #3503 defect: the PATCH lands the body with the `run=<id>`
+    token stripped, so the write-back's own read-back must catch the lost evidence.
     """
     (tmp_path / "runs.json").write_text(json.dumps(runs))
     (tmp_path / "issue.json").write_text(issue_body)
@@ -218,8 +220,9 @@ def _fake_gh(tmp_path, runs: dict, issue_body: str = ""):
     gh = tmp_path / "gh"
     gh.write_text(
         "#!/usr/bin/env python3\n"
-        "import json, os, sys\n"
+        "import json, os, re, sys\n"
         "D = os.path.dirname(os.path.abspath(__file__))\n"
+        "DROP = " + ("True" if drop_run else "False") + "\n"
         "def p(n):\n"
         "    return os.path.join(D, n)\n"
         "with open(p('calls.log'), 'a') as fh:\n"
@@ -239,7 +242,10 @@ def _fake_gh(tmp_path, runs: dict, issue_body: str = ""):
         "    bodies = [t[5:] for t in a if t.startswith('body=')]\n"
         "    if not bodies:\n"
         "        sys.exit(1)\n"
-        "    open(p('issue.json'), 'w').write(bodies[0])\n"
+        "    body = bodies[0]\n"
+        "    if DROP:\n"
+        "        body = re.sub(r' run=\\d+', '', body)\n"
+        "    open(p('issue.json'), 'w').write(body)\n"
         "    sys.exit(0)\n"
         "sys.exit(1)\n"
     )
@@ -336,3 +342,51 @@ def test_writeback_lands_when_the_cited_run_is_green(tmp_path):
     assert rc == 0
     assert "PATCH" in calls.read_text()
     assert store.read_text().count("- [x]") == 3
+
+
+# --- issue #3503: write, then read back — the stamp must survive the write -----------------------
+
+GREEN_42 = {"42": ("completed", "success", "abc1234567" + "0" * 30)}
+REF_42 = "reviewer=rr comment=180 head=abc1234567 run=42"
+
+
+def test_readback_reds_when_the_written_body_drops_the_run_token(tmp_path):
+    """Negative control (#3503 AC3): a PATCH that lands without the cited run token is refused,
+    naming the body and the missing token — a write-back is not done until its evidence reads back."""
+
+    gh, calls, store = _fake_gh(tmp_path, GREEN_42, issue_body=BODY, drop_run=True)
+    with pytest.raises(aw.BodyError) as ei:
+        aw.main(["writeback", "--issue", "1", "--proven", "1,2,3",
+                 "--verdict-ref", REF_42, "--repo", "o/r", "--gh", str(gh)])
+    msg = str(ei.value)
+    assert "read-back of issue #1" in msg and "run=42" in msg and "#3503" in msg
+    log = calls.read_text()
+    assert "PATCH" in log              # the write happened
+    assert "issue view" in log         # ... and was re-read before the step returned
+    assert "run=42" not in store.read_text()  # the durable body really lost the token
+
+
+def test_readback_greens_when_the_body_keeps_every_token(tmp_path, capsys):
+    """Restored control (#3503): the same write-back without the defect passes its read-back."""
+
+    gh, calls, store = _fake_gh(tmp_path, GREEN_42, issue_body=BODY)
+    rc = aw.main(["writeback", "--issue", "1", "--proven", "1,2,3",
+                  "--verdict-ref", REF_42, "--repo", "o/r", "--gh", str(gh)])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "read-back OK: issue #1" in out
+    body = store.read_text()
+    assert "run=42" in body and "abc1234567" in body and body.count("- [x]") == 3
+
+
+def test_writeback_mirrors_the_pr_and_reads_both_bodies_back(tmp_path):
+    """#3503 AC1 shape: issue and PR mirror are written from one verdict-ref and both verified."""
+
+    gh, calls, store = _fake_gh(tmp_path, GREEN_42, issue_body=BODY)
+    rc = aw.main(["writeback", "--issue", "1", "--pr", "2", "--proven", "1,2,3",
+                  "--verdict-ref", REF_42, "--repo", "o/r", "--gh", str(gh)])
+    assert rc == 0
+    log = calls.read_text()
+    assert "pulls/2" in log  # the PR mirror was PATCHed
+    out = store.read_text()
+    assert out.count("- [x]") == 3 and "run=42" in out
