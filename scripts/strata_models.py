@@ -283,19 +283,69 @@ def _src(arg: str | None, tmp: str) -> Path:
 
 
 def _copy_module(roots: list[Path], vendor_dir: Path, name: str) -> bool:
-    """Copy one importable module (or package `__init__`) from the resolved source dirs."""
+    """Copy one importable module (or package `__init__`) from the resolved source dirs.
+
+    A pinned setup.py puts its own directory AND `tools/` on `sys.path` (v0.2.28's
+    `import download_source` comes from `terminal/tools/download_source.py`, issue #3543),
+    so a sibling is looked for in both places, not just beside setup.py.
+    """
     rel = Path(name.replace(".", "/"))
     for root in roots:
-        mod_f, pkg_init = root / f"{rel}.py", root / rel / "__init__.py"
-        if mod_f.exists():
-            (vendor_dir / f"{rel}.py").parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(mod_f, vendor_dir / f"{rel}.py")
-            return True
-        if pkg_init.exists():
-            (vendor_dir / rel).mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(pkg_init, vendor_dir / rel / "__init__.py")
-            return True
+        for base in (root, root / "tools"):
+            mod_f, pkg_init = base / f"{rel}.py", base / rel / "__init__.py"
+            if mod_f.exists():
+                (vendor_dir / f"{rel}.py").parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(mod_f, vendor_dir / f"{rel}.py")
+                return True
+            if pkg_init.exists():
+                (vendor_dir / rel).mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(pkg_init, vendor_dir / rel / "__init__.py")
+                return True
     return False
+
+
+def _under_root(path: str, roots: list[Path]) -> bool:
+    """Is this path inside one of the given roots?"""
+    try:
+        p = Path(path).resolve()
+    except (OSError, ValueError):
+        return False
+    return any(p.is_relative_to(root) for root in roots)
+
+
+def _installed_dirs() -> list[Path]:
+    """Every directory the interpreter's own libraries live in (venv, base python, site-packages)."""
+    dirs = [Path(sys.prefix), Path(sys.base_prefix)]
+    try:
+        import site
+        dirs.extend(Path(p) for p in site.getsitepackages())
+    except (ImportError, AttributeError):
+        pass
+    return [d for d in dirs if d]
+
+
+_INSTALLED = _installed_dirs()
+
+
+def _isolate_vendor_modules(vendor_dir: Path) -> None:
+    """Leave only the vendor's own modules importable, so the probe proves the vendor.
+
+    `sync` reads the map from the checkout first, and the pinned setup.py puts its own `tools/`
+    on `sys.path` (issue #3543) - an entry that stays on the path after `load_setup` returns. Any
+    project-local module already in `sys.modules` (from the checkout, or from an earlier fixture)
+    would let this probe pass on a vendor that never received the file; the hermetic `check` then
+    reds in a clean process on exactly the module `sync` never copied (#519). The interpreter's
+    own libraries are left in place: the vendor imports them, and dropping them would purge
+    `warnings` out from under the running test runner.
+    """
+    here = Path(__file__).resolve()
+    for name, mod in list(sys.modules.items()):
+        f = getattr(mod, "__file__", None)
+        if f is None or name == "__main__" or Path(f).resolve() == here:
+            continue
+        if _under_root(f, [vendor_dir]) or _under_root(f, _INSTALLED):
+            continue
+        del sys.modules[name]
 
 
 def vendor(src: Path, vendor_dir: Path) -> None:
@@ -323,6 +373,11 @@ def vendor(src: Path, vendor_dir: Path) -> None:
     vendor_dir.mkdir(parents=True)
     shutil.copyfile(setup_p, vendor_dir / "setup.py")
     for _ in range(200):  # a bounded convergence, not a fallback: exhaustion is a loud failure
+        # Only the vendor may satisfy the import: the checkout's own `tools/` is still on
+        # sys.path from the map read, and a module left in sys.modules by an earlier import
+        # would let this probe pass on a vendor that never received the file (issue #3543).
+        sys.path[:] = [p for p in sys.path if not _under_root(p, roots)]
+        _isolate_vendor_modules(vendor_dir)
         try:
             extract(vendor_dir)
             break
