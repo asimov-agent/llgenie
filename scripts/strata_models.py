@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import inspect
 import json
 import re
 import shutil
@@ -128,10 +129,50 @@ def _plain(v):
     return v
 
 
+def _positive_int(v) -> bool:
+    """A context length is a positive int; `True`/`1.0`/`"262144"` are not one."""
+    return isinstance(v, int) and not isinstance(v, bool) and v > 0
+
+
+def trained_window(mod, src: Path) -> int:
+    """The context length the pinned setup.py says the model was TRAINED for (#243).
+
+    Read from the source, never from a llgenie literal: a module-level constant if the
+    pin has one, otherwise the `trained` default of the rope-extension functions — the
+    very code that decides when a context needs scaling, so it is the number the engine
+    itself treats as the trained length (`CONTEXTS` is the ladder, `trained` is its ceiling).
+    A pin that names no trained length is a loud failure, not a guessed default: a map
+    with a made-up window would let a launch ask for a context the model never saw.
+    """
+    for name in ("TRAINED_CONTEXT", "MODEL_TRAINED", "TRAINED"):
+        v = getattr(mod, name, None)
+        if _positive_int(v):
+            return v
+    for fn_name in ("derived_factor", "resolve_rope"):
+        fn = getattr(mod, fn_name, None)
+        if not callable(fn):
+            continue
+        param = inspect.signature(fn).parameters.get("trained")
+        if param is not None and isinstance(param.default, int) and not isinstance(param.default, bool) and param.default > 0:
+            return param.default
+    raise SystemExit(f"[strata-models] {src} names no trained context window: it carries no "
+                     f"TRAINED_CONTEXT constant and neither derived_factor nor resolve_rope "
+                     f"takes a trained length; run `make sync-strata-models` against the pin "
+                     f"whose setup.py names one")
+
+
+def context_ladder(mod) -> list[int]:
+    """The context sizes the pinned setup.py offers, as it lists them (order kept)."""
+    return [c for c in getattr(mod, "CONTEXTS", []) or [] if _positive_int(c)]
+
+
 def extract(src: Path) -> dict:
     """The download-relevant part of setup.py's tables, with each family's hf URL split
-    into repo / revision / subfolder template (`{q}` = the size)."""
+    into repo / revision / subfolder template (`{q}` = the size), and each family's served
+    context window (#243) taken from the same source."""
     s = load_setup(src)
+    trained = trained_window(s, setup_path(src))
+    ladder = context_ladder(s)
     fams = {}
     for name, fam in s.FAMILIES.items():
         hf = fam.get("hf")
@@ -142,7 +183,9 @@ def extract(src: Path) -> dict:
             # (issue #416). Describe it as not Hub-downloadable, so the runtime can skip it.
             fams[name] = {"title": fam.get("title", name), "hub": False,
                           "file": fam.get("file"), "shards": fam.get("shards", 2),
-                          "experimental": bool(fam.get("experimental"))}
+                          "experimental": bool(fam.get("experimental")),
+                          "context": fam.get("context", trained),
+                          "context_options": ladder}
             continue
         m = HF_URL.match(str(hf))
         if not m:
@@ -152,7 +195,9 @@ def extract(src: Path) -> dict:
         fams[name] = {"title": fam.get("title", name), "repo": m["repo"], "revision": m["rev"],
                       "subdir": m["sub"], "file": fam.get("file"),
                       "shards": fam.get("shards", 2),
-                      "experimental": bool(fam.get("experimental"))}
+                      "experimental": bool(fam.get("experimental")),
+                      "context": fam.get("context", trained),
+                      "context_options": ladder}
     models = {}
     for size, d in s.MODELS.items():
         models[size] = {"download_gb": d["download_gb"], "ram_gb": d["ram_gb"],
@@ -206,6 +251,30 @@ def family_shape_problems(families: dict) -> list[str]:
                     problems.append(f"{name}: Hub-hosted but no `{key}`")
             if not fam.get("revision"):
                 problems.append(f"{name}: Hub-hosted but its `revision` is empty")
+    return problems
+
+
+def family_window_problems(families: dict) -> list[str]:
+    """Every way a family table loses the context window it was generated with (#243).
+
+    A family MUST carry `context`, a positive integer: the trained window the pinned
+    setup.py names. A missing or non-positive one means the map was hand-edited, generated
+    from a source that names no window, or left behind by a bump — all of which are drift
+    the check exists to catch. `context_options`, when present, MUST be a list of positive
+    integers (the ladder the engine offers); its contents are the pin's business, its shape
+    is the check's.
+    """
+    problems = []
+    for name, fam in families.items():
+        ctx = fam.get("context")
+        if ctx is None:
+            problems.append(f"{name}: carries no `context` (the trained window the source names)")
+        elif not _positive_int(ctx):
+            problems.append(f"{name}: `context` is {ctx!r}, not a positive integer")
+        opts = fam.get("context_options")
+        if opts is not None:
+            if not isinstance(opts, list) or not all(_positive_int(c) for c in opts):
+                problems.append(f"{name}: `context_options` is not a list of positive integers")
     return problems
 
 
@@ -339,7 +408,8 @@ def _verify_against(out: Path, want: str) -> int:
     # A hand-edited map is named by what is wrong with it, not left to a 100-line diff: the
     # family shapes are the invariant every consumer relies on (#416 made one shape optional).
     try:
-        problems = family_shape_problems(json.loads(have)["families"])
+        families = json.loads(have)["families"]
+        problems = family_shape_problems(families) + family_window_problems(families)
     except (ValueError, KeyError, TypeError):
         problems = [f"not a Strata map (cannot read `families` from {out})"]
     if problems:

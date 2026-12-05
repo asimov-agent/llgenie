@@ -19,7 +19,18 @@
       "subdir": "{q}/",
       "file": "Qwen3.8-Flash-Next-GSQ-RCO-{q}-0000{i}-of-00002.gguf",
       "shards": 2,
-      "experimental": false
+      "experimental": false,
+      "context": 262144,
+      "context_options": [
+        8192,
+        32768,
+        65536,
+        131072,
+        204800,
+        262144,
+        393216,
+        524288
+      ]
     },
     "swift": {
       "title": "Swift 1.5",
@@ -28,7 +39,18 @@
       "subdir": "",
       "file": "Swift-Qwen3.8-Flash-Next-GSQ-RCO-{q}-0000{i}-of-00002.gguf",
       "shards": 2,
-      "experimental": false
+      "experimental": false,
+      "context": 262144,
+      "context_options": [
+        8192,
+        32768,
+        65536,
+        131072,
+        204800,
+        262144,
+        393216,
+        524288
+      ]
     },
     "coder": {
       "title": "Qwen3.8-Flash-Next Coder",
@@ -37,7 +59,18 @@
       "subdir": "{q}/",
       "file": "Qwen3.8-Flash-Next-GSQ-RCO-{q}-0000{i}-of-00002.gguf",
       "shards": 2,
-      "experimental": false
+      "experimental": false,
+      "context": 262144,
+      "context_options": [
+        8192,
+        32768,
+        65536,
+        131072,
+        204800,
+        262144,
+        393216,
+        524288
+      ]
     },
     "unsloth": {
       "title": "Qwen3.8-Flash-Next (Unsloth)",
@@ -46,7 +79,18 @@
       "subdir": "{q}/",
       "file": "Qwen3.8-Flash-Next-{q}-0000{i}-of-00004.gguf",
       "shards": 4,
-      "experimental": false
+      "experimental": false,
+      "context": 262144,
+      "context_options": [
+        8192,
+        32768,
+        65536,
+        131072,
+        204800,
+        262144,
+        393216,
+        524288
+      ]
     },
     "gyro": {
       "title": "Qwen3.8-Flash-Next (Gyro)",
@@ -55,14 +99,36 @@
       "subdir": "",
       "file": "Qwen3.8-Flash-Next-{q}.gguf",
       "shards": 1,
-      "experimental": false
+      "experimental": false,
+      "context": 262144,
+      "context_options": [
+        8192,
+        32768,
+        65536,
+        131072,
+        204800,
+        262144,
+        393216,
+        524288
+      ]
     },
     "nvfp4": {
       "title": "Qwen3.8-Flash-Next (NVFP4)",
       "hub": false,
       "file": null,
       "shards": 2,
-      "experimental": false
+      "experimental": false,
+      "context": 262144,
+      "context_options": [
+        8192,
+        32768,
+        65536,
+        131072,
+        204800,
+        262144,
+        393216,
+        524288
+      ]
     }
   },
   "models": {
