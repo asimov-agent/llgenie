@@ -7,10 +7,14 @@ and two table cells with the `tests/test_*.py` count and the `openspec` change c
 commit, so that commit — not `HEAD` — is the referent (issue #1053):
 
 - the counts are read with `git ls-tree -r --name-only <sha>` at the sha the doc names, so a branch
-  that adds a file does not have to rewrite the doc (and a pointer naming its own branch head no
-  longer dangles once the PR is squashed);
+  that adds a file does not have to rewrite the doc;
 - the pointer must be a real commit AND an ancestor of `HEAD`, so the census is reproducible from a
   tree this branch actually contains (the surviving half of #1043);
+- the pointer must also be reachable from `origin/main`, because a squash merge replays a branch's
+  commits into one new commit: a pointer naming the branch head is an ancestor of `HEAD` in the lane
+  and orphaned the moment the branch is deleted, reddening main's own battery (issue #5934). The
+  writer of the doc, `scripts/architecture_bot.py::census_referent`, already resolves the pointer to
+  `merge-base(origin/main, HEAD)` (#1236); this is that rule, checked.
 - a doc whose numbers disagree with the tree at that sha still fails, naming the claim it could not
   find, on `main` and in a PR alike.
 
@@ -271,6 +275,30 @@ def commit_is_ancestor(sha: str, ref: str = "HEAD") -> bool:
     return _git("merge-base", "--is-ancestor", sha, ref).returncode == 0
 
 
+def main_remote_refs() -> list[str]:
+    """The remote-tracking refs this checkout holds for the upstream `main`, or [] if it holds none.
+
+    A scratch repo, a fresh clone or a detached worktree with no remote has nothing to compare
+    against, so the reachability rule has no denominator and must not fire (issue #5934).
+    """
+    return [ref for ref in ("refs/remotes/origin/main", "refs/remotes/origin/HEAD")
+            if _git("rev-parse", "--verify", ref).returncode == 0]
+
+
+def pointer_is_orphaned(sha: str) -> bool | None:
+    """True when `origin/main` cannot reach `sha`: a branch head a squash merge orphaned.
+
+    `HEAD` alone is the wrong denominator for a census that has to stay readable on main: the
+    branch's commits are replayed into one new commit on merge and the branch is deleted, so the
+    head stops being an ancestor of main while still being an ancestor of the lane's own `HEAD`
+    (issues #1051, #1246, #2134, #1236, #5934). `None` when the checkout carries no `origin/main`.
+    """
+    refs = main_remote_refs()
+    if not refs:
+        return None
+    return not any(_git("merge-base", "--is-ancestor", sha, ref).returncode == 0 for ref in refs)
+
+
 def checkout_is_shallow() -> bool:
     """True when this checkout was cloned shallow/filtered, so a far-back object may be unfetched.
 
@@ -325,6 +353,13 @@ def check() -> int:
                              f"({short_sha()}); the census must name a commit this branch contains")
     else:
         measured = measure(stated)
+        if pointer_is_orphaned(stated):
+            problems.append(f"measured-at: the doc's pointer `{stated}` is an ancestor of HEAD "
+                            f"({short_sha()}) but `origin/main` cannot reach it — a squash merge "
+                            f"replays a branch's commits into one new commit and deletes the branch, "
+                            f"so a census pinned to the branch head is orphaned the moment it lands "
+                            f"(the class of #1051, #1246, #2134, #1236, #5934): pin it to a commit "
+                            f"main contains, e.g. merge-base(origin/main, HEAD)")
         text = doc_flat()
         for label, token in claims(measured):
             if token in text:

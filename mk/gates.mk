@@ -105,7 +105,7 @@ check-empty-files: ## CI: fail when a tracked or diff-added path is a zero-byte 
 	    python3 scripts/check_empty_files.py check --all; \
 	fi
 
-check-architecture-census: ## CI: fail when the docs/ARCHITECTURE.md census disagrees with the tree at the `measured at <sha>` commit it names (which must be an ancestor of HEAD), naming both values and the sha measured (issues #896, #1053)
+check-architecture-census: ## CI: fail when the docs/ARCHITECTURE.md census disagrees with the tree at the `measured at <sha>` commit it names (which must be an ancestor of HEAD and reachable from origin/main, so a squash cannot orphan it), naming both values and the sha measured (issues #896, #1053, #5934)
 	python3 scripts/check_architecture_census.py check
 
 check-file-hygiene: ## CI: fail when a committed file matches a runtime-artifact shape — any `*.log`, or a dot-prefixed `.<word><digits>.<ext>` scratch name (e.g. `.pr874.md`) — unless a dated exception records why (issue #2484); lists findings as paths only
