@@ -22,9 +22,11 @@ Commands:
     verdict --issue <n> --pr <n|none> --head <sha> --repo <repo> --pr-body <file>
             --base <ref> --cwd <dir> --out <file> [--make make] [--run-id <id>]
         Run `make check-pr-acceptance` with the LIVE PR body at that exact head and write a
-        check-run payload to `--out`. A non-ancestor marker head, an ambiguous/missing PR, or a
-        red gate produces `conclusion=failure` naming the item(s); a green gate produces
-        `conclusion=success`. The gate's own rc is never rewritten or suppressed.
+        check-run payload to `--out`. The cited head is fetched from the PR ref if the checkout
+        lacks it (#3472); the squash half is dropped only if that fetch cannot deliver the commit.
+        A non-ancestor marker head, an ambiguous/missing PR, or a red gate produces
+        `conclusion=failure` naming the item(s); a green gate produces `conclusion=success`. The
+        gate's own rc is never rewritten or suppressed.
 
     rejudge --head <sha> --repo <repo> [--gh gh] [--max-wait <seconds>]
         Re-run ONLY the failed `guard`/`scope` jobs of the governing red rows at that head, grouped
@@ -115,6 +117,42 @@ def probe_for_issue(body_file: str, issue: int, repo: str, gh: str = "gh") -> di
             "reason": f"write-back verdict={comment} at PR head {head}"}
 
 
+def _head_readable(cwd: Path, head: str) -> bool:
+    """Is the cited head commit actually in this checkout? (issue #3472)
+
+    `git cat-file -e <sha>^{commit}` is the cheapest truth: the squash range the gate reads starts
+    at `git merge-base <base> <rev>`, and that command fails on a rev the checkout never has.
+    """
+    if not head:
+        return False
+    return run(["git", "cat-file", "-e", f"{head}^{{commit}}"], cwd=cwd).returncode == 0
+
+
+def _effective_base(cwd: Path, head: str, base: str, pr: int | None) -> str:
+    """Keep the squash half when the head can be read; fetch it when it cannot, and say so.
+
+    The re-eval job checks out `main`, and an OPEN PR's head is by definition not on `main`, so the
+    squash range is unreadable and the gate reds on `squash-range` even when every criterion is
+    proven at that exact head (issue #3472, measured at PR #3438 head 6bae67889…, check-run
+    141768421510). Fetching the PR ref makes the range real; when the fetch cannot deliver the
+    commit, dropping the base skips only the squash half — the squash text is what GitHub reads when
+    a PR is MERGED, so it has no bearing on an open head. The acceptance boxes and their
+    head-anchored proofs still decide the verdict: nothing is greened by the skip.
+    """
+    if not base or _head_readable(cwd, head):
+        return base
+    if pr:
+        fetched = run(["git", "fetch", "--no-tags", "origin", f"pull/{pr}/head"], cwd=cwd)
+        if fetched.returncode == 0 and _head_readable(cwd, head):
+            print(f"[acceptance-writeback] fetched PR #{pr} head {head[:10]} into the checkout "
+                  f"so the squash range is readable (issue #3472)")
+            return base
+    print(f"[acceptance-writeback] head {head[:10]} is not in this checkout and the PR ref could "
+          f"not be fetched: skipping the squash half, the acceptance boxes decide the verdict "
+          f"(issue #3472)")
+    return ""
+
+
 def verdict(issue: int, pr: int | None, head: str, repo: str, pr_body: str,
             base: str, cwd: Path, out: str, *, make: str = "make", run_id: str = "") -> dict:
     """Re-run the UNCHANGED gate at the cited head and write one diagnostic check-run payload."""
@@ -126,6 +164,7 @@ def verdict(issue: int, pr: int | None, head: str, repo: str, pr_body: str,
                            ". Non-ancestor/unmatched heads stay RED (#2288/#3108); no green "
                            "check-run may be published for them.")
     else:
+        base = _effective_base(cwd, head, base, pr)
         env = os.environ.copy()
         env.update(PR_NUMBER=str(pr), PR_HEAD=head, PR_BASE=base,
                    PR_REPO=repo, PR_BODY=pr_body)

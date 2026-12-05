@@ -135,6 +135,26 @@ jobs:
             echo "reason=${reason:-}"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Fetch the cited PR head so the squash range is readable (issue #3472)
+        if: steps.probe.outputs.eligible == 'true'
+        env:
+          HEAD_SHA: ${{ inputs.head_sha || steps.probe.outputs.head }}
+          PR: ${{ inputs.pr_number || steps.probe.outputs.pr }}
+        run: |
+          set -euo pipefail
+          # An OPEN PR head is by definition not on main, so a checkout of main cannot read
+          # `git merge-base origin/main <head>`. Fetch the PR ref so the squash half is measured
+          # rather than reported unreadable; the consumer skips that half only if this fails.
+          if [ -n "${HEAD_SHA:-}" ] && ! git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null; then
+            if [ -n "${PR:-}" ] && [ "${PR}" != "none" ]; then
+              if git fetch --no-tags origin "pull/${PR}/head"; then
+                echo "[acceptance-writeback] fetched PR #${PR} head into the checkout"
+              else
+                echo "[acceptance-writeback] head ${HEAD_SHA} unfetchable; the consumer skips the squash half (issue #3472)"
+              fi
+            fi
+          fi
+
       - name: Re-run the UNCHANGED acceptance gate at the cited head
         if: steps.probe.outputs.eligible == 'true'
         id: verdict
