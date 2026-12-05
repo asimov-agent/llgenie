@@ -41,6 +41,11 @@ MODELS = {{"IQ3_XXS": {{"download_gb": 9.5, "ram_gb": 16, "families": ["qwen"]}}
 
 HF_REVISIONS = {{"ISTA-DASLab/Fixture-GGUF": "ed59f92082b1e93c0e96d60a8b11aab089b52f09"}}
 
+CONTEXTS = [8192, 32768, 65536, 131072, 262144]
+
+def derived_factor(ctx: int, trained: int = 262144) -> float:
+    return max(1.0, float(ctx) / float(trained))
+
 
 def main():
     raise SystemExit("setup.py must not run its installer when imported")

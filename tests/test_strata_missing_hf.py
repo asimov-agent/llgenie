@@ -53,6 +53,11 @@ MODELS = {{
 
 HF_REVISIONS = {{"ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF": "ed59f92082b1e93c0e96d60a8b11aab089b52f09"}}
 
+CONTEXTS = [8192, 32768, 65536, 131072, 262144]
+
+def derived_factor(ctx: int, trained: int = 262144) -> float:
+    return max(1.0, float(ctx) / float(trained))
+
 
 def main():
     raise SystemExit("setup.py must not run its installer when imported")
@@ -69,7 +74,10 @@ def _checkout_with(tmp_path: Path, families: dict) -> Path:
     """A checkout whose `FAMILIES` table is the one handed in, so the expectation can be derived."""
     models = {name: {"download_gb": 4.0, "ram_gb": 8, "families": [name]} for name in families}
     (tmp_path / "setup.py").write_text(
-        f"FAMILIES = {families!r}\n\nMODELS = {models!r}\n\nHF_REVISIONS = {{}}\n\n\n"
+        f"FAMILIES = {families!r}\n\nMODELS = {models!r}\n\nHF_REVISIONS = {{}}\n\n"
+        "CONTEXTS = [8192, 262144]\n\n"
+        "def derived_factor(ctx: int, trained: int = 262144) -> float:\n"
+        "    return max(1.0, float(ctx) / float(trained))\n\n\n"
         "def main():\n    raise SystemExit('setup.py must not run its installer when imported')\n")
     return tmp_path
 
@@ -98,7 +106,8 @@ def test_a_family_with_a_hub_url_keeps_todays_shape_and_order(tmp_path):
     qwen = SM.extract(src)["families"]["qwen"]
 
     # Then  its keys are exactly the committed order, with the URL split into repo/revision/subdir
-    assert list(qwen) == ["title", "repo", "revision", "subdir", "file", "shards", "experimental"]
+    assert list(qwen) == ["title", "repo", "revision", "subdir", "file", "shards",
+                          "experimental", "context", "context_options"]
     assert qwen["repo"] == "ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF"
     assert qwen["revision"] == "ed59f92082b1e93c0e96d60a8b11aab089b52f09"
     assert qwen["subdir"] == "{q}/"

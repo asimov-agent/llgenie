@@ -3,6 +3,7 @@
   "url": "https://github.com/Niko1221/Strata",
   "ref": "v0.2.15",
   "pinned": "0a80d5e5ed2f3c7602efb9d697be71a6321abf62",
+  "source_path": "setup.py",
   "files": {
     "setup.py": "b463d33449b1fdf370c94df2e219c921dc1b36be80edc654c8ef26708759e36f",
     "strata_control/__init__.py": "be37edabb7e19fa3a820bfd67a67fccf5453221beb607aaf8fac5f4c404fc4cd",

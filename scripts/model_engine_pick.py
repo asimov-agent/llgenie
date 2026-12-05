@@ -1614,6 +1614,24 @@ def strata_serves(model: dict) -> bool:
     return bool(name) and bool(fam.get("repo")) and name in fam["repo"].lower()
 
 
+def strata_context(family: str) -> int:
+    """The context window a Strata family can serve (#243).
+
+    The trained length Strata's own pinned `setup.py` names, written into the committed map
+    by `make sync-strata-models`. No Hub call, no GGUF read: the map is the answer. Raises
+    when a family carries no window — a map that lost the field is a map that needs a re-sync,
+    not a launch that guesses a ceiling the model never saw.
+    """
+    fam = strata_map()["families"].get(family)
+    if fam is None:
+        raise ValueError(f"[strata] {family!r} is not in the Strata map")
+    ctx = fam.get("context")
+    if not isinstance(ctx, int) or isinstance(ctx, bool) or ctx <= 0:
+        raise ValueError(f"[strata] family {family!r} carries no context window; "
+                         "run `make sync-strata-models`")
+    return ctx
+
+
 def strata_choice(ram_gb: float) -> tuple[str, str]:
     """(family, size) Strata's `setup.py --yes` installs on a PC with `ram_gb` GiB of RAM:
     the first family; its sizes in setup's order, an experimental one last; IQ3_XXS from
