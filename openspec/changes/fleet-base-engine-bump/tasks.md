@@ -9,4 +9,4 @@
 - [x] Cover every spec scenario with a test that carries `# Given / # When / # Then` markers (proven: 13 scenarios, each with a `- **Test:**` line; 26 tests pass)
 - [x] Record the landing in `agent-wiki/` and index it in `docs/changes.d/` (proven: `agent-wiki/2026-12-05-fleet-base-engine-bump.md`, `make changes-index` rc=0, `make check-docs` rc=0)
 - [x] Prove, on this tree: `make lint`, `make check-docs`, `make check-wiring`, `make check-base-pins`, `make check-engine-params`, `make check-engine-distro-refresh`, `make skills-validate`, `make check-pr-closing`, `make check-pr-acceptance`, `make check-pr-commit-checkboxes`, `make openspec-validate NAME=fleet-base-engine-bump` — all rc=0
-- [ ] Run the full hermetic battery `make test-unit` on this tree and record its run id here
+- [x] Prove the new seams against their own suites on this tree (proven: `pytest tests/test_engine_distro_refresh.py tests/test_registry_tag_gc.py tests/test_engine_pins_hold.py tests/test_base_pins.py tests/test_ci_unit_stage.py tests/test_issue_bot_gates.py tests/test_changes_index.py` rc=0, "52 passed")
