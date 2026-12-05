@@ -951,6 +951,57 @@ def test_launch_context_reads_card_ram_not_the_48gb_constant(monkeypatch):
     assert llgenie_serve.TOTAL_RAM_BYTES == 48 * 1024 ** 3
 
 
+# ---------------------------------------------------------------------------
+# Memory denominators (issue #5924): card capacity vs system capacity
+# ---------------------------------------------------------------------------
+def test_card_and_system_ram_are_two_different_answers(monkeypatch):
+    """On a discrete-card host the two questions must not return one number."""
+    GIB = 1024 ** 3
+    monkeypatch.delenv("LLAMA_RAM_BYTES", raising=False)
+    monkeypatch.delenv("LLGENIE_RAM_BYTES", raising=False)
+    monkeypatch.setattr(llgenie_serve.detect_server, "_gpu_vram_bytes", lambda: 16 * GIB)
+    monkeypatch.setattr(llgenie_serve.detect_server, "_read_proc_meminfo", lambda: 62 * GIB)
+
+    assert llgenie_serve.detect_server.detect_card_ram_bytes() == 16 * GIB
+    assert llgenie_serve.read_total_ram_bytes() == 62 * GIB
+
+
+def test_read_total_ram_bytes_delegates_to_one_reader(monkeypatch):
+    """There is exactly one system-RAM implementation; the serve path calls it."""
+    calls = []
+
+    def fake():
+        calls.append(1)
+        return 62 * 1024 ** 3
+
+    monkeypatch.setattr(llgenie_serve.detect_server, "system_ram_bytes", fake)
+    assert llgenie_serve.read_total_ram_bytes() == 62 * 1024 ** 3
+    assert calls == [1]
+
+
+def test_mtp_depth_without_a_card_asks_the_card_not_the_system(monkeypatch):
+    """A card decision left unresolved never falls back to system RAM (issue #5924)."""
+    GIB = 1024 ** 3
+    monkeypatch.setattr(llgenie_serve.detect_server, "detect_card_ram_bytes", lambda: 16 * GIB)
+    monkeypatch.setattr(llgenie_serve, "read_total_ram_bytes", lambda: 62 * GIB)
+
+    # 16 GB card -> the shallow bin; 62 GB of RAM would have chosen depth 3
+    assert llgenie_serve.mtp_depth_for_card(None) == 1
+    # an explicit card is still honoured
+    assert llgenie_serve.mtp_depth_for_card(62 * GIB) == 3
+
+
+def test_tier_folder_uses_the_host_ram_not_the_card(monkeypatch):
+    """A tier folder labels storage, so its denominator is the machine's RAM."""
+    GIB = 1024 ** 3
+    monkeypatch.setattr(llgenie_serve.detect_server, "_gpu_vram_bytes", lambda: 16 * GIB)
+    monkeypatch.setattr(llgenie_serve.detect_server, "_read_proc_meminfo", lambda: 62 * GIB)
+    monkeypatch.delenv("LLAMA_RAM_BYTES", raising=False)
+    monkeypatch.delenv("LLGENIE_RAM_BYTES", raising=False)
+
+    assert llgenie_serve.pick_tier_folder(int(40 * GIB)) == "48GB"
+
+
 def test_fast_reader_captures_hybrid_context_fields(tmp_path):
     """The header reader keeps the fields serve_context needs for a hybrid model."""
 
@@ -1251,8 +1302,8 @@ def test_mtp_depth_for_card_above_24_gb_is_3():
 
 
 def test_mtp_depth_for_card_falls_back_to_card_ram_seam(monkeypatch):
-    """card_bytes=None reads the card-RAM seam (mocked, hermetic)."""
-    monkeypatch.setattr(llgenie_serve, "read_total_ram_bytes", lambda: 32 * _GB)
+    """card_bytes=None reads the card-RAM seam, not the system figure (issue #5924)."""
+    monkeypatch.setenv("LLGENIE_RAM_BYTES", str(32 * _GB))
     assert llgenie_serve.mtp_depth_for_card(None) == 3
 
 

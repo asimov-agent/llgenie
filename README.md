@@ -565,6 +565,10 @@ The launcher will:
   knob, at the highest of llama.cpp's levels (`minimal`, `low`, `medium`, `high`,
   `xhigh`, `max`) whose thinking-token budget fits 25% of the `-c` window this launch
   computed; `LLGENIE_REASONING_EFFORT` (legacy `LLAMA_REASONING_EFFORT`) overrides it.
+- **Two memory figures, two questions**: `-c`, `-ngl`, the KV type and MTP depth are sized
+  against the memory the launch can use (`detect_server.detect_card_ram_bytes()` — a discrete
+  GPU's VRAM when one is present, otherwise the machine's RAM); tier folders and download-fit
+  are bounded by the host's physical RAM (`detect_server.system_ram_bytes()`).
 - Serve **one model at a time**: any existing `llama-server` on the port is stopped before
   launch. Default port `11434`, override with `--port`.
 - Serve under a **stable alias `llm-local`** (`--alias llm-local`) so OpenAI-compatible

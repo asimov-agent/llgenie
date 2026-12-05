@@ -706,13 +706,15 @@ def mtp_depth_for_card(card_bytes, env=None):
     """Card-VRAM -> --spec-draft-n-max (MTP depth).
 
     Deterministic card-class heuristic (first matching bin wins). `card_bytes`
-    is the card's real RAM in bytes (GPU VRAM when an NVIDIA card is present,
-    else system RAM — i.e. `read_total_ram_bytes()`) or any positive byte count.
-    The env (opt-in `LLAMA_SPEC_DRAFT_P_MIN` knob) is NOT used here: the depth
-    is purely a function of the card. Returns an int >= 1.
+    is the memory the launch can use — a discrete GPU's VRAM when one is present,
+    otherwise the machine's RAM (`detect_server.detect_card_ram_bytes()`) — or any
+    positive byte count. When it is omitted the card detector is asked, never the
+    system figure: on a 16 GB card with 62 GB of RAM the depth must be the 16 GB
+    bin (issue #5924). The env (opt-in `LLAMA_SPEC_DRAFT_P_MIN` knob) is NOT used
+    here: the depth is purely a function of the card. Returns an int >= 1.
     """
     if card_bytes is None:
-        card_bytes = read_total_ram_bytes()
+        card_bytes = detect_server.detect_card_ram_bytes()
     card_gb = card_bytes / (1024 ** 3)
     for max_gb, n_max in MTP_DEPTH_BINS:
         if card_gb <= max_gb:
@@ -745,37 +747,16 @@ def mtp_spec_flags(meta, card_bytes, env=None):
 # Dynamic memory detection (from the actual GPU/CPU card)
 # ---------------------------------------------------------------------------
 def read_total_ram_bytes():
-    """Read TOTAL physical/unified memory from the real card (not hardcoded).
+    """The machine's physical RAM — the SYSTEM denominator (issue #5924).
 
-    Resolution order:
-      1. $LLAMA_RAM_BYTES env override (explicit, e.g. for CI/container)
-      2. macOS `sysctl -n hw.memsize`
-      3. Linux /proc/meminfo MemTotal
-      4. fallback: TOTAL_RAM_BYTES (48 GB) with a warning
+    One question, one implementation: this delegates to
+    `detect_server.system_ram_bytes()` so storage/tier decisions read the same
+    number. Launch-fit decisions (`-c`, `-ctk/-ctv`, `-ngl`, MTP depth, `-np`)
+    take `detect_server.detect_card_ram_bytes()` instead, which is a discrete
+    GPU's VRAM when one is present. Keeping the two apart is what stops a card
+    decision from being answered with system RAM.
     """
-    env = (os.environ.get(LLAMA_RAM_ENV) or "").strip()
-    if env.isdigit() and int(env) > 0:
-        return int(env)
-    if sys.platform == "darwin":
-        try:
-            out = subprocess.run(["sysctl", "-n", "hw.memsize"],  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
-                                 capture_output=True, text=True, timeout=5).stdout.strip()
-            if out.isdigit() and int(out) > 0:
-                return int(out)
-        except Exception:
-            pass
-    else:
-        try:
-            with open("/proc/meminfo") as f:
-                for line in f:
-                    if line.startswith("MemTotal:"):
-                        kb = int(line.split()[1])
-                        return kb * 1024
-        except Exception:
-            pass
-    print(f"[warn] could not detect total RAM; using {TOTAL_RAM_BYTES//(1024**3)} GB (set "
-          f"{LLAMA_RAM_ENV} to override).", file=sys.stderr)
-    return TOTAL_RAM_BYTES
+    return detect_server.system_ram_bytes()
 
 
 def read_current_headroom_bytes(total_bytes=None):
@@ -1094,17 +1075,23 @@ def _probe_file_downloadable(repo, filename, timeout=15, probe_bytes=64 * 1024):
 
 
 def pick_tier_folder(size_bytes, total_ram_bytes=None):
-    """Smallest GPU tier folder that holds this model, bounded by the card that runs it.
+    """Smallest GPU tier folder that holds this model, bounded by the host's RAM.
+
+    A tier folder is a STORAGE label (which bucket the file lives in), so its
+    denominator is the machine's physical RAM — `read_total_ram_bytes()`, i.e.
+    `detect_server.system_ram_bytes()` — not a discrete card's VRAM. Launch-fit
+    decisions (`-c`, `-ngl`, MTP depth) use `detect_server.detect_card_ram_bytes()`
+    instead (issue #5924).
 
     The tier ladder (TIER_LADDER_GB) is a growing superset of the old 8/16/24/48
-    buckets. Only ladder entries <= the card's total (detected or overridden) are
+    buckets. Only ladder entries <= the detected (or overridden) RAM are
     "available"; a model's tier is the smallest AVAILABLE bucket >= its size, else
-    the largest available bucket. So a 48 GB card keeps 8/16/24/48 exactly, while a
-    512 GB card also has 96/128/.../512 and can label a 400 GB model truthfully.
+    the largest available bucket. So a 48 GB host keeps 8/16/24/48 exactly, while a
+    512 GB host also has 96/128/.../512 and can label a 400 GB model truthfully.
     """
     total = total_ram_bytes if total_ram_bytes is not None else read_total_ram_bytes()
-    card_gb = total / (1024 ** 3)
-    available = [b for b in TIER_LADDER_GB if b <= card_gb]
+    host_gb = total / (1024 ** 3)
+    available = [b for b in TIER_LADDER_GB if b <= host_gb]
     if not available:
         # degenerate tiny card: fall back to the smallest bucket
         return f"{TIER_LADDER_GB[0]}GB"

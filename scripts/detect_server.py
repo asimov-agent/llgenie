@@ -233,17 +233,48 @@ def detect_backend() -> str:
     return "cpu"
 
 
-def detect_card_ram_bytes() -> int:
-    """Read the 'card' RAM in bytes by calling the real tool.
+def system_ram_bytes() -> int:
+    """How much physical RAM the machine has — the SYSTEM denominator.
 
-    The 'card' RAM is the GPU's VRAM when an NVIDIA GPU is present
-    (the hardware spec the build decision is made against), otherwise the
-    system RAM. Resolution order:
+    This is the figure for storage and tier decisions (where a model can be kept,
+    which bucket a file belongs to). It is deliberately separate from
+    `detect_card_ram_bytes()`, which answers the launch question "how much memory
+    can this run use" and reports a discrete GPU's VRAM when one is present.
+    Issue #5924: the two questions used to share one implementation, so a card
+    decision could silently read system RAM.
+
+    Resolution order:
+      1. $LLGENIE_RAM_BYTES override (CI / test mock; $LLAMA_RAM_BYTES accepted)
+      2. macOS: `sysctl -n hw.memsize`
+      3. Linux: /proc/meminfo MemTotal
+      4. fallback: 48 GB (with a warning on stderr)
+    """
+    env = (env_seam("LLGENIE_RAM_BYTES", "LLAMA_RAM_BYTES") or "").strip()
+    if env.isdigit() and int(env) > 0:
+        return int(env)
+    if sys.platform == "darwin":
+        out = _run(["sysctl", "-n", "hw.memsize"], timeout=5).strip()
+        if out.isdigit() and int(out) > 0:
+            return int(out)
+    meminfo = _read_proc_meminfo()
+    if meminfo > 0:
+        return meminfo
+    print("[warn] could not detect system RAM; using 48 GB (set LLGENIE_RAM_BYTES "
+          "to override).", file=sys.stderr)
+    return 48 * 1024 ** 3
+
+
+def detect_card_ram_bytes() -> int:
+    """Read the memory a launch can actually use, by calling the real tool.
+
+    The "card" RAM is the GPU's VRAM when an NVIDIA GPU is present (the hardware
+    spec every offload/context/offload-layer decision is made against); when there
+    is no discrete card — Apple silicon unified memory, or a CPU-only host — the
+    launch memory IS the system RAM, so it falls through to `system_ram_bytes()`.
+    Resolution order:
       1. $LLGENIE_RAM_BYTES override (CI / test mock; $LLAMA_RAM_BYTES still accepted)
       2. NVIDIA GPU present -> nvidia-smi memory.total (summed across GPUs)
-      3. macOS: sysctl -n hw.memsize
-      4. Linux: /proc/meminfo MemTotal
-      5. fallback: 48 GB
+      3. otherwise `system_ram_bytes()` (macOS sysctl, Linux /proc/meminfo, 48 GB fallback)
     """
     env = (env_seam("LLGENIE_RAM_BYTES", "LLAMA_RAM_BYTES") or "").strip()
     if env.isdigit() and int(env) > 0:
@@ -254,20 +285,8 @@ def detect_card_ram_bytes() -> int:
     if vram > 0:
         return vram
 
-    # 3. macOS
-    if sys.platform == "darwin":
-        out = _run(["sysctl", "-n", "hw.memsize"], timeout=5).strip()
-        if out.isdigit():
-            return int(out)
-        return 48 * 1024 ** 3
-
-    # 4. Linux
-    meminfo = _read_proc_meminfo()
-    if meminfo > 0:
-        return meminfo
-
-    # 5. fallback
-    return 48 * 1024 ** 3  # 48 GB fallback
+    # 3. no discrete card: the machine's RAM is the launch memory
+    return system_ram_bytes()
 
 
 def _read_proc_meminfo() -> int:
