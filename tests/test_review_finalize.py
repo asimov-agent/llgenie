@@ -112,11 +112,15 @@ def _vref(head: str = HEAD40, run: int = 42) -> str:
     return f"reviewer=llgenie-pr-reviever comment={COMMENT} head={head} run={run}"
 
 
-def _fake_gh(tmp_path, live_head: str, runs: dict, issue_body: str):
-    """Hermetic fake `gh` for the finalize leg: `pr view`, `issue view`, runs lookup, the PATCH."""
+def _fake_gh(tmp_path, live_head: str, runs: dict, issue_body: str,
+             closing_prs: list | None = None, check_runs: list | None = None):
+    """Hermetic fake `gh` for the finalize leg: `pr view`, `pr list`, `issue view`, runs lookup,
+    the head's check-runs (issue #3528) and the PATCH."""
     (tmp_path / "pr.json").write_text(json.dumps({"headRefOid": live_head}))
     (tmp_path / "runs.json").write_text(json.dumps(runs))
     (tmp_path / "issue.json").write_text(issue_body)
+    (tmp_path / "prs.json").write_text(json.dumps(closing_prs or []))
+    (tmp_path / "checks.json").write_text(json.dumps(check_runs or []))
     (tmp_path / "calls.log").write_text("")  # exists from setup: a zero-call run reads empty, not missing
     gh = tmp_path / "gh"
     gh.write_text(
@@ -131,8 +135,14 @@ def _fake_gh(tmp_path, live_head: str, runs: dict, issue_body: str):
         "if a[:2] == ['pr', 'view']:\n"
         "    print(open(p('pr.json')).read())\n"
         "    sys.exit(0)\n"
+        "if a[:2] == ['pr', 'list']:\n"
+        "    print(open(p('prs.json')).read())\n"
+        "    sys.exit(0)\n"
         "if a[:2] == ['issue', 'view']:\n"
         "    print(json.dumps({'body': open(p('issue.json')).read()}))\n"
+        "    sys.exit(0)\n"
+        "if a[:1] == ['api'] and 'check-runs' in ' '.join(a):\n"
+        "    print(json.dumps({'check_runs': json.loads(open(p('checks.json')).read())}))\n"
         "    sys.exit(0)\n"
         "if a[:1] == ['api'] and any('actions/runs/' in t for t in a):\n"
         "    rid = [t for t in a if 'actions/runs/' in t][0].rsplit('/', 1)[-1]\n"
@@ -217,3 +227,80 @@ def test_dry_finalize_still_reports_the_run_refusal(tmp_path):
     rc = rf.finalize(str(gh), "o/r", pr=7, issue=1, head=HEAD40, criteria=3,
                      proven={1, 2, 3}, verdict_ref=_vref(), comment_id=COMMENT, dry=True)
     assert rc == 2 and "PATCH" not in calls.read_text() and store.read_text() == BODY
+
+
+# --- issue #3528: a tick may not be stamped over a red closing vehicle --------------------------
+
+#: The open PR whose body carries the adjacent `closes #42` keyword (the shape #3528 names).
+CLOSING = [{"number": 7, "body": "Fixes the gate.\n\ncloses #42"}]
+#: A check at the head that completed green.
+GREEN_CHECK = {"name": "linux / unit", "status": "completed", "conclusion": "success", "id": 10}
+#: The `linux / lint` shape measured on issue #3422 / PR #3434: completed, failure.
+RED_CHECK = {"name": "linux / lint", "status": "completed", "conclusion": "failure", "id": 11}
+
+
+def test_finalize_refuses_a_red_closing_vehicle_before_any_write(tmp_path, capsys):
+    """Spec scenario: an open closing PR whose head has a completed red check blocks the tick."""
+
+    gh, calls, store = _fake_gh(tmp_path, HEAD40, {"42": ("completed", "success", HEAD40)}, BODY,
+                                closing_prs=CLOSING, check_runs=[RED_CHECK, GREEN_CHECK])
+    rc = rf.finalize(str(gh), "o/r", pr=7, issue=42, head=HEAD40, criteria=3,
+                     proven={1, 2, 3}, verdict_ref=_vref(), comment_id=COMMENT)
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert "red at its head" in err and "linux / lint" in err and "#3528" in err
+    assert "pr list" in calls.read_text()               # the vehicle was actually read
+    assert "PATCH" not in calls.read_text()             # no write-back was issued
+    assert store.read_text() == BODY                    # no tick was written
+
+
+def test_an_in_flight_check_at_the_head_is_not_a_red(tmp_path):
+    """Negative control (#3528): a queued/in-progress vehicle is unjudged, not failed."""
+
+    gh, calls, store = _fake_gh(tmp_path, HEAD40, {"42": ("completed", "success", HEAD40)}, BODY,
+                                closing_prs=CLOSING,
+                                check_runs=[{"name": "linux / unit", "status": "in_progress",
+                                            "conclusion": None, "id": 12}])
+    rc = rf.finalize(str(gh), "o/r", pr=7, issue=42, head=HEAD40, criteria=3,
+                     proven={1, 2, 3}, verdict_ref=_vref(), comment_id=COMMENT)
+    assert rc == 0 and "PATCH" in calls.read_text()
+    assert rf.is_finalized(store.read_text(), criteria=3, comment_id=COMMENT) is True
+
+
+def test_a_superseded_failed_attempt_does_not_hold_the_tick(tmp_path, capsys):
+    """Spec scenario: only the newest attempt of a check counts, so a re-run green is green."""
+
+    gh, _, store = _fake_gh(tmp_path, HEAD40, {"42": ("completed", "success", HEAD40)}, BODY,
+                           closing_prs=CLOSING,
+                           check_runs=[{"name": "scope", "status": "completed",
+                                        "conclusion": "failure", "id": 5},
+                                       {"name": "scope", "status": "completed",
+                                        "conclusion": "success", "id": 9}])
+    rc = rf.finalize(str(gh), "o/r", pr=7, issue=42, head=HEAD40, criteria=3,
+                     proven={1, 2, 3}, verdict_ref=_vref(), comment_id=COMMENT)
+    assert rc == 0 and "red at its head" not in capsys.readouterr().err
+    assert rf.is_finalized(store.read_text(), criteria=3, comment_id=COMMENT) is True
+
+
+def test_a_cancelled_vehicle_is_a_red(tmp_path, capsys):
+    """`cancelled` and `timed_out` are red too — a vehicle that never finished proved nothing."""
+
+    gh, _, store = _fake_gh(tmp_path, HEAD40, {"42": ("completed", "success", HEAD40)}, BODY,
+                           closing_prs=CLOSING,
+                           check_runs=[{"name": "ci-images", "status": "completed",
+                                        "conclusion": "cancelled", "id": 13}])
+    rc = rf.finalize(str(gh), "o/r", pr=7, issue=42, head=HEAD40, criteria=3,
+                     proven={1, 2, 3}, verdict_ref=_vref(), comment_id=COMMENT)
+    assert rc == 2 and "cancelled" in capsys.readouterr().err and store.read_text() == BODY
+
+
+def test_an_issue_with_no_open_closing_pr_has_no_vehicle_to_guard(tmp_path, capsys):
+    """The guard is not vacuous in the other direction either: no closing PR means nothing to read."""
+
+    gh, calls, store = _fake_gh(tmp_path, HEAD40, {"42": ("completed", "success", HEAD40)}, BODY,
+                                closing_prs=[{"number": 8, "body": "unrelated work, no closing keyword"}],
+                                check_runs=[RED_CHECK])
+    rc = rf.finalize(str(gh), "o/r", pr=7, issue=42, head=HEAD40, criteria=3,
+                     proven={1, 2, 3}, verdict_ref=_vref(), comment_id=COMMENT)
+    assert rc == 0 and "PATCH" in calls.read_text()
+    assert rf.is_finalized(store.read_text(), criteria=3, comment_id=COMMENT) is True

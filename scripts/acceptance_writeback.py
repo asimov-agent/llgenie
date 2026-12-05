@@ -20,6 +20,11 @@ by the merge itself. An auto-merged PR with no reviewer verdict (#1088-class)
 ticks nothing — an un-reviewed merge stays honest (boxes unticked). The seam
 is the only thing that mutates an acceptance box to `- [x]`.
 
+Bounding (issue #3528): the live `writeback` also reads the issue's OPEN closing
+PRs and refuses the tick when the PR's current head has a completed check-run
+that ended `failure`/`cancelled`/`timed_out` — a criterion may not be ticked over
+a red vehicle. In-flight runs are not red: an unjudged head is not a failure.
+
 The transformation is pure and stdlib-only so the unit suite proves it on a
 bare host; the GitHub write is the thin `gh api PATCH` wrapper around it.
 
@@ -42,6 +47,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
@@ -280,6 +286,91 @@ def assert_runs_green(gh: str, repo: str, ref: str) -> None:
                             f"`success` run proves a ticked criterion (issue #2288)")
 
 
+#: An adjacent closing keyword — the same shape `check_pr_closing` requires of a PR body (#3528).
+CLOSES_RE = re.compile(r"(?i)\b(?:closes|fixes|resolves)\s+#(\d+)\b")
+#: A completed run that is NOT green. `queued` / `in_progress` are deliberately absent: an
+#  unjudged head is not a red (issue #3528 negative control).
+RED_CONCLUSIONS = {"failure", "cancelled", "timed_out"}
+
+
+def open_closing_prs(gh: str, repo: str, issue: int) -> list[int]:
+    """Open PRs whose body carries an adjacent `closes|fixes|resolves #<issue>` for `issue`.
+
+    Read through the same `gh` seam as the run lookup, so the guard is testable hermetically.
+    An unreadable listing raises rather than silently passing: a guard that cannot read the
+    wire cannot claim the vehicle is green.
+    """
+    r = run_ok([gh, "pr", "list", "--repo", repo, "--state", "open", "--json", "number,body"])
+    if r.returncode != 0:
+        raise BodyError(f"the open PRs of {repo} cannot be read via `gh pr list` "
+                        f"({r.returncode}) — the vehicle guard (#3528) will not guess (issue #2288)")
+    try:
+        rows = json.loads(r.stdout or "[]")
+    except json.JSONDecodeError as exc:
+        raise BodyError(f"`gh pr list --json` returned unreadable JSON for {repo}: {exc}")
+    return [int(pr["number"]) for pr in rows
+            if any(m.group(1) == str(issue) for m in CLOSES_RE.finditer(pr.get("body") or ""))]
+
+
+def head_red_check_runs(gh: str, repo: str, head: str) -> list[tuple[str, int, str]]:
+    """The newest attempt of each check-run at `head` that completed red: (name, id, conclusion).
+
+    `commits/<sha>/check-runs` lists every attempt, so a re-evaluated green attempt would otherwise
+    keep an older failure red (the close+reopen precedent, issue #3528): one row per check name,
+    the row with the greatest id.
+    """
+    r = run_ok([gh, "api", f"repos/{repo}/commits/{head}/check-runs?per_page=100"])
+    if r.returncode != 0:
+        raise BodyError(f"the check-runs at head {head[:12]} cannot be read via "
+                        f"`gh api repos/{repo}/commits/{head}/check-runs` ({r.returncode}) — "
+                        "the vehicle guard (#3528) will not guess (issue #2288)")
+    try:
+        rows = (json.loads(r.stdout or "{}")).get("check_runs", [])
+    except json.JSONDecodeError as exc:
+        raise BodyError(f"check-runs JSON at head {head[:12]} is unreadable: {exc}")
+    latest: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        name = str(row.get("name") or "")
+        if name and int(row.get("id") or 0) >= int(latest.get(name, {}).get("id", 0)):
+            latest[name] = row
+    return [(name, int(row.get("id") or 0), str(row.get("conclusion") or "").lower())
+            for name, row in latest.items()
+            if str(row.get("status") or "").lower() == "completed"
+            and str(row.get("conclusion") or "").lower() in RED_CONCLUSIONS]
+
+
+def assert_vehicle_green(gh: str, repo: str, issue: int) -> None:
+    """Refuse a tick whose sole closing vehicle is red at its current head (issue #3528).
+
+    An acceptance box says "done"; the PR that will carry that done must be green at the head it
+    lands on. Measured shape: issue #3422 read 4/4 `- [x]` while its open closing PR #3434's only
+    completed run at head `621066e9…` had `linux / lint` (`142145688869`) failed. An issue with no
+    open closing PR has no vehicle to check and passes — its tick still needs its own #2288 proof.
+    """
+    for pr in open_closing_prs(gh, repo, issue):
+        head = head_of_pr(gh, repo, pr)
+        reds = head_red_check_runs(gh, repo, head)
+        if reds:
+            named = ", ".join(f"{name} (check {rid}, {conclusion})" for name, rid, conclusion in reds)
+            raise BodyError(f"pr {pr} closing #{issue} is red at its head {head[:12]}: {named} — "
+                            "a criterion may not be ticked over a red closing vehicle (issue #3528)")
+
+
+def head_of_pr(gh: str, repo: str, pr: int) -> str:
+    """The live head sha of PR `pr` through the seam."""
+    r = run_ok([gh, "pr", "view", str(pr), "--repo", repo, "--json", "headRefOid"])
+    if r.returncode != 0:
+        raise BodyError(f"pr {pr} head cannot be read via `gh pr view` ({r.returncode}) "
+                        "— the vehicle guard (#3528) will not guess")
+    try:
+        head = (json.loads(r.stdout or "{}")).get("headRefOid") or ""
+    except json.JSONDecodeError as exc:
+        raise BodyError(f"pr {pr} head JSON is unreadable: {exc}")
+    if not head:
+        raise BodyError(f"pr {pr} reports no head sha — nothing to guard (issue #3528)")
+    return head.strip().lower()
+
+
 def _proven(arg: str) -> set[int]:
     out = set()
     for token in arg.split(","):
@@ -323,6 +414,9 @@ def main(argv: list[str] | None = None) -> int:
 
     # #2288: the live write-back proves each cited run GREEN before any tick is computed or PATCHed.
     assert_runs_green(args.gh, args.repo, args.verdict_ref)
+    # #3528: the vehicle that will carry the tick must be green at its head — a done box may not
+    # be stamped over a red closing PR.
+    assert_vehicle_green(args.gh, args.repo, args.issue)
     body = _fetch_body(args.gh, args.repo, args.issue)
     out = tick_acceptance(body, _proven(args.proven), args.verdict_ref)
     _write(args.gh, args.repo, args.issue, out, args.dry)
