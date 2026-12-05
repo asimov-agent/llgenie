@@ -7,12 +7,10 @@ is not vacuous by stripping a real declaration from a copy.
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts.check_engine_skill_flags import check, census, findings  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
