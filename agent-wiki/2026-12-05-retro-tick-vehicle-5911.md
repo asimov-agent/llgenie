@@ -1,4 +1,4 @@
-# The tick audit now reads the closing vehicle (issue #5911, PR #5912)
+# The tick audit now reads the closing vehicle (issue #5911)
 
 ## What was verified against the spec (`openspec/changes/retro-tick-vehicle/`)
 
@@ -23,7 +23,7 @@
   unsuperseded stale ticks across 3 issues, and 4 vehicle-red closing PRs across 3 issues
   (#1558 → PRs #1696/#1568, #1915 → PR #1933, #3469 → PR #3478) with 0 unreadable heads.
   `make audit-ticks-notes` rendered 5 notes and `make audit-ticks-post` posted 5 with 0
-  skipped. Re-measured at head `e607014d`, on main's proven-marker counting (issue
+  skipped. Re-measured on the same board with main's proven-marker counting (issue
   #3425): 2,647 closed issues, 472 proof-citing criteria, 0 stale, 0 vehicle-red, 164
   superseded across 42 issues, 0 unreadable — the sweep exits 0, so it converges.
 - **Hermetic tests** (`tests/test_audit_acceptance_ticks.py`, 18 passing) pin: adjacency-only
