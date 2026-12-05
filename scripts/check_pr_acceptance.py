@@ -504,6 +504,137 @@ def verdict_evidence(gh: str, repo: str, pr: "int | str", head: str) -> "dict | 
     return v
 
 
+def _run_citation_findings(ref: str, text: str, pos: int, where: str,
+                           run_lookup: "Callable[[int], tuple[str, str, str] | None]",
+                           rev_sha: str,
+                           is_ancestor: "Callable[[str, str], bool]",
+                           job_lookup: "Callable[[int], list[dict] | None] | None" = None) -> list[dict]:
+    """#2288 live judgement of `run=<id>` citations, shared by the issue-side gate
+    and the sole-vehicle body gate (issue #3476).
+
+    A canonical run token proves only when the run CONCLUDED GREEN and its live
+    head (or a structured bound head token) equals or is an ancestor of the head
+    being measured. Red/unreadable/unfinished citations each name the run id and
+    the live state; none of them clears the tick.
+    """
+    cited = cited_run_ids(ref)  # canonical AND prose spellings (#3253)
+    out: list[dict] = []
+    run_ids = {str(r) for r in cited}
+    # Union of #3357/#3359 and #3265: a run's LIVE head is the primary proof; an
+    # explicit measurement clause or a STRUCTURED bound token (`at head <sha>`,
+    # `rc=<n> <sha>`, `head: <sha>`) is additional proof. A bare `head=`/`live_head=`
+    # label is NOT a measurement and cannot relabel a run measured elsewhere.
+    labels = {m.group(1).lower() for m in LABELLED_HEAD.finditer(ref)}
+    named = {h for h in _bound_proof_heads(ref, run_ids) if h not in labels}
+    measured_at = {m.group(1).lower() for m in RUN_MEASURED_AT.finditer(ref)}
+    reds: list[tuple[int, str, str]] = []
+    unreadable: list[int] = []
+    unfinished: list[tuple[int, str]] = []
+    green_heads: set[str] = set()
+    for rid in cited:
+        st = run_lookup(rid)
+        if st is None:
+            unreadable.append(rid)
+            continue
+        status, conclusion, run_head = st
+        cl = (conclusion or "").lower()
+        if cl in RED_CONCLUSIONS:
+            reds.append((rid, cl, run_head))
+        elif cl == "success" and (status or "").lower() == "completed":
+            if run_head:
+                green_heads.add(run_head)
+        else:
+            unfinished.append((rid, (status or conclusion or "unfinished").lower()))
+    if reds:
+        rid, cl, run_head = reds[0]
+        # #3253: when the clause names a job, name its REAL id + conclusion. A green job
+        # inside a failed run is job-level proof, never "run <id> green" — the run's LIVE
+        # conclusion is what this tick cites, and it did not end green.
+        job_detail = ""
+        claim = JOB_CLAIM.search(ref)
+        if claim and job_lookup is not None:
+            want = re.sub(r"\s+", " ", claim.group(1)).strip().lower().rstrip(" /-+")
+            matched = [j for j in (job_lookup(rid) or [])
+                       if want in re.sub(r"\s+", " ", str(j.get("name") or "")).strip().lower()]
+            if matched:
+                job_detail = (
+                    " The clause's job-level claim is " + ", ".join(
+                        f"`{j.get('name') or 'job'}` (job id {j.get('id')}, conclusion "
+                        f"`{(j.get('conclusion') or 'unknown')}`)"
+                        for j in matched[:3]
+                    ) + " — a job's green conclusion inside a failed run is job-level "
+                      "proof, NOT a green run."
+                )
+        out.append({
+            "key": "tick-cites-red-run",
+            "blocking": True,
+            "title": "ci: a ticked acceptance criterion cites a run that did not end green — the tick cites evidence that failed",
+            "evidence": (
+                f"acceptance item {pos} (\u201c{text[:80]}\u201d) is `- [x]` with a `(proven: …)` "
+                f"citing run {rid}, whose LIVE conclusion is `{cl}`"
+                f"{' at head ' + run_head[:12] if run_head else ''}. A red run proves nothing "
+                f"(issue #2288): re-measure with a green run or a `command rc=<n> <sha>` at the "
+                f"live head, or un-tick the criterion until something green actually proves it."
+                + job_detail
+            ),
+            "where": where,
+        })
+        return out
+    if unreadable:
+        out.append({
+            "key": "tick-run-unreadable",
+            "blocking": True,
+            "title": "ci: a ticked acceptance criterion cites a run the gate cannot read — unreadable evidence is never proven",
+            "evidence": (
+                f"acceptance item {pos} (\u201c{text[:80]}\u201d) cites run "
+                f"{', '.join(str(r) for r in unreadable)}; `gh api "
+                f"repos/<repo>/actions/runs/<id>` returned no record. A tick that cites an "
+                f"unreadable run cannot be re-measured by anyone (issue #2288): cite a run "
+                f"the API still reports, or a `command rc=<n> <sha>`."
+            ),
+            "where": where,
+        })
+        return out
+    if green_heads:
+        proof_heads = set(green_heads) | named | measured_at
+        if rev_sha and proof_heads and not _proven_head_current(
+                proof_heads, rev_sha, is_ancestor):
+            stale = sorted(proof_heads)
+            out.append({
+                "key": "tick-stale-head-unflagged",
+                "blocking": True,
+                "title": "ci: a ticked criterion's proof belongs to a head other than the current one and does not flag the live head",
+                "evidence": (
+                    f"acceptance item {pos} (\u201c{text[:80]}\u201d) is `- [x]`, and its "
+                    f"`(proven: …)` cites a green run measured at "
+                    f"{', '.join(h[:12] for h in stale[:4]) or 'an unrelated head'} — "
+                    f"none of the proof heads equals the current head {rev_sha[:12]} "
+                    f"or an ancestor of it (#2288/#3108/#3265/#3359). Re-measure at "
+                    f"{rev_sha[:12]}; an appended `head=`/`live_head=` label is not a "
+                    f"measurement (#3357), but a structured bound token "
+                    f"(`at head <sha>`, `rc=<n> <sha>`, `head: <sha>`) or an explicit "
+                    f"`measured at head <sha>` clause does carry proof — a sha merely "
+                    f"mentioned in prose never does (#3265)."
+                ),
+                "where": where,
+            })
+        return out
+    if unfinished:
+        rid, stt = unfinished[0]
+        out.append({
+            "key": "acceptance-proven-awaiting-writer",
+            "blocking": False,
+            "title": "ci: a ticked criterion cites a run that has not concluded yet — reported as awaiting, not proven",
+            "evidence": (
+                f"acceptance item {pos} (\u201c{text[:80]}\u201d) cites run {rid}, currently "
+                f"`{stt}`. The criterion is not counted proven-green (issue #2288); it clears "
+                f"when the run concludes `success` at the measured head."
+            ),
+            "where": where,
+        })
+    return out
+
+
 def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
                        verdict: "dict | None" = None,
                        run_lookup: "Callable[[int], tuple[str, str, str] | None] | None" = None,
@@ -693,120 +824,10 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
             # gate's gh seam; pure callers (unit fixtures) pass no lookup and keep the old shape.
             cited = cited_run_ids(ref)  # canonical AND prose spellings (#3253)
             if cited and run_lookup is not None:
-                run_ids = {str(r) for r in cited}
-                # Union of #3357/#3359 and #3265: a run's LIVE head is the primary proof; an
-                # explicit measurement clause or a STRUCTURED bound token (`at head <sha>`,
-                # `rc=<n> <sha>`, `head: <sha>`) is additional proof. A bare `head=`/`live_head=`
-                # label is NOT a measurement and cannot relabel a run measured elsewhere.
-                labels = {m.group(1).lower() for m in LABELLED_HEAD.finditer(ref)}
-                named = {h for h in _bound_proof_heads(ref, run_ids) if h not in labels}
-                measured_at = {m.group(1).lower() for m in RUN_MEASURED_AT.finditer(ref)}
-                reds: list[tuple[int, str, str]] = []
-                unreadable: list[int] = []
-                unfinished: list[tuple[int, str]] = []
-                green_heads: set[str] = set()
-                for rid in cited:
-                    st = run_lookup(rid)
-                    if st is None:
-                        unreadable.append(rid)
-                        continue
-                    status, conclusion, run_head = st
-                    cl = (conclusion or "").lower()
-                    if cl in RED_CONCLUSIONS:
-                        reds.append((rid, cl, run_head))
-                    elif cl == "success" and (status or "").lower() == "completed":
-                        if run_head:
-                            green_heads.add(run_head)
-                    else:
-                        unfinished.append((rid, (status or conclusion or "unfinished").lower()))
-                if reds:
-                    rid, cl, run_head = reds[0]
-                    # #3253: when the clause names a job, name its REAL id + conclusion. A green job
-                    # inside a failed run is job-level proof, never "run <id> green" — the run's LIVE
-                    # conclusion is what this tick cites, and it did not end green.
-                    job_detail = ""
-                    claim = JOB_CLAIM.search(ref)
-                    if claim and job_lookup is not None:
-                        want = re.sub(r"\s+", " ", claim.group(1)).strip().lower().rstrip(" /-+")
-                        matched = [j for j in (job_lookup(rid) or [])
-                                   if want in re.sub(r"\s+", " ", str(j.get("name") or "")).strip().lower()]
-                        if matched:
-                            job_detail = (
-                                " The clause's job-level claim is " + ", ".join(
-                                    f"`{j.get('name') or 'job'}` (job id {j.get('id')}, conclusion "
-                                    f"`{(j.get('conclusion') or 'unknown')}`)"
-                                    for j in matched[:3]
-                                ) + " — a job's green conclusion inside a failed run is job-level "
-                                  "proof, NOT a green run."
-                            )
-                    out.append({
-                        "key": "tick-cites-red-run",
-                        "blocking": True,
-                        "title": "ci: a ticked acceptance criterion cites a run that did not end green — the tick cites evidence that failed",
-                        "evidence": (
-                            f"acceptance item {pos} (\u201c{text[:80]}\u201d) is `- [x]` with a `(proven: …)` "
-                            f"citing run {rid}, whose LIVE conclusion is `{cl}`"
-                            f"{' at head ' + run_head[:12] if run_head else ''}. A red run proves nothing "
-                            f"(issue #2288): re-measure with a green run or a `command rc=<n> <sha>` at the "
-                            f"live head, or un-tick the criterion until something green actually proves it."
-                            + job_detail
-                        ),
-                        "where": f"#{issue}",
-                    })
-                    continue
-                if unreadable:
-                    out.append({
-                        "key": "tick-run-unreadable",
-                        "blocking": True,
-                        "title": "ci: a ticked acceptance criterion cites a run the gate cannot read — unreadable evidence is never proven",
-                        "evidence": (
-                            f"acceptance item {pos} (\u201c{text[:80]}\u201d) cites run "
-                            f"{', '.join(str(r) for r in unreadable)}; `gh api "
-                            f"repos/<repo>/actions/runs/<id>` returned no record. A tick that cites an "
-                            f"unreadable run cannot be re-measured by anyone (issue #2288): cite a run "
-                            f"the API still reports, or a `command rc=<n> <sha>`."
-                        ),
-                        "where": f"#{issue}",
-                    })
-                    continue
-                if green_heads:
-                    proof_heads = set(green_heads) | named | measured_at
-                    if rev_sha and proof_heads and not _proven_head_current(
-                            proof_heads, rev_sha, is_ancestor):
-                        stale = sorted(proof_heads)
-                        out.append({
-                            "key": "tick-stale-head-unflagged",
-                            "blocking": True,
-                            "title": "ci: a ticked criterion's proof belongs to a head other than the current one and does not flag the live head",
-                            "evidence": (
-                                f"acceptance item {pos} (\u201c{text[:80]}\u201d) is `- [x]`, and its "
-                                f"`(proven: …)` cites a green run measured at "
-                                f"{', '.join(h[:12] for h in stale[:4]) or 'an unrelated head'} — "
-                                f"none of the proof heads equals the current head {rev_sha[:12]} "
-                                f"or an ancestor of it (#2288/#3108/#3265/#3359). Re-measure at "
-                                f"{rev_sha[:12]}; an appended `head=`/`live_head=` label is not a "
-                                f"measurement (#3357), but a structured bound token "
-                                f"(`at head <sha>`, `rc=<n> <sha>`, `head: <sha>`) or an explicit "
-                                f"`measured at head <sha>` clause does carry proof — a sha merely "
-                                f"mentioned in prose never does (#3265)."
-                            ),
-                            "where": f"#{issue}",
-                        })
-                    continue
-                if unfinished:
-                    rid, stt = unfinished[0]
-                    out.append({
-                        "key": "acceptance-proven-awaiting-writer",
-                        "blocking": False,
-                        "title": "ci: a ticked criterion cites a run that has not concluded yet — reported as awaiting, not proven",
-                        "evidence": (
-                            f"acceptance item {pos} (\u201c{text[:80]}\u201d) cites run {rid}, currently "
-                            f"`{stt}`. The criterion is not counted proven-green (issue #2288); it clears "
-                            f"when the run concludes `success` at the measured head."
-                        ),
-                        "where": f"#{issue}",
-                    })
-                    continue
+                # #2288 live judgement — the shared helper, also used by the
+                # sole-vehicle body gate (issue #3476).
+                out.extend(_run_citation_findings(ref, text, pos, f"#{issue}",
+                                                 run_lookup, rev_sha, is_ancestor, job_lookup))
                 continue
             if rev_sha:
                 # No run cited (a command+rc+sha tick): judge the head the proof says it MEASURED
@@ -876,7 +897,11 @@ def _pr_checkboxes(body: str) -> list[tuple[int, bool, str]]:
     return items
 
 
-def pr_body_acceptance_findings(body: str, closed: set[int]) -> list[dict]:
+def pr_body_acceptance_findings(body: str, closed: set[int],
+                                run_lookup: "Callable[[int], tuple[str, str, str] | None] | None" = None,
+                                rev_sha: str = "",
+                                ancestor_lookup: "Callable[[str, str], bool] | None" = None,
+                                job_lookup: "Callable[[int], list[dict] | None] | None" = None) -> list[dict]:
     """The PR body's OWN acceptance boxes are held when they are the SOLE vehicle (issue #2352).
 
     `check-pr-acceptance` (#1792) verifies the LINKED ISSUE's `## Acceptance criteria`;
@@ -899,7 +924,11 @@ def pr_body_acceptance_findings(body: str, closed: set[int]) -> list[dict]:
         unticked class (issue #2352);
       * `acceptance-body-tick-unprovable` (blocking) — a `- [x]` whose text names no CI run and no
         reproducible `command + rc=<n> + <sha>`, the #1858 evidence rule on the body side (a tick is
-        only as honest as the run behind it — issue #745).
+        only as honest as the run behind it — issue #745);
+      * when a live `run_lookup` seam and a `--rev` head are present, the SAME #2288 live
+        judgement the issue side applies: `tick-cites-red-run`, `tick-run-unreadable` and
+        `tick-stale-head-unflagged` on canonical `run=<id>` citations (issue #3476 — the
+        sole-vehicle gate previously read the token without ever reading the run).
     """
     if closed:
         # a linked issue is the acceptance record for a closing PR; check-pr-acceptance (#1792)
@@ -947,6 +976,32 @@ def pr_body_acceptance_findings(body: str, closed: set[int]) -> list[dict]:
                 ),
                 "where": "PR body",
             })
+            continue
+        # #3476: a canonical run token in a sole-vehicle body is judged LIVE, exactly
+        # like an issue-side tick — a failed run or a non-ancestor head never clears.
+        pm = PROVEN_MARKER.search(str(text or ""))
+        ref = pm.group(1).strip() if pm else ""
+        is_ancestor = ancestor_lookup or (
+            lambda candidate, head: _is_ancestor_sha(candidate, head, REPO_ROOT))
+        if run_lookup is not None and cited_run_ids(ref):
+            out.extend(_run_citation_findings(ref, text, pos, "PR body",
+                                             run_lookup, rev_sha, is_ancestor, job_lookup))
+            continue
+        if run_lookup is not None and rev_sha:
+            heads = set(_measured_heads(ref)) | _bound_proof_heads(ref)
+            if heads and not _proven_head_current(heads, rev_sha, is_ancestor):
+                out.append({
+                    "key": "tick-stale-head-unflagged",
+                    "blocking": True,
+                    "title": "ci: a ticked PR-body acceptance criterion names a head other than the current one",
+                    "evidence": (
+                        f"PR-body acceptance item {pos} (\u201c{text[:80]}\u201d) is `- [x]` and its "
+                        f"`(proven: \u2026)` names head(s) {', '.join(sorted(heads))[:4]}, none equal to "
+                        f"the current head {rev_sha[:12]} or an ancestor of it (#2288/#3108 on the "
+                        f"body side, #3476). Re-measure at the live head."
+                    ),
+                    "where": "PR body",
+                })
     return out
 
 
@@ -1073,6 +1128,8 @@ def main(argv: list[str] | None = None) -> int:
     b = sub.add_parser("body", help="PR body's OWN acceptance checklist held when it is the SOLE vehicle (issue #2352)")
     b.add_argument("--body-file", default=None, help="the file holding the PR body (LIVE, issue #1589)")
     b.add_argument("--body", default=None, help="the PR body as a literal string (tests)")
+    b.add_argument("--repo", default=BASE_REPO, help="the repo the runs live in (default %(default)s)")
+    b.add_argument("--gh", default="gh")
     b.add_argument("--base", default=None, help="git base of the squash range (PR_BASE; the squash text's closes count for the sole-vehicle test)")
     b.add_argument("--rev", default="HEAD", help="git rev of the PR head (default HEAD)")
     b.add_argument("--cwd", default=None, help="repository the squash range is read from")
@@ -1093,7 +1150,17 @@ def main(argv: list[str] | None = None) -> int:
                 closed = sorted(set(closed) | set(linked_squash_numbers(msgs)))
             except RuntimeError:
                 pass  # unreadable squash range: stay on the body closes; never invent a close
-        items = pr_body_acceptance_findings(body, set(closed))
+        # #3476: the sole-vehicle body gets the SAME live-run judgement as the issue side.
+        run_cache: dict[tuple[str, int], "tuple[str, str, str] | None"] = {}
+        job_cache: dict[int, "list[dict] | None"] = {}
+        gh_bin = getattr(args, "gh", "") or "gh"
+        rev_sha = _resolve_rev_sha(args.rev, str(Path(args.cwd) if args.cwd else REPO_ROOT))
+        items = pr_body_acceptance_findings(
+            body, set(closed),
+            run_lookup=lambda rid: live_run_state(gh_bin, args.repo, rid, run_cache),
+            rev_sha=rev_sha,
+            job_lookup=lambda rid: live_run_jobs(gh_bin, args.repo, rid, job_cache),
+        )
         print(render(items))
         return 1 if any(it.get("blocking", True) for it in items) else 0
     closed = linked_issue_numbers(body)

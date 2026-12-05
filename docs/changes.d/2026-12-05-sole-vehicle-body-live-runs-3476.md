@@ -1,0 +1,1 @@
+| 2026-12-05 | the sole-vehicle `check-pr-acceptance body` gate now live-judges every canonical `run=<id>` citation — a failed, unreadable, or non-ancestor-head run never clears a tick, exactly like the issue-side gate | [2026-12-05-sole-vehicle-body-live-runs-3476.md](agent-wiki/2026-12-05-sole-vehicle-body-live-runs-3476.md) | #3476, #2288, #3108 |
