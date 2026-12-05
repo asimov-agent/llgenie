@@ -1,0 +1,1 @@
+| 2026-12-05 | `scripts/engine_build_trigger.py` retries a `gh workflow run` dispatch refused by a rate limit (bound `DISPATCH_RETRY_LIMIT = 3`, doubling pause) and names the attempts spent, while every other refusal is still reported at once | [2026-12-05-engine-build-dispatch-retry-6155.md](agent-wiki/2026-12-05-engine-build-dispatch-retry-6155.md) | #6155 |

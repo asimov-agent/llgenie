@@ -85,6 +85,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -120,6 +121,16 @@ REPLACEMENT_MIN_WAIT = 10
 #: subprocess it performs; a timeout yields an empty response so the loop keeps
 #: polling until the deadline and then fails with the existing clear message.
 SUBPROCESS_TIMEOUT = 30  # seconds a single shell/gh call may take
+#: A dispatch refused by the Actions installation token's rate limit is a queue casualty, not a
+#: verdict (issue #6155, measured 2026-12-05 on PR #6152: trigger run 47561321590 logged 26 and run
+#: 47555277542 logged 27 lines of `HTTP 403: API rate limit exceeded for installation`, every cell of
+#: the wave refused in the same second). One retry with a doubling pause is what separates a throttle
+#: from a refusal; the bound keeps a genuinely refused head from looping inside the trigger job's
+#: window (engine-build-pr-trigger.yml gives that leg 250 minutes).
+DISPATCH_RETRY_LIMIT = 3       # attempts for one cell's dispatch: the first plus two retries
+DISPATCH_RETRY_DELAY = 15      # seconds before the next attempt, doubled per attempt (15, then 30)
+#: The refusal text the Actions token answers when the installation is throttled.
+RATE_LIMIT_RE = re.compile(r"rate limit exceeded", re.I)
 #: The ceiling of one fan-out wave's shared await bound (issue #3066). Dispatching every cell before
 #: awaiting any verdict only helps if the wave can still NAME its unfinished cells inside the
 #: dispatched trigger job's own window (engine-build-pr-trigger.yml gives the trigger job 250 min), so
@@ -490,19 +501,35 @@ def _dispatch_cell(repo: str, branch: str, engine: str, arch: str,
         fields.append(f"arch={arch}")
     # Exit 0 is not a verdict (#964), and a NON-zero exit is a dispatch that never started a run.
     # Report the CLI's own rejection text (`HTTP 422: No ref found for: HEAD`, an unknown input, a
-    # permission refusal) instead of awaiting a run that does not exist (issue #2089).
-    try:
-        dispatched = subprocess.run(_workflow_run_args(gh, repo, branch, fields),  # proc-allow: engine-build dispatch is a deliberate CLI dispatch on the seam's tracked remainder (#797); check=False is required because gh workflow run exit 0 is not a verdict (the NEW run is awaited below, #964)
-                                    check=False, capture_output=True, text=True,
-                                    timeout=SUBPROCESS_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        # The dispatch call itself stalled; the discovery loop below still looks for the
-        # NEW workflow_dispatch run (the real verdict) and bails at DISPATCH_TIMEOUT.
-        dispatched = None
-    if dispatched is not None and dispatched.returncode != 0:
-        err = (dispatched.stderr or dispatched.stdout or "").strip()
+    # permission refusal) instead of awaiting a run that does not exist (issue #2089). A refusal that
+    # names a RATE LIMIT is the one exception: it is transient, so the same cell is dispatched again
+    # within a bound before it is declared missing (issue #6155).
+    attempts = 0
+    err = ""
+    while attempts < DISPATCH_RETRY_LIMIT:
+        attempts += 1
+        try:
+            dispatched = subprocess.run(_workflow_run_args(gh, repo, branch, fields),  # proc-allow: engine-build dispatch is a deliberate CLI dispatch on the seam's tracked remainder (#797); check=False is required because gh workflow run exit 0 is not a verdict (the NEW run is awaited below, #964)
+                                        check=False, capture_output=True, text=True,
+                                        timeout=SUBPROCESS_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            # The dispatch call itself stalled; the discovery loop below still looks for the
+            # NEW workflow_dispatch run (the real verdict) and bails at DISPATCH_TIMEOUT.
+            dispatched = None
+        if dispatched is None or dispatched.returncode == 0:
+            err = ""
+            break
+        err = (dispatched.stderr or dispatched.stdout or "").strip() or f"gh workflow run exited {dispatched.returncode}"
+        if RATE_LIMIT_RE.search(err) and attempts < DISPATCH_RETRY_LIMIT:
+            delay = DISPATCH_RETRY_DELAY * attempts
+            print(f"[retry] engine={engine} arch={arch}: the dispatch was refused by a rate limit "
+                  f"(attempt {attempts}/{DISPATCH_RETRY_LIMIT}) — retrying in {delay}s", file=sys.stderr)
+            time.sleep(delay)
+            continue
+        break
+    if err:
         return {"run_id": "", "status": "dispatch-failed", "conclusion": "failure",
-                "error": err or f"gh workflow run exited {dispatched.returncode}"}
+                "error": err if attempts == 1 else f"{err} after {attempts} dispatch attempt(s)"}
     # The NEW run — a workflow_dispatch-event run not present before — is the fact, not the dispatch exit.
     t0 = time.time()
     wanted = ""
