@@ -3,7 +3,7 @@
 # Build: make build-engine ENGINE=llama.cpp-prism ARCH=rocm
 # Run:   make run-engine ENGINE=llama.cpp-prism ARCH=rocm MODEL=<model> PORT=11434
 #        -> OpenAI API at http://127.0.0.1:<PORT>/v1, model llm-local
-FROM llgenie/base-rocm:a19d2120db AS build
+FROM llgenie/base-rocm:16d29b3d8c AS build
 USER root
 
 ENV DEBIAN_FRONTEND=noninteractive HF_HOME=/models/hf \

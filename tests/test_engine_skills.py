@@ -1939,10 +1939,11 @@ def test_vllm_rocm_opens_its_root_only_base_venv_for_uid_1000():
     # (#2839 moved the cpu cell 524f7326 -> 169d2720: its Dockerfile FROM line re-pinned;
     # #4984 re-pinned the shared base to a registry digest, moving it 169d2720 -> ... and
     # the cpu cell ff61d9c3 -> 7c8696f2 with that new apt snapshot; #4984's follow-up re-pin
-    # of the moved ubuntu digest moves the cpu cell again, 7c8696f2 -> 00b73806, measured by
-    # the ci-unit battery on this branch).
+    # of the moved ubuntu digest moves the cpu cell again, 7c8696f2 -> 00b73806; #5022's
+    # base header stopped claiming a CI publish, which re-hashes the base stage tag the cell
+    # FROMs - 00b73806 -> ec0792b8 (measured by the ci-unit battery on this branch).
     assert es._image_hash(params, "cuda") == "227a9667"
-    assert es._image_hash(params, "cpu") == "00b73806"
+    assert es._image_hash(params, "cpu") == "ec0792b8"
     assert es._image_hash(params, "rocm") != "db98981b"
     cuda_df = (REPO / "containers/engines/dockerfiles/vllm/Dockerfile.cuda").read_text()
     assert 'find "$d"' not in cuda_df
@@ -2220,6 +2221,37 @@ def test_engine_base_upgrades_inherited_debs():
         run = next(line for line in text.splitlines() if line.startswith("RUN apt-get"))
         assert "apt-get update && apt-get upgrade -y && apt-get install" in run, backend
         assert text.strip() == es.render_base_dockerfile(backend).strip(), backend
+
+
+def test_base_tags_are_internal_stages_not_published_artifacts():
+    """Given the generated engine base Dockerfiles for every backend.
+
+    When their headers are read,
+
+    Then they name the internal buildx stage folded by _combine_base_stage and never claim
+    a CI job builds and publishes the llgenie/base-<backend> tag: the tag labels a stage the
+    cell build never lifts from the registry (issue #5022).
+    """
+    for backend in es.CONTAINER_BACKENDS:
+        header = "\n".join(es.render_base_dockerfile(backend).splitlines()[:6])
+        assert "internal buildx stage" in header, backend
+        assert "_combine_base_stage" in header, backend
+        assert "engine-base job" not in header, backend
+        assert "cached and published" not in header, backend
+
+
+def test_no_ci_lane_publishes_engine_base_tags():
+    """Given every workflow under .github/workflows.
+
+    When their step bodies are scanned,
+
+    Then none calls build-engine-base or engine_image.py build-base: the base is an internal
+    stage, so a lane that published it would name a registry artifact the seam never produces
+    (issue #5022).
+    """
+    offenders = [path.name for path in sorted((REPO / ".github" / "workflows").glob("*.yml"))
+                 if "build-engine-base" in path.read_text() or "engine_image.py build-base" in path.read_text()]
+    assert not offenders, offenders
 
 
 def test_engine_dockerfiles_pin_the_upgraded_base_tag():

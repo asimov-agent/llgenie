@@ -3,7 +3,7 @@
 # Build: make build-engine ENGINE=mlx ARCH=cuda
 # Run:   make run-engine ENGINE=mlx ARCH=cuda MODEL=<model> PORT=11434
 #        -> OpenAI API at http://127.0.0.1:<PORT>/v1, model llm-local
-FROM llgenie/base-cuda:3a59fd5db6
+FROM llgenie/base-cuda:d8d8f84b50
 USER root
 
 ENV DEBIAN_FRONTEND=noninteractive HF_HOME=/models/hf \
