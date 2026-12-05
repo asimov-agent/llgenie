@@ -16,6 +16,7 @@ from scripts import check_context_policy, context_policy, engine_skills
 
 FLOOR = context_policy.AGENT_CONTEXT_FLOOR
 GIB = 1024 ** 3
+MIB = 1024 ** 2
 
 
 def _skill(policy=None, launch="", window=None):
@@ -292,3 +293,112 @@ def test_the_serve_path_exports_the_placement_it_printed():
     assert 'os.environ["LLGENIE_KV"] = kv["kv"]' in source
     assert 'os.environ["LLGENIE_CONTEXT"] = str(decision["window"] or "")' in source
     assert "context_policy.kv_line(kv)" in source
+
+
+def test_expert_budget_is_the_ram_left_after_the_cache():
+    # Given a 16 GiB card, a 62 GiB host and the int8 cache streamed to RAM
+    kv = context_policy.kv_placement({"card_ram_bytes": CARD16, "total_ram_bytes": HOST62},
+                                     ceiling=context_policy.STRATA_TRAINED_WINDOW)
+    assert kv["streaming"] == "on"
+    # When the residency half of the same placement is read
+    # Then the expert arena is exactly the host RAM left after that cache, headroom included
+    ram_room = HOST62 - context_policy.STRATA_RAM_HEADROOM_GIB * GIB
+    assert kv["resident_budget_gib"] == (ram_room - kv["kv_bytes"]) // GIB
+    assert kv["resident_budget_gib"] > 0
+    # and a card big enough to hold the cache on the card asks for the whole host room
+    big = context_policy.kv_placement({"card_ram_bytes": CARD24, "total_ram_bytes": HOST62},
+                                      ceiling=context_policy.STRATA_TRAINED_WINDOW)
+    assert big["resident_budget_gib"] == ram_room // GIB
+    assert big["resident_budget_gib"] > kv["resident_budget_gib"]
+
+
+def test_oversized_weights_put_the_experts_on_disk():
+    # Given 70 GiB of weights on a 62 GiB host
+    # When the placement is resolved
+    heavy = context_policy.kv_placement({"card_ram_bytes": CARD16, "total_ram_bytes": HOST62},
+                                        ceiling=context_policy.STRATA_TRAINED_WINDOW,
+                                        model_bytes=HEAVY)
+    # Then --mmap-experts is asked for, by the same rule that set --low-ram
+    assert heavy["mmap_experts"] == "1"
+    assert heavy["low_ram"] == "mmap"
+    # and weights that do fit emit no flag at all
+    light = context_policy.kv_placement({"card_ram_bytes": CARD16, "total_ram_bytes": HOST62},
+                                        ceiling=context_policy.STRATA_TRAINED_WINDOW,
+                                        model_bytes=8 * GIB)
+    assert light["mmap_experts"] == ""
+    assert light["low_ram"] == "auto"
+
+
+def test_a_card_resident_cache_raises_the_reserve():
+    # Given a 24 GiB card whose room holds the cache on the card
+    # When the placement is resolved
+    big = context_policy.kv_placement({"card_ram_bytes": CARD24, "total_ram_bytes": HOST62},
+                                      ceiling=context_policy.STRATA_TRAINED_WINDOW)
+    # Then the reserve named is the engine's 700 MiB plus the MiB of cache on the card,
+    # so the expert complement keeps the slice the room calculation assumed
+    assert big["streaming"] == "off"
+    assert big["vram_reserve_mib"] == context_policy.STRATA_RESERVE_MIB + big["kv_bytes"] // MIB
+    # and when the cache streams, llgenie asks for nothing beyond the automatic 700 MiB
+    small = context_policy.kv_placement({"card_ram_bytes": CARD16, "total_ram_bytes": HOST62},
+                                        ceiling=context_policy.STRATA_TRAINED_WINDOW)
+    assert small["streaming"] == "on"
+    assert small["vram_reserve_mib"] == context_policy.STRATA_RESERVE_MIB
+
+
+def test_resident_kv_cells_floor_at_the_engine_minimum():
+    # Given a card with room left after the streamed cache
+    # When the resident slice is derived
+    kv = context_policy.kv_placement({"card_ram_bytes": CARD16, "total_ram_bytes": HOST62},
+                                     ceiling=context_policy.STRATA_TRAINED_WINDOW)
+    # Then it is the cells the remaining room holds, never below the engine's 20480 floor
+    assert kv["kv_resident"] >= context_policy.STRATA_KV_RESIDENT_MIN_CELLS
+    assert kv["kv_resident"] <= kv["context"]
+    assert kv["kv_resident"] * context_policy.STRATA_KV_BYTES_PER_LAYER[kv["kv"]] \
+        <= kv["room_bytes"] * context_policy.KV_ROOM_SHARE // 2
+    # and a card whose room cannot hold 20480 cells gets no flag rather than a rejected one
+    tiny = context_policy.kv_placement({"card_ram_bytes": int(1.8 * GIB), "total_ram_bytes": HOST62},
+                                       ceiling=context_policy.STRATA_TRAINED_WINDOW)
+    assert tiny["kv_resident"] == 0
+
+
+def test_frozen_launch_carries_the_residency_indirection():
+    # Given the committed params generated from the skill
+    # When the launch strings are read
+    params = (REPO / "containers" / "engines" / "params" / "strata.json").read_text()
+    # Then every residency flag is carried as an environment indirection
+    for token in ("${LLGENIE_RESIDENT_BUDGET:+--resident-budget-gib $LLGENIE_RESIDENT_BUDGET}",
+                  "${LLGENIE_VRAM_RESERVE:+--vram-reserve-mib $LLGENIE_VRAM_RESERVE}",
+                  "${LLGENIE_MMAP_EXPERTS:+--mmap-experts}",
+                  "${LLGENIE_KV_RESIDENT:+--kv-resident $LLGENIE_KV_RESIDENT}"):
+        assert token in params
+    # and no machine's number is baked into it
+    assert "--resident-budget-gib 58" not in params
+    assert "--vram-reserve-mib 4131" not in params
+
+
+def test_the_serve_path_exports_the_residency_it_printed():
+    # Given the serve entry point that prints the placement
+    source = (REPO / "scripts" / "llgenie_serve.py").read_text()
+    # Then each derived residency number reaches the launch environment
+    for name in ("LLGENIE_RESIDENT_BUDGET", "LLGENIE_VRAM_RESERVE",
+                 "LLGENIE_MMAP_EXPERTS", "LLGENIE_KV_RESIDENT"):
+        assert f'os.environ["{name}"]' in source
+    # and the printed line reports the reserve and the resident cells
+    kv = context_policy.kv_placement({"card_ram_bytes": CARD16, "total_ram_bytes": HOST62},
+                                     ceiling=context_policy.STRATA_TRAINED_WINDOW,
+                                     model_bytes=HEAVY)
+    line = context_policy.kv_line(kv)
+    assert f"{kv['vram_reserve_mib']} MiB" in line
+    assert "experts on disk" in line
+
+
+def test_strata_residency_flags_are_emitted_not_exempt():
+    # Given the shipped Strata skill and its generated params
+    # When the flag gate censuses them
+    from scripts.check_engine_skill_flags import census
+    rows = [row for row in census(REPO) if row[0] == "strata"]
+    # Then no residency flag is exempted and every one is emitted
+    assert rows
+    assert all(state == "emitted" for _, _, state in rows)
+    assert any(flag == "--resident-budget-gib" for _, flag, state in rows)
+

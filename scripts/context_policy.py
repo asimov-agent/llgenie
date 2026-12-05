@@ -182,6 +182,10 @@ KV_ROOM_SHARE = 0.2
 #: RAM the OS, the Python server and the streaming buffers keep out of the expert budget
 #: when llgenie names a `--resident-budget-gib`.
 STRATA_RAM_HEADROOM_GIB = 4
+#: The engine's own floor for `--kv-resident`: "keep N cells of each QSA layer in VRAM
+#: (min 20480)", read from `usage()` in the pinned `engine/src/program/generate.cpp`
+#: (issue #5931). A smaller number is not a smaller cache, it is a rejected flag.
+STRATA_KV_RESIDENT_MIN_CELLS = 20480
 #: The window assumed when no GGUF metadata is in hand at plan time: every family in the
 #: vendored map is trained to 262,144 at the pin (issue #243).
 STRATA_TRAINED_WINDOW = 262144
@@ -271,9 +275,26 @@ def kv_placement(hw: dict, ceiling: int | None = None, model_bytes: int | None =
             low_ram = "mmap"
         else:
             low_ram = "auto"
+        # The engine's automatic reserve is 700 MiB and the pinned source comments it as
+        # "no smaller automatic reserve" (#496). When llgenie puts the cache on the card it
+        # names the reserve that keeps the expert complement whole — the number this room
+        # calculation already assumed — instead of leaving it to a default (issue #5931).
+        reserve_mib = STRATA_RESERVE_MIB + (resident // MIB if streaming == "off" else 0)
+        # `--kv-resident N` keeps N cells of each layer in VRAM while the rest streams, so it
+        # is only asked for a cache that streams. Half the card room is the ceiling llgenie
+        # gives the resident slice, and the engine rejects anything under 20480 cells: when
+        # the room cannot hold that many, no flag is emitted at all.
+        kv_resident = 0
+        if streaming == "on":
+            cells = (share // 2) // STRATA_KV_BYTES_PER_LAYER[kv]
+            if cells >= STRATA_KV_RESIDENT_MIN_CELLS:
+                kv_resident = min(window, cells)
         return {"context": window, "kv": kv, "streaming": streaming,
                 "resident_budget_gib": budget,
                 "low_ram": low_ram,
+                "vram_reserve_mib": reserve_mib,
+                "mmap_experts": "1" if low_ram == "mmap" else "",
+                "kv_resident": kv_resident,
                 "kv_bytes": resident, "room_bytes": room, "source": source,
                 "reason": f"{resident / GIB:.2f} GiB of cache at {kv} against "
                          f"{share / GIB:.2f} GiB of card room ({room / GIB:.2f} GiB after "
@@ -300,9 +321,15 @@ def kv_line(decision: dict[str, Any]) -> str:
     if not decision:
         return "KV: not derived (the engine sizes its own cache)"
     where = "on the card" if decision["streaming"] == "off" else "streamed to RAM"
+    extra = ""
+    if decision.get("kv_resident"):
+        extra += f"; {decision['kv_resident']} KV cells kept resident"
+    if decision.get("mmap_experts"):
+        extra += "; experts on disk"
     return (f"KV cache: {decision['kv']} {where} "
-           f"({decision['kv_bytes'] / GIB:.2f} GiB; expert budget "
-           f"{decision['resident_budget_gib']} GiB) — {decision['reason']}")
+            f"({decision['kv_bytes'] / GIB:.2f} GiB; expert budget "
+            f"{decision['resident_budget_gib']} GiB; reserve "
+            f"{decision['vram_reserve_mib']} MiB{extra}) — {decision['reason']}")
 
 
 def policy_line(decision: dict[str, Any]) -> str:
