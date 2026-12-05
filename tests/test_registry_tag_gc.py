@@ -84,7 +84,10 @@ def test_the_sweep_names_the_namespace_the_fleet_publishes_into(monkeypatch):
     monkeypatch.setattr(gc, "gh", lambda args: "andyholst\n")
     # When the namespaces to sweep are resolved
     # Then the namespace the manifests name comes first, the token's own second, no duplicates
-    assert gc.owners() == ["asimov-agent", "andyholst"]
+    assert gc.owners() == ["asimov-agent"]
+    # When the operator asks for every namespace a lane could have published into
+    # Then the token's own namespace joins the manifest namespace, still deduped
+    assert gc.owners(include_fork=True) == ["asimov-agent", "andyholst"]
 
 
 def test_a_deletion_addresses_the_namespace_it_came_from(monkeypatch):

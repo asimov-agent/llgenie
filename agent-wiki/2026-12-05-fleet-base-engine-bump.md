@@ -31,13 +31,14 @@ Implements issue #6148 on branch `feat/fleet-base-engine-bump` through pull requ
   `90e23144e7->1e81e89351`, vulkan `f661233e81->39385a34fa`, cpu `a688cabab2->93de87f8b2`). That is
   what makes `engine-build-pr-trigger.yml` rebuild and publish the fleet.
 - **The old names are reported, not deleted.** `make registry-tag-gc` (new; `GC=1` deletes,
-  `PACKAGES=`/`OWNER=` restrict) is dry by default and deliberately not wired into any workflow,
-  matching `registry-cache-gc` (#2914, #746). It sweeps **both** namespaces the fleet has
-  published into — the upstream one the manifests name (`asimov-agent/llgenie`, where
-  `engine-build.yml` pushes as `ghcr.io/<repository_owner>`) and the token's own account — and
-  scopes every DELETE to the namespace the version came from. Measured dry run at this head:
-  959 superseded versions (739 upstream, 220 in the fork), 398 kept, 47 packages inspected, 6
-  refused because no committed tag names them. Deletion is ordered after the fleet republishes:
+  `PACKAGES=`/`OWNER=` restrict, `ALL=1` widens the sweep) is dry by default and deliberately not
+  wired into any workflow, matching `registry-cache-gc` (#2914, #746). It sweeps the namespace the
+  manifests name — `asimov-agent/llgenie`, where `engine-build.yml` pushes as
+  `ghcr.io/<repository_owner>`, the one every launcher, roster and scan reads — and scopes every
+  DELETE to the namespace the version came from. Measured dry run at this head: **739 superseded
+  versions, 333 kept, 24 packages inspected**; the 220 dead tags a fork lane left in the token's own
+  namespace are reachable with `ALL=1`, and 6 packages there are refused because no committed tag
+  names them. Deletion is ordered after the fleet republishes:
   `main`'s committed params still name the old tags, so pruning before the new images land would
   break the launchers, the scan roster and any cell CI still pulls.
 

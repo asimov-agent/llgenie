@@ -77,17 +77,19 @@ def committed_tags() -> dict[str, set[str]]:
     return keep
 
 
-def owners() -> list[str]:
-    """Every GHCR namespace the fleet can have been published into.
+def owners(include_fork: bool = False) -> list[str]:
+    """The GHCR namespace the fleet publishes into, plus the token's own namespace on request.
 
-    `engine-build.yml` pushes to `ghcr.io/<repository_owner>` — the namespace the committed
-    manifests name — and the fork's own lane publishes under the token's login. Both are swept,
-    deduped, in that order (issue #4984).
+    The registry that matters is the namespace the committed manifests name: `engine-build.yml`
+    pushes to `ghcr.io/<repository_owner>`, and every launcher, roster and scan reads that one.
+    A fork lane can publish under the token's login, so those tags are swept only when the
+    operator asks for it with `--all-namespaces` (issue #4984).
     """
     out = [NAMESPACE.split("/", 1)[0]]
-    login = gh(["user", "--jq", ".login"]).strip()
-    if login and login not in out:
-        out.append(login)
+    if include_fork:
+        login = gh(["user", "--jq", ".login"]).strip()
+        if login and login not in out:
+            out.append(login)
     return out
 
 
@@ -157,9 +159,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--delete", action="store_true", help="delete the superseded versions")
     ap.add_argument("--packages", default="", help="comma-separated package names to inspect")
     ap.add_argument("--owner", default="", help="restrict the sweep to one GHCR namespace")
+    ap.add_argument("--all-namespaces", action="store_true",
+                    help="also sweep the token's own namespace (a fork lane can publish there)")
     args = ap.parse_args(argv)
 
-    namespace_owners = [args.owner] if args.owner else owners()
+    namespace_owners = [args.owner] if args.owner else owners(args.all_namespaces)
     wanted = {p if "/" in p else f"llgenie/{p}" for p in args.packages.split(",") if p}
     if not wanted:
         wanted = {p for user in namespace_owners for p in packages(user)}

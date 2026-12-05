@@ -566,8 +566,8 @@ registry-cache-orphans: ## Report GHCR cache tags whose fixed-name namespace was
 registry-cache-gc: ## Delete the superseded fixed-name cache tags the report lists, then verify zero remain (issue #2914). EXPLICIT human-side action only — never wired into a workflow (the main pipeline stays tests-only, #2701; registry deletion is a human-side action, #746)
 	@python3 scripts/registry_cache_orphans.py gc --yes
 
-registry-tag-gc: ## Report the GHCR versions the committed fleet no longer names (a bump moves a tag and nothing retires the old one); GC=1 deletes them, PACKAGES=<a,b> restricts the sweep. EXPLICIT human-side action only, like `registry-cache-gc` (#2914, issue #4984)
-	@python3 scripts/registry_tag_gc.py $(if $(filter 1,$(GC)),--delete,) $(if $(PACKAGES),--packages "$(PACKAGES)",)
+registry-tag-gc: ## Report the GHCR versions the committed fleet no longer names (a bump moves a tag and nothing retires the old one); GC=1 deletes them, PACKAGES=<a,b> restricts the sweep, OWNER=<ns> pins the namespace, ALL=1 adds the token's own namespace. EXPLICIT human-side action only, like `registry-cache-gc` (#2914, issue #4984)
+	@python3 scripts/registry_tag_gc.py $(if $(filter 1,$(GC)),--delete,) $(if $(PACKAGES),--packages "$(PACKAGES)",) $(if $(OWNER),--owner "$(OWNER)",) $(if $(filter 1,$(ALL)),--all-namespaces,)
 
 check-engine-distro-refresh: ## CI: every engine stage that pulls an upstream base must `apt-get upgrade` before it installs — otherwise the base's frozen distro snapshot ships through every rebuild (issue #4984); hermetic
 	@python3 scripts/check_engine_distro_refresh.py
