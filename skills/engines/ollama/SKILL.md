@@ -4,11 +4,11 @@ description: "Use when building Ollama from the pinned Go source (upstream's own
 engine: "Ollama"
 id: ollama
 repo: https://github.com/ollama/ollama
-ref: v0.40.19
+ref: v0.40.21
 ref_kind: tag
-version: v0.40.19
-pinned: 8ae8acb81afba9c3c67adf08190964eb7d1207ef
-verified: "2026-11-30"
+version: v0.40.21
+pinned: e0e730131950d51c7a75b4381237212d9d1652e1
+verified: "2026-12-05"
 license: MIT
 servable: true
 context_policy: engine-decides  # OLLAMA_FLASH_ATTENTION/OLLAMA_KV_CACHE_TYPE size the cache; no window flag

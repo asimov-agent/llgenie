@@ -6,8 +6,8 @@ id: edge0
 repo: https://github.com/Edge0-AI/Edge0
 ref: main
 ref_kind: branch
-pinned: 31cd70cf741bb6d041ab6e19400525f894297154
-verified: "2026-11-30"
+pinned: 4d83fa7af351ca6bad4510b4612b2b7610202b54
+verified: "2026-12-05"
 license: MIT
 servable: true
 context_policy: engine-decides  # its pack contract (launch contract v5) carries the window

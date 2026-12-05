@@ -670,9 +670,13 @@ BINARIES_PATH = CONTAINER_DIR / "binaries.json"
 #: and the distro snapshot baked into every engine image stays frozen.
 BASE_PINS_PATH = REPO_ROOT / "containers" / "base-pins.json"
 CONTAINER_BACKENDS = ("cuda", "rocm", "vulkan", "cpu")  # metal cannot run in a container
+#: The newest upstream base tag the registry serves for each backend. A tag here is a
+#: snapshot: `make refresh-base-pins` resolves its digest, and the base tag — and every
+#: engine tag built on it — moves with it (issue #4984). Bumping the TAG, not only the
+#: digest, is what pulls a newer toolchain and distro into the fleet.
 DEFAULT_BASE = {
-    "cuda": "nvidia/cuda:13.0.2-devel-ubuntu24.04",   # devel: nvcc for builds AND runtime JITs (FlashInfer, triton)
-    "rocm": "rocm/dev-ubuntu-24.04:7.0-complete",     # -complete: hipBLAS/rocBLAS dev libs llama.cpp's HIP build needs
+    "cuda": "nvidia/cuda:13.5.0-devel-ubuntu24.04",   # devel: nvcc for builds AND runtime JITs (FlashInfer, triton)
+    "rocm": "rocm/dev-ubuntu-24.04:7.2.4-complete",   # -complete: hipBLAS/rocBLAS dev libs llama.cpp's HIP build needs
     "vulkan": "ubuntu:24.04",
     "cpu": "ubuntu:24.04",
 }
@@ -687,6 +691,16 @@ RUNTIME_BASE = {
 }
 RUNTIME_APT = {"vulkan": ["libvulkan1", "mesa-vulkan-drivers", "libgomp1"], "cpu": ["libgomp1"],
                "cuda": ["libgomp1"], "rocm": ["libgomp1"]}
+#: An engine image built straight off an upstream base inherits that base's frozen apt
+#: snapshot: `apt-get install` never upgrades a package the base already shipped, so a
+#: distro advisory with a fix upstream stays inside the image through every rebuild
+#: (issue #4984, measured 2026-12-05: 329 open issues name `linux-libc-dev`). The shared
+#: toolchain base refreshes itself in `render_base_dockerfile`; every other stage must.
+DISTRO_REFRESH = (
+    "# The upstream base bakes a frozen apt snapshot; refresh it before installing, or the\n"
+    "# image keeps shipping superseded distro packages (#4984).\n"
+    "RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*"
+)
 # ONE image per backend: compiled engines are built as fat binaries for every
 # common consumer/workstation GPU arch at once, so a single cuda image runs on
 # Turing..Blackwell and a single rocm image on RDNA2..RDNA4 + MI300. A skill may
@@ -1105,6 +1119,10 @@ def render_dockerfile(params: dict, variant: str) -> str:
     if v.get("build_args", {}).get("GPU_TARGETS"):
         lines.append(f"ENV LLGENIE_GPU_TARGETS={v['build_args']['GPU_TARGETS']}")
     lines.append("")
+    if v.get("prebuilt") or v["base"] != DEFAULT_BASE[v["backend"]]:
+        # a stage that starts from an upstream image rather than our own toolchain base
+        # inherits that image's frozen apt snapshot (#4984)
+        lines += [DISTRO_REFRESH, ""]
     if v.get("prebuilt"):
         tools = ["ca-certificates", "curl", "python3"] + list(v.get("apt") or [])
         lines += [
@@ -1144,6 +1162,7 @@ def render_dockerfile(params: dict, variant: str) -> str:
         rt_tools = ["ca-certificates", "curl", "python3"] + RUNTIME_APT.get(v["backend"], [])
         lines += ["", f"FROM {v['runtime_base']}",
                   "ENV DEBIAN_FRONTEND=noninteractive HF_HOME=/models/hf",
+                  DISTRO_REFRESH,
                   "RUN apt-get update && apt-get install -y --no-install-recommends \\",
                   f"        {' '.join(rt_tools)} \\",
                   "    && rm -rf /var/lib/apt/lists/*"]

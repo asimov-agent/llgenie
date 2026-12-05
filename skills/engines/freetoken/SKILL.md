@@ -4,11 +4,11 @@ description: "Use when installing FreeToken (big MoE on small GPUs; CUDA 13 acce
 engine: "FreeToken"
 id: freetoken
 repo: https://github.com/FlashML-org/FreeToken
-ref: v0.2.3
+ref: v0.2.4
 ref_kind: tag
-version: v0.2.3
-pinned: 94938a6a576926d384986fbe8cd7f1a4eb6d687e
-verified: "2026-11-30"
+version: v0.2.4
+pinned: 8e670eee219b794420767d2b1b84f958926dd922
+verified: "2026-12-05"
 license: Apache-2.0
 servable: true
 context_policy: engine-decides  # it sizes the KV pool from the model and the card itself

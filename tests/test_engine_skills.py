@@ -418,9 +418,9 @@ def test_ollama_builds_from_the_pinned_go_source(skills):
     # When each backend's install plan is rendered
     # Then every cell clones the pinned tag and builds the engine with Go
     for backend, text in steps.items():
-        assert "git clone -b v0.40.19 https://github.com/ollama/ollama.git" in text, backend
+        assert "git clone -b v0.40.21 https://github.com/ollama/ollama.git" in text, backend
         assert "CGO_ENABLED=1 go build -trimpath -buildmode=pie" in text, backend
-        assert "-X=github.com/ollama/ollama/version.Version=0.40.19" in text, backend
+        assert "-X=github.com/ollama/ollama/version.Version=0.40.21" in text, backend
         # nothing is downloaded ready-made: the tarball release path is gone
         assert "releases/download" not in text, backend
         assert "tar -xf" not in text and ".tar.zst" not in text, backend
@@ -690,7 +690,7 @@ def test_official_upstream_images_are_used_as_bases(skills):
     assert "FROM nvcr.io/nvidia/tensorrt-llm/release:1.3.0" in df("tensorrt-llm", "cuda")
     # #1306: sglang/cuda is prebuilt (OOM-safe) — it starts FROM its official image
     # and runs no install; sglang/rocm and ollama x4 still compile.
-    assert "FROM lmsysorg/sglang:v0.5.23" in df("sglang", "cuda")
+    assert "FROM lmsysorg/sglang:v1.0.0" in df("sglang", "cuda")
     assert "engine_runner.py install" not in df("sglang", "cuda")
     assert "engine_runner.py install" in df("sglang", "rocm")
     # #2386/#2429 + #1558/#2274: both vllm GPU cells are THIN over the official prebuilt serving
@@ -756,7 +756,7 @@ def test_image_tag_changes_only_when_the_frozen_variant_changes(skills):
     # Then only the changed variant gets a new tag, and the tag names the backend
     assert tag == again
     assert es.image_spec(changed, "cuda")["tag"] != tag
-    assert tag.startswith("llgenie/llama-cpp-prism:43f31f40-") and tag.endswith("-cuda")
+    assert tag.startswith("llgenie/llama-cpp-prism:ba8becbe-") and tag.endswith("-cuda")
 
 
 def test_runner_serves_from_a_frozen_plan(tmp_path):
@@ -1232,7 +1232,7 @@ def test_validator_requires_documented_binary_flags(skills):
 
 def test_probe_policy_honours_the_version_only_per_backend_branch():
     """`binary_probe: {cuda: version}` returns 'version' for cuda and the default 'flags'
-    for a backend left unset (tensorfold: help is a separate subcommand at the 1.3.7 pin,
+    for a backend left unset (tensorfold: help is a separate subcommand at the 1.3.10 pin,
     issue #1888) — and the committed tensorfold manifest carries it."""
 
     import scripts.engine_skills as es
@@ -1678,7 +1678,7 @@ def test_pull_published_refuses_a_local_build_and_a_digest_mismatch(monkeypatch)
     monkeypatch.setattr(ei, "REGISTRY", "ghcr.io/asimov-agent")
     monkeypatch.setattr(ei, "_sh", fake_sh)
     monkeypatch.setattr(ei, "_have_runtime", lambda: True)
-    spec = {"tag": "llgenie/llama-cpp:779b413a-abc-cpu", "variant": "cpu"}
+    spec = {"tag": "llgenie/llama-cpp:7f6ead10-abc-cpu", "variant": "cpu"}
 
     # Given matching digests
     digest = {"same": True}
@@ -1952,7 +1952,7 @@ def test_vllm_rocm_opens_its_root_only_base_venv_for_uid_1000():
 def test_rocm_source_builds_pin_a_base_their_build_accepts():
     """CI #98: exllamav3 needs ROCm >= 7.2.4 (the shared 7.0 base fails), sglang's
     setup_rocm.py hard-codes c++17 (rocm/pytorch:latest needs c++20 headers),
-    FreeToken's ROCm build exists only after v0.2.3."""
+    FreeToken's ROCm build exists only after v0.2.4."""
     p = lambda e: json.loads((REPO / f"containers/engines/params/{e}.json").read_text())["variants"]["rocm"]  # noqa: E731
     base = "rocm/pytorch:rocm7.2.4_ubuntu24.04_py3.12_pytorch_release_2.10.0@sha256:"
     assert p("exllamav3-rocm")["base"].startswith(base)

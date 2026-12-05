@@ -3,8 +3,8 @@
   "engine": "Ollama",
   "id": "ollama",
   "repo": "https://github.com/ollama/ollama",
-  "ref": "v0.40.19",
-  "pinned": "8ae8acb81afba9c3c67adf08190964eb7d1207ef",
+  "ref": "v0.40.21",
+  "pinned": "e0e730131950d51c7a75b4381237212d9d1652e1",
   "native": {},
   "variants": {
     "cuda": {
@@ -12,12 +12,12 @@
       "engine": "Ollama",
       "backend": "cuda",
       "arch": "75;80;86;89;90;120",
-      "base": "nvidia/cuda:13.0.2-devel-ubuntu24.04",
+      "base": "nvidia/cuda:13.5.0-devel-ubuntu24.04",
       "prebuilt": false,
       "runtime_base": "nvidia/cuda:13.0.2-runtime-ubuntu24.04",
       "runtime_copy": [
-        "/opt/llgenie/engines/ollama/0.40.19/bin",
-        "/opt/llgenie/engines/ollama/0.40.19/lib"
+        "/opt/llgenie/engines/ollama/0.40.21/bin",
+        "/opt/llgenie/engines/ollama/0.40.21/lib"
       ],
       "apt": [
         "golang-go"
@@ -25,18 +25,18 @@
       "build_args": {
         "CUDA_ARCH": "75;80;86;89;90;120",
         "GPU_TARGETS": "",
-        "TORCH_BACKEND": "cu130"
+        "TORCH_BACKEND": "cu135"
       },
       "install": [
-        "test -d /opt/llgenie/engines/ollama/src/.git || git clone -b v0.40.19 https://github.com/ollama/ollama.git /opt/llgenie/engines/ollama/src",
+        "test -d /opt/llgenie/engines/ollama/src/.git || git clone -b v0.40.21 https://github.com/ollama/ollama.git /opt/llgenie/engines/ollama/src",
         "git config --global --add safe.directory /opt/llgenie/engines/ollama/src",
-        "git -C /opt/llgenie/engines/ollama/src fetch origin 8ae8acb81afba9c3c67adf08190964eb7d1207ef",
-        "git -C /opt/llgenie/engines/ollama/src checkout --detach 8ae8acb81afba9c3c67adf08190964eb7d1207ef",
-        "cd /opt/llgenie/engines/ollama/src && mkdir -p /opt/llgenie/engines/ollama/0.40.19/bin && CGO_ENABLED=1 go build -trimpath -buildmode=pie -ldflags '-w -s -X=github.com/ollama/ollama/version.Version=0.40.19 -X=github.com/ollama/ollama/server.mode=release' -o /opt/llgenie/engines/ollama/0.40.19/bin/ollama .",
+        "git -C /opt/llgenie/engines/ollama/src fetch origin e0e730131950d51c7a75b4381237212d9d1652e1",
+        "git -C /opt/llgenie/engines/ollama/src checkout --detach e0e730131950d51c7a75b4381237212d9d1652e1",
+        "cd /opt/llgenie/engines/ollama/src && mkdir -p /opt/llgenie/engines/ollama/0.40.21/bin && CGO_ENABLED=1 go build -trimpath -buildmode=pie -ldflags '-w -s -X=github.com/ollama/ollama/version.Version=0.40.21 -X=github.com/ollama/ollama/server.mode=release' -o /opt/llgenie/engines/ollama/0.40.21/bin/ollama .",
         "cd /opt/llgenie/engines/ollama/src && CMAKE_GENERATOR=Ninja cmake -S llama/server --preset cpu && cmake --build /opt/llgenie/engines/ollama/src/build/llama-server-cpu -- -l $(nproc)",
-        "cmake --install /opt/llgenie/engines/ollama/src/build/llama-server-cpu --prefix /opt/llgenie/engines/ollama/0.40.19 --component llama-server --strip",
+        "cmake --install /opt/llgenie/engines/ollama/src/build/llama-server-cpu --prefix /opt/llgenie/engines/ollama/0.40.21 --component llama-server --strip",
         "cd /opt/llgenie/engines/ollama/src && CMAKE_GENERATOR=Ninja cmake -S llama/server --preset llama_cuda_v13_linux '-DCMAKE_CUDA_ARCHITECTURES=75;80;86;89;90;120' && cmake --build /opt/llgenie/engines/ollama/src/build/llama-server-cuda_v13 -- -l $(nproc)",
-        "cmake --install /opt/llgenie/engines/ollama/src/build/llama-server-cuda_v13 --prefix /opt/llgenie/engines/ollama/0.40.19 --component llama-server --strip"
+        "cmake --install /opt/llgenie/engines/ollama/src/build/llama-server-cuda_v13 --prefix /opt/llgenie/engines/ollama/0.40.21 --component llama-server --strip"
       ],
       "env": {
         "OLLAMA_HOST": "{host}:{port}",
@@ -44,10 +44,10 @@
         "OLLAMA_FLASH_ATTENTION": "1",
         "OLLAMA_KV_CACHE_TYPE": "q8_0"
       },
-      "detect": "/opt/llgenie/engines/ollama/0.40.19/bin/ollama --version",
+      "detect": "/opt/llgenie/engines/ollama/0.40.21/bin/ollama --version",
       "pre_launch": null,
-      "launch": "/opt/llgenie/engines/ollama/0.40.19/bin/ollama serve",
-      "post_launch": "printf 'FROM %s\\n' {model} > /opt/llgenie/engines/ollama/Modelfile && /opt/llgenie/engines/ollama/0.40.19/bin/ollama create llm-local -f /opt/llgenie/engines/ollama/Modelfile",
+      "launch": "/opt/llgenie/engines/ollama/0.40.21/bin/ollama serve",
+      "post_launch": "printf 'FROM %s\\n' {model} > /opt/llgenie/engines/ollama/Modelfile && /opt/llgenie/engines/ollama/0.40.21/bin/ollama create llm-local -f /opt/llgenie/engines/ollama/Modelfile",
       "health": "GET /api/version",
       "alias_mode": "create",
       "run_args": [
@@ -63,12 +63,12 @@
       "engine": "Ollama",
       "backend": "rocm",
       "arch": "gfx1030;gfx1100;gfx1101;gfx1102;gfx1151;gfx1200;gfx1201;gfx942",
-      "base": "rocm/dev-ubuntu-24.04:7.0-complete",
+      "base": "rocm/dev-ubuntu-24.04:7.2.4-complete",
       "prebuilt": false,
       "runtime_base": "rocm/dev-ubuntu-24.04:7.0-complete",
       "runtime_copy": [
-        "/opt/llgenie/engines/ollama/0.40.19/bin",
-        "/opt/llgenie/engines/ollama/0.40.19/lib"
+        "/opt/llgenie/engines/ollama/0.40.21/bin",
+        "/opt/llgenie/engines/ollama/0.40.21/lib"
       ],
       "apt": [
         "golang-go"
@@ -79,15 +79,15 @@
         "TORCH_BACKEND": "auto"
       },
       "install": [
-        "test -d /opt/llgenie/engines/ollama/src/.git || git clone -b v0.40.19 https://github.com/ollama/ollama.git /opt/llgenie/engines/ollama/src",
+        "test -d /opt/llgenie/engines/ollama/src/.git || git clone -b v0.40.21 https://github.com/ollama/ollama.git /opt/llgenie/engines/ollama/src",
         "git config --global --add safe.directory /opt/llgenie/engines/ollama/src",
-        "git -C /opt/llgenie/engines/ollama/src fetch origin 8ae8acb81afba9c3c67adf08190964eb7d1207ef",
-        "git -C /opt/llgenie/engines/ollama/src checkout --detach 8ae8acb81afba9c3c67adf08190964eb7d1207ef",
-        "cd /opt/llgenie/engines/ollama/src && mkdir -p /opt/llgenie/engines/ollama/0.40.19/bin && CGO_ENABLED=1 go build -trimpath -buildmode=pie -ldflags '-w -s -X=github.com/ollama/ollama/version.Version=0.40.19 -X=github.com/ollama/ollama/server.mode=release' -o /opt/llgenie/engines/ollama/0.40.19/bin/ollama .",
+        "git -C /opt/llgenie/engines/ollama/src fetch origin e0e730131950d51c7a75b4381237212d9d1652e1",
+        "git -C /opt/llgenie/engines/ollama/src checkout --detach e0e730131950d51c7a75b4381237212d9d1652e1",
+        "cd /opt/llgenie/engines/ollama/src && mkdir -p /opt/llgenie/engines/ollama/0.40.21/bin && CGO_ENABLED=1 go build -trimpath -buildmode=pie -ldflags '-w -s -X=github.com/ollama/ollama/version.Version=0.40.21 -X=github.com/ollama/ollama/server.mode=release' -o /opt/llgenie/engines/ollama/0.40.21/bin/ollama .",
         "cd /opt/llgenie/engines/ollama/src && CMAKE_GENERATOR=Ninja cmake -S llama/server --preset cpu && cmake --build /opt/llgenie/engines/ollama/src/build/llama-server-cpu -- -l $(nproc)",
-        "cmake --install /opt/llgenie/engines/ollama/src/build/llama-server-cpu --prefix /opt/llgenie/engines/ollama/0.40.19 --component llama-server --strip",
+        "cmake --install /opt/llgenie/engines/ollama/src/build/llama-server-cpu --prefix /opt/llgenie/engines/ollama/0.40.21 --component llama-server --strip",
         "cd /opt/llgenie/engines/ollama/src && CMAKE_GENERATOR=Ninja cmake -S llama/server -B /opt/llgenie/engines/ollama/src/build/llama-server-rocm -DGGML_HIP=ON -DCMAKE_HIP_PLATFORM=amd -DOLLAMA_RUNNER_DIR=rocm_v7_0 -DOLLAMA_GPU_BACKEND=hip '-DAMDGPU_TARGETS=gfx1030;gfx1100;gfx1101;gfx1102;gfx1151;gfx1200;gfx1201;gfx942' && cmake --build /opt/llgenie/engines/ollama/src/build/llama-server-rocm -- -l $(nproc)",
-        "cmake --install /opt/llgenie/engines/ollama/src/build/llama-server-rocm --prefix /opt/llgenie/engines/ollama/0.40.19 --component llama-server --strip"
+        "cmake --install /opt/llgenie/engines/ollama/src/build/llama-server-rocm --prefix /opt/llgenie/engines/ollama/0.40.21 --component llama-server --strip"
       ],
       "env": {
         "OLLAMA_HOST": "{host}:{port}",
@@ -95,10 +95,10 @@
         "OLLAMA_FLASH_ATTENTION": "1",
         "OLLAMA_KV_CACHE_TYPE": "q8_0"
       },
-      "detect": "/opt/llgenie/engines/ollama/0.40.19/bin/ollama --version",
+      "detect": "/opt/llgenie/engines/ollama/0.40.21/bin/ollama --version",
       "pre_launch": null,
-      "launch": "/opt/llgenie/engines/ollama/0.40.19/bin/ollama serve",
-      "post_launch": "printf 'FROM %s\\n' {model} > /opt/llgenie/engines/ollama/Modelfile && /opt/llgenie/engines/ollama/0.40.19/bin/ollama create llm-local -f /opt/llgenie/engines/ollama/Modelfile",
+      "launch": "/opt/llgenie/engines/ollama/0.40.21/bin/ollama serve",
+      "post_launch": "printf 'FROM %s\\n' {model} > /opt/llgenie/engines/ollama/Modelfile && /opt/llgenie/engines/ollama/0.40.21/bin/ollama create llm-local -f /opt/llgenie/engines/ollama/Modelfile",
       "health": "GET /api/version",
       "alias_mode": "create",
       "run_args": [
@@ -124,8 +124,8 @@
       "prebuilt": false,
       "runtime_base": "ubuntu:24.04",
       "runtime_copy": [
-        "/opt/llgenie/engines/ollama/0.40.19/bin",
-        "/opt/llgenie/engines/ollama/0.40.19/lib"
+        "/opt/llgenie/engines/ollama/0.40.21/bin",
+        "/opt/llgenie/engines/ollama/0.40.21/lib"
       ],
       "apt": [
         "glslc",
@@ -141,15 +141,15 @@
         "TORCH_BACKEND": "cpu"
       },
       "install": [
-        "test -d /opt/llgenie/engines/ollama/src/.git || git clone -b v0.40.19 https://github.com/ollama/ollama.git /opt/llgenie/engines/ollama/src",
+        "test -d /opt/llgenie/engines/ollama/src/.git || git clone -b v0.40.21 https://github.com/ollama/ollama.git /opt/llgenie/engines/ollama/src",
         "git config --global --add safe.directory /opt/llgenie/engines/ollama/src",
-        "git -C /opt/llgenie/engines/ollama/src fetch origin 8ae8acb81afba9c3c67adf08190964eb7d1207ef",
-        "git -C /opt/llgenie/engines/ollama/src checkout --detach 8ae8acb81afba9c3c67adf08190964eb7d1207ef",
-        "cd /opt/llgenie/engines/ollama/src && mkdir -p /opt/llgenie/engines/ollama/0.40.19/bin && CGO_ENABLED=1 go build -trimpath -buildmode=pie -ldflags '-w -s -X=github.com/ollama/ollama/version.Version=0.40.19 -X=github.com/ollama/ollama/server.mode=release' -o /opt/llgenie/engines/ollama/0.40.19/bin/ollama .",
+        "git -C /opt/llgenie/engines/ollama/src fetch origin e0e730131950d51c7a75b4381237212d9d1652e1",
+        "git -C /opt/llgenie/engines/ollama/src checkout --detach e0e730131950d51c7a75b4381237212d9d1652e1",
+        "cd /opt/llgenie/engines/ollama/src && mkdir -p /opt/llgenie/engines/ollama/0.40.21/bin && CGO_ENABLED=1 go build -trimpath -buildmode=pie -ldflags '-w -s -X=github.com/ollama/ollama/version.Version=0.40.21 -X=github.com/ollama/ollama/server.mode=release' -o /opt/llgenie/engines/ollama/0.40.21/bin/ollama .",
         "cd /opt/llgenie/engines/ollama/src && CMAKE_GENERATOR=Ninja cmake -S llama/server --preset cpu && cmake --build /opt/llgenie/engines/ollama/src/build/llama-server-cpu -- -l $(nproc)",
-        "cmake --install /opt/llgenie/engines/ollama/src/build/llama-server-cpu --prefix /opt/llgenie/engines/ollama/0.40.19 --component llama-server --strip",
+        "cmake --install /opt/llgenie/engines/ollama/src/build/llama-server-cpu --prefix /opt/llgenie/engines/ollama/0.40.21 --component llama-server --strip",
         "cd /opt/llgenie/engines/ollama/src && CMAKE_GENERATOR=Ninja cmake -S llama/server --preset vulkan && cmake --build /opt/llgenie/engines/ollama/src/build/llama-server-vulkan -- -l $(nproc)",
-        "cmake --install /opt/llgenie/engines/ollama/src/build/llama-server-vulkan --prefix /opt/llgenie/engines/ollama/0.40.19 --component llama-server --strip"
+        "cmake --install /opt/llgenie/engines/ollama/src/build/llama-server-vulkan --prefix /opt/llgenie/engines/ollama/0.40.21 --component llama-server --strip"
       ],
       "env": {
         "OLLAMA_HOST": "{host}:{port}",
@@ -157,10 +157,10 @@
         "OLLAMA_FLASH_ATTENTION": "1",
         "OLLAMA_KV_CACHE_TYPE": "q8_0"
       },
-      "detect": "/opt/llgenie/engines/ollama/0.40.19/bin/ollama --version",
+      "detect": "/opt/llgenie/engines/ollama/0.40.21/bin/ollama --version",
       "pre_launch": null,
-      "launch": "/opt/llgenie/engines/ollama/0.40.19/bin/ollama serve",
-      "post_launch": "printf 'FROM %s\\n' {model} > /opt/llgenie/engines/ollama/Modelfile && /opt/llgenie/engines/ollama/0.40.19/bin/ollama create llm-local -f /opt/llgenie/engines/ollama/Modelfile",
+      "launch": "/opt/llgenie/engines/ollama/0.40.21/bin/ollama serve",
+      "post_launch": "printf 'FROM %s\\n' {model} > /opt/llgenie/engines/ollama/Modelfile && /opt/llgenie/engines/ollama/0.40.21/bin/ollama create llm-local -f /opt/llgenie/engines/ollama/Modelfile",
       "health": "GET /api/version",
       "alias_mode": "create",
       "run_args": [
@@ -180,8 +180,8 @@
       "prebuilt": false,
       "runtime_base": "ubuntu:24.04",
       "runtime_copy": [
-        "/opt/llgenie/engines/ollama/0.40.19/bin",
-        "/opt/llgenie/engines/ollama/0.40.19/lib"
+        "/opt/llgenie/engines/ollama/0.40.21/bin",
+        "/opt/llgenie/engines/ollama/0.40.21/lib"
       ],
       "apt": [
         "golang-go"
@@ -192,13 +192,13 @@
         "TORCH_BACKEND": "cpu"
       },
       "install": [
-        "test -d /opt/llgenie/engines/ollama/src/.git || git clone -b v0.40.19 https://github.com/ollama/ollama.git /opt/llgenie/engines/ollama/src",
+        "test -d /opt/llgenie/engines/ollama/src/.git || git clone -b v0.40.21 https://github.com/ollama/ollama.git /opt/llgenie/engines/ollama/src",
         "git config --global --add safe.directory /opt/llgenie/engines/ollama/src",
-        "git -C /opt/llgenie/engines/ollama/src fetch origin 8ae8acb81afba9c3c67adf08190964eb7d1207ef",
-        "git -C /opt/llgenie/engines/ollama/src checkout --detach 8ae8acb81afba9c3c67adf08190964eb7d1207ef",
-        "cd /opt/llgenie/engines/ollama/src && mkdir -p /opt/llgenie/engines/ollama/0.40.19/bin && CGO_ENABLED=1 go build -trimpath -buildmode=pie -ldflags '-w -s -X=github.com/ollama/ollama/version.Version=0.40.19 -X=github.com/ollama/ollama/server.mode=release' -o /opt/llgenie/engines/ollama/0.40.19/bin/ollama .",
+        "git -C /opt/llgenie/engines/ollama/src fetch origin e0e730131950d51c7a75b4381237212d9d1652e1",
+        "git -C /opt/llgenie/engines/ollama/src checkout --detach e0e730131950d51c7a75b4381237212d9d1652e1",
+        "cd /opt/llgenie/engines/ollama/src && mkdir -p /opt/llgenie/engines/ollama/0.40.21/bin && CGO_ENABLED=1 go build -trimpath -buildmode=pie -ldflags '-w -s -X=github.com/ollama/ollama/version.Version=0.40.21 -X=github.com/ollama/ollama/server.mode=release' -o /opt/llgenie/engines/ollama/0.40.21/bin/ollama .",
         "cd /opt/llgenie/engines/ollama/src && CMAKE_GENERATOR=Ninja cmake -S llama/server --preset cpu && cmake --build /opt/llgenie/engines/ollama/src/build/llama-server-cpu -- -l $(nproc)",
-        "cmake --install /opt/llgenie/engines/ollama/src/build/llama-server-cpu --prefix /opt/llgenie/engines/ollama/0.40.19 --component llama-server --strip"
+        "cmake --install /opt/llgenie/engines/ollama/src/build/llama-server-cpu --prefix /opt/llgenie/engines/ollama/0.40.21 --component llama-server --strip"
       ],
       "env": {
         "OLLAMA_HOST": "{host}:{port}",
@@ -206,10 +206,10 @@
         "OLLAMA_FLASH_ATTENTION": "1",
         "OLLAMA_KV_CACHE_TYPE": "q8_0"
       },
-      "detect": "/opt/llgenie/engines/ollama/0.40.19/bin/ollama --version",
+      "detect": "/opt/llgenie/engines/ollama/0.40.21/bin/ollama --version",
       "pre_launch": null,
-      "launch": "/opt/llgenie/engines/ollama/0.40.19/bin/ollama serve",
-      "post_launch": "printf 'FROM %s\\n' {model} > /opt/llgenie/engines/ollama/Modelfile && /opt/llgenie/engines/ollama/0.40.19/bin/ollama create llm-local -f /opt/llgenie/engines/ollama/Modelfile",
+      "launch": "/opt/llgenie/engines/ollama/0.40.21/bin/ollama serve",
+      "post_launch": "printf 'FROM %s\\n' {model} > /opt/llgenie/engines/ollama/Modelfile && /opt/llgenie/engines/ollama/0.40.21/bin/ollama create llm-local -f /opt/llgenie/engines/ollama/Modelfile",
       "health": "GET /api/version",
       "alias_mode": "create",
       "run_args": [

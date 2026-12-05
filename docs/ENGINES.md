@@ -355,7 +355,7 @@ cell whose install steps only pull a wheel or a release archive, and passes only
 carry a dated entry in `scripts/engine_source_guard.py::KNOWN_NOT_SOURCE` naming issue #615.
 
 Converted from a wheel/archive to a real build so far: `llama.cpp` ×4 (PR #616), `freetoken/cuda`
-(clone at `94938a6a` + upstream `setup.py`, its own sm_75/80/90/100/120 fat list), `mlx/cpu` +
+(clone at `8e670eee` + upstream `setup.py`, its own sm_75/80/90/100/120 fat list), `mlx/cpu` +
 `mlx/cuda` (`ml-explore/mlx` at the `mlx-lm` pin built with `MLX_BUILD_CUDA=ON` and
 `-DMLX_CUDA_ARCHITECTURES` from the shared fat list, cuDNN headers for its CUDA backend, then
 `mlx-lm` from its own tree), `tensorfold/cuda` (a Zig project at its pin — `build.zig`,
@@ -430,6 +430,8 @@ make build-engine ENGINE=llama.cpp-prism ARCH=rocm       # one image per backend
 make build-engine-base BACKEND=cuda                      # shared toolchain base; internal stage (no CI lane publishes the tag, PUSH=1 publishes it by hand - issue #5022)
 make refresh-base-pins                                   # resolve each upstream base ref to its registry digest into containers/base-pins.json (issue #4984)
 make check-base-pins                                     # CI: every base ref a base Dockerfile renders carries a digest pin (hermetic, issue #4984)
+make check-engine-distro-refresh                         # CI: every engine stage that inherits an upstream base refreshes its apt snapshot before it installs (hermetic, issue #4984)
+make registry-tag-gc                                     # report the GHCR versions the committed fleet no longer names; GC=1 deletes them (explicit human-side action, issue #4984)
 make build-engine-vllm-cuda                              # per engine x arch shortcut: build-engine-<engine>-<arch>
 make build-engine-llama.cpp-prism-rocm
 make build-engines                                        # EVERY engine x variant, in parallel (JOBS=, default nproc; VERIFY=1 runs each built image's binary test)
@@ -468,7 +470,7 @@ make list-engine-images              # every engine x arch variant
    by #938 on its own change.)
 2. **`make build-engine`** docker-builds that generated Dockerfile. No skill is read. The
    variant is picked from the detected GPU (else `<backend>-portable`) or set with
-   `ARCH=`. The tag hashes the frozen variant (`llgenie/llama-cpp-prism:43f31f40-<hash>-cuda-sm89`),
+   `ARCH=`. The tag hashes the frozen variant (`llgenie/llama-cpp-prism:ba8becbe-<hash>-cuda-sm89`),
    so an unchanged engine is never rebuilt. With `LLGENIE_REGISTRY`, it is pulled instead.
 
 Every image runs `containers/engines/entrypoint.sh` (`serve` | `health` | `detect` | `info` | `shell`),
@@ -534,12 +536,12 @@ comes from `entrypoint.sh detect` (CI #106). A CLI whose parser has **no version
 (`binary_probe: help`: mlx cpu — argparse `--help`/`-h` only) must answer the help family,
 and its version likewise comes from `detect`; without that policy the probe would fail an
 engine for a flag it never had (found by the dispatch sweep, issue #614). A CLI whose parser
-has **no help flag at all** (`binary_probe: version`: tensorfold cuda at the 1.3.7 pin —
+has **no help flag at all** (`binary_probe: version`: tensorfold cuda at the 1.3.10 pin —
 `-h`/`--help` are a separate subcommand, cf. #1685) must answer its version family — the
 binary self-proves, and the image's own `detect` re-answers it — while the help family is
 exempt because the binary truthfully has none (issue #1888). When a `detect` has to fall
 back because the installed distribution reports nothing usable (`0.0.0`, the ROCm wheel), the fallback
-is the **pinned version** (`0.5.23`), never the commit sha: `pin 7df5dd09…` is not a version, and
+is the **pinned version** (`1.0.0`), never the commit sha: `pin c7703591…` is not a version, and
 `make test-built-engine` rightly rejects it (#636/#650).
 The second matrix `engine-published-test` (`test-published-<engine>-<arch>`) then pulls every
 published image on a fresh runner, checks digest and version, starts the container and chats

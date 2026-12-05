@@ -48,7 +48,7 @@
       "engine": "llama.cpp (LaurentZuijdwijk fork)",
       "backend": "cuda",
       "arch": "75;80;86;89;90;120",
-      "base": "nvidia/cuda:13.0.2-devel-ubuntu24.04",
+      "base": "nvidia/cuda:13.5.0-devel-ubuntu24.04",
       "prebuilt": false,
       "runtime_base": "nvidia/cuda:13.0.2-runtime-ubuntu24.04",
       "runtime_copy": [
@@ -58,7 +58,7 @@
       "build_args": {
         "CUDA_ARCH": "75;80;86;89;90;120",
         "GPU_TARGETS": "",
-        "TORCH_BACKEND": "cu130"
+        "TORCH_BACKEND": "cu135"
       },
       "install": [
         "test -d /opt/llgenie/src/laurentzuijdwijk-llama.cpp/.git || git clone -b perf/strix-vulkan https://github.com/agentionai/llama.cpp.git /opt/llgenie/src/laurentzuijdwijk-llama.cpp",
@@ -89,7 +89,7 @@
       "engine": "llama.cpp (LaurentZuijdwijk fork)",
       "backend": "rocm",
       "arch": "gfx1030;gfx1100;gfx1101;gfx1102;gfx1151;gfx1200;gfx1201;gfx942",
-      "base": "rocm/dev-ubuntu-24.04:7.0-complete",
+      "base": "rocm/dev-ubuntu-24.04:7.2.4-complete",
       "prebuilt": false,
       "runtime_base": "rocm/dev-ubuntu-24.04:7.0-complete",
       "runtime_copy": [

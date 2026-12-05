@@ -78,7 +78,7 @@ def test_check_names_the_base_ref_that_is_not_pinned(tmp_path, monkeypatch, caps
     # Then it fails and says which ref and how to fix it
     captured = capsys.readouterr()
     assert rc == 1
-    assert "nvidia/cuda:13.0.2-devel-ubuntu24.04" in captured.out
+    assert "nvidia/cuda:13.5.0-devel-ubuntu24.04" in captured.out
     assert "make refresh-base-pins" in captured.err
 
 
@@ -116,6 +116,32 @@ def test_refresh_writes_the_resolved_digest(tmp_path, monkeypatch):
     assert rc == 0
     assert calls == base_pins.base_pins()
     assert base_pins.load_pins() == {ref: DIGEST for ref in base_pins.base_pins()}
+
+
+def test_refresh_drops_a_pin_for_a_base_the_fleet_no_longer_builds(tmp_path, monkeypatch):
+    # Given a pin file that still carries the superseded base ref from the previous base tag
+    _pins(tmp_path, {"ubuntu:24.04": DIGEST, "nvidia/cuda:13.0.2-devel-ubuntu24.04": OTHER}, monkeypatch)
+
+    def fake_resolve(ref: str) -> str:
+        return DIGEST
+
+    # When the pins are refreshed
+    rc = base_pins.refresh(fake_resolve)
+    # Then the dead ref is gone and every live ref is pinned
+    assert rc == 0
+    pins = base_pins.load_pins()
+    assert "nvidia/cuda:13.0.2-devel-ubuntu24.04" not in pins
+    assert set(pins) == set(base_pins.base_pins())
+
+
+def test_every_base_ref_the_renderers_name_is_pinned_in_the_committed_file():
+    # Given the refs the base renderers pull for each backend
+    refs = set(base_pins.base_pins())
+    # When the committed pin file is read
+    pins = base_pins.load_pins()
+    # Then every one of them is digest-pinned, so bumping a base moves the base tag
+    assert refs <= set(pins), f"unpinned base refs: {sorted(refs - set(pins))}"
+    assert all(pins[ref].startswith("sha256:") for ref in refs)
 
 
 def test_refresh_keeps_the_commit_when_the_registry_cannot_answer(tmp_path, monkeypatch, capsys):

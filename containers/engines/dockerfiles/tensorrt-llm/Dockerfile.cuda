@@ -9,6 +9,10 @@ USER root
 ENV DEBIAN_FRONTEND=noninteractive HF_HOME=/models/hf \
     PATH=/opt/llgenie/bin:/usr/local/cuda/bin:${PATH}
 
+# The upstream base bakes a frozen apt snapshot; refresh it before installing, or the
+# image keeps shipping superseded distro packages (#4984).
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+
 # Official upstream image already contains the engine; add only what the
 # llgenie entrypoint needs (python3 + curl) when the base lacks it.
 RUN if ! command -v python3 >/dev/null || ! command -v curl >/dev/null; then \
