@@ -22,7 +22,7 @@ on any ref that is not pinned. A pin left for a ref no Dockerfile builds on is a
 - **Given** a base Dockerfile that renders `FROM <ref>` with no entry for `<ref>` in the pin file
 - **When** `make check-base-pins` runs
 - **Then** it exits non-zero and names the ref and the remedy
-- **Test:** `tests/test_base_pins.py::test_check_fails_when_a_base_ref_is_not_pinned`
+- **Test:** `tests/test_base_pins.py::test_check_names_the_base_ref_that_is_not_pinned`
 
 #### Scenario: a superseded base pin is dropped on refresh
 
@@ -109,6 +109,14 @@ it removed, never runs in a workflow, and never touches a tag the committed matr
 - **When** the candidate rule is applied
 - **Then** no current tag is a candidate
 - **Test:** `tests/test_registry_tag_gc.py::test_the_current_tag_of_a_cell_is_never_a_candidate`
+
+#### Scenario: the wiring `:latest` alias is never pruned
+
+- **Given** a registry version whose only tag is `latest`, and the `llgenie/agent:latest` ref the security lane scans
+- **When** the candidate rule is applied
+- **Then** neither is reported as superseded
+- **Test:** `tests/test_registry_tag_gc.py::test_the_latest_alias_is_never_a_candidate`
+- **Test:** `tests/test_registry_tag_gc.py::test_the_scanned_agent_image_is_in_the_keep_set`
 
 #### Scenario: the keep set covers every cell the matrix builds
 
