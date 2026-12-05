@@ -30,9 +30,11 @@ refuses a tick at write time, so criteria ticked before it landed can sit on a
 closing PR whose head has a completed red check. `audit` pages the closed PRs,
 maps each issue to the PRs whose body carries an adjacent `closes|fixes|resolves
 #N`, reads `gh api repos/<repo>/commits/<head>/check-runs` (deduped by head),
-keeps the newest attempt per check name, and counts an issue vehicle-red when any
-completed check concluded failure/cancelled/timed_out. `queued`/`in_progress` is
-not red; an unreadable head is reported as unreadable, never as clean.
+keeps the newest attempt per check name, and counts an issue vehicle-red when a
+completed check that the VERDICT JUDGES concluded failure/cancelled/timed_out — the
+denominator `data/verdict-roster.json` names (issue #5913), so a red from a lane the
+verdict does not judge is recorded as demoted, never as a finding. `queued`/`in_progress`
+is not red; an unreadable head is reported as unreadable, never as clean.
 """
 from __future__ import annotations
 
@@ -49,6 +51,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from typing import Any
 
 from proc import run_ok, run_checked  # noqa: E402  the subprocess policy seam (issue #797)
+from verdict_roster import judged_workflows  # noqa: E402  the judged set, issue #2116/#5913
 
 BASE_REPO = "asimov-agent/llgenie"
 AUDIT_MARKER = "<!-- AUDIT-2288 -->"
@@ -66,7 +69,11 @@ COUNTING_METHOD = (
     "red-labelled mentions (issue #3425); stale iff no cited run is completed/success AND no "
     "SUPERSEDE-2288 note quotes the criterion; run state (status/conclusion/head/workflow) via "
     "gh api actions/runs/<id>; per-head survey of completed/success runs via gh api "
-    "actions/runs?head_sha=<head>, stored in the roster as head_green."
+    "actions/runs?head_sha=<head>, stored in the roster as head_green; a vehicle red is a "
+    "completed failure/cancelled/timed_out check whose run's workflow is in the judged set "
+    "of data/verdict-roster.json (issue #5913), resolved from the check row's run link via "
+    "gh api actions/runs/<run_id>; a red from an unjudged workflow is recorded in the roster "
+    "as vehicle_unjudged with its workflow name and never counts as a finding."
 )
 
 
@@ -212,10 +219,11 @@ def closing_prs(prs: list[dict]) -> dict[int, list[dict]]:
     return mapping
 
 
-def head_checks(repo: str, head: str, cache: dict[str, Any]) -> list[list[str]] | None:
-    """(check name, conclusion) for the NEWEST attempt of every completed check at
-    `head`. `None` means the head could not be read — an unreadable vehicle is never
-    treated as clean. `queued`/`in_progress` attempts are skipped: no verdict yet."""
+def _head_check_rows(repo: str, head: str, cache: dict[str, Any]) -> list[dict] | None:
+    """The NEWEST completed attempt of every check at `head`, as raw rows so the
+    vehicle leg can also read which workflow posted each one (issue #5913). `None`
+    means the head could not be read — an unreadable vehicle is never treated as
+    clean. `queued`/`in_progress` attempts are skipped: no verdict yet."""
     if not head:
         return None
     if head in cache:
@@ -231,11 +239,58 @@ def head_checks(repo: str, head: str, cache: dict[str, Any]) -> list[list[str]] 
         prev = newest.get(name)
         if prev is None or (run.get("id") or 0) > (prev.get("id") or 0):
             newest[name] = run
-    out = [[name, run["conclusion"]]
-           for name, run in sorted(newest.items())
+    out = [run for name, run in sorted(newest.items())
            if run.get("status") == "completed" and run.get("conclusion")]
     cache[head] = out
     return out
+
+
+def head_checks(repo: str, head: str, cache: dict[str, Any]) -> list[list[str]] | None:
+    """(check name, conclusion) for the newest completed attempt of every check at
+    `head`; `None` when the head cannot be read (#5911)."""
+    rows = _head_check_rows(repo, head, cache)
+    if rows is None:
+        return None
+    return [[row.get("name") or "", row["conclusion"]] for row in rows]
+
+
+#: The run a check-run row belongs to, from its Actions link (#5913).
+RUN_LINK_RE = re.compile(r"/actions/runs/(\d+)")
+
+
+def head_run_names(repo: str, head: str, cache: dict[str, Any]) -> dict[str, str]:
+    """run id -> workflow name for the runs at `head`. An empty map means the wire
+    could not be read; an unattributed red is then still a finding, never a silent
+    drop (issue #5913)."""
+    key = f"runs:{head}"
+    if key in cache:
+        return cache[key]
+    doc = _gh_json([f"repos/{repo}/actions/runs?head_sha={head}"], fail_ok=True)
+    runs = doc.get("workflow_runs") if isinstance(doc, dict) else doc
+    mapping = {str(run.get("id")): (run.get("name") or "")
+               for run in (runs or []) if isinstance(run, dict)}
+    cache[key] = mapping
+    return mapping
+
+
+def judged_denominator() -> set[str] | None:
+    """The workflow names the verdict judges (`data/verdict-roster.json`, issue
+    #2116), read through `scripts/verdict_roster.py`. `None` when the roster cannot
+    be read: a leg that cannot name its denominator narrows nothing."""
+    try:
+        names = judged_workflows(REPO_ROOT)
+    except Exception:  # a missing or malformed roster must not hide a red
+        return None
+    return names or None
+
+
+def row_workflow(row: dict, run_names: dict[str, str]) -> str | None:
+    """The workflow that posted a check-run row, or None when it cannot be
+    attributed (#5913)."""
+    link = RUN_LINK_RE.search(row.get("html_url") or "")
+    if not link:
+        return None
+    return run_names.get(link.group(1)) or None
 
 
 def vehicle_census(repo: str, issues: list[dict],
@@ -243,9 +298,16 @@ def vehicle_census(repo: str, issues: list[dict],
     """Per issue with a PROOF-citing ticked criterion: the closing vehicle and the
     checks that never went green. Criteria whose `run=` tokens are narrative only
     (issue #3425) have no run to invalidate, so they stay out of the denominator.
-    Returns {"red": {issue: [{pr, head, checks}]}, "unreadable": {issue: [pr...]}}."""
+    A red counts as a finding only when the workflow that posted it is one the
+    verdict judges (`data/verdict-roster.json`, #2116) — the same denominator the
+    merge gate uses (#5913). A red from a lane outside that roster is recorded in
+    "unjudged" with its workflow name, never as a finding; a red whose run cannot be
+    attributed stays a finding, because the leg may not narrow on a guess. Returns
+    {"red": ..., "unjudged": ..., "unreadable": ...}."""
     cache: dict[str, Any] = {}
+    judged = judged_denominator()
     red: dict[int, list[dict]] = {}
+    unjudged: dict[int, list[dict]] = {}
     unreadable: dict[int, list[int]] = {}
     for issue in issues:
         if not any(TICK_RE.match(line) and proof_run_ids(line)
@@ -256,16 +318,29 @@ def vehicle_census(repo: str, issues: list[dict],
         if not vehicles:
             continue  # closed by hand, or closed as a duplicate: no vehicle to read
         for vehicle in vehicles:
-            checks = head_checks(repo, vehicle["head"], cache)
-            if checks is None:
+            rows = _head_check_rows(repo, vehicle["head"], cache)
+            if rows is None:
                 unreadable.setdefault(number, []).append(vehicle["pr"])
                 continue
-            bad = [[name, concl] for name, concl in checks if concl in RED]
+            run_names = head_run_names(repo, vehicle["head"], cache)
+            bad, off_roster = [], []
+            for row in rows:
+                if row["conclusion"] not in RED:
+                    continue
+                workflow = row_workflow(row, run_names)
+                if judged is None or workflow is None or workflow in judged:
+                    bad.append([row.get("name") or "", row["conclusion"]])
+                else:
+                    off_roster.append([row.get("name") or "", row["conclusion"], workflow])
             if bad:
                 red.setdefault(number, []).append(
                     {"pr": vehicle["pr"], "head": vehicle["head"], "checks": bad})
+            if off_roster:
+                unjudged.setdefault(number, []).append(
+                    {"pr": vehicle["pr"], "head": vehicle["head"], "checks": off_roster})
         time.sleep(0.1)
     return {"red": {str(k): v for k, v in sorted(red.items())},
+            "unjudged": {str(k): v for k, v in sorted(unjudged.items())},
             "unreadable": {str(k): v for k, v in sorted(unreadable.items())}}
 
 
@@ -445,6 +520,7 @@ def audit(repo: str, roster_path: Path, quiet: bool) -> int:
         "head_green": green_at_head,
         "vehicle_red": vehicle["red"],
         "vehicle_criteria": {k: v for k, v in vehicle_criteria.items() if k in vehicle["red"]},
+        "vehicle_unjudged": vehicle["unjudged"],
         "vehicle_unreadable": vehicle["unreadable"],
     }
     roster_path.parent.mkdir(parents=True, exist_ok=True)
@@ -460,6 +536,9 @@ def audit(repo: str, roster_path: Path, quiet: bool) -> int:
         print(f"superseded (SUPERSEDE-2288 covered): {n_super} across {len(superseded)} issues")
         print(f"vehicle-red closing PRs needing annotation: {n_vehicle} vehicle(s) across "
               f"{len(vehicle['red'])} issues")
+        n_off = sum(len(v) for v in vehicle["unjudged"].values())
+        print(f"red lanes outside the verdict roster (demoted, not findings): {n_off} "
+              f"check(s) across {len(vehicle['unjudged'])} vehicle(s)")
         print(f"closing PRs whose head could not be read: {len(vehicle['unreadable'])} issue(s)")
         print(f"counting method: {COUNTING_METHOD}")
         print(f"roster: {roster_path}")

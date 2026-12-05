@@ -17,6 +17,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 
 from scripts import audit_acceptance_ticks as aat
+from scripts import verdict_roster
 
 FAKE_GH = '''#!/usr/bin/env python3
 import json, os, re, sys
@@ -398,3 +399,78 @@ def test_a_narrative_only_tick_has_no_vehicle_to_read(tmp_path):
     roster = tmp_path / "roster.json"
     assert aat.audit("o/r", roster, quiet=True) == 0
     assert json.loads(roster.read_text())["vehicle_red"] == {}
+
+
+# ------------------------------------------------ the denominator is the roster (#5913)
+
+#: A red from a lane the verdict does not judge, with the run link the leg reads.
+ENGINE_RED = [{"id": 1, "name": "linux / lint", "status": "completed", "conclusion": "success"},
+              {"id": 9001, "name": "engine image builds", "status": "completed",
+               "conclusion": "failure",
+               "html_url": "https://github.com/o/r/actions/runs/9001/job/9001"}]
+CI_RED = [{"id": 9002, "name": "linux / unit", "status": "completed", "conclusion": "failure",
+           "html_url": "https://github.com/o/r/actions/runs/9002/job/9002"}]
+RUN_ROSTER = {HEAD_B: [{"id": 9001, "name": "engine-build-pr-trigger"},
+                       {"id": 9002, "name": "CI"}]}
+
+
+def test_the_denominator_is_what_the_verdict_roster_judges():
+    judged = aat.judged_denominator()
+    assert judged and "CI" in judged
+    assert "engine-build-pr-trigger" not in judged
+    assert judged == verdict_roster.judged_workflows(REPO)
+
+
+def test_a_red_from_a_lane_the_verdict_does_not_judge_is_demoted(tmp_path):
+    _fake_gh(tmp_path, _fixtures(
+        pages=[{"nodes": [{"number": 14,
+                           "body": f"## Acceptance criteria\n{GREEN_CRIT}\n"}]}],
+        pr_pages=[{"nodes": [{"number": 905, "body": "Ship the fix.\n\ncloses #14",
+                             "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: ENGINE_RED}, head_runs=RUN_ROSTER))
+    roster = tmp_path / "roster.json"
+    assert aat.audit("o/r", roster, quiet=True) == 0
+    data = json.loads(roster.read_text())
+    assert data["vehicle_red"] == {}
+    assert data["vehicle_unjudged"] == {
+        "14": [{"pr": 905, "head": HEAD_B,
+                "checks": [["engine image builds", "failure", "engine-build-pr-trigger"]]}]
+    }
+
+
+def test_a_red_from_a_judged_lane_is_still_a_vehicle_finding(tmp_path):
+    _fake_gh(tmp_path, _fixtures(
+        pages=[{"nodes": [{"number": 15,
+                           "body": f"## Acceptance criteria\n{GREEN_CRIT}\n"}]}],
+        pr_pages=[{"nodes": [{"number": 906, "body": "Ship the fix.\n\ncloses #15",
+                             "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: CI_RED}, head_runs=RUN_ROSTER))
+    roster = tmp_path / "roster.json"
+    assert aat.audit("o/r", roster, quiet=True) == 1
+    data = json.loads(roster.read_text())
+    assert data["vehicle_red"] == {
+        "15": [{"pr": 906, "head": HEAD_B, "checks": [["linux / unit", "failure"]]}]}
+    assert data["vehicle_unjudged"] == {}
+
+
+def test_an_unattributed_red_is_never_dropped(tmp_path):
+    # A check row with no run link cannot be placed inside or outside the roster;
+    # the leg counts it rather than assuming it is outside (#5913).
+    _fake_gh(tmp_path, _fixtures(
+        pages=[{"nodes": [{"number": 16,
+                           "body": f"## Acceptance criteria\n{GREEN_CRIT}\n"}]}],
+        pr_pages=[{"nodes": [{"number": 907, "body": "Ship the fix.\n\ncloses #16",
+                             "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: ENGINE_RED}, head_runs={}))
+    roster = tmp_path / "roster.json"
+    assert aat.audit("o/r", roster, quiet=True) == 1
+    assert json.loads(roster.read_text())["vehicle_red"]["16"]
+
+
+def test_a_roster_that_cannot_be_read_narrows_nothing(tmp_path):
+    saved = aat.REPO_ROOT
+    aat.REPO_ROOT = tmp_path  # no data/verdict-roster.json, no ci-verdict.yml here
+    try:
+        assert aat.judged_denominator() is None
+    finally:
+        aat.REPO_ROOT = saved
