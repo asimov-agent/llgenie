@@ -312,6 +312,54 @@ def test_detect_card_ram_bytes_fallback_48gb(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
+# system_ram_bytes: the SYSTEM denominator, separate from the card (issue #5924)
+# ---------------------------------------------------------------------------
+def test_system_ram_bytes_override_wins(monkeypatch):
+    # Given the RAM seam override
+    monkeypatch.setenv("LLGENIE_RAM_BYTES", str(62 * GB))
+    # When system_ram_bytes() runs
+    # Then it returns the machine's RAM verbatim
+    assert ds.system_ram_bytes() == 62 * GB
+
+
+def test_system_ram_bytes_reads_meminfo_when_no_card_exists(monkeypatch):
+    # Given a CPU-only Linux host with MemTotal readable
+    monkeypatch.delenv("LLAMA_RAM_BYTES", raising=False)
+    monkeypatch.delenv("LLGENIE_RAM_BYTES", raising=False)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(ds, "_read_proc_meminfo", lambda: 62 * GB)
+    # When system_ram_bytes() runs
+    # Then it reports the system RAM
+    assert ds.system_ram_bytes() == 62 * GB
+
+
+def test_card_ram_falls_through_to_system_ram_only_without_a_gpu(monkeypatch):
+    # Given a discrete NVIDIA card and 62 GB of system RAM
+    monkeypatch.delenv("LLAMA_RAM_BYTES", raising=False)
+    monkeypatch.delenv("LLGENIE_RAM_BYTES", raising=False)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(ds, "_gpu_vram_bytes", lambda: 16 * GB)
+    monkeypatch.setattr(ds, "_read_proc_meminfo", lambda: 62 * GB)
+    # When both questions are asked
+    # Then the card answer is the VRAM and the system answer is the RAM: two
+    # functions, two denominators, never the same number on a discrete-card host
+    assert ds.detect_card_ram_bytes() == 16 * GB
+    assert ds.system_ram_bytes() == 62 * GB
+
+
+def test_card_ram_is_system_ram_on_a_cardless_host(monkeypatch):
+    # Given no GPU at all (Apple silicon unified memory or CPU-only host)
+    monkeypatch.delenv("LLAMA_RAM_BYTES", raising=False)
+    monkeypatch.delenv("LLGENIE_RAM_BYTES", raising=False)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(ds, "_gpu_vram_bytes", lambda: 0)
+    monkeypatch.setattr(ds, "_read_proc_meminfo", lambda: 48 * GB)
+    # When the launch memory is resolved
+    # Then it is the machine's RAM — the single fallback path
+    assert ds.detect_card_ram_bytes() == 48 * GB
+
+
+# ---------------------------------------------------------------------------
 # detect_all: full composition (tree + backend + dirs + binary path)
 # ---------------------------------------------------------------------------
 def test_detect_all_8gb_cpu_upstream_override_tree(monkeypatch):
