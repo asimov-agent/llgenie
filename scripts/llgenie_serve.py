@@ -1706,6 +1706,14 @@ def _ensure_and_exec(eng, path, args):
         os.environ["LLGENIE_KV"] = kv["kv"]
         os.environ["LLGENIE_KV_STREAMING"] = kv["streaming"]
         os.environ["LLGENIE_LOW_RAM"] = kv["low_ram"]
+        # The residency half (issue #5931): the expert arena, the reserve the engine must
+        # keep free, the mmap decision and the resident KV slice, all from the same
+        # placement. A zero budget exports nothing, so the engine's own resident default
+        # is left alone rather than forced to 0 GiB.
+        os.environ["LLGENIE_RESIDENT_BUDGET"] = str(kv["resident_budget_gib"] or "")
+        os.environ["LLGENIE_VRAM_RESERVE"] = str(kv["vram_reserve_mib"] or "")
+        os.environ["LLGENIE_MMAP_EXPERTS"] = kv["mmap_experts"]
+        os.environ["LLGENIE_KV_RESIDENT"] = str(kv["kv_resident"] or "")
         print(context_policy.kv_line(kv))
     print("Command: " + " ".join(cmd))
     if args.dry:

@@ -2,7 +2,7 @@
 
 Hermetic: every case builds its own skills/ + containers/engines/params/ tree in a tmpdir, plus two
 tests that read the REAL tree - one proving the drift is closed at this head, one proving the gate
-is not vacuous by stripping a real declaration from a copy.
+is not vacuous by stripping a real emission from a copy.
 """
 from __future__ import annotations
 
@@ -99,17 +99,18 @@ def test_the_shipped_tree_has_no_drift():
 
 
 def test_the_gate_is_not_vacuous(tmp_path):
-    """Stripping the declaration from a copy of a real skill re-opens the drift it closed."""
+    """Stripping a real emission from a copy re-opens the drift the gate closed (issue #242)."""
     root = tmp_path / "repo"
     (root / "skills" / "engines" / "strata").mkdir(parents=True)
     (root / "containers" / "engines" / "params").mkdir(parents=True)
-    original = (REPO_ROOT / "skills" / "engines" / "strata" / "SKILL.md").read_text()
-    assert "(operator-only)" in original, "the Strata skill carries the declaration the gate reads"
     (root / "skills" / "engines" / "strata" / "SKILL.md").write_text(
-        original.replace("(operator-only)", "(derived from free RAM)"))
+        (REPO_ROOT / "skills" / "engines" / "strata" / "SKILL.md").read_text())
+    original = (REPO_ROOT / "containers" / "engines" / "params" / "strata.json").read_text()
+    token = "${LLGENIE_RESIDENT_BUDGET:+--resident-budget-gib $LLGENIE_RESIDENT_BUDGET}"
+    assert token in original, "the generated launch emits the residency flag the skill documents"
     (root / "containers" / "engines" / "params" / "strata.json").write_text(
-        (REPO_ROOT / "containers" / "engines" / "params" / "strata.json").read_text())
+        original.replace(token, ""))
     found = findings(root)
-    assert found, "removing the declaration must re-open the drift"
+    assert found, "removing the emission must re-open the drift"
     assert any("--resident-budget-gib" in line for line in found)
     assert check(root) == 1
