@@ -360,8 +360,26 @@ def context(skill: dict, backend: str, hw: dict, extra: dict | None = None) -> d
         "context": str(window),
         "context_flag": f"--context {window}" if window else "",
         "context_reason": decision["reason"],
+        #: the KV type, its placement and the expert budget, derived from the card and the
+        # host RAM by scripts/context_policy.py (issue #245). An engine that declares no
+        # kv_policy emits nothing here: the absence is a decision, not a gap.
+        "kv": "", "kv_streaming": "", "low_ram": "", "resident_budget_gib": "",
+        "kv_flag": "", "kv_reason": "",
         "ram_gib": str(int(int(hw.get("card_ram_bytes") or 0) / 2**30) or ""),
     }
+    if context_policy.declared_kv_policy(skill) == "derived":
+        kv = context_policy.kv_placement(hw, ceiling=window or context_policy.model_map_ceiling(skill["id"])
+                                        or context_policy.STRATA_TRAINED_WINDOW)
+        ctx.update({
+            "kv": kv["kv"],
+            "kv_streaming": kv["streaming"],
+            "low_ram": kv["low_ram"],
+            "resident_budget_gib": str(kv["resident_budget_gib"]),
+            # the frozen launch carries the env indirection, not a number: llgenie exports
+            # LLGENIE_CONTEXT/LLGENIE_KV/LLGENIE_KV_STREAMING/LLGENIE_LOW_RAM from the
+            # hardware in front of the launch (issue #245).
+            "kv_reason": kv["reason"],
+        })
     # native builds follow the branch tip (as make install always has); image
     # builds check out exactly `pinned`, so the image tag never lies.
     ctx["checkout"] = ctx["pinned"] if os.environ.get("LLGENIE_IMAGE_BUILD") == "1" else f"origin/{skill['ref']}"

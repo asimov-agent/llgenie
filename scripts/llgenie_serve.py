@@ -1690,9 +1690,23 @@ def _ensure_and_exec(eng, path, args):
     # the window this engine will use, and the rule that chose it (issue #244):
     # visible in --dry for every engine, not just the llama.cpp path
     _skill = engine_skills.load_skills().get(eng["id"], {})
+    _hw = {"card_ram_bytes": detect_server.detect_card_ram_bytes(),
+           "total_ram_bytes": read_total_ram_bytes()}
     print(context_policy.policy_line(
-        context_policy.decide(_skill, eng["variant"],
-                              {"card_ram_bytes": detect_server.detect_card_ram_bytes()})))
+        context_policy.decide(_skill, eng["variant"], _hw)))
+    # the cache this launch will actually use, and where it lives (issue #245)
+    if context_policy.declared_kv_policy(_skill) == "derived":
+        decision = context_policy.decide(_skill, eng["variant"], _hw)
+        try:
+            weights = os.path.getsize(path)
+        except OSError:
+            weights = None
+        kv = context_policy.kv_placement(_hw, ceiling=decision["window"], model_bytes=weights)
+        os.environ["LLGENIE_CONTEXT"] = str(decision["window"] or "")
+        os.environ["LLGENIE_KV"] = kv["kv"]
+        os.environ["LLGENIE_KV_STREAMING"] = kv["streaming"]
+        os.environ["LLGENIE_LOW_RAM"] = kv["low_ram"]
+        print(context_policy.kv_line(kv))
     print("Command: " + " ".join(cmd))
     if args.dry:
         return

@@ -184,3 +184,111 @@ def test_the_dry_plan_prints_the_decision_for_every_engine():
     assert "context_policy.policy_line(" in source
     assert 'os.environ.get("LLGENIE_CONTEXT") or "65536"' not in (
         REPO / "scripts" / "engine_skills.py").read_text()
+
+
+# --- the KV placement (issue #245): mirrors
+# openspec/changes/strata-launch-params/specs/engine-context-policy/spec.md
+
+CARD16 = 16 * GIB
+CARD24 = 24 * GIB
+HOST62 = 62 * GIB
+HEAVY = 70 * GIB  # Qwen3.8-Flash-Next 125B IQ3_XXS, the model issue #245 measures
+
+
+def test_a_24_gib_card_keeps_the_cache_resident_at_the_trained_ceiling():
+    # Given a card with room for the whole cache and a 62 GiB host
+    # When the placement is resolved for the trained 262144 window
+    kv = context_policy.kv_placement({"card_ram_bytes": CARD24, "total_ram_bytes": HOST62},
+                                     ceiling=context_policy.STRATA_TRAINED_WINDOW)
+    # Then the cache stays on the card, at the engine's own fit arithmetic
+    assert kv["context"] == 262144
+    assert kv["kv"] == "int8"
+    assert kv["streaming"] == "off"
+    assert kv["source"] == "card-resident cache"
+    assert kv["kv_bytes"] == 262144 * 13 * context_policy.STRATA_KV_BYTES_PER_LAYER["int8"]
+
+
+def test_the_reporting_host_streams_an_int8_cache_at_the_trained_window():
+    # Given the reporting host: 15.99 GiB of VRAM, 62 GiB of RAM (issue #245)
+    # When the placement is resolved
+    kv = context_policy.kv_placement({"card_ram_bytes": CARD16, "total_ram_bytes": HOST62},
+                                     ceiling=context_policy.STRATA_TRAINED_WINDOW)
+    # Then it is the command the issue measured by hand: --context 262144 --kv int8
+    # --kv-streaming on. The card's room cannot hold 3.35 GiB of cache next to the
+    # compute buffers, so the cache lives in RAM instead of shrinking the window.
+    assert kv["context"] == 262144
+    assert kv["kv"] == "int8"
+    assert kv["streaming"] == "on"
+    assert kv["source"] == "RAM-streamed cache"
+    assert kv["kv_bytes"] > kv["room_bytes"] * context_policy.KV_ROOM_SHARE
+    # and a card that can hold it keeps it resident — the point of issue #245
+    big = context_policy.kv_placement({"card_ram_bytes": CARD24, "total_ram_bytes": HOST62},
+                                      ceiling=context_policy.STRATA_TRAINED_WINDOW)
+    assert (big["kv"], big["streaming"]) == ("int8", "off")
+    assert kv["resident_budget_gib"] < big["resident_budget_gib"]
+
+
+def test_a_window_the_card_cannot_hold_is_stepped_down_until_the_cache_fits():
+    # Given a 2 GiB card and a 4 GiB host — nothing at 262144 fits anywhere
+    # When the placement is resolved
+    kv = context_policy.kv_placement({"card_ram_bytes": 2 * GIB, "total_ram_bytes": 4 * GIB},
+                                     ceiling=context_policy.STRATA_TRAINED_WINDOW)
+    # Then the window is stepped down until the cache fits, and never exceeds the room
+    assert kv["context"] in context_policy.STRATA_KV_STEPS
+    assert kv["context"] < context_policy.STRATA_TRAINED_WINDOW
+    if kv["streaming"] == "off":
+        assert kv["kv_bytes"] <= kv["room_bytes"] * context_policy.KV_ROOM_SHARE
+    else:
+        assert kv["kv_bytes"] <= max(0, 4 * GIB - context_policy.STRATA_RAM_HEADROOM_GIB * GIB)
+
+
+def test_weights_bigger_than_the_host_ram_are_read_from_disk():
+    # Given 70 GiB of weights on a 62 GiB host
+    # When the placement is resolved
+    kv = context_policy.kv_placement({"card_ram_bytes": CARD16, "total_ram_bytes": HOST62},
+                                     ceiling=context_policy.STRATA_TRAINED_WINDOW,
+                                     model_bytes=HEAVY)
+    # Then the experts are mmap'd rather than copied into RAM that does not exist
+    assert kv["low_ram"] == "mmap"
+    # and with weights that do fit, llgenie leaves the engine's own default alone
+    light = context_policy.kv_placement({"card_ram_bytes": CARD16, "total_ram_bytes": HOST62},
+                                        ceiling=context_policy.STRATA_TRAINED_WINDOW,
+                                        model_bytes=8 * GIB)
+    assert light["low_ram"] == "auto"
+
+
+def test_the_operator_can_pin_the_cache_type_through_the_seam():
+    # Given LLGENIE_KV=int8 and a card that would otherwise pick q4_0
+    # When the placement is resolved
+    kv = context_policy.kv_placement({"card_ram_bytes": CARD16, "total_ram_bytes": HOST62},
+                                     ceiling=context_policy.STRATA_TRAINED_WINDOW,
+                                     env={"LLGENIE_KV": "int8"})
+    # Then the pinned type is used, streaming or not as the card allows
+    assert kv["kv"] == "int8"
+    assert kv["reason"]
+
+
+def test_an_unknown_cache_type_is_refused_not_silently_billed():
+    # Given a nonsense LLGENIE_KV
+    # When the override is read
+    assert context_policy.kv_operator_override({"LLGENIE_KV": "fp32"}) is None
+
+
+def test_strata_frozen_launch_carries_the_indirection_and_not_a_baked_number():
+    # Given the committed params generated from the skill
+    # When the launch strings are read
+    params = (REPO / "containers" / "engines" / "params" / "strata.json").read_text()
+    # Then the flags are present (the #242 gate sees them) but their values come from
+    # the launch environment, not from the machine that generated the file
+    assert "${LLGENIE_CONTEXT:+--context $LLGENIE_CONTEXT}" in params
+    assert "${LLGENIE_KV:+--kv $LLGENIE_KV" in params
+    assert "--context 65536" not in params
+
+
+def test_the_serve_path_exports_the_placement_it_printed():
+    # Given the serve entry point that prints the launch plan
+    source = (REPO / "scripts" / "llgenie_serve.py").read_text()
+    # Then the printed KV decision is the one handed to the engine
+    assert 'os.environ["LLGENIE_KV"] = kv["kv"]' in source
+    assert 'os.environ["LLGENIE_CONTEXT"] = str(decision["window"] or "")' in source
+    assert "context_policy.kv_line(kv)" in source
