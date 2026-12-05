@@ -41,3 +41,14 @@ regexes = [
   # plus the build block plus the variant, and no provider issues a key in this shape.
   '''[0-9a-f]{8}-[0-9a-f]{8}(-[a-z]+)?''',
 ]
+
+[[allowlists]]
+description = "vendored upstream unit conversions: the strata model map divides a per-token byte count by 1e9, and gitleaks' generic-api-key rule reads the `*_TOKEN = <value>` shape as a key — the value is an arithmetic constant, not a credential (issues #3530, #3543)"
+paths = [
+  # Only the vendored upstream tree, never a hand-written config or script.
+  '''data/vendor/strata/''',
+]
+regexes = [
+  # The exact shape: an integer constant divided by a power of ten.
+  '''(?i)[A-Z0-9_]+_TOKEN\s*=\s*[A-Z0-9_]+\s*/\s*1e\d''',
+]
