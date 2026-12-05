@@ -417,6 +417,28 @@ def reasoning_effort(meta, ctx, env=None):
     return level
 
 
+JINJA_OFF = ("0", "off", "no", "false")
+JINJA_DELIMITERS = ("{{", "{%")
+
+
+def jinja_template(meta, env=None):
+    """True only when this model's chat template is actually Jinja.
+
+    `--jinja` tells llama.cpp to render the chat template through its Jinja
+    engine. A template string with no Jinja delimiters has nothing to render,
+    so the flag is dropped rather than asserted (issue #5922 — the flag audit
+    in #91 lists it as a rule applied without reading the header). An absent or
+    empty template behaves as before: no flag. `LLGENIE_JINJA` (legacy
+    `LLAMA_JINJA`) is an operator override that wins over the measurement:
+    `0`/`off`/`no`/`false` forces it off, any other value forces it on.
+    """
+    override = (env_seam("LLGENIE_JINJA", "LLAMA_JINJA", env) or "").strip()
+    if override:
+        return override.lower() not in JINJA_OFF
+    tpl = meta.get("chat_template") or ""
+    return any(d in tpl for d in JINJA_DELIMITERS)
+
+
 # ----------------------------------------------------------------------------
 # Scan + pick
 # ----------------------------------------------------------------------------
@@ -1358,7 +1380,7 @@ def build_command(meta, ctx, port, card_bytes=None, backend=None):
         cmd += ["-ngl", str(ngl)]
     if backend in ("cuda", "metal"):
         cmd += ["-fa", "on"]
-    if meta.get("chat_template"):
+    if jinja_template(meta):
         cmd += ["--jinja"]
     batch, ubatch = batch_for_card(card_bytes)
     cmd += ["-ctk", quant, "-ctv", quant,

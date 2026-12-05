@@ -552,7 +552,9 @@ The launcher will:
   count when they do not. `-fa on` is set only for those GPU backends.
   `-ctk`/`-ctv` stay `q4_0` so the cache matches the `-c` budget. `-b`/`-ub`
   are 512/256 up to 8 GB, 2048/512 up to 24 GB, and 4096/1024 above that.
-  `--jinja` is set only when the GGUF has a chat template. `--cont-batching`
+  `--jinja` is set only when the GGUF's chat template actually carries Jinja
+  syntax (`{{` or `{%`); `LLGENIE_JINJA` (legacy `LLAMA_JINJA`) overrides that
+  derivation. `--cont-batching`
   and `--metrics` are always on. A Prism low-bit file (`PTQ1_0`, `PQ2_0`,
   `TQ1_0`, `TQ2_0`) with no author sampling block uses Bonsai's defaults
   (`--temp 0.5`, `--top-p 0.85`, `--top-k 20`, `--min-p 0`). Its `-c`, `-ngl`,

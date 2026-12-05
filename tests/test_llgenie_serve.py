@@ -19,6 +19,13 @@ import pytest
 import scripts.llgenie_serve as llgenie_serve  # noqa: E402  (relocated from root llgenie.py; importable: gguf+numpy come from the venv)
 
 
+# A GGUF chat template is Jinja in practice (llama.cpp renders it through its
+# Jinja engine), so a realistic stub carries delimiters. The delimiter-free stub
+# is the non-Jinja branch that `--jinja` must skip (issue #5922).
+JINJA_STUB = "{% if role == 'user' %}<|im_start|>template<|im_end|>{% endif %}"
+PLAIN_STUB = "<|im_start|>template<|im_end|>"
+
+
 def _minimal_gguf(tmp_path: Path, filename: str = "mini.gguf") -> Path:
     """Write a tiny but well-formed GGUF header so the fast reader parses it.
 
@@ -47,7 +54,7 @@ def _minimal_gguf(tmp_path: Path, filename: str = "mini.gguf") -> Path:
         kv("qwen2.attention.head_count", 4, struct.pack("<I", 28)),
         kv("qwen2.attention.head_count_kv", 4, struct.pack("<I", 4)),
         kv("qwen2.context_length", 4, struct.pack("<I", 32768)),
-        kv("tokenizer.chat_template", 8, s("<|im_start|>template<|im_end|>")),
+        kv("tokenizer.chat_template", 8, s(JINJA_STUB)),
     ]
     buf += struct.pack("<Q", len(pairs))
     for x in pairs:
@@ -195,6 +202,48 @@ def test_is_reasoning_model_detects_markers():
 
 
 # ---------------------------------------------------------------------------
+# --jinja derivation (issue #5922)
+# ---------------------------------------------------------------------------
+def test_jinja_template_requires_jinja_syntax():
+    """The flag follows the template's syntax, not merely its presence."""
+    assert llgenie_serve.jinja_template({"chat_template": JINJA_STUB})
+    assert llgenie_serve.jinja_template({"chat_template": "{{ prompt }}"})
+    assert not llgenie_serve.jinja_template({"chat_template": PLAIN_STUB})
+    assert not llgenie_serve.jinja_template({"chat_template": ""})
+    assert not llgenie_serve.jinja_template({})
+
+
+def test_jinja_override_beats_the_measurement():
+    """LLGENIE_JINJA wins over the header in both directions."""
+    assert not llgenie_serve.jinja_template({"chat_template": JINJA_STUB},
+                                           env={"LLGENIE_JINJA": "off"})
+    assert llgenie_serve.jinja_template({"chat_template": PLAIN_STUB},
+                                        env={"LLGENIE_JINJA": "1"})
+    # the deprecated alias keeps working, and an empty seam is not an override
+    assert not llgenie_serve.jinja_template({"chat_template": JINJA_STUB},
+                                           env={"LLAMA_JINJA": "0"})
+    assert llgenie_serve.jinja_template({"chat_template": JINJA_STUB},
+                                        env={"LLGENIE_JINJA": ""})
+
+
+def test_build_command_skips_jinja_for_a_plain_chat_template(server_on_path):
+    """A delimiter-free chat template gets no --jinja; a Jinja one still does."""
+    meta = {
+        "file": "/models/plain-template.gguf", "name": "plain-template", "arch": "qwen2",
+        "n_layer": 28, "n_embd": 3584, "n_head": 28, "n_head_kv": 4,
+        "ctx_train": 32768, "chat_template": PLAIN_STUB, "size_gb": 4.0,
+    }
+    cmd = llgenie_serve.build_command(
+        meta, ctx=4096, port=11434, card_bytes=16 * 1024 ** 3, backend="cuda",
+    )
+    assert "--jinja" not in cmd
+    meta["chat_template"] = JINJA_STUB
+    assert "--jinja" in llgenie_serve.build_command(
+        meta, ctx=4096, port=11434, card_bytes=16 * 1024 ** 3, backend="cuda",
+    )
+
+
+# ---------------------------------------------------------------------------
 # auto-tuning math
 # ---------------------------------------------------------------------------
 def test_kv_bytes_per_token_positive():
@@ -239,7 +288,7 @@ def _bonsai_mtp_meta(size_gb=6.5):
         "value_length": 256,
         "full_attention_interval": 4,
         "nextn_layers": 1,
-        "chat_template": "qwen",
+        "chat_template": JINJA_STUB,
         "size_gb": size_gb,
     }
 
@@ -472,7 +521,7 @@ def _run_llgenie(monkeypatch, tmp_path, filename, arch, fields, size_gb, card_by
     models.mkdir()
     _gguf_file(
         models, filename, arch, fields,
-        {"tokenizer.chat_template": "qwen"},
+        {"tokenizer.chat_template": JINJA_STUB},
         int(size_gb * 1024 ** 3),
     )
     _binary, argv_out = _install_fake_llama_server(monkeypatch, tmp_path, card_bytes, backend)
@@ -534,7 +583,7 @@ def _run_llgenie(monkeypatch, tmp_path, filename, arch, fields, size_gb, card_by
     """Run real llgenie.main against a GGUF on disk and a fake llama-server."""
     models = tmp_path / "models"
     models.mkdir()
-    _gguf_file(models, filename, arch, fields, {"tokenizer.chat_template": "qwen"}, int(size_gb * 1024 ** 3))
+    _gguf_file(models, filename, arch, fields, {"tokenizer.chat_template": JINJA_STUB}, int(size_gb * 1024 ** 3))
     binary, argv_out = _install_fake_llama_server(monkeypatch, tmp_path, card_bytes, backend)
     monkeypatch.setenv("LLAMA_MODELS_ROOT", str(models))
     monkeypatch.setattr(sys, "argv", ["llgenie", select, "--port", "45119"])
@@ -715,7 +764,7 @@ def _stock_qwen_meta():
         "n_head": 28,
         "n_head_kv": 4,
         "ctx_train": 32768,
-        "chat_template": "qwen",
+        "chat_template": JINJA_STUB,
         "nextn_layers": 0,
         "size_gb": 4.68,
     }
@@ -925,7 +974,7 @@ def test_fast_reader_captures_hybrid_context_fields(tmp_path):
         kv("qwen35.context_length", 4, struct.pack("<I", 262144)),
         kv("qwen35.full_attention_interval", 4, struct.pack("<I", 4)),
         kv("qwen35.nextn_predict_layers", 4, struct.pack("<I", 1)),
-        kv("tokenizer.chat_template", 8, s("chat")),
+        kv("tokenizer.chat_template", 8, s(JINJA_STUB)),
     ]
     buf = bytearray(b"GGUF" + struct.pack("<I", 3) + struct.pack("<Q", 0))
     buf += struct.pack("<Q", len(pairs))
@@ -998,7 +1047,7 @@ def test_main_dry_run_uses_selected_gguf_context(server_on_path, monkeypatch, ca
         kv("qwen35.context_length", 4, struct.pack("<I", 262144)),
         kv("qwen35.full_attention_interval", 4, struct.pack("<I", 4)),
         kv("qwen35.nextn_predict_layers", 4, struct.pack("<I", 1)),
-        kv("tokenizer.chat_template", 8, s("chat")),
+        kv("tokenizer.chat_template", 8, s(JINJA_STUB)),
     ]
     buf = bytearray(b"GGUF" + struct.pack("<I", 3) + struct.pack("<Q", 0))
     buf += struct.pack("<Q", len(pairs))
@@ -1037,7 +1086,7 @@ def test_build_command_has_core_flags(server_on_path):
         "file": "/models/x.gguf", "name": "x", "arch": "qwen2",
         "n_layer": 28, "n_embd": 3584, "n_head": 28, "n_head_kv": 4,
         "ctx_train": 32768,
-        "chat_template": "llama3",   # non-reasoning
+        "chat_template": JINJA_STUB,   # non-reasoning
         "size_gb": 24.0,
     }
     cmd = llgenie_serve.build_command(
