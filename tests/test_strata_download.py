@@ -420,7 +420,12 @@ def strata_python(strata_src, tmp_path_factory) -> str:
     venv = tmp_path_factory.mktemp("strata-py") / "py"
     subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
     py = str(venv / "bin" / "python")
-    req = [l.strip() for l in (strata_src / "requirements.txt").read_text().splitlines()
+    # From v0.2.16 the pinned requirements file lives in terminal/, not at the repo root
+    # (issue #3543): reading the root path here 404s and the fixture dies before the test runs.
+    req_file = strata_src / "terminal" / "requirements.txt"
+    if not req_file.exists():
+        req_file = strata_src / "requirements.txt"
+    req = [l.strip() for l in req_file.read_text().splitlines()
            if l.strip() and not l.startswith("#") and not l.split("==")[0] in ("numpy", "cmake", "ninja")]
     subprocess.run([py, "-m", "pip", "install", "-q", "--disable-pip-version-check", *req], check=True, timeout=600)
     return py
@@ -435,8 +440,10 @@ def test_launch_line_is_accepted_by_strata_server_and_serves_llm_local(strata_sr
     import socket
     import time
     import urllib.request
-    # a config like the one setup.py writes (strata-<tag>.json beside setup.py)
-    cfg = strata_src / "strata-iq3_xxs.json"
+    # a config like the one setup.py writes (strata-<tag>.json beside setup.py). From v0.2.16
+    # setup.py's home() is terminal/, so that is where the launch line looks for it (#3543).
+    cfg_dir = strata_src / "terminal" if (strata_src / "terminal").is_dir() else strata_src
+    cfg = cfg_dir / "strata-iq3_xxs.json"
     cfg.write_text(json.dumps({"exe": "/bin/true", "args": [], "model_name": "qwen3.8-flash-next"}))
     try:
         with socket.socket() as s:

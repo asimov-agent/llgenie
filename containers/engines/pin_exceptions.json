@@ -78,14 +78,14 @@
       "variant": "cpu"
     },
     {
-      "line": "python3 -m venv /opt/llgenie/engines/strata/src/py && /opt/llgenie/engines/strata/src/py/bin/pip install --no-cache-dir -r /opt/llgenie/engines/strata/src/requirements.txt",
+      "line": "python3 -m venv /opt/llgenie/engines/strata/src/terminal/py && /opt/llgenie/engines/strata/src/terminal/py/bin/pip install --no-cache-dir -r /opt/llgenie/engines/strata/src/terminal/requirements.txt",
       "owner": "strata/cuda image",
       "reason": "Source requirements file resolved by uv/pip at image build time; no exact == pin is present in the committed params.",
       "source": "containers/engines/params/strata.json",
       "variant": "cuda"
     },
     {
-      "line": "python3 -m venv /opt/llgenie/engines/strata/src/py && /opt/llgenie/engines/strata/src/py/bin/pip install --no-cache-dir -r /opt/llgenie/engines/strata/src/requirements.txt",
+      "line": "python3 -m venv /opt/llgenie/engines/strata/src/terminal/py && /opt/llgenie/engines/strata/src/terminal/py/bin/pip install --no-cache-dir -r /opt/llgenie/engines/strata/src/terminal/requirements.txt",
       "owner": "strata/rocm image",
       "reason": "Source requirements file resolved by uv/pip at image build time; no exact == pin is present in the committed params.",
       "source": "containers/engines/params/strata.json",
