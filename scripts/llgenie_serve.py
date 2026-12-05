@@ -558,6 +558,32 @@ def batch_for_card(card_bytes):
     return 4096, 1024
 
 
+def parallel_slots(meta, ctx, card_bytes, quant=KV_QUANT):
+    """How many `-np` sequences this launch can actually hold (issue #5921).
+
+    The launch already knows the card, the weights and the KV cost per token, so
+    the parallel count is a fit test - two slots only when a second sequence's KV
+    cache fits alongside the weights and the reserve - not a model-size threshold.
+    The operator override (LLGENIE_PARALLEL / LLAMA_PARALLEL_SLOTS) wins over the
+    derivation; an MTP model is single-stream (rule 5), so without an override it
+    gets exactly one slot.
+    """
+    override = env_seam("LLGENIE_PARALLEL", "LLAMA_PARALLEL_SLOTS")
+    if override:
+        try:
+            return max(1, int(override))
+        except (TypeError, ValueError):
+            return 1
+    if meta.get("nextn_layers", 0):
+        return 1
+    per_seq = int(kv_bytes_per_token(meta, quant) * int(ctx))
+    weights = int(float(meta.get("size_gb") or 0) * (1024 ** 3))
+    if per_seq <= 0:
+        return 1
+    return 2 if weights + 2 * per_seq + OS_OVERHEAD <= int(card_bytes) else 1
+
+
+
 def context_kv_budget_bytes(meta, card_bytes):
     """Bytes left for the KV cache on `card_bytes` after weights and OS reserve."""
     weights = int(float(meta.get("size_gb") or 0) * (1024 ** 3))
@@ -1326,11 +1352,12 @@ def build_command(meta, ctx, port, card_bytes=None, backend=None):
     # The opt-in LLAMA_SPEC_DRAFT_P_MIN gate is emitted only when explicitly set.
     cmd += mtp_spec_flags(meta, card_bytes)
 
-    # parallel slots: 2 for small models, 1 for big. MTP is a single-stream
+    # parallel slots: derived from the KV budget this launch already computed
+    # (issue #5921), not from a model-size threshold. MTP is a single-stream
     # optimisation, so when it is engaged the parallel slots are pinned to 1
     # (rule 5: --parallel > 1 kills the gain; a --parallel 2 baseline reads low
     # and inflates the claim).
-    np_slots = 1 if meta.get("nextn_layers", 0) else (2 if meta["size_gb"] < 10 else 1)
+    np_slots = parallel_slots(meta, ctx, card_bytes, quant)
     cmd += ["-np", str(np_slots)]
     # FIXED alias so the serving endpoint keeps the SAME name across model
     # switches. Clients (Hermes server, agent CLIs) pin one name and keep
