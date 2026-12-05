@@ -713,6 +713,30 @@ def test_mocked_llgenie_start_each_prism_quant_at_each_vram(
     assert cmd[cmd.index("-fa") + 1] == "on"
 
 
+def test_a_card_below_the_reserve_offloads_no_layers_in_the_argv(monkeypatch, tmp_path):
+    """The reserve must reach the argv, not just the helper that computes it.
+
+    A 2 GiB card holding a 5.93 GB, 65-layer Prism packing: the half-pool clamp would
+    cut the reserve to 1 GiB, and the launch then claimed 5 of 65 layers resident on a
+    card that cannot hold them. The floor applied after the clamp is what the launched
+    command must show (issue #5925, serving-flag audit #91 gap 2.1).
+    """
+
+    # Given a card smaller than the reserve it must keep free
+    card = 2 * 1024 ** 3
+    assert llgenie_serve.reserve_bytes(card) == llgenie_serve.OS_OVERHEAD
+
+    # When llgenie launches that packing through the real serve path on that card
+    cmd = _run_llgenie(
+        monkeypatch, tmp_path, "Ternary-Bonsai-2-27B-PTQ1_0.gguf", "qwen35",
+        PRISM_HEADER, 5.93, card, "cuda", "PTQ1_0",
+    )
+
+    # Then the server is told to put nothing on the GPU
+    ngl = cmd[cmd.index("-ngl") + 1]
+    assert ngl == "0", f"a 2 GiB card asked for {ngl} of 65 layers to be resident"
+
+
 @pytest.mark.parametrize(
     "quant,size_gb,gb,ctx,ngl,batch,ubatch,nmax", PRISM_VRAM_CASES,
 )
