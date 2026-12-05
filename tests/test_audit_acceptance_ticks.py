@@ -693,3 +693,90 @@ def test_a_head_the_cache_cannot_answer_keeps_the_roster_verdict(tmp_path, monke
     assert aat.post("o/r", roster, notes_dir, vehicle_cache=empty_cache) == 0
     posts = [json.loads(line) for line in Path(os.environ["GH_POSTS"]).read_text().splitlines()]
     assert [p["post"] for p in posts] == [12]
+
+
+# -------------------------------------- the durable cache across lanes (#5918)
+
+def test_a_cold_lane_reads_the_cache_an_earlier_lane_wrote(tmp_path, monkeypatch):
+    # Given a cache written by one lane into the durable repo-keyed root,
+    # When a second lane runs `audit` from a different working directory with no
+    # --vehicle-cache flag,
+    # Then its heads come from that file and GitHub is not crawled again.
+    import contextlib
+    import io
+
+    root = tmp_path / "durable"
+    monkeypatch.setenv("LLGENIE_AUDIT_CACHE", str(root))
+    _fake_gh(tmp_path, _fixtures(
+        pages=[{"nodes": [{"number": 13, "body": f"## Acceptance criteria\n{RED_CRIT}\n"}]}],
+        pr_pages=[{"nodes": [{"number": 905, "body": "closes #13", "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: CHECKS_RED}))
+    cache = aat.default_cache_path("o/r")
+    assert str(root) in str(cache) and "o_r" in str(cache)
+
+    lane1 = tmp_path / "lane1"
+    lane1.mkdir()
+    aat.main(["audit", "--repo", "o/r", "--roster", str(lane1 / "roster.json"), "--quiet"])
+    assert cache.is_file(), "the first lane must write the durable cache"
+
+    fixtures_path = Path(os.environ["GH_FIXTURES"])
+    data = json.loads(fixtures_path.read_text())
+    data["check_runs"] = {}  # a cold lane has nothing left to crawl
+    fixtures_path.write_text(json.dumps(data))
+
+    lane2 = tmp_path / "lane2"
+    lane2.mkdir()
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        aat.main(["audit", "--repo", "o/r", "--roster", str(lane2 / "roster.json")])
+    report = out.getvalue()
+    assert "1 reused from cache" in report, report
+    assert "written" in report and "oldest reused record" in report, report
+    # the cold lane answered every head from the cache: nothing was unreadable
+    assert "could not be read: 0 issue(s)" in report, report
+
+
+def test_the_default_cache_path_is_never_a_file_in_the_repo_tree():
+    # Given the default path the legs resolve,
+    # When it is resolved for any repo,
+    # Then it sits outside the repository and outside the lane's audit-out directory.
+    path = aat.default_cache_path("asimov-agent/llgenie")
+    assert not str(path).startswith(str(REPO)), path
+    assert "audit-out" not in str(path), path
+    assert path.name == "vehicle-cache.json"
+    assert (REPO / ".gitignore").read_text().count("audit-out/") == 1
+
+
+def test_a_record_younger_than_the_default_ttl_is_reused(tmp_path):
+    # Given a head measured 71 hours ago by an earlier lane,
+    # When the audit runs on the default TTL,
+    # Then the head is answered from the cache.
+    assert aat.DEFAULT_CACHE_TTL_HOURS == 72.0
+    cache = CACHE_PATH(tmp_path)
+    _fake_gh(tmp_path, _fixtures(
+        pr_pages=[{"nodes": [{"number": 905, "body": "closes #13", "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: CHECKS_RED}))
+    aat.vehicle_census("o/r", CACHE_ISSUE, CACHE_PRS, cache_path=cache)
+    data = json.loads(cache.read_text())
+    data["heads"][HEAD_B]["measured_unix"] = aat._now() - 71 * 3600.0
+    cache.write_text(json.dumps(data))
+    census = aat.vehicle_census("o/r", CACHE_ISSUE, CACHE_PRS, cache_path=cache)
+    assert census["cache"]["reused"] == 1 and census["cache"]["read"] == 0
+    assert census["cache"]["oldest_reused_hours"] >= 71.0
+
+
+def test_a_record_older_than_the_ttl_is_measured_again(tmp_path):
+    # Given a head measured 73 hours ago,
+    # When the audit runs on the default TTL,
+    # Then the head is read from GitHub again and the age is not trusted.
+    cache = CACHE_PATH(tmp_path)
+    _fake_gh(tmp_path, _fixtures(
+        pr_pages=[{"nodes": [{"number": 905, "body": "closes #13", "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: CHECKS_RED}))
+    aat.vehicle_census("o/r", CACHE_ISSUE, CACHE_PRS, cache_path=cache)
+    data = json.loads(cache.read_text())
+    data["heads"][HEAD_B]["measured_unix"] = aat._now() - 73 * 3600.0
+    cache.write_text(json.dumps(data))
+    census = aat.vehicle_census("o/r", CACHE_ISSUE, CACHE_PRS, cache_path=cache)
+    assert census["cache"]["reused"] == 0 and census["cache"]["read"] == 1
+
