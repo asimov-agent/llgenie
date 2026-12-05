@@ -28,6 +28,12 @@ def posts(entry):
         fh.write(json.dumps(entry) + chr(10))
 if args[:2] == ["api", "graphql"]:
     query = " ".join(args)
+    if "pullRequests" in query:
+        pages = fix.get("pr_pages", [])
+        prs = [n for p in (pages[1:] if "after:" in query else pages[:1]) for n in p["nodes"]]
+        print(json.dumps({"data": {"repository": {"pullRequests": {
+            "pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": prs}}}}))
+        raise SystemExit(0)
     page = fix["pages"][1:] if "after:" in query else fix["pages"][:1]
     last = {"data": {"repository": {"issues": {
         "pageInfo": {"hasNextPage": False, "endCursor": None},
@@ -59,6 +65,14 @@ if m:
     # The real endpoint returns comment OBJECTS; the fixture stores bodies.
     print(json.dumps([{"body": b} for b in fix["comments"].get(m.group(1), [])]))
     raise SystemExit(0)
+m = re.search(r"/commits/([0-9a-f]+)/check-runs$", endpoint)
+if m:
+    sha = m.group(1)
+    if sha not in fix.get("check_runs", {}):
+        sys.stderr.write("HTTP 404: Not Found" + chr(10))
+        raise SystemExit(1)
+    print(json.dumps({"check_runs": fix["check_runs"][sha]}))
+    raise SystemExit(0)
 sys.stderr.write("unexpected gh call: " + " ".join(args) + chr(10))
 raise SystemExit(1)
 '''
@@ -85,6 +99,7 @@ UNREAD_CRIT = "- [x] the sweep reported a verdict (proven: run=43000000003)"
 
 HEAD_A = "aaa1111" * 5  # 40 hex chars
 HEAD_B = "bbb2222" * 5
+HEAD_C = "ccc3333" * 5
 
 # Head AAA… has green runs only for UNRELATED workflows: the cited CI never
 # re-proves the criterion there. This is the shape measured on the real corpus.
@@ -291,3 +306,95 @@ def test_quoted_and_red_narrative_ticks_are_not_stale_while_real_ones_still_red(
     # denominator: RED, GREEN, UNREAD, QUOTE (green token) and LEGACY; the two
     # red-narrative ticks cite no proof and drop out.
     assert data["ticked_criteria_citing_runs"] == 5
+
+# ------------------------------------------------------------ the vehicle leg (#5911)
+
+PR_CLOSE_10 = {"number": 900, "body": "Fix the gate.\n\ncloses #10", "headRefOid": HEAD_B}
+PR_CLOSE_11 = {"number": 902, "body": "Ship the sweep.\n\nCloses #11", "headRefOid": HEAD_C}
+PR_PROSE = {"number": 901, "body": "Related to **#10**; the remainder stays open.", "headRefOid": HEAD_A}
+
+CHECKS_RED = [{"id": 1, "name": "linux / lint", "status": "completed", "conclusion": "failure"},
+              {"id": 2, "name": "linux / unit", "status": "completed", "conclusion": "success"}]
+CHECKS_NEWEST_GREEN = [{"id": 1, "name": "linux / lint", "status": "completed", "conclusion": "failure"},
+                       {"id": 2, "name": "linux / lint", "status": "completed", "conclusion": "success"}]
+CHECKS_INFLIGHT = [{"id": 3, "name": "linux / unit", "status": "in_progress", "conclusion": None}]
+
+
+def test_closing_prs_need_adjacency_and_only_adjacency():
+    mapping = aat.closing_prs([PR_CLOSE_10, PR_CLOSE_11, PR_PROSE])
+    assert mapping == {10: [{"pr": 900, "head": HEAD_B}], 11: [{"pr": 902, "head": HEAD_C}]}
+
+
+def test_head_checks_keeps_only_the_newest_attempt_of_a_check(tmp_path):
+    _fake_gh(tmp_path, _fixtures(check_runs={HEAD_A: CHECKS_NEWEST_GREEN}))
+    assert aat.head_checks("o/r", HEAD_A, {}) == [["linux / lint", "success"]]
+
+
+def test_an_unjudged_check_is_never_red(tmp_path):
+    _fake_gh(tmp_path, _fixtures(check_runs={HEAD_A: CHECKS_INFLIGHT}))
+    assert aat.head_checks("o/r", HEAD_A, {}) == []
+
+
+def test_an_unreadable_vehicle_is_not_clean(tmp_path):
+    _fake_gh(tmp_path, _fixtures())
+    assert aat.head_checks("o/r", HEAD_A, {}) is None
+    assert aat.head_checks("o/r", "", {}) is None
+
+
+def test_a_green_cited_run_on_a_red_vehicle_is_counted(tmp_path):
+    _fake_gh(tmp_path, _fixtures(pr_pages=[{"nodes": [PR_CLOSE_10, PR_CLOSE_11, PR_PROSE]}],
+                                check_runs={HEAD_B: CHECKS_RED}))
+    roster = tmp_path / "roster.json"
+    assert aat.audit("o/r", roster, quiet=True) == 1
+    data = json.loads(roster.read_text())
+    assert data["vehicle_red"] == {
+        "10": [{"pr": 900, "head": HEAD_B, "checks": [["linux / lint", "failure"]]}]
+    }
+    assert data["vehicle_unreadable"] == {"11": [902]}  # HEAD_C never resolves
+
+
+def test_the_note_names_the_vehicle_and_stays_append_only():
+    note = aat.render_supersede_note(
+        10, [(GREEN_CRIT.strip(), ["43000000002"], ["success"])], RUN_STATES, {},
+        vehicle=[{"pr": 900, "head": HEAD_B, "checks": [["linux / lint", "failure"]]}])
+    assert note.startswith(aat.SUPERSEDE_MARKER)
+    assert "Closing vehicle (#5911)" in note
+    assert f"- PR #900 head {HEAD_B[:10]}: linux / lint (failure)" in note
+    assert "- cited: run=43000000002 (success)" in note
+
+
+def test_a_vehicle_red_with_no_stale_tick_still_needs_and_gets_a_note(tmp_path):
+    _fake_gh(tmp_path, _fixtures(
+        pages=[{"nodes": [{"number": 12, "body": f"## Acceptance criteria\n{GREEN_CRIT}\n"}]}],
+        pr_pages=[{"nodes": [{"number": 903, "body": "Ship the sweep.\n\ncloses #12",
+                             "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: CHECKS_RED}))
+    roster = tmp_path / "roster.json"
+    notes_dir = tmp_path / "notes"
+    assert aat.audit("o/r", roster, quiet=True) == 1
+    assert json.loads(roster.read_text())["stale"] == {}
+    assert aat.notes("o/r", roster, notes_dir) == 0
+    assert "Closing vehicle (#5911)" in (notes_dir / "12.md").read_text()
+    assert aat.post("o/r", roster, notes_dir) == 0
+
+    # once the note exists, the vehicle-red criterion is covered: the sweep is green
+    fixtures_path = Path(os.environ["GH_FIXTURES"])
+    data = json.loads(fixtures_path.read_text())
+    data["comments"] = {"12": [(notes_dir / "12.md").read_text()]}
+    fixtures_path.write_text(json.dumps(data))
+    assert aat.audit("o/r", roster, quiet=True) == 0
+    assert json.loads(roster.read_text())["vehicle_red"] == {}
+
+
+def test_a_narrative_only_tick_has_no_vehicle_to_read(tmp_path):
+    # issue #3425: a tick whose `run=` token is narrative proof has no run to
+    # invalidate, so a red closing head is not a vehicle finding for it.
+    _fake_gh(tmp_path, _fixtures(
+        pages=[{"nodes": [{"number": 13,
+                           "body": f"## Acceptance criteria\n{RED_NARRATIVE_CRIT}\n"}]}],
+        pr_pages=[{"nodes": [{"number": 904, "body": "Ship it.\n\ncloses #13",
+                             "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: CHECKS_RED}))
+    roster = tmp_path / "roster.json"
+    assert aat.audit("o/r", roster, quiet=True) == 0
+    assert json.loads(roster.read_text())["vehicle_red"] == {}
