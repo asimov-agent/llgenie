@@ -391,6 +391,10 @@ make check-engine-coverage      # CI gate: fail when a shipped servable engine h
                                # or no linux image) and no recorded exception (issue #771)
 make engine-coverage-report     # every shipped engine -> built | not-an-image | unbuilt, with the
                                # reason; a KNOWN_UNBUILT entry that is now built fails as stale
+make check-engine-skill-flags   # CI gate: fail when an engine skill documents a launch flag in its
+                               # Hardware/Fork-only section that its params never emit and the skill
+                               # never marks (operator-only) (issue #242)
+make engine-skill-flag-report   # the census: every documented flag -> emitted | operator-only | missing
 make spawn-engine-skill-issues # open one tracking issue per NEW unskilled engine (the sync does this),
                                # labelled `agent:implement` and read back — an unlabelled issue routes to
                                # no bot, so the label is applied explicitly and verified (issue #724)

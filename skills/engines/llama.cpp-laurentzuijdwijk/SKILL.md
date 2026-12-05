@@ -87,7 +87,7 @@ spec flags but not the Strix tuning.
 - ROCm/CUDA/CPU build like upstream (`GPU_TARGETS` from `rocminfo`,
   `CMAKE_CUDA_ARCHITECTURES` from `nvidia-smi`).
 
-## Fork-only flags
+## Fork-only flags (operator-only)
 
 `--spec-draft-adaptive` (env `LLAMA_ARG_SPEC_DRAFT_ADAPTIVE`) and `--spec-draft-n-min`.
 The recommended combination is `--spec-type draft-mtp --spec-draft-adaptive --spec-draft-n-min 3`,

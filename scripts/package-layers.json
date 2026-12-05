@@ -68,6 +68,7 @@
       "check_empty_files",
       "check_engine_capabilities",
       "check_engine_launchers",
+      "check_engine_skill_flags",
       "check_engine_pins_published",
       "check_file_hygiene",
       "check_holds",

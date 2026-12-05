@@ -1,0 +1,1 @@
+| 2026-12-05 | a documented launch flag must be emitted or declared operator-only: `make check-engine-skill-flags` reads every skill's Hardware/Fork-only section against its params (22 flags, 1 emitted, 21 declared), closing the drift class #242 names | [note](agent-wiki/2026-12-05-engine-skill-flag-coverage-242.md) | #242 |

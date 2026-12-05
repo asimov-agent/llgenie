@@ -90,7 +90,7 @@ Do not track `prism-v6`, which is a stale snapshot.
 Same as `llama.cpp`: CUDA arch from `nvidia-smi compute_cap`, ROCm `GPU_TARGETS`
 from `rocminfo`, Metal on Apple Silicon, portable CPU (`GGML_NATIVE=OFF`).
 
-## Fork-only launch flags
+## Fork-only launch flags (operator-only)
 
 `--spec-type draft-dspark` / `--spec-type draft-dflash` for DSpark/DFlash
 drafters (`common/speculative.cpp`).
