@@ -31,11 +31,15 @@
 # merges, never touches main.
 name: publish-agent-image — builds + pushes the Hermes agent image when its hash is not on GHCR yet
 
-# Trigger surface: a merge to `main` that touches the agent wiring (issue #5915), plus
-#                  `workflow_dispatch` (owner/collaborator) as the override. Nothing schedules it.
-#                  The paths filter IS the agent tag's own input list, so an unrelated merge
-#                  triggers nothing; the dispatch `force` input rebuilds even a hash already on
-#                  GHCR (issue #990).
+# Trigger surface: EVERY landing onto `main` (issue #6153), a merge to `main` that touches the
+#                  agent wiring (issue #5915), and `workflow_dispatch` (owner/collaborator) as the
+#                  override. Nothing schedules it.
+#                  Why the landing firing exists: GitHub cannot fire a workflow for the push that
+#                  adds its own trigger, so the `push` trigger added by #6146 never ran and the
+#                  wiring landing that predates it left `agent:latest` stale (issue #6153). The
+#                  paths filter is still the agent tag's own input list, so a merge that changes
+#                  no wiring is covered by the landing firing, not by the filter; the dispatch
+#                  `force` input rebuilds even a hash already on GHCR (issue #990).
 # Flow: guard (owner / collaborator with write/maintain/admin, BEFORE any secret is read) ->
 #       make agent-image-push-check (asks GHCR for a push-scoped token and initiates an empty blob
 #       upload, so a credential that may not publish fails in seconds instead of after the build;
@@ -54,6 +58,13 @@ name: publish-agent-image — builds + pushes the Hermes agent image when its ha
 #        true), never overwrites a different content-hash tag (`:latest` is the one tag a re-run
 #        moves), never merges, never runs on a schedule.
 on:
+  # Every landing onto `main` fires this lane (issue #6153): a trigger cannot fire on the push
+  # that adds it, so a path-filtered push alone proved nothing. The publish step defers when the
+  # content hash is already on GHCR, so a landing that changed no wiring costs a registry lookup.
+  workflow_run:
+    workflows: ["CI"]
+    branches: ["main"]
+    types: [completed]
   # The merge that changes the agent wiring is what publishes the image (issue #5915). The filter
   # is the agent tag's own input list (scripts/ci_images.py IMAGES["agent"] + the test image the
   # agent is built FROM), so the lane never spends a build on a merge that touches none of them.
@@ -100,6 +111,9 @@ jobs:
   # write/maintain/admin may publish the agent image (it is the Hermes toolchain the
   # bots trust). Same guard shape as the issue-bot and fix-bot workflows.
   guard:
+    # A landing whose own pipeline did not conclude success publishes nothing
+    # (issue #6153); the push and dispatch paths are unaffected.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

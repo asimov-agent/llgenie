@@ -1,0 +1,1 @@
+| 2026-12-05 | publish-agent-image now fires on every landing onto main (workflow_run on CI), not only on a wiring path — a trigger cannot fire on the push that adds it (#6153) | [note](agent-wiki/2026-12-05-agent-image-lane-firing-6153.md) | #6153 |

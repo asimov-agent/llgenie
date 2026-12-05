@@ -1693,3 +1693,87 @@ def test_the_guard_still_precedes_a_merge_triggered_publish():
     assert "github.actor" in env and "github.triggering_actor" in env, env
     assert "guard" in publish["needs"], publish["needs"]
     assert wf["permissions"]["packages"] == "write", wf["permissions"]
+
+
+# ---------------------------------------------------------------------------
+# the landing firing: a trigger cannot fire on the push that adds it (issue #6153)
+# ---------------------------------------------------------------------------
+def test_agent_publish_fires_on_every_landing_of_the_main_pipeline():
+    """The #5915 push trigger never produced a run (45 dispatches, zero pushes): a workflow
+    cannot be fired by the very push that adds its trigger, so the lane must be fired by the
+    landing itself (#6153)."""
+    # Given  the publish lane's trigger block
+    on = _agent_publish_trigger()
+
+    # When  the landing firing is read
+    firing = on.get("workflow_run")
+
+    # Then  it names the main pipeline, its branch, and the completed event type
+    assert firing, "a path-filtered push alone cannot prove the lane ever fires (#6153)"
+    assert firing["workflows"] == ["CI"], firing
+    assert firing["branches"] == ["main"], firing
+    assert firing["types"] == ["completed"], firing
+
+
+def test_agent_publish_is_clocked_by_nothing_and_keeps_the_dispatch_override():
+    """The firing is an event, never a clock (#2701), and the human override stays (#2935)."""
+    # Given  the publish lane's trigger block
+    on = _agent_publish_trigger()
+
+    # When  its keys are enumerated
+    keys = sorted(on)
+
+    # Then  no schedule exists and the dispatch override is still there
+    assert "schedule" not in keys, keys
+    assert "workflow_dispatch" in on, keys
+
+
+def test_the_header_names_every_trigger_the_lane_carries():
+    """A header that promises less than the trigger carries is the drift that let `:latest`
+    age unnoticed (#6153)."""
+    # Given  the workflow text above the jobs
+    header = (WF / "publish-agent-image.yml").read_text().split("jobs:")[0]
+
+    # When  the trigger surface is read against the trigger block
+    on = _agent_publish_trigger()
+
+    # Then  every trigger in the block is named in the header
+    assert "landing onto `main`" in header, header[:400]
+    assert "workflow_run" in on and "landing" in header, header[:400]
+    assert "workflow_dispatch" in header, header[:400]
+
+
+def test_a_landing_firing_defers_when_the_agent_hash_is_already_published(tmp_path):
+    """Firing on every landing is only affordable because an unchanged hash costs a lookup and
+    a retag, never a build (#5915 idempotence, measured cost of #6153)."""
+    import ci_images
+
+    # Given  a registry that already carries the agent's content-hash tag
+    env, log = _fake_docker(tmp_path, published=True)
+
+    # When  publish agent runs on that firing
+    r = _ci_images(env, "publish", "agent")
+
+    # Then  nothing is built, the run succeeds, and :latest is moved onto the published hash
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = _calls(log)
+    assert not any(c.startswith("buildx build") for c in calls), calls
+    assert "already published" in r.stdout, r.stdout
+    latest = ci_images.latest_ref("agent")
+    assert any(c.startswith(f"buildx imagetools create -t {latest}") for c in calls), calls
+
+
+def test_the_guard_still_precedes_a_landing_fired_publish():
+    """A landing firing brings an actor to a privileged lane: the guard still runs first, and
+    a landing whose own pipeline failed publishes nothing (#6153)."""
+    # Given  the lane's jobs
+    wf = _agent_publish_workflow()
+    guard, publish = wf["jobs"]["guard"], wf["jobs"]["publish"]
+
+    # When  the firing condition and the job ordering are read
+    condition = guard.get("if", "")
+
+    # Then  the guard is a requirement of the publish, and a failed upstream run is filtered out
+    assert "guard" in publish["needs"], publish["needs"]
+    assert "workflow_run.conclusion" in condition, condition
+    assert "success" in condition, condition
