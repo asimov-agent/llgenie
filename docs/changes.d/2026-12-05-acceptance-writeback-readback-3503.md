@@ -1,0 +1,1 @@
+| 2026-12-05 | acceptance write-back reads back its own stamp: `writeback` re-fetches every body it PATCHes and asserts the cited run/head tokens survived; `--pr` mirrors and verifies the PR body; #3316/#3329 re-anchored with the merge-head green run | [note](agent-wiki/2026-12-05-acceptance-writeback-readback-3503.md) | #3503 |
