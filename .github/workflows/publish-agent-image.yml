@@ -31,13 +31,18 @@
 # merges, never touches main.
 name: publish-agent-image — builds + pushes the Hermes agent image when its hash is not on GHCR yet
 
-# Trigger surface: `workflow_dispatch` ONLY (owner/collaborator) — nothing schedules it, so the
-#                  image is published when a human decides to. The dispatch `force` input rebuilds
-#                  even a hash already on GHCR (issue #990).
+# Trigger surface: a merge to `main` that touches the agent wiring (issue #5915), plus
+#                  `workflow_dispatch` (owner/collaborator) as the override. Nothing schedules it.
+#                  The paths filter IS the agent tag's own input list, so an unrelated merge
+#                  triggers nothing; the dispatch `force` input rebuilds even a hash already on
+#                  GHCR (issue #990).
 # Flow: guard (owner / collaborator with write/maintain/admin, BEFORE any secret is read) ->
 #       make agent-image-push-check (asks GHCR for a push-scoped token and initiates an empty blob
 #       upload, so a credential that may not publish fails in seconds instead of after the build;
-#       issue #335) -> make publish-agent-image (scripts/ci_images.py publish agent --force when the
+#       issue #335) -> make publish-ci-images (the base the agent image is built FROM, published
+#       first and idempotently: a merge triggers this lane and the ci.yml run in parallel, and the
+#       agent build pins the exact test-image hash, so the base must exist before it starts;
+#       issue #5915) -> make publish-agent-image (scripts/ci_images.py publish agent --force when the
 #       dispatch `force` input is true — builds the image, and pushes it to GHCR only when its hash
 #       tag is not there yet unless forced; that decision lives inside the script; :latest is moved
 #       onto the hash either way) -> make agent-image-profiles-check + make hermes-smoke (issue
@@ -49,6 +54,32 @@ name: publish-agent-image — builds + pushes the Hermes agent image when its ha
 #        true), never overwrites a different content-hash tag (`:latest` is the one tag a re-run
 #        moves), never merges, never runs on a schedule.
 on:
+  # The merge that changes the agent wiring is what publishes the image (issue #5915). The filter
+  # is the agent tag's own input list (scripts/ci_images.py IMAGES["agent"] + the test image the
+  # agent is built FROM), so the lane never spends a build on a merge that touches none of them.
+  push:
+    branches: ["main"]
+    paths:
+      - "containers/agent/Dockerfile"
+      - "containers/test/Dockerfile"
+      - "tools/requirements.txt"
+      - "tools/requirements-dev.txt"
+      - "scripts/install_hermes_ci.sh"
+      - "scripts/agent_pip_guard.sh"
+      - "scripts/refresh_hermes_pm_digest.py"
+      - "scripts/apply_hermes_base_config.py"
+      - "scripts/seed_profile_hermes_env.py"
+      - "scripts/hermes_skills_register.py"
+      - "scripts/install_nerve_ci.sh"
+      - "scripts/nerve_profile_check.py"
+      - "scripts/agent_jev_preflight.sh"
+      - "scripts/agent_lanes_check.py"
+      - "scripts/provision_agent_profiles.py"
+      - "scripts/agent_profile_sync.py"
+      - "scripts/check_agent_profiles.py"
+      - "scripts/check_agent_skills.py"
+      - "agents/**"
+      - ".hermes/skills/**"
   workflow_dispatch:
     inputs:
       force:
@@ -133,6 +164,11 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: make agent-image-push-check
+      # The agent image is built FROM the hashed test image, so the base must exist before the
+      # agent build starts; a merge triggers this lane and ci.yml's ci-images job in parallel
+      # (issue #5915). publish-ci-images is idempotent, so this is a no-op when ci-images got there first.
+      - name: make publish-ci-images (publish the base the agent image is built FROM, idempotently)
+        run: make publish-ci-images
       - name: make publish-agent-image (build + push the Hermes image when its hash is not on GHCR yet; the dispatch force input rebuilds even a published hash, issue #990)
         # nosemgrep: yaml.github-actions.security.run-shell-injection.run-shell-injection — authorized actor, quoted, make-routed (issue #1595)
         run: make publish-agent-image ${{ inputs.force == 'true' && 'FORCE=--force' || '' }}
