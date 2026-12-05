@@ -306,3 +306,49 @@ def test_the_knob_type_reaches_the_offload_decision_too(monkeypatch):
     assert cmd[cmd.index("-ngl") + 1] == str(expected)
     assert isinstance(expected, int) and expected < 99, \
         "the fp16 cache cannot fit every layer on this card"
+
+
+# --------------------------------------------------------------------------
+# one reserve, three call sites (issue #5925, flag audit #91 gap 2.1)
+# --------------------------------------------------------------------------
+
+GIB = 1024 ** 3
+
+
+def _eight_gb_model() -> dict:
+    """A small, fully-specified model so the budget arithmetic is exact."""
+    return _qwen_exp_meta(size_gb=8.0, n_layer=12, ctx_train=262144)
+
+
+def test_an_unmeasured_host_keeps_the_floor_exactly():
+    """The unification must not move a host that has no measurement to make."""
+    assert llama_ai.reserve_bytes(16 * GIB) == llama_ai.OS_OVERHEAD
+
+
+def test_a_zero_measurement_falls_back_to_the_floor():
+    assert llama_ai.reserve_bytes(16 * GIB, headroom_bytes=0) == llama_ai.OS_OVERHEAD
+
+
+def test_a_pool_never_reserves_more_than_half_of_itself():
+    """A 10 GB headroom measured from a big system cannot strangle an 8 GB pool."""
+    assert llama_ai.reserve_bytes(8 * GIB, headroom_bytes=10 * GIB) == 4 * GIB
+
+
+def test_the_measured_reserve_drives_every_budget_site(monkeypatch):
+    """kv_quant_for, context_kv_budget_bytes and gpu_offload_layers subtract one number."""
+    monkeypatch.setenv("LLGENIE_HEADROOM_BYTES", str(6 * GIB))
+    meta = _eight_gb_model()
+    ctx = meta["ctx_train"]
+    weights = 8 * GIB
+    kv_q8 = int(llama_ai.kv_bytes_per_token(meta, "q8_0") * ctx)
+    card = weights + 6 * GIB + kv_q8          # q8_0 fits exactly, fp16 does not
+
+    assert llama_ai.kv_quant_for(meta, ctx, card, quant="q4_0", prefer_larger=True) == "q8_0"
+    assert llama_ai.context_kv_budget_bytes(meta, card) == card - weights - 6 * GIB
+    assert llama_ai.gpu_offload_layers(meta, ctx, card, "cuda", "q8_0") == 99
+
+    # Same card, flat floor: fp16 now fits, so the reserve - not a constant - is what
+    # decided the quant. The three sites move together or not at all.
+    monkeypatch.setenv("LLGENIE_HEADROOM_BYTES", str(llama_ai.OS_OVERHEAD))
+    assert llama_ai.kv_quant_for(meta, ctx, card, quant="q4_0", prefer_larger=True) == "f16"
+    assert llama_ai.context_kv_budget_bytes(meta, card) == card - weights - llama_ai.OS_OVERHEAD
