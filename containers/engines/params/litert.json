@@ -3,8 +3,8 @@
   "engine": "LiteRT",
   "id": "litert",
   "repo": "https://github.com/google-ai-edge/LiteRT-LM",
-  "ref": "v0.20.0",
-  "pinned": "95df4c2a932b4917ace66fcfef6c154e8d2a6699",
+  "ref": "v0.20.1",
+  "pinned": "12e5b6543934ee7a8707dbf8b8093dd232ce52d9",
   "native": {},
   "variants": {
     "cpu": {
@@ -23,7 +23,7 @@
         "TORCH_BACKEND": "cpu"
       },
       "install": [
-        "uv pip install --system --break-system-packages litert-lm==0.20.0"
+        "uv pip install --system --break-system-packages litert-lm==0.20.1"
       ],
       "env": {},
       "detect": "litert-lm --help > /dev/null && python3 -c 'import importlib.metadata as m; print(m.version(\"litert-lm\"))'",

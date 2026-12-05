@@ -4,11 +4,11 @@ description: "Use when installing the Surogate serving engine (invergent-ai/suro
 engine: "Surogate"
 id: surogate
 repo: "https://github.com/invergent-ai/surogate"
-ref: v1.5.16
+ref: v1.5.17
 ref_kind: tag
-version: v1.5.16
-pinned: 3b8d87890503a31e22557157e00e13e17f23e12c
-verified: "2026-11-30"
+version: v1.5.17
+pinned: 831ea8aa03b83a6c88e75b391200052e55c66d59
+verified: "2026-12-05"
 license: Apache-2.0
 servable: true
 context_policy: engine-decides  # the CLI derives the window from the model it loads

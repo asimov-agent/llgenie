@@ -34,6 +34,7 @@
       "pack_contract",
       "registry_cache_orphans",
       "registry_keys",
+      "registry_tag_gc",
       "registry_tag_prune",
       "serve_variant",
       "strata_models",
@@ -70,6 +71,7 @@
       "check_docs",
       "check_empty_files",
       "check_engine_capabilities",
+      "check_engine_distro_refresh",
       "check_engine_launchers",
       "check_engine_skill_flags",
       "check_engine_pins_published",
@@ -235,6 +237,11 @@
       "from": "registry_tag_prune",
       "to": "proc",
       "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); the GHCR version-prune lane reads and deletes package versions through `gh api` only via it (issue #4986)."
+    },
+    {
+      "from": "registry_tag_gc",
+      "to": "proc",
+      "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); the superseded-tag GC reports and deletes GHCR versions through `gh api` only via it (issue #4984)."
     },
     {
       "from": "stale_ref_scan",

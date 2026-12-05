@@ -74,7 +74,7 @@ def test_ghcr_engine_tags_are_allowlisted_and_a_live_key_shape_is_not():
     shape = entry.group(0).strip("'")
 
     # Then  every published engine tag is excused by it, in full
-    for tag in ("94938a6a-09b4bc0a-rocm", "31cd70cf-c338c096-cuda", "3b8d8789-f617e205-cuda"):
+    for tag in ("8e670eee-09b4bc0a-rocm", "4d83fa7a-c338c096-cuda", "831ea8aa-f617e205-cuda"):
         assert re.fullmatch(shape, tag), tag
 
     # And a value that carries a provider prefix is never excused
