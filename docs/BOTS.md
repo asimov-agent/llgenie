@@ -2225,6 +2225,13 @@ make audit-ticks-post   # post each note once per issue; marker-idempotent, neve
   heads, zero green runs of the cited workflows there) resolve as notes that
   record the measured conclusions and per-head green surveys; `post` skips any
   issue that already carries the marker, so re-runs are no-ops.
+- **The vehicle leg remembers its heads (issue #5912).** The census reads each closing PR's
+  check set at its head, and writes a per-head record to `audit-out/vehicle-cache.json`
+  (schema `vehicle-cache/1`, atomic write). A later run answers from that record when the head
+  and its closing PR are unchanged and the record is inside the TTL (`--cache-ttl-hours`,
+  default 6 h); a moved head, an expired record, or a record whose read failed is measured
+  again. The report prints `vehicle heads: N reused from cache, M read anew` with the cache's
+  write time, so a stale-looking count is identifiable.
 
 ## The architecture bot — `docs/ARCHITECTURE.md` follows the code (issue #449)
 
