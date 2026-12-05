@@ -11,6 +11,7 @@ pinned: 94938a6a576926d384986fbe8cd7f1a4eb6d687e
 verified: "2026-11-30"
 license: Apache-2.0
 servable: true
+context_policy: engine-decides  # it sizes the KV pool from the model and the card itself
 backends: [cuda, rocm]
 os: [linux]
 formats: [safetensors, ftw, gguf]

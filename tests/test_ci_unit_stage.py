@@ -64,7 +64,9 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     # (issue #2923), inserted directly after `make check-issue-bodies`, and
     # `make check-conflict-markers` (issue #5040), inserted directly after
     # `make check-file-hygiene`, and `make check-engine-skill-flags` (issue #242), inserted
-    # directly after `make check-engine-params` and ahead of `make check-base-pins`.
+    # directly after `make check-engine-params` and ahead of `make check-base-pins`; and
+    # `make check-context-policy` (issue #244), inserted directly after
+    # `make check-engine-skill-gap`.
     assert base[0] == "make test-unit" and len(base) == 51
     expected = list(base)
     expected.insert(expected.index("make check-wiring") + 1, "make check-ci-discipline")
@@ -74,6 +76,7 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make check-engine-params") + 1, "make check-engine-skill-flags")  # issue #242 documented launch flags
     expected.insert(expected.index("make check-engine-skill-flags") + 1, "make check-base-pins")  # issue #4984 base pins
     expected.insert(expected.index("make check-file-hygiene") + 1, "make check-conflict-markers")  # issue #5040 stray conflict markers
+    expected.insert(expected.index("make check-engine-skill-gap") + 1, "make check-context-policy")  # issue #244 context policy
     assert list(ci_unit.MAKE_SEQUENCE) == expected
 
 
@@ -81,8 +84,8 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
     # When the target names are derived from the sequence
     targets = ci_unit.sequence_targets()
     # Then they are the 51 base gates in execution order plus the #2701, #515, #2923, #3444,
-    # #5040, #4984 and #242 additions, gate-classification-usable
-    assert len(targets) == 58
+    # #5040, #4984, #242 and #244 additions, gate-classification-usable
+    assert len(targets) == 59
     assert targets[0] == "test-unit"
     for gate in ("check-wiring", "check-ci-discipline", "check-gh-json-fields",
                  "check-engine-capabilities", "check-engine-docs", "check-docs",
@@ -119,9 +122,9 @@ def test_dry_run_prints_all_planned_commands_and_executes_nothing(monkeypatch, c
     rc = ci_unit.main(["--dry-run"])
     out = capsys.readouterr().out.splitlines()
     # Then all 58 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984 and
-    # #242 gates) are printed, none executed
+    # #242 and #244 gates) are printed, none executed
     assert rc == 0
-    assert len(out) == 58
+    assert len(out) == 59
     assert out[0].endswith("test-unit")
 
 

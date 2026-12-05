@@ -11,6 +11,7 @@ pinned: 0c57b4195da4a6b69a7725908e428053e51e51b8
 verified: "2026-11-23"
 license: Apache-2.0
 servable: true
+context_policy: engine-decides  # --gpu-memory-utilization / VLLM_CPU_KVCACHE_SPACE size the KV; max_model_len defaults to the trained window
 backends: [cuda, rocm, cpu]
 os: [linux]
 formats: [safetensors, awq, gptq, fp8, gguf]

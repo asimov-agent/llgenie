@@ -10,6 +10,7 @@ pinned: 0c7c39233afa8aa3e22ac9f36f113b1d2389c3af
 verified: "2026-10-05"
 license: OpenMDW-1.1
 servable: via
+context_policy: engine-decides  # the server sizes its own window from the model config
 via: [tensorfold, mlx]
 backends: [metal]
 os: [darwin]

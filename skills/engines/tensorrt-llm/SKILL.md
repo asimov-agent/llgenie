@@ -11,6 +11,7 @@ pinned: c66df86d8aab46949d25e072edce20a541f7aea6
 verified: "2026-11-23"
 license: Apache-2.0
 servable: true
+context_policy: engine-decides  # --kv_cache_free_gpu_memory_fraction sizes the cache; the window follows
 backends: [cuda]
 os: [linux]
 formats: [safetensors, trtllm-engine, fp8, nvfp4, awq, gptq]

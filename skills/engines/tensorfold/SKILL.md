@@ -11,6 +11,7 @@ pinned: 7ad9c1456bec75fa340b44d6e6c27fcea43f538c
 verified: "2026-11-30"
 license: Apache-2.0
 servable: true
+context_policy: derived  # Metal requests the window through {context_flag} (issue #244)
 backends: [metal, cuda]
 os: [darwin, linux]
 formats: [mlx-safetensors, nvfp4, fp8, exl3]

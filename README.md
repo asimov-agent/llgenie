@@ -381,6 +381,10 @@ make check-engine-skill-gap    # CI gate: fail on a registry engine with no skil
 make engine-skill-gap          # show that gap (shipped / known-unsupported / NEW-unresolved)
 make engine-skill-gap-md       # the same gap as MARKDOWN, for a PR/issue body (the registry-sync
                                # workflow embeds it, so the step calls a make target - issue #296)
+make check-context-policy      # CI gate: fail when an engine skill declares no `context_policy`
+                               # or its declaration contradicts the launch it renders (issue #244)
+make context-policy-report     # the policy itself (override -> trained ceiling -> KV budget ->
+                               # 64K agent floor) plus one line per engine skill
 make engine-capability-serve ENGINE="<engine>" ARCH="<arch>"  # the per-cell serve-vs-flags decision
                                # (issue #1748): exit 0 -> the engine declares the arch in
                                # data/engine-capabilities.json `archs` (issue #1214) and may be served;

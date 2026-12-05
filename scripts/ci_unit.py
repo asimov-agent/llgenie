@@ -34,7 +34,8 @@ REPO = Path(__file__).resolve().parents[1]
 #: `make check-gh-json-fields` (issue #515), after `make check-ci-discipline`;
 #: `make check-engine-docs` (issue #3444), after `make check-engine-capabilities`;
 #: `make check-agent-access` (issue #2923), after `make check-issue-bodies`;
-#: `make check-conflict-markers` (issue #5040), after `make check-file-hygiene`.
+#: `make check-conflict-markers` (issue #5040), after `make check-file-hygiene`;
+#: `make check-context-policy` (issue #244), after `make check-engine-skill-gap`.
 MAKE_SEQUENCE: tuple[str, ...] = (
     "make test-unit",
     "make skills-validate",
@@ -45,6 +46,7 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-vram-scope-view",
     "make skills-validate REGISTRY=data/models.json UNSUPPORTED=data/unsupported-engines.json",
     "make check-engine-skill-gap",
+    "make check-context-policy",  # added by issue #244 (the engine context policy gate)
     "make check-engine-params",
     "make check-engine-skill-flags",  # issue #242: a documented launch flag the params never emit
     "make check-base-pins",  # added by issue #4984 (base-image digest pins)

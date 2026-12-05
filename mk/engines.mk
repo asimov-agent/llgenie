@@ -168,6 +168,12 @@ engine-skill-gap: ## Show the unskilled-engine gap: shipped / known-unsupported 
 engine-skill-gap-md: ## The same gap report as MARKDOWN, for a PR/issue body (the registry-sync workflow embeds it)
 	python3 scripts/engine_skill_gap.py report --md
 
+check-context-policy: ## CI: fail when an engine skill declares no context_policy, or its declaration contradicts the launch it renders (issue #244)
+	python3 scripts/check_context_policy.py check
+
+context-policy-report: ## Show the context policy (override, trained ceiling, KV budget, agent floor) and the window every engine skill declares
+	python3 scripts/check_context_policy.py report
+
 registry-change-report: ## Print what the working-tree vendored registry changed vs HEAD (models, engines, contract keys, derived tables)
 	python3 scripts/registry_change_issue.py report
 

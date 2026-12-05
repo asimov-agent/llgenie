@@ -11,6 +11,7 @@ pinned: 95df4c2a932b4917ace66fcfef6c154e8d2a6699
 verified: "2026-11-30"
 license: Apache-2.0
 servable: true
+context_policy: engine-decides  # LiteRT-LM picks the window from the imported model
 backends: [metal, cpu]
 os: [darwin, linux]
 formats: [litertlm]

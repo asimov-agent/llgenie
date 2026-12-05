@@ -11,6 +11,7 @@ pinned: 8ae8acb81afba9c3c67adf08190964eb7d1207ef
 verified: "2026-11-30"
 license: MIT
 servable: true
+context_policy: engine-decides  # OLLAMA_FLASH_ATTENTION/OLLAMA_KV_CACHE_TYPE size the cache; no window flag
 backends: [cuda, rocm, vulkan, metal, cpu]
 os: [linux, darwin]
 formats: [gguf]

@@ -11,6 +11,7 @@ pinned: 0a80d5e5ed2f3c7602efb9d697be71a6321abf62
 verified: "2026-11-17"
 license: MIT
 servable: true
+context_policy: engine-decides  # setup.py chooses the family window from the trained map (#243); the hardware derivation is #245
 backends: [cuda, rocm]
 os: [linux]
 formats: [gguf, strata-pack]

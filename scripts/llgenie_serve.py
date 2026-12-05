@@ -50,6 +50,12 @@ try:
 except ImportError:  # scripts/ on sys.path
     from env_seam import env_seam  # type: ignore
 
+try:
+    from . import context_policy, engine_skills  # noqa: F401
+except ImportError:  # scripts/ on sys.path
+    import context_policy  # type: ignore
+    import engine_skills  # type: ignore
+
 # ---------------------------------------------------------------------------
 # Interpreter bootstrap: the `gguf`/`numpy` deps live in the 3.11 venv built by
 # `make install` (~/llama-gguf-tools/.venv). This file is symlinked into ~/bin
@@ -1575,6 +1581,12 @@ def _ensure_and_exec(eng, path, args):
     script = _engine_script(eng["id"])
     cmd = [script, str(path), str(args.port)]
     print(f"Serving: http://127.0.0.1:{args.port}/v1  model=llm-local")
+    # the window this engine will use, and the rule that chose it (issue #244):
+    # visible in --dry for every engine, not just the llama.cpp path
+    _skill = engine_skills.load_skills().get(eng["id"], {})
+    print(context_policy.policy_line(
+        context_policy.decide(_skill, eng["variant"],
+                              {"card_ram_bytes": detect_server.detect_card_ram_bytes()})))
     print("Command: " + " ".join(cmd))
     if args.dry:
         return

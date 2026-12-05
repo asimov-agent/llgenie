@@ -39,10 +39,11 @@ import urllib.request
 from pathlib import Path
 
 try:  # imported as scripts.engine_skills (tests) or run as a script
-    from . import detect_server  # type: ignore
+    from . import detect_server, context_policy  # type: ignore
 except ImportError:  # pragma: no cover - script mode
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import detect_server  # type: ignore
+    import context_policy  # type: ignore
 try:  # the subprocess policy seam (issue #797)
     from .proc import run_checked as _run_checked  # type: ignore
 except ImportError:  # pragma: no cover - script mode
@@ -337,6 +338,8 @@ def engines_root() -> Path:
 
 
 def context(skill: dict, backend: str, hw: dict, extra: dict | None = None) -> dict:
+    decision = context_policy.decide(skill, backend, hw)
+    window = decision["window"] or 0
     prefix = engines_root() / skill["id"]
     server_root = os.environ.get("SERVER_ROOT") or str(Path.home() / "repository" / "git")
     ctx = {
@@ -348,13 +351,15 @@ def context(skill: dict, backend: str, hw: dict, extra: dict | None = None) -> d
         "server_root": server_root, "repo_root": str(REPO_ROOT),
         "host": "127.0.0.1", "port": "11434", "alias": "llm-local",
         "model": "{model}", "drafter": "{drafter}",
-        # serving window for engines that take one (TensorFold on Metal): Hermes Agent's
-        # 64K tool-use floor by default; LLGENIE_CONTEXT overrides, 0 leaves the flag out so
-        # the engine sizes the window to its memory budget (TensorFold's `--context 0` on
-        # Metal would instead mean "unlimited")
-        "context": os.environ.get("LLGENIE_CONTEXT") or "65536",
-        "context_flag": ("" if (os.environ.get("LLGENIE_CONTEXT") or "65536").strip() == "0"
-                         else f"--context {os.environ.get('LLGENIE_CONTEXT') or '65536'}"),
+        # serving window for engines that take one: scripts/context_policy.py resolves
+        # it (operator override, trained ceiling, KV budget, then the 64K agent floor)
+        # against the engine's declared `context_policy` (issue #244). An engine that
+        # declares engine-decides or serve-path gets an empty flag — a decision on
+        # record, not a gap: TensorFold's `--context 0` on Metal would instead mean
+        # "unlimited", so no flag is the safe way to leave the window to the engine.
+        "context": str(window),
+        "context_flag": f"--context {window}" if window else "",
+        "context_reason": decision["reason"],
         "ram_gib": str(int(int(hw.get("card_ram_bytes") or 0) / 2**30) or ""),
     }
     # native builds follow the branch tip (as make install always has); image

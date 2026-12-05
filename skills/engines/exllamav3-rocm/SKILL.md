@@ -10,6 +10,8 @@ pinned: 5226de53a23fd5248658559b0eb876f6fc0c249a
 verified: "2026-10-05"
 license: MIT
 servable: true
+context_policy: pinned  # -cs is exllama's window; the pin carries it verbatim (issue #244)
+context_window: 32768
 backends: [rocm]
 os: [linux]
 formats: [exl3, safetensors]

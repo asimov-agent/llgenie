@@ -3,6 +3,7 @@
   "groups": {
     "Product path": [
       "base_pins",
+      "context_policy",
       "detect_server",
       "download_test_model",
       "engine_bump",
@@ -53,17 +54,19 @@
       "semgrep_rules"
     ],
     "Structural gates": [
-      "changes_index",
       "agent_lanes_check",
+      "changes_index",
       "check_agent_access",
       "check_agent_profiles",
       "check_agent_skills",
       "check_architecture_census",
       "check_arms",
       "check_bash",
+      "check_ci_discipline",
       "check_conflict_markers",
+      "check_context_policy",
+      "check_cron_drift",
       "check_dispatch_forms",
-      "check_fleet_roster",
       "check_docs",
       "check_empty_files",
       "check_engine_capabilities",
@@ -71,6 +74,9 @@
       "check_engine_skill_flags",
       "check_engine_pins_published",
       "check_file_hygiene",
+      "check_fleet_roster",
+      "check_gh_json_fields",
+      "check_gitleaks_pin",
       "check_holds",
       "check_host_space",
       "check_import_roots",
@@ -84,25 +90,20 @@
       "check_pr_authors",
       "check_pr_base",
       "check_pr_closing",
-      "negated_close_reconcile",
       "check_pr_hygiene",
       "check_proc_gate",
       "check_python",
       "check_report_header",
-      "check_gitleaks_pin",
       "check_report_hygiene",
       "check_secret_output",
       "check_skill_code_parity",
       "check_task_shape",
       "check_tick_prompt",
-      "check_cron_drift",
-      "cron_sweeper_resume",
-      "check_ci_discipline",
-      "check_gh_json_fields",
       "check_wiring",
       "check_workflows",
       "check_zero_job_pending",
       "claim_reader_guard",
+      "cron_sweeper_resume",
       "engine_coverage",
       "engine_gate_report",
       "engine_source_guard",
@@ -110,6 +111,7 @@
       "issue_bot_gates",
       "lint_linefeeds",
       "module_name_guard",
+      "negated_close_reconcile",
       "proc",
       "scan_agents_md",
       "secret_scan",
@@ -407,7 +409,7 @@
     {
       "from": "ci_images",
       "to": "engine_image",
-      "reason": "issue #5018: the CI image lanes answer the same three-way registry question (published / absent / unreachable) as the engine probes, and engine_image.py is the ONE home of that vocabulary (MANIFEST_UNKNOWN, UNREACHABLE, registry_unreachable, issue #5014) — importing it keeps the two classifiers from inventing two dialects for one registry."
+      "reason": "issue #5018: the CI image lanes answer the same three-way registry question (published / absent / unreachable) as the engine probes, and engine_image.py is the ONE home of that vocabulary (MANIFEST_UNKNOWN, UNREACHABLE, registry_unreachable, issue #5014) \u2014 importing it keeps the two classifiers from inventing two dialects for one registry."
     },
     {
       "from": "ci_monitor",
@@ -703,6 +705,11 @@
       "from": "fleet_architecture",
       "to": "proc",
       "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); the weekly fleet reviewer's gh calls go through it by design."
+    },
+    {
+      "from": "check_context_policy",
+      "to": "engine_skills",
+      "reason": "the context-policy gate reads the skills through the ONE front-matter loader (issue #244); a second parser would disagree with the launcher that renders them."
     }
   ]
 }
