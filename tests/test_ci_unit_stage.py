@@ -121,7 +121,7 @@ def test_dry_run_prints_all_planned_commands_and_executes_nothing(monkeypatch, c
     # When --dry-run is requested
     rc = ci_unit.main(["--dry-run"])
     out = capsys.readouterr().out.splitlines()
-    # Then all 58 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984 and
+    # Then all 59 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
     # #242 and #244 gates) are printed, none executed
     assert rc == 0
     assert len(out) == 59
