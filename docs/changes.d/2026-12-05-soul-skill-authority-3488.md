@@ -1,0 +1,1 @@
+| 2026-12-05 | the agents contract names SOUL.md authoritative over lane skills and states that byte sync gates prove parity, not consistency — the precedence rule PR #3489 never landed | [note](agent-wiki/2026-12-05-soul-skill-authority-3488.md) | #3488 |
