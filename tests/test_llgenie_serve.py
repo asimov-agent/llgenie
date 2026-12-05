@@ -1043,7 +1043,6 @@ def test_build_command_has_core_flags(server_on_path):
     cmd = llgenie_serve.build_command(
         meta, ctx=4096, port=11434, card_bytes=64 * 1024 ** 3, backend="cuda",
     )
-    joined = " ".join(cmd)
     assert cmd[0] == "/usr/local/bin/llama-server"
     assert "-m" in cmd and str(meta["file"]) in cmd
     assert "--host" in cmd and "0.0.0.0" in cmd
@@ -1052,8 +1051,10 @@ def test_build_command_has_core_flags(server_on_path):
     assert "-ngl" in cmd and "99" in cmd
     assert "--alias" in cmd and "llm-local" in cmd
     assert "--jinja" in cmd
-    # big model => 1 parallel slot
-    assert joined.endswith("-np 1") or "-np 1" in joined
+    # slots come from the KV budget this launch computed (issue #5921), not from a
+    # size threshold: 24 GB of weights plus two 4096-token KV caches fit in 64 GB,
+    # so the derivation says 2 where the old `size_gb < 10` rule said 1.
+    assert cmd[cmd.index("-np") + 1] == "2"
     # non-reasoning => no --reasoning
     assert "--reasoning" not in cmd
 
@@ -2721,3 +2722,60 @@ def test_resolve_picks_prism_server_on_a_prism_card(monkeypatch, tmp_path):
     assert llgenie_serve.resolve_llama_server() == str(home / "bin" / "prism-server")
     monkeypatch.setenv("LLAMA_SERVER_TREE", "upstream")
     assert llgenie_serve.resolve_llama_server() == str(home / "bin" / "llama-server")
+
+
+# ---------------------------------------------------------------------------
+# -np derived from the KV budget the launch computed (issue #5921, audit #91 gap 2.5)
+# ---------------------------------------------------------------------------
+
+_GIB = 1024 ** 3
+
+
+def _slots_meta(size_gb=8.0, n_layer=64, n_head=16, n_head_kv=8, ctx_train=32768):
+    return {
+        "file": "/models/big.gguf", "name": "big", "arch": "qwen2",
+        "n_layer": n_layer, "n_embd": n_head * 128, "n_head": n_head,
+        "n_head_kv": n_head_kv, "ctx_train": ctx_train,
+        "chat_template": "chatml", "size_gb": size_gb, "nextn_layers": 0,
+    }
+
+
+def test_two_slots_need_room_for_two_kv_caches():
+    """The size threshold said 2 for an 8 GB model; the arithmetic says 1 when the
+    second sequence's KV cache does not fit - the budget decides, not the threshold."""
+    meta = _slots_meta()
+    ctx = 32768
+    per_seq = int(llgenie_serve.kv_bytes_per_token(meta, llgenie_serve.KV_QUANT) * ctx)
+    roomy = int(meta["size_gb"] * _GIB) + 2 * per_seq + llgenie_serve.OS_OVERHEAD
+    one_short = roomy - per_seq
+    assert llgenie_serve.parallel_slots(meta, ctx, roomy) == 2
+    assert llgenie_serve.parallel_slots(meta, ctx, one_short) == 1
+
+
+def test_a_small_kv_model_keeps_two_slots_on_a_small_card():
+    meta = _slots_meta(size_gb=2.0, n_layer=12, n_head=8, n_head_kv=2, ctx_train=4096)
+    assert llgenie_serve.parallel_slots(meta, 2048, 8 * _GIB) == 2
+
+
+def test_mtp_stays_single_stream_without_an_override():
+    meta = _slots_meta()
+    meta["nextn_layers"] = 2
+    assert llgenie_serve.parallel_slots(meta, 32768, 64 * _GIB) == 1
+
+
+def test_the_operator_override_beats_the_derivation(monkeypatch):
+    monkeypatch.setenv("LLGENIE_PARALLEL", "3")
+    meta = _slots_meta()
+    meta["nextn_layers"] = 2
+    assert llgenie_serve.parallel_slots(meta, 32768, 64 * _GIB) == 3
+    monkeypatch.setenv("LLGENIE_PARALLEL", "not-a-number")
+    assert llgenie_serve.parallel_slots(meta, 32768, 64 * _GIB) == 1  # garbage falls back
+
+
+def test_build_command_emits_the_derived_slots(server_on_path):
+    meta = _slots_meta()
+    cmd = llgenie_serve.build_command(meta, ctx=32768, port=11434, card_bytes=16 * _GIB,
+                                     backend="cuda")
+    assert cmd[cmd.index("-np") + 1] == str(
+        llgenie_serve.parallel_slots(meta, 32768, 16 * _GIB, llgenie_serve.KV_QUANT)
+    )

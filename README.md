@@ -568,10 +568,11 @@ The launcher will:
     RAM `<= 16 GB` -> `1`, `16 < RAM <= 24 GB` -> `2`, `> 24 GB` -> `3`.
   - `--spec-draft-p-min` **never a default** (rule 2: helps starved cards, hurts
     fast ones) — emitted only when the seam `LLAMA_SPEC_DRAFT_P_MIN` is set.
-  - `--parallel` **pinned to `-np 1` when MTP is engaged**, regardless of model
-    size (rule 5: spec decode is a single-stream optimisation; `--parallel > 1`
-    kills the gain). Without MTP, the size-based rule stands (`-np 2` for models
-    `< 10 GB`).
+  - `--parallel` **pinned to `-np 1` when MTP is engaged** (rule 5: spec decode is a
+    single-stream optimisation; `--parallel > 1` kills the gain). Otherwise the count is
+    **derived from the KV budget this launch computed** (issue #5921): 2 only when the
+    weights, the reserve and two sequences' KV caches all fit on the card, else 1.
+    `LLGENIE_PARALLEL` (or the legacy `LLAMA_PARALLEL_SLOTS`) pins the count explicitly.
 - Write the exact command to `<model-dir>/.run.log` for audit/replay.
 
 You can customize `TOTAL_RAM_BYTES`, `OS_OVERHEAD`, `KV_QUANT`, and `SAMPLING` at the top
