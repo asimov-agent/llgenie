@@ -38,6 +38,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from env_seam import env_seam  # operator seams: LLGENIE_KV wins over the LLAMA_KV alias
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = REPO_ROOT / "skills" / "engines"
 
@@ -124,7 +126,7 @@ def decide(skill: dict, backend: str, hw: dict, meta: dict | None = None,
                 "reason": f"{skill.get('id', 'engine')} is windowed by the llama.cpp serve "
                          f"path: min(trained context, KV budget) (issue #247)"}
 
-    ceiling = trained_ceiling(meta)
+    ceiling = trained_ceiling(meta) or model_map_ceiling(skill.get("id", ""))
     budget = budget_tokens(hw)
     if policy == "pinned":
         pinned = int(skill.get("context_window") or 0)
@@ -146,6 +148,161 @@ def decide(skill: dict, backend: str, hw: dict, meta: dict | None = None,
     return {"window": AGENT_CONTEXT_FLOOR, "source": "agent floor",
             "reason": f"no model window and no card budget: the {AGENT_CONTEXT_FLOOR} "
                      "agent floor is requested"}
+
+
+# ---------------------------------------------------------------------------
+# KV placement: which KV type the cache uses and where it lives (issue #245)
+# ---------------------------------------------------------------------------
+#: Bytes per token per attention layer for every KV type the engine accepts, read from
+#: `UD_FIT_KV_BYTES` in the pinned vendored `setup.py` (ref 0a80d5e5ed2f, whose comment
+#: fixes the served files at 13 attention layers). llgenie does not invent these numbers:
+#: they are the engine's own fit table.
+STRATA_KV_BYTES_PER_LAYER = {"fp16": 2112, "int8": 1056, "q4_0": 576, "k8v4": 816}
+STRATA_KV_LAYERS = 13
+#: The types llgenie asks for, in the engine's own order of harm: the cache in 4 bits
+#: before a shorter window (`unsloth_small_card_plan`).
+STRATA_KV_ORDER = ("int8", "q4_0")
+#: The window ladder llgenie steps down when neither KV type fits: the trained ceiling
+#: first, then the engine's own steps.
+STRATA_KV_STEPS = (65536, 32768, 16384, 8192)
+#: What the card must already hold before a KV byte fits: the CUDA/HIP runtime context
+#: (`UD_FIT_RUNTIME_MIB`), the MTP draft layer (`UD_FIT_MTP_MIB`) and the engine's own
+#: VRAM reserve (`VISION["gpu"]["reserve_mib"]`).
+STRATA_RUNTIME_MIB = 250
+STRATA_DRAFT_MIB = 802
+STRATA_RESERVE_MIB = 700
+#: The share of the room the cache may take on the card. Distinct from KV_MEMORY_SHARE
+#: (which budgets a *window* against a generic 2 KB/token cache): here the cache is
+#: measured against the engine's own fit table, and the rest of the room is left for the
+#: expert cache Strata streams — the whole point of the engine. A cache bigger than this
+#: fifth of the room is pushed to RAM with `--kv-streaming on` instead of squeezing the
+#: experts out. That is the boundary that makes a 24 GiB card and a 16 GiB card place the
+#: same model's cache differently (issue #245).
+KV_ROOM_SHARE = 0.2
+#: RAM the OS, the Python server and the streaming buffers keep out of the expert budget
+#: when llgenie names a `--resident-budget-gib`.
+STRATA_RAM_HEADROOM_GIB = 4
+#: The window assumed when no GGUF metadata is in hand at plan time: every family in the
+#: vendored map is trained to 262,144 at the pin (issue #243).
+STRATA_TRAINED_WINDOW = 262144
+MIB = 1024 ** 2
+GIB = 1024 ** 3
+
+KV_POLICIES = ("derived", "engine-decides")
+#: The KV type, its placement and the expert budget are resolved AT LAUNCH from the
+#: environment llgenie exports (scripts/llgenie_serve.py), never baked into the frozen
+#: params: the same image runs on a 24 GiB and a 16 GiB card, so a baked number would be
+#: someone else's hardware (issue #245). The `:+` form is what makes the gate see the
+#: flag as emitted while leaving the engine's own default when nothing is exported.
+KV_FLAG_TOKENS = ("--kv ", "--kv-streaming ")
+
+
+def declared_kv_policy(skill: dict) -> str | None:
+    policy = skill.get("kv_policy")
+    if isinstance(policy, dict):
+        policy = policy.get("common") or next(iter(policy.values()), None)
+    return policy if policy in KV_POLICIES else None
+
+
+def kv_bytes_per_token(kv: str, layers: int = STRATA_KV_LAYERS) -> int:
+    """Bytes one token of cache costs at `kv`, straight from the engine's fit table."""
+    try:
+        return int(STRATA_KV_BYTES_PER_LAYER[kv]) * int(layers)
+    except KeyError:
+        raise KeyError(f"Strata has no {kv!r} KV type (one of "
+                       f"{', '.join(sorted(STRATA_KV_BYTES_PER_LAYER))})") from None
+
+
+def model_map_ceiling(skill_id: str) -> int | None:
+    """The trained window the vendored model map carries, or None when the engine has no
+    map (issues #243, #245). Never a hardcoded per-engine guess."""
+    try:
+        data = json.loads((REPO_ROOT / "data" / f"{skill_id}_models.json").read_text())
+    except (OSError, ValueError):
+        return None
+    windows = [int(f.get("context") or 0) for f in (data.get("families") or {}).values()]
+    return max([w for w in windows if w > 0] or [])
+
+
+def kv_room_bytes(hw: dict) -> int:
+    """The memory the launch's card has for the cache before the runtime, the draft
+    layer and the engine's reserve are paid for (issue #245)."""
+    card = int(hw.get("card_ram_bytes") or hw.get("total_ram_bytes") or 0)
+    if card <= 0:
+        return 0
+    overhead = (STRATA_RUNTIME_MIB + STRATA_DRAFT_MIB + STRATA_RESERVE_MIB) * MIB
+    return max(0, card - overhead)
+
+
+def kv_operator_override(env: dict | None = None) -> str | None:
+    """`LLGENIE_KV` verbatim, or None when unset/blank/unknown (issue #245)."""
+    raw = str(env_seam("LLGENIE_KV", "LLAMA_KV", env) or "").strip().lower()
+    return raw if raw in STRATA_KV_BYTES_PER_LAYER else None
+
+
+def kv_placement(hw: dict, ceiling: int | None = None, model_bytes: int | None = None,
+                 env: dict | None = None) -> dict[str, Any]:
+    """Resolve the KV type, its placement and the expert budget for one launch.
+
+    Order: the operator's `LLGENIE_KV`, then — for each KV type in the engine's own order
+    of harm — the trained window resident on the card if the card's room allows, the same
+    window streamed to RAM if the host's RAM allows, and only then the window stepped down.
+    Each answer names why. Resident beats streamed for the same type; a bigger cache beats a
+    shorter window, which is the order the engine's own `unsloth_small_card_plan` uses.
+    `model_bytes` (the weights on disk) decides `--low-ram`: when the weights do not fit
+    the RAM left on the host, the experts are read from disk (`mmap`) instead of copied.
+    """
+    ceiling = int(ceiling or STRATA_TRAINED_WINDOW)
+    room = kv_room_bytes(hw)
+    share = int(room * KV_ROOM_SHARE)
+    ram = int(hw.get("total_ram_bytes") or 0)
+    ram_room = max(0, ram - STRATA_RAM_HEADROOM_GIB * GIB)
+
+    override = kv_operator_override(env)
+    types = (override,) if override else STRATA_KV_ORDER
+
+    def placement(window: int, kv: str, streaming: str, source: str) -> dict[str, Any]:
+        resident = int(window * kv_bytes_per_token(kv))
+        budget = max(0, (ram_room - resident) // GIB) if streaming == "on" else max(0, ram_room // GIB)
+        # `auto` is the engine's own default; llgenie only overrides it when it has a
+        # measured reason: weights bigger than the RAM left on this host cannot be
+        # copied into it, so the experts are read from disk.
+        if model_bytes and model_bytes > ram_room:
+            low_ram = "mmap"
+        else:
+            low_ram = "auto"
+        return {"context": window, "kv": kv, "streaming": streaming,
+                "resident_budget_gib": budget,
+                "low_ram": low_ram,
+                "kv_bytes": resident, "room_bytes": room, "source": source,
+                "reason": f"{resident / GIB:.2f} GiB of cache at {kv} against "
+                         f"{share / GIB:.2f} GiB of card room ({room / GIB:.2f} GiB after "
+                         f"{STRATA_RUNTIME_MIB} MiB runtime, {STRATA_DRAFT_MIB} MiB draft and "
+                         f"{STRATA_RESERVE_MIB} MiB reserve)"}
+
+    windows = (ceiling,) + tuple(w for w in STRATA_KV_STEPS if w < ceiling)
+    for window in windows:
+        for kv in types:
+            need = window * kv_bytes_per_token(kv)
+            if need <= share:
+                return placement(window, kv, "off",
+                                 "card-resident cache" if window == ceiling else "stepped-down window")
+            if need <= ram_room:
+                return placement(window, kv, "on",
+                                 "RAM-streamed cache" if window == ceiling else "stepped-down window, streamed")
+
+    smallest = min(STRATA_KV_STEPS)
+    return placement(smallest, types[-1], "on", "smallest ladder window")
+
+
+def kv_line(decision: dict[str, Any]) -> str:
+    """One readable line for --dry: what the cache will be and where it lives."""
+    if not decision:
+        return "KV: not derived (the engine sizes its own cache)"
+    where = "on the card" if decision["streaming"] == "off" else "streamed to RAM"
+    return (f"KV cache: {decision['kv']} {where} "
+           f"({decision['kv_bytes'] / GIB:.2f} GiB; expert budget "
+           f"{decision['resident_budget_gib']} GiB) — {decision['reason']}")
 
 
 def policy_line(decision: dict[str, Any]) -> str:
@@ -196,6 +353,14 @@ def findings(skills: list[dict]) -> list[str]:
             out.append(f"{name}: declares {policy} but its launch carries no context flag")
         if not CONTEXT_FLAG_REQUIRES[policy] and emits:
             out.append(f"{name}: declares {policy} but its launch carries a context flag")
+        kv_policy = declared_kv_policy(skill)
+        if kv_policy is None:
+            continue
+        kv_emits = any(tok in skill_launch_text(skill) for tok in KV_FLAG_TOKENS)
+        if kv_policy == "derived" and not kv_emits:
+            out.append(f"{name}: declares kv_policy derived but its launch carries no KV flag")
+        if kv_policy == "engine-decides" and kv_emits:
+            out.append(f"{name}: declares kv_policy engine-decides but its launch carries a KV flag")
     return out
 
 

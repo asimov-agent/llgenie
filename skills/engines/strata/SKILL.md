@@ -11,7 +11,10 @@ pinned: 0a80d5e5ed2f3c7602efb9d697be71a6321abf62
 verified: "2026-11-17"
 license: MIT
 servable: true
-context_policy: engine-decides  # setup.py chooses the family window from the trained map (#243); the hardware derivation is #245
+context_policy: derived            # scripts/context_policy.py — the trained ceiling from the
+                                   # model map (#243), bounded by the KV the card can hold (#245)
+kv_policy: derived                 # scripts/context_policy.py — KV type, placement and the
+                                   # expert budget, from card room and host RAM (issue #245)
 backends: [cuda, rocm]
 os: [linux]
 formats: [gguf, strata-pack]
@@ -46,7 +49,7 @@ install:
 binary: "{src}/engine/strata"
 binary_flags: ["--version", "--help"]   # v0.2.4's CLI answers BOTH (measured in the built image: `strata --version` -> `strata 0.1.49`, rc=0), so the probe needs no policy exemption
 detect: "{binary} --version"   # the engine names itself; the pin is what `make engine-bump` moved. No pipe at all, so `set -o pipefail` cannot turn the read into a 141 (issue #616). At v0.2.4 the banner still says 0.1.49 — that is the binary's truth, the tag carries the pin.
-pre_launch: "cd {src} && choice=$(py/bin/python -c 'import os,sys,setup; c=setup.gguf_choice(os.path.basename(sys.argv[1])); print(\"--family %s --model %s\" % c if c else \"\")' {model}) && (test -n \"$choice\" || (echo \"[strata] $(basename {model}) is not a Strata model file (setup.py gguf_choice)\" >&2; exit 1)) && py/bin/python setup.py --setup --yes --no-start --no-browser --gguf-dir $(dirname {model}) $choice --data-dir /models/strata --port {port} --host {host}"
+pre_launch: "cd {src} && choice=$(py/bin/python -c 'import os,sys,setup; c=setup.gguf_choice(os.path.basename(sys.argv[1])); print(\"--family %s --model %s\" % c if c else \"\")' {model}) && (test -n \"$choice\" || (echo \"[strata] $(basename {model}) is not a Strata model file (setup.py gguf_choice)\" >&2; exit 1)) && py/bin/python setup.py --setup --yes --no-start --no-browser --gguf-dir $(dirname {model}) $choice ${{LLGENIE_CONTEXT:+--context $LLGENIE_CONTEXT}} ${{LLGENIE_KV:+--kv $LLGENIE_KV}} ${{LLGENIE_KV_STREAMING:+--kv-streaming $LLGENIE_KV_STREAMING}} ${{LLGENIE_LOW_RAM:+--low-ram $LLGENIE_LOW_RAM}} --data-dir /models/strata --port {port} --host {host}"
 launch: "cd {src} && cfg=$(ls -t {src}/strata-*.json | head -1) && py/bin/python -c 'import json,sys; p,a=sys.argv[1:3]; c=json.load(open(p)); al=c.get(\"aliases\") or []; c[\"aliases\"]=al if a in al else al+[a]; json.dump(c,open(p,\"w\"),indent=1)' \"$cfg\" {alias} && py/bin/python serve/server.py --engine strata --config \"$cfg\" --api-key none --port {port} --host {host}"
 health: "GET /health"
 alias_mode: config
@@ -81,11 +84,21 @@ v0.2.15 bump's cuda/rocm red, issue #2868). The engine build otherwise keeps the
   the upstream Dockerfile does, so one image covers RTX 20/30/40/50.
 - **rocm:** RX 6800/6900 (gfx1030), 7900 XT/XTX (gfx1100), 7800/7700 (gfx1101),
   9060 XT (gfx1200), 9070 (gfx1201), R9700. The engine is compiled for the card.
-- **RAM/SSD tiers, `(operator-only)` today:** `--resident-budget-gib N`,
-  `--mmap-experts` / `--low-ram on`, `--vram-reserve-mib`, `--kv-resident`, `--kv q4_0|int8|k8v4` —
-  the skill documents them and the generated launch emits none of them; turning them into derived
-  parameters is issue https://github.com/asimov-agent/llgenie/issues/245, and
-  `make check-engine-skill-flags` is the gate that keeps the two from drifting (issue #242).
+- **RAM/SSD tiers, `(operator-only)` for the residency flags:** `--resident-budget-gib`,
+  `--mmap-experts`, `--vram-reserve-mib` and `--kv-resident` are documented here and the
+  generated launch emits none of them (the engine reads `LLAMA_RESIDENT_BUDGET_GB`
+  itself, so llgenie must not double-author it); turning those into derived parameters is
+  a separate issue, not this one. `make check-engine-skill-flags` is the gate that keeps
+  the two lists from drifting (issue #242).
+- **Context and cache, derived from the card and the host RAM (issues #243, #245, #247):**
+  the launch carries `${LLGENIE_CONTEXT:+--context $LLGENIE_CONTEXT}`,
+  `${LLGENIE_KV:+--kv $LLGENIE_KV}` over the engine's accepted types
+  `--kv q4_0|int8|k8v4`, `${LLGENIE_KV_STREAMING:+--kv-streaming $LLGENIE_KV_STREAMING}`
+  and `${LLGENIE_LOW_RAM:+--low-ram $LLGENIE_LOW_RAM}` — llgenie exports those four from the
+  hardware in front of the launch, never baked into the frozen params, because the same image
+  runs on a 24 GiB and a 16 GiB card. The cache arithmetic is the engine's own fit table —
+  `UD_FIT_KV_BYTES` = 2112 fp16 / 1056 int8 / 576 q4_0 / 816 k8v4 bytes per token per attention
+  layer, 13 layers at the pin — read in `scripts/context_policy.py`, never invented here.
 - Disk: about 80 GB (model) + 6 GB (MTP layer). Use an NVMe SSD.
 - **Context window:** the map records each family's trained window in `context` and the ladder the
   engine offers in `context_options` (at v0.2.15: 262144 trained, `[8192, 32768, 65536, 131072,
