@@ -13,12 +13,19 @@ import ast
 import json
 from pathlib import Path
 
+import yaml
+
 from scripts import post_merge_live_check as pmc
 
 REPO = Path(__file__).resolve().parent.parent
 TIP = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"
 GREEN = [{"run_id": 44213000001, "event": "schedule", "conclusion": "success", "status": "completed",
           "head_sha": TIP}]
+#: The fake landing that moved the agent wiring, and the fake publish run that measures it
+#: (issue #5945). `WIRING` stands for the merge that touched `containers/agent/Dockerfile`.
+WIRING = "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0"
+PUBLISH = {"run_id": 47540000001, "event": "push", "conclusion": "success", "status": "completed",
+           "head_sha": WIRING}
 #: Measured shape of registry-liveness run 47310773975 (issue #5886): cancelled, its only job success.
 SUPERSEDED = {"run_id": 47310773975, "event": "push", "conclusion": "cancelled", "status": "completed",
               "head_sha": TIP}
@@ -31,11 +38,18 @@ NOT_STARTED = {"run_id": 47317423286, "event": "push", "conclusion": None, "stat
                "head_sha": TIP}
 
 
-def _runs(monkeypatch, **by_workflow):
+def _runs(monkeypatch, lane=None, **by_workflow):
     def fake(repo: str, workflow: str):
+        if lane is not None and workflow == pmc.AGENT_LANE:
+            return list(lane)
         return list(by_workflow.get(workflow, GREEN))
     monkeypatch.setattr(pmc, "main_runs", fake)
     monkeypatch.setattr(pmc, "main_tip", lambda repo: TIP)
+    # The agent-image lane (issue #5945) is stubbed with the batteries so a battery test never
+    # shells out to git or the registry for a verdict it is not about. `lane=None` leaves the
+    # canned GREEN runs in place; an explicit `lane=[...]` drives the lane's own verdict.
+    monkeypatch.setattr(pmc, "wiring_landing", lambda root=None: WIRING)
+    monkeypatch.setattr(pmc, "_ancestor", lambda a, h: True)
 
 
 def _jobs(monkeypatch, failed: bool):
@@ -258,3 +272,142 @@ def test_the_landing_duty_is_recorded_in_agents_md_naming_both_batteries():
     for must_name in ("make post-merge-live-check", "registry-liveness.yml", "ci-hf-live.yml",
                       "check-trend-list-matrix", "trend-refresh issue"):
         assert must_name in duty, f"AGENTS.md landing duty no longer names {must_name}"
+
+
+# ---------------------------------------------------------------------------
+# the agent-image lane: a landing that moved the wiring must prove it published (issue #5945)
+# ---------------------------------------------------------------------------
+def test_the_agent_lane_is_conditional_and_not_a_battery():
+    """A merge that never touched the agent wiring owes no publish; the batteries do (issue #5945)."""
+    # Given  the landing record's roster
+    assert pmc.AGENT_LANE == "publish-agent-image.yml"
+
+    # When  the lane is compared with the batteries it joins
+    assert pmc.AGENT_LANE not in pmc.BATTERIES
+
+    # Then  the wiring set comes from the tag's own inputs, not from the YAML
+    paths = pmc.wiring_paths()
+    assert "containers/agent/Dockerfile" in paths
+    assert "containers/test/Dockerfile" in paths
+    assert "agents" in paths and ".hermes/skills" in paths
+    assert "scripts/install_hermes_ci.sh" in paths
+
+
+def test_the_gate_reads_the_same_wiring_set_the_publish_filter_filters_on():
+    """If the trigger filter and the tag inputs disagree, a wiring merge lands un-published and the
+    gate would call it green (the class of drift issue #5945 was filed about)."""
+    import fnmatch
+
+    import ci_images
+
+    # Given  the lane's paths filter and the wiring set the gate derives
+    wf = yaml.safe_load((REPO / ".github" / "workflows" / "publish-agent-image.yml").read_text())
+    on = wf.get("on", wf.get(True))
+    globs = on["push"]["paths"]
+
+    # When  every file the agent tag (and the base it is built FROM) hashes is matched
+    changed = []
+    for name in pmc.WIRING_IMAGES:
+        changed.extend(p.relative_to(ci_images.REPO).as_posix() for p in ci_images.inputs(name))
+    missing = [p for p in changed if not any(fnmatch.fnmatch(p, g) for g in globs)]
+
+    # Then  the two sets agree: no wiring path sits inside the hash and outside the trigger
+    assert not missing, f"inside the tag but outside the trigger: {missing}"
+
+    # and  the directories the tag hashes are covered by their own glob in the filter
+    for d in pmc.wiring_paths():
+        if (REPO / d).is_dir():
+            assert any(g.startswith(d + "/") for g in globs), f"{d} is hashed but not in the filter"
+
+
+def test_a_wiring_landing_with_no_publish_run_is_red():
+    # Given  a landing that changed the agent wiring and no run of the lane on main
+    verdict = pmc.lane_verdict("o/r", run_reader=lambda repo, wf: [], wiring=WIRING)
+
+    # When  the lane verdict is read
+    assert verdict["state"] == "red"
+
+    # Then  it names the wiring landing, the issue, and the human override
+    assert WIRING[:12] in verdict["note"]
+    assert "#5945" in verdict["note"] and "#2935" in verdict["note"]
+
+
+def test_the_lane_is_green_when_the_publish_run_covers_the_wiring_landing():
+    # Given  wiring landing WIRING and a publish run concluded success at that landing
+    verdict = pmc.lane_verdict("o/r", run_reader=lambda repo, wf: [PUBLISH], wiring=WIRING,
+                               ancestor=lambda a, h: True)
+
+    # When  the lane verdict is read
+    assert verdict["state"] == "green" and verdict["green"]
+
+    # Then  the run id is the evidence printed for the landing
+    assert verdict["run_id"] == 47540000001
+
+
+def test_wiring_that_landed_after_the_publish_run_is_red():
+    # Given  a wiring landing newer than the newest publish run's head
+    verdict = pmc.lane_verdict("o/r", run_reader=lambda repo, wf: [PUBLISH], wiring=WIRING,
+                               ancestor=lambda a, h: False)
+
+    # When  the lane verdict is read
+    assert verdict["state"] == "red"
+
+    # Then  both shas are named so the drift is locatable, not just asserted
+    assert WIRING[:12] in verdict["note"] and PUBLISH["head_sha"][:12] in verdict["note"]
+
+
+def test_a_failed_publish_run_is_red_not_pending():
+    # Given  a publish run at the wiring landing that concluded failure
+    failed = {**PUBLISH, "conclusion": "failure"}
+    verdict = pmc.lane_verdict("o/r", run_reader=lambda repo, wf: [failed], wiring=WIRING,
+                               ancestor=lambda a, h: True)
+
+    # When  the lane verdict is read
+    assert verdict["state"] == "red"
+
+    # Then  the conclusion is the reason, and the note is not a silent zero
+    assert verdict["note"] == "conclusion failure"
+
+
+def test_an_in_flight_publish_lane_is_pending_not_red(monkeypatch, capsys):
+    # Given  every battery green and the publish lane still running
+    in_flight = {**PUBLISH, "conclusion": None, "status": "in_progress"}
+    _runs(monkeypatch, lane=[in_flight])
+    _fingerprint(monkeypatch, True)
+
+    # When  the landing record is read
+    rc = pmc.main([])
+
+    # Then  the landing is not certifiable yet: pending, not a red verdict
+    assert rc == 3
+    out = capsys.readouterr().out
+    assert f"lane {pmc.AGENT_LANE} run=47540000001 conclusion=None state=pending" in out
+
+
+def test_a_landing_whose_publish_never_ran_is_not_done(monkeypatch, capsys):
+    # Given  both batteries green, the fingerprint matching, and no publish run for the wiring that moved
+    _runs(monkeypatch, lane=[])
+    _fingerprint(monkeypatch, True)
+
+    # When  the landing record is read
+    rc = pmc.main([])
+
+    # Then  the landing is NOT DONE and the lane line names the missing publish
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert f"lane {pmc.AGENT_LANE} run=None" in out and "state=red" in out
+    assert "without a publish run" in out
+
+
+def test_the_lane_read_can_be_skipped_without_touching_the_batteries(monkeypatch, capsys):
+    # Given  a landing whose batteries are green
+    _runs(monkeypatch, **{wf: GREEN for wf in pmc.BATTERIES})
+    _jobs(monkeypatch, False)
+    _fingerprint(monkeypatch, True)
+
+    # When  the read is run with --no-lane
+    rc = pmc.main(["--no-lane"])
+
+    # Then  the batteries alone certify the landing and no lane line is printed
+    assert rc == 0
+    assert "lane publish-agent-image.yml" not in capsys.readouterr().out
