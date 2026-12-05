@@ -179,6 +179,78 @@ def test_rocm_build_uses_detected_gfx_target_and_hip_env(skills):
     assert plan["env"]["HIPCXX"] == "$(hipconfig -l)/clang"
 
 
+def test_strata_rocm_image_drops_the_arch_its_hip_cmake_fatals_on(skills):
+    """Strata's HIP CMake FATAL_ERRORs on gfx942, so its rocm image overrides the fat list (#3543)."""
+
+    # Given the strata skill, whose pin validates only wave32 RDNA2/3 targets
+    skill = skills["strata"]
+
+    # When the rocm container spec is read
+    spec = es.container_spec(skill, "rocm")
+    assert spec is not None
+
+    # Then the shared fat list's gfx942 is not in the image's target set
+    assert "gfx942" not in spec["gpu_targets"]
+    assert spec["gpu_targets"] == "gfx1030;gfx1100;gfx1101;gfx1200;gfx1201"
+    assert es._arch_variants(skill, "rocm", spec)[0][1] == spec["gpu_targets"]
+
+
+def test_strata_build_and_launch_read_the_terminal_layout(skills):
+    """At the pin the venv, requirements, binary and server all live under terminal/ (#3543)."""
+
+    # Given the strata skill's install/launch lines
+    skill = skills["strata"]
+    install = " ".join(es._flatten(skill.get("install")))
+    launch = " ".join(es._flatten(skill.get("pre_launch")) + es._flatten(skill.get("launch")))
+
+    # Then no step reads a root requirements.txt or a root py/engine path
+    assert "{src}/terminal/requirements.txt" in install
+    assert "{src}/requirements.txt" not in install
+    assert "{src}/terminal/py" in install
+    assert skill["binary"] == "{src}/terminal/engine/strata"
+    assert "{src}/py/" not in install + launch
+    assert "{src}/engine/strata" not in install + launch
+    assert "cd {src}/terminal" in launch and "serve/server.py" in launch
+
+
+def test_strata_pin_is_held_below_the_release_whose_help_crashes(skills):
+    """Strata's engine binary dumps core on `--help` from v0.2.24 on (upstream #7754;
+    measured in the built image: exit 139 after 18,219 bytes, issue #5944). The flag gate
+    (#580) requires every documented flag to answer, so the pin stays on the newest release
+    whose help answers."""
+
+    # Given the strata skill's pin and its comment
+    skill = skills["strata"]
+    pin = str(skill.get("version") or "")
+
+    # When the pin is read as a release number
+    parts = tuple(int(x) for x in pin.lstrip("v").split(".")[:3])
+
+    # Then it predates the crash, and the skill says why, naming the tracking issue
+    assert parts < (0, 2, 24), f"strata pinned at {pin}: its engine binary segfaults on --help"
+    text = (REPO / "skills" / "engines" / "strata" / "SKILL.md").read_text()
+    assert "#5944" in text, "the hold must name the issue that tracks the crash"
+    assert "--version" in skill.get("binary_flags", [])
+
+
+def test_strata_rocm_build_passes_hip_architectures_not_gpu_targets(skills):
+    """The pin reads CMAKE_HIP_ARCHITECTURES; the dead -DGPU_TARGETS= would silently build nothing (#3543)."""
+
+    # Given the strata skill and an RDNA3 card
+    skill = skills["strata"]
+
+    # When the rocm build plan is rendered
+    steps = es.plan(skill, "rocm", RDNA3, mode="build")["steps"]
+    configure = " ".join(s for s in steps if "cmake" in s)
+
+    # Then the arch reaches CMake through the flag hip_backend.cmake actually reads,
+    # carried by the GPU_TARGETS env the pinned setup.py converts into it.
+    assert "GPU_TARGETS='gfx1100'" in configure
+    assert "-DCMAKE_HIP_ARCHITECTURES=" in configure
+    assert "-DGPU_TARGETS=" not in configure
+    assert "-DSTRATA_ENABLE_HIP=ON" in configure
+
+
 def test_compute_capability_floor_blocks_unsupported_gpus(skills):
     """TensorFold needs sm_89: an RTX 3090 (8.6) is blocked with the reason."""
 
