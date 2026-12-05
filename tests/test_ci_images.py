@@ -1587,3 +1587,109 @@ def test_agent_leg_source_check_precedes_the_routing_smoke():
     # The target wraps the CLI verb (declared in the gates domain: mk/gates.mk, since
     # mk/agents.mk is pinned to the #2676 split roster)
     assert "python3 scripts/ci_images.py source-check agent" in (REPO / "mk" / "gates.mk").read_text()
+
+
+# ---------------------------------------------------------------------------
+# the merge that changes the agent wiring publishes the image (issue #5915)
+# ---------------------------------------------------------------------------
+def _agent_publish_workflow() -> dict:
+    return yaml.safe_load((WF / "publish-agent-image.yml").read_text())
+
+
+def _agent_publish_trigger() -> dict:
+    """`on:` parses as the boolean True in YAML; take whichever key the parser used."""
+    wf = _agent_publish_workflow()
+    on = wf.get("on", wf.get(True))
+    assert isinstance(on, dict), on
+    return on
+
+
+def test_agent_publish_triggers_on_a_merge_to_main():
+    """Nothing scheduled this lane, so `:latest` aged until a human dispatched it and every
+    agent leg reddened on the stale image (issue #5915). The merge is the trigger now."""
+    # Given  the publish lane's trigger block
+    on = _agent_publish_trigger()
+
+    # When  the push trigger is read
+    push = on.get("push")
+
+    # Then  a push to main carries a path filter, and the human override is still there
+    assert push, "the lane must react to a merge, not only to a dispatch (issue #5915)"
+    assert push["branches"] == ["main"], push
+    assert push["paths"], "the trigger must be path-filtered, not every merge to main"
+    assert "workflow_dispatch" in on, "the dispatch override stays (issue #2935)"
+
+    # And  the workflow header says the same thing the trigger does
+    header = (WF / "publish-agent-image.yml").read_text().split("jobs:")[0]
+    assert "workflow_dispatch ONLY" not in header, "the header must not claim dispatch-only"
+    assert "merge to `main`" in header, header[:400]
+
+
+def test_agent_publish_paths_are_exactly_the_agent_tag_inputs():
+    """The filter cannot drift from `tag('agent')`: a file that changes the agent image's hash
+    but sits outside the filter leaves the published image stale, which is the bug (issue #5915)."""
+    import fnmatch
+    import ci_images
+
+    # Given  every file the agent's content hash is computed from
+    changed = [p.relative_to(ci_images.REPO).as_posix() for p in ci_images.inputs("agent")]
+    globs = _agent_publish_trigger()["push"]["paths"]
+
+    # When  each is matched against the trigger's paths
+    missing = [p for p in changed if not any(fnmatch.fnmatch(p, g) for g in globs)]
+
+    # Then  every one is covered, and there is no blanket glob hiding a gap
+    assert not missing, f"outside the filter but inside the hash: {missing}"
+    assert "**" not in globs, "a catch-all would trigger a publish on every merge"
+
+
+def test_an_unrelated_merge_is_outside_the_agent_publish_filter():
+    """A merge that changes no agent wiring must not spend an image build (issue #5915)."""
+    import fnmatch
+
+    # Given  the trigger's paths filter
+    globs = _agent_publish_trigger()["push"]["paths"]
+
+    # When  files that touch neither the agent Dockerfile nor its scripts/tree are matched
+    unrelated = ["README.md", "scripts/audit_acceptance_ticks.py", "mk/gates.mk",
+                 "tests/test_ci_images.py", "data/unsupported-engines.json"]
+
+    # Then  none of them matches, so the lane stays closed for that merge
+    for path in unrelated:
+        assert not any(fnmatch.fnmatch(path, g) for g in globs), path
+
+
+def test_the_publish_lane_builds_on_a_base_it_publishes_first():
+    """The agent tag hashes the test image's tag, so a merge that triggers this lane also
+    triggers ci.yml's ci-images job in parallel: the base must be published before the agent
+    build resolves `FROM` (issue #5915)."""
+    # Given  the publish job's steps
+    steps = _jobs("publish-agent-image.yml")["publish"]["steps"]
+    runs = [(i, st.get("run", "") or "") for i, st in enumerate(steps)]
+
+    # When  the base publish and the agent publish are located
+    base = next(i for i, r in runs if r.strip() == "make publish-ci-images")
+    agent = next(i for i, r in runs if r.startswith("make publish-agent-image"))
+
+    # Then  the base is published before the agent build, after the credential pre-flight
+    check = next(i for i, r in runs if "make agent-image-push-check" in r)
+    assert check < base < agent, runs
+
+    # And  the target really exists so the step is a repo gate, not inline shell
+    assert re.search(r"^publish-ci-images:", makefiles_text(REPO), re.M)
+
+
+def test_the_guard_still_precedes_a_merge_triggered_publish():
+    """The new trigger brings a merge actor to a privileged lane: the guard still runs first,
+    reads the actor of the event, and the publish still names its own credential (#335/#413)."""
+    # Given  the lane's jobs
+    wf = _agent_publish_workflow()
+    guard, publish = wf["jobs"]["guard"], wf["jobs"]["publish"]
+
+    # When  the guard's env and the publish job's dependencies are read
+    env = yaml.safe_dump(guard["steps"][0]["env"])
+
+    # Then  the merge's actor is checked before any secret is used, and publish needs the guard
+    assert "github.actor" in env and "github.triggering_actor" in env, env
+    assert "guard" in publish["needs"], publish["needs"]
+    assert wf["permissions"]["packages"] == "write", wf["permissions"]

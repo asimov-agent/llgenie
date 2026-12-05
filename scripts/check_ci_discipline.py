@@ -87,7 +87,7 @@ AGENT_LANES: dict[str, str] = {
     "fix-bot.yml": "implements auto-fixable findings with the agent leg",
     "issue-bot.yml": "dispatch-only since issue #2701: implements issue-labeled work",
     "issue-refiner.yml": "dispatch-only since issue #2701: restates issue bodies into the six-section shape",
-    "publish-agent-image.yml": "the lane that BUILDS/PUSHES the Hermes agent image every agent lane pulls (#222/#238/#248); on-demand dispatch only",
+    "publish-agent-image.yml": "the lane that BUILDS/PUSHES the Hermes agent image every agent lane pulls (#222/#238/#248); triggered by a path-filtered push to main (issue #5915) plus a human dispatch override",
     "rebase-bot.yml": "dispatch-only since issue #2701: rebases open PRs (agents rebase their own branches meanwhile)",
     "registry-sync-review.yml": "dispatch-only since issue #2701: agent review of registry-sync proposals",
     "search-smoke.yml": "dispatch-only since issue #2701: the loud proof the agent's web-reach key works, via the one sanctioned agent-fetch leg",
