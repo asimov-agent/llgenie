@@ -1,0 +1,1 @@
+| 2026-12-05 | the pin-age census honors its injected clock: `check_committed` forwards `age_clock` to `_probe`, and a two-clock control proves the age comes from the clock, not the runner's day; the fixture-pinned unit test no longer reddens batteries as days pass | [note](agent-wiki/2026-12-05-pin-age-clock-forwarding-5904.md) | #5904 |

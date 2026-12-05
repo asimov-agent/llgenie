@@ -18,6 +18,7 @@ Mirrors the fake-digest pattern of tests/test_ci_publish_order.py (issue #169).
 """
 from __future__ import annotations
 
+import datetime
 import json
 import re
 import subprocess
@@ -1540,6 +1541,31 @@ def test_a_fresh_census_still_reports_the_publish_age_of_every_cell(monkeypatch,
     assert rc == 0
     assert f"publish age: 1 {engine} cell(s)" in out or "publish age: 1 committed cell(s)" in out, out
     assert "oldest 9d" in out, out
+
+
+def test_the_age_census_measures_the_injected_clock_not_the_runner_day(capsys):
+    """#5904: `check_committed` must thread `age_clock` down to `age_days`. The
+    dropped parameter made a fixture-pinned age drift one day per calendar day and
+    reddened every unit battery; two clocks on one fixture date prove the age comes
+    from the clock the caller chose."""
+    engine, variant = "ollama", "cpu"
+    pin_ref, alias_ref, latest_ref = _cell_refs(engine, variant)
+    fake, _ = _fake_digest({pin_ref: "sha256:pin", alias_ref: "sha256:pin", latest_ref: "sha256:pin"})
+    suffix = cpp.exact_tags(engine, variant).split(":")[-1]
+    created = "2026-11-25T00:00:00Z"
+    d1 = datetime.datetime(2026, 12, 4, tzinfo=datetime.timezone.utc)
+    d2 = datetime.datetime(2026, 12, 10, tzinfo=datetime.timezone.utc)
+    rc = cpp.check_committed(digest=fake, registry=REGISTRY, cells=[(engine, variant)],
+                             age_fetch=_index({suffix: created}),
+                             age_clock=lambda: d1)
+    out1 = capsys.readouterr().out
+    assert rc == 0 and "oldest 9d" in out1, out1
+    cpp.check_committed(digest=fake, registry=REGISTRY, cells=[(engine, variant)],
+                       age_fetch=_index({suffix: created}),
+                       age_clock=lambda: d2)
+    out2 = capsys.readouterr().out
+    assert "oldest 15d" in out2, out2
+    assert "oldest 9d" not in out2, out2
 
 
 def test_check_all_routes_the_committed_sweep_not_the_repin_diff(monkeypatch):

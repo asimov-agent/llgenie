@@ -595,7 +595,8 @@ def check_committed(digest: Callable[[str], tuple[str, str]] | None = None,
         print("[pins] no committed engine cells; nothing to check")
         return 0
     return _probe(scope, probe, registry, "committed", patience_seconds, sleep,
-                  clock, alias_check=alias_check, age_fetch=age_fetch)
+                  clock, alias_check=alias_check, age_fetch=age_fetch,
+                  age_clock=age_clock)
 
 
 def _enabled_variants(engine: str) -> list[str]:
