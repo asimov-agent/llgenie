@@ -36,7 +36,7 @@ Implements issue #6148 on branch `feat/fleet-base-engine-bump` through pull requ
   published into — the upstream one the manifests name (`asimov-agent/llgenie`, where
   `engine-build.yml` pushes as `ghcr.io/<repository_owner>`) and the token's own account — and
   scopes every DELETE to the namespace the version came from. Measured dry run at this head:
-  957 superseded versions (737 upstream, 220 in the fork), 398 kept, 47 packages inspected, 6
+  959 superseded versions (739 upstream, 220 in the fork), 398 kept, 47 packages inspected, 6
   refused because no committed tag names them. Deletion is ordered after the fleet republishes:
   `main`'s committed params still name the old tags, so pruning before the new images land would
   break the launchers, the scan roster and any cell CI still pulls.
@@ -56,6 +56,6 @@ Implements issue #6148 on branch `feat/fleet-base-engine-bump` through pull requ
 
 Pushed as #6152 against `main`. Hermetic gates green on the branch (lint, wiring, docs, base-pins,
 engine-params, distro-refresh, skills, 24 targeted tests). The 30 unpublished tags are built by the
-PR-trigger lane; the 220 superseded registry versions need a human with `delete:packages` scope
+PR-trigger lane; the 959 superseded registry versions need a human with `delete:packages` scope
 (#6149). The CVE board clears only after a scan of the rebuilt images (#6150), and the host's
 `~/bin/llgenie-engine-*` launchers refresh after the tags publish (#6151).

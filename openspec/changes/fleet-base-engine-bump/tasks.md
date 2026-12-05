@@ -3,7 +3,7 @@
 - [x] Move `DEFAULT_BASE`/`RUNTIME_BASE` to the newest upstream tags and write the live digests into `containers/base-pins.json` (proven: `make refresh-base-pins` rc=0, `make check-base-pins` rc=0)
 - [x] Emit the distro-refresh layer in every generated engine Dockerfile, before its install layer (proven: `make generate-engine-params` "16 file(s) changed", `make check-engine-params` rc=0)
 - [x] Apply the daily bump to every engine the plan reports as moved, holding strata below the release whose `--help` crashes (#5944) (proven: `make engine-bump-daily` rc=0; strata pin reverted to `v0.2.15`/`0a80d5e5`)
-- [x] Add `scripts/registry_tag_gc.py` and the `make registry-tag-gc` seam (dry by default, `GC=1` deletes) (proven: `make registry-tag-gc` rc=0 — 957 superseded, 398 kept, 47 packages inspected across 2 namespaces)
+- [x] Add `scripts/registry_tag_gc.py` and the `make registry-tag-gc` seam (dry by default, `GC=1` deletes) (proven: `make registry-tag-gc` rc=0 — 959 superseded, 398 kept, 47 packages inspected across 2 namespaces)
 - [x] Sweep every namespace the fleet has published into and scope each DELETE to the namespace the version came from (proven: `pytest tests/test_registry_tag_gc.py` rc=0, "8 passed")
 - [x] Keep the GC seam a host-side action, never a workflow step (registry deletion is human-side, #746/#2914), and report the superseded tags it would prune (proven: `make check-wiring` rc=0 — no workflow references `registry-tag-gc`)
 - [x] Add `make check-engine-distro-refresh` and put it in the CI unit sequence (proven: `scripts/ci_unit.py` lists the gate; `make check-engine-distro-refresh` rc=0)
