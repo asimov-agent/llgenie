@@ -11,6 +11,7 @@ pinned: 3b8d87890503a31e22557157e00e13e17f23e12c
 verified: "2026-11-30"
 license: Apache-2.0
 servable: true
+context_policy: engine-decides  # the CLI derives the window from the model it loads
 backends: [cuda]
 os: [linux]
 formats: [gguf, safetensors]

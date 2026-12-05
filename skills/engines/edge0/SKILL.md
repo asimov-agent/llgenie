@@ -10,6 +10,7 @@ pinned: 31cd70cf741bb6d041ab6e19400525f894297154
 verified: "2026-11-30"
 license: MIT
 servable: true
+context_policy: engine-decides  # its pack contract (launch contract v5) carries the window
 backends: [cuda]
 os: [linux]
 formats: [pack]

@@ -10,6 +10,7 @@ pinned: 5f742443179a5463e83a19f704d7c19f1f019f98
 verified: "2026-10-05"
 license: Apache-2.0
 servable: false
+context_policy: engine-decides  # a browser engine: the wasm runtime owns the window
 backends: []
 os: [browser]
 formats: [mlc]

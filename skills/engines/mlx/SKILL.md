@@ -11,6 +11,7 @@ pinned: 93e6d4a6447b3080861985947f0820e76fcb957d
 verified: "2026-10-19"
 license: MIT
 servable: true
+context_policy: engine-decides  # mlx-lm defaults to the model's trained window
 backends: [metal, cuda, cpu]
 os: [darwin, linux]
 formats: [mlx-safetensors]

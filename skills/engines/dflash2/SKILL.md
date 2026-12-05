@@ -10,6 +10,7 @@ pinned: 07ebd93db9f472af339b644bb70221ad8428328a
 verified: "2026-10-05"
 license: MIT
 servable: via
+context_policy: engine-decides  # a drafter served through its host engine; the host owns the window
 via: [sglang, vllm]
 backends: [cuda]
 os: [linux]

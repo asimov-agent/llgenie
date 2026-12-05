@@ -10,6 +10,7 @@ pinned: 43f31f400c66dd44ce52a044119db77c271fed06
 verified: "2026-11-30"
 license: MIT
 servable: true
+context_policy: serve-path  # the serve path derives min(trained, KV budget) (issue #247)
 backends: [cuda, rocm, vulkan, metal, cpu]
 os: [linux, darwin]
 formats: [gguf]

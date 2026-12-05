@@ -11,6 +11,7 @@ pinned: 7df5dd09bc2f0e7e1509a1f7c2a40dff00ad8a01
 verified: "2026-11-02"
 license: Apache-2.0
 servable: true
+context_policy: engine-decides  # sglang profiles GPU memory and sets its own token budget
 backends: [cuda, rocm]
 os: [linux]
 formats: [safetensors, awq, gptq, fp8, gguf]
