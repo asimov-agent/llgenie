@@ -18,7 +18,7 @@ WORKDIR /opt/llgenie/app
 COPY engine_runner.py entrypoint.sh params.json ./
 RUN chmod +x entrypoint.sh && python3 engine_runner.py install params.json && rm -rf /root/.cache
 
-FROM rocm/dev-ubuntu-24.04:7.0-complete
+FROM rocm/dev-ubuntu-24.04:7.2.4-complete
 USER root
 ENV DEBIAN_FRONTEND=noninteractive HF_HOME=/models/hf
 # The upstream base bakes a frozen apt snapshot; refresh it before installing, or the

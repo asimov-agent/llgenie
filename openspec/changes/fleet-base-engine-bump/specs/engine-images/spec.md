@@ -93,8 +93,10 @@ newest usable pin and states the reason.
 ### Requirement: Superseded registry tags are pruned by an explicit seam
 
 `scripts/registry_tag_gc.py` SHALL list, per published package, the GHCR versions whose tags are
-named by no committed manifest, and delete them only when `GC=1` is passed. The seam reports what
-it removed, never runs in a workflow, and never touches a tag the committed matrix names.
+named by no committed manifest, and delete them only when `GC=1` is passed. The sweep covers every
+namespace the fleet has published into (the one the manifests name, then the token's own account),
+and every DELETE is scoped to the namespace the version came from. The seam reports what it
+removed, never runs in a workflow, and never touches a tag the committed matrix names.
 
 #### Scenario: a tag no manifest names is reported as superseded
 
@@ -117,6 +119,20 @@ it removed, never runs in a workflow, and never touches a tag the committed matr
 - **Then** neither is reported as superseded
 - **Test:** `tests/test_registry_tag_gc.py::test_the_latest_alias_is_never_a_candidate`
 - **Test:** `tests/test_registry_tag_gc.py::test_the_scanned_agent_image_is_in_the_keep_set`
+
+#### Scenario: the sweep reaches the namespace the fleet publishes into
+
+- **Given** a token whose login is the fork while the fleet publishes under the upstream owner
+- **When** the namespaces to sweep are resolved
+- **Then** the namespace the manifests name is swept first and the token's own second, with no duplicate
+- **Test:** `tests/test_registry_tag_gc.py::test_the_sweep_names_the_namespace_the_fleet_publishes_into`
+
+#### Scenario: a deletion is addressed to the namespace it came from
+
+- **Given** a superseded version living in the upstream namespace
+- **When** the sweep deletes it
+- **Then** the DELETE call names `users/<namespace>/packages/container/<package>/versions/<id>` and the report prints the namespace it removed from
+- **Test:** `tests/test_registry_tag_gc.py::test_a_deletion_addresses_the_namespace_it_came_from`
 
 #### Scenario: the keep set covers every cell the matrix builds
 

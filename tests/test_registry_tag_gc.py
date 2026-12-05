@@ -68,12 +68,39 @@ def test_the_scanned_agent_image_is_in_the_keep_set():
 
 def test_a_package_no_manifest_names_is_refused(monkeypatch):
     # Given a package the repository never references, and a registry that has versions of it
-    monkeypatch.setattr(gc, "owner", lambda: "andyholst")
+    monkeypatch.setattr(gc, "packages", lambda user: ["llgenie/ghost-package"])
     monkeypatch.setattr(gc, "versions", lambda user, package: [_version(["anything:old"], 7)])
     buf = io.StringIO()
     # When the report runs against it with the delete flag
     with contextlib.redirect_stdout(buf):
-        gc.report(["llgenie/ghost-package"], delete=True)
+        gc.report(["andyholst"], delete=True)
     # Then no version is deleted and the refusal is printed
     assert "refusing to touch it" in buf.getvalue()
     assert "removed:" not in buf.getvalue()
+
+
+def test_the_sweep_names_the_namespace_the_fleet_publishes_into(monkeypatch):
+    # Given a token whose login is the fork while the fleet publishes under the upstream owner
+    monkeypatch.setattr(gc, "gh", lambda args: "andyholst\n")
+    # When the namespaces to sweep are resolved
+    # Then the namespace the manifests name comes first, the token's own second, no duplicates
+    assert gc.owners() == ["asimov-agent", "andyholst"]
+
+
+def test_a_deletion_addresses_the_namespace_it_came_from(monkeypatch):
+    # Given a live committed tag and a registry version tagged with an older content hash
+    package = next(p for p in gc.committed_tags() if p.startswith("llgenie/"))
+    live = next(t for t in sorted(gc.committed_tags()[package]) if t != "latest")
+    calls: list[list[str]] = []
+    monkeypatch.setattr(gc, "packages", lambda user: [package])
+    monkeypatch.setattr(gc, "versions", lambda user, pkg: [_version([live + "-old"], 42)])
+    monkeypatch.setattr(gc, "gh", lambda args: calls.append(list(args)) or "")
+    buf = io.StringIO()
+    # When the sweep deletes in the upstream namespace
+    with contextlib.redirect_stdout(buf):
+        gc.report(["asimov-agent"], delete=True)
+    # Then the DELETE call is scoped to that namespace and its version id
+    assert any(a[0] == "--method" and a[1] == "DELETE"
+               and a[2] == f"users/asimov-agent/packages/container/{package.replace('/', '%2F')}/versions/42"
+               for a in calls), calls
+    assert f"removed:    asimov-agent/{package}" in buf.getvalue()

@@ -8,10 +8,11 @@ Implements issue #6148 on branch `feat/fleet-base-engine-bump` through pull requ
 
 - **Base refs move to the newest published release.** `DEFAULT_BASE` now renders
   `nvidia/cuda:13.5.0-devel-ubuntu24.04` / `13.5.0-runtime-ubuntu24.04` and
-  `rocm/dev-ubuntu-24.04:7.2.4-complete`; `make refresh-base-pins` resolved the digests into
-  `containers/base-pins.json` (rc=0) and `make check-base-pins` is green. `base_pins.refresh()`
-  now also drops pins for refs no base Dockerfile builds on, so a bump cannot leave a dead pin
-  behind.
+  `rocm/dev-ubuntu-24.04:7.2.4-complete`; `RUNTIME_BASE` follows the same release, so a cell's
+  runtime layer is the same upstream image as its build layer. `make refresh-base-pins` resolved
+  the digests into `containers/base-pins.json` (rc=0) and `make check-base-pins` is green.
+  `base_pins.refresh()` now also drops pins for refs no base Dockerfile builds on, so a bump
+  cannot leave a dead pin behind.
 - **Every inherited distro is refreshed.** `DISTRO_REFRESH` is emitted for each engine stage that
   starts from an image the fleet does not build (vllm's `docker.io/vllm/vllm-openai:v0.34.0`,
   strata-rocm's `rocm/pytorch:rocm7.2.4_*`) and for the runtime stage. `make
@@ -30,9 +31,15 @@ Implements issue #6148 on branch `feat/fleet-base-engine-bump` through pull requ
   `90e23144e7->1e81e89351`, vulkan `f661233e81->39385a34fa`, cpu `a688cabab2->93de87f8b2`). That is
   what makes `engine-build-pr-trigger.yml` rebuild and publish the fleet.
 - **The old names are reported, not deleted.** `make registry-tag-gc` (new; `GC=1` deletes,
-  `PACKAGES=` restricts) is dry by default and deliberately not wired into any workflow, matching
-  `registry-cache-gc` (#2914, #746). Measured dry run: 220 superseded versions, 67 kept, 23
-  packages inspected, 6 refused because no committed tag names them.
+  `PACKAGES=`/`OWNER=` restrict) is dry by default and deliberately not wired into any workflow,
+  matching `registry-cache-gc` (#2914, #746). It sweeps **both** namespaces the fleet has
+  published into — the upstream one the manifests name (`asimov-agent/llgenie`, where
+  `engine-build.yml` pushes as `ghcr.io/<repository_owner>`) and the token's own account — and
+  scopes every DELETE to the namespace the version came from. Measured dry run at this head:
+  957 superseded versions (737 upstream, 220 in the fork), 398 kept, 47 packages inspected, 6
+  refused because no committed tag names them. Deletion is ordered after the fleet republishes:
+  `main`'s committed params still name the old tags, so pruning before the new images land would
+  break the launchers, the scan roster and any cell CI still pulls.
 
 ## Decisions
 

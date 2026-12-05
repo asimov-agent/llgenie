@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -29,9 +28,12 @@ SCANNED = REPO / "containers" / "scanned-images.json"
 #: The registry namespace every llgenie image lives under.
 NAMESPACE = "asimov-agent/llgenie"
 
+sys.path.insert(0, str(REPO / "scripts"))
+from proc import run_ok  # noqa: E402  # the ONE subprocess policy seam (issue #797)
+
 
 def gh(args: list[str]) -> str:
-    r = subprocess.run(["gh", "api"] + args, capture_output=True, text=True)
+    r = run_ok(["gh", "api"] + args)
     if r.returncode != 0:
         raise SystemExit(f"[registry-tag-gc] gh api {' '.join(args)} failed: "
                         f"{(r.stderr or r.stdout).strip()[:300]}")
@@ -75,19 +77,29 @@ def committed_tags() -> dict[str, set[str]]:
     return keep
 
 
-def owner() -> str:
-    return gh(["user", "--jq", ".login"]).strip()
+def owners() -> list[str]:
+    """Every GHCR namespace the fleet can have been published into.
+
+    `engine-build.yml` pushes to `ghcr.io/<repository_owner>` — the namespace the committed
+    manifests name — and the fork's own lane publishes under the token's login. Both are swept,
+    deduped, in that order (issue #4984).
+    """
+    out = [NAMESPACE.split("/", 1)[0]]
+    login = gh(["user", "--jq", ".login"]).strip()
+    if login and login not in out:
+        out.append(login)
+    return out
 
 
-def packages(user: str) -> list[str]:
-    raw = gh(["user/packages?package_type=container&per_page=100", "--jq", ".[].name"])
+def packages(owner: str) -> list[str]:
+    raw = gh([f"users/{owner}/packages?package_type=container&per_page=100", "--jq", ".[].name"])
     return [n for n in raw.splitlines() if n.startswith("llgenie/")]
 
 
-def versions(user: str, package: str) -> list[dict]:
+def versions(owner: str, package: str) -> list[dict]:
     out, page = [], 1
     while True:
-        batch = json.loads(gh([f"users/{user}/packages/container/"
+        batch = json.loads(gh([f"users/{owner}/packages/container/"
                                f"{package.replace('/', '%2F')}/versions?per_page=100&page={page}"]))
         out += batch
         if len(batch) < 100:
@@ -110,29 +122,32 @@ def candidates(versions: list[dict], allowed: set[str]) -> list[dict]:
     return out
 
 
-def report(packages_wanted: list[str], delete: bool) -> int:
-    user = owner()
+def report(namespace_owners: list[str], delete: bool, only: set[str] | None = None) -> int:
     keep = committed_tags()
-    removed = kept = 0
-    for package in packages_wanted:
-        allowed = keep.get(package, set())
-        if not allowed:
-            print(f"[registry-tag-gc] {package}: no committed tag names this package; "
-                  "refusing to touch it")
-            continue
-        published = versions(user, package)
-        superseded = candidates(published, allowed)
-        for version in superseded:
-            tags = (version.get("metadata") or {}).get("container", {}).get("tags") or []
-            print(f"superseded: {package}: {' '.join(tags)} (version {version['id']})")
-            if delete:
-                gh(["--method", "DELETE", f"user/packages/container/"
-                    f"{package.replace('/', '%2F')}/versions/{version['id']}"])
-                print(f"removed:    {package}: {' '.join(tags)}")
-                removed += 1
-        kept += len(published) - len(superseded)
+    removed = kept = inspected = 0
+    for user in namespace_owners:
+        for package in packages(user):
+            if only and package not in only:
+                continue
+            inspected += 1
+            allowed = keep.get(package, set())
+            if not allowed:
+                print(f"[registry-tag-gc] {package}: no committed tag names this package; "
+                      "refusing to touch it")
+                continue
+            published = versions(user, package)
+            superseded = candidates(published, allowed)
+            for version in superseded:
+                tags = (version.get("metadata") or {}).get("container", {}).get("tags") or []
+                print(f"superseded: {user}/{package}: {' '.join(tags)} (version {version['id']})")
+                if delete:
+                    gh(["--method", "DELETE", f"users/{user}/packages/container/"
+                        f"{package.replace('/', '%2F')}/versions/{version['id']}"])
+                    print(f"removed:    {user}/{package}: {' '.join(tags)}")
+                    removed += 1
+            kept += len(published) - len(superseded)
     print(f"[registry-tag-gc] {removed} version(s) removed, {kept} kept "
-          f"({len(packages_wanted)} package(s) inspected)"
+          f"({inspected} package(s) inspected across {len(namespace_owners)} namespace(s))"
           + ("" if delete else " — dry run: pass GC=1 to delete"))
     return 0
 
@@ -141,16 +156,17 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Prune GHCR tags the committed fleet no longer names.")
     ap.add_argument("--delete", action="store_true", help="delete the superseded versions")
     ap.add_argument("--packages", default="", help="comma-separated package names to inspect")
+    ap.add_argument("--owner", default="", help="restrict the sweep to one GHCR namespace")
     args = ap.parse_args(argv)
 
-    user = owner()
-    wanted = [p if "/" in p else f"llgenie/{p}" for p in args.packages.split(",") if p]
+    namespace_owners = [args.owner] if args.owner else owners()
+    wanted = {p if "/" in p else f"llgenie/{p}" for p in args.packages.split(",") if p}
     if not wanted:
-        wanted = packages(user)
+        wanted = {p for user in namespace_owners for p in packages(user)}
     if not wanted:
         print("[registry-tag-gc] no container packages are visible to this token", file=sys.stderr)
         return 1
-    return report(wanted, args.delete)
+    return report(namespace_owners, args.delete, wanted)
 
 
 if __name__ == "__main__":

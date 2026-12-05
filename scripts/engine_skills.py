@@ -684,8 +684,8 @@ DEFAULT_APT = {"vulkan": ["glslc", "glslang-tools", "libvulkan-dev", "spirv-head
 # Slim run-stage bases for engines that compile a self-contained binary
 # (container.<backend>.runtime: true). The build stage keeps the devel base.
 RUNTIME_BASE = {
-    "cuda": "nvidia/cuda:13.0.2-runtime-ubuntu24.04",
-    "rocm": "rocm/dev-ubuntu-24.04:7.0-complete",     # runtime needs the same HIP/rocBLAS libs
+    "cuda": "nvidia/cuda:13.5.0-runtime-ubuntu24.04",
+    "rocm": "rocm/dev-ubuntu-24.04:7.2.4-complete",     # runtime needs the same HIP/rocBLAS libs
     "vulkan": "ubuntu:24.04",
     "cpu": "ubuntu:24.04",
 }

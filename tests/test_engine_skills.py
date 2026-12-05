@@ -720,10 +720,11 @@ def test_compiled_engines_build_on_the_shared_base_and_ship_slim(skills):
     # When their stages are read
     # Then the build stage is the shared base (no per-engine apt layer), the run stage is slim
     assert f"FROM {es.base_tag('cuda')} AS build" in text
-    assert "apt-get install" not in text.split("FROM nvidia/cuda:13.0.2-runtime-ubuntu24.04")[0]
-    assert "FROM nvidia/cuda:13.0.2-runtime-ubuntu24.04" in text
+    runtime = es.RUNTIME_BASE["cuda"]
+    assert "apt-get install" not in text.split(f"FROM {runtime}")[0]
+    assert f"FROM {runtime}" in text
     assert "COPY --from=build /opt/llgenie/src/prism-llama.cpp/build-cuda/bin" in text
-    assert "FROM nvidia/cuda:13.0.2-devel-ubuntu24.04" in base and "build-essential" in base
+    assert f"FROM {es.DEFAULT_BASE['cuda']}" in base and "build-essential" in base
 
 
 def test_build_engine_uses_the_generated_dockerfile_only():
@@ -1933,16 +1934,17 @@ def test_vllm_rocm_opens_its_root_only_base_venv_for_uid_1000():
     for untouched in ("cuda", "cpu"):
         hashed = es._image_inputs(params, untouched)
         assert b"base_access" not in hashed, f"{untouched} must not move its tag"
-    # The published cuda digest (vllm:0c57b419-227a9667-cuda) stays reachable; rocm moves
-    # (db98981b -> a new digest) because its image content actually changed. Update these
-    # only with a real vllm version bump or a base re-pin that re-publishes the fleet
-    # (#2839 moved the cpu cell 524f7326 -> 169d2720: its Dockerfile FROM line re-pinned;
-    # #4984 re-pinned the shared base to a registry digest, moving it 169d2720 -> ... and
+    # The rocm cell moves (db98981b -> a new digest) because its image content actually
+    # changed, and the fleet-base re-pin of #4984 moves every cell that inherits the shared
+    # base. Update these only with a real vllm version bump or a base re-pin that re-publishes
+    # the fleet (#2839 moved the cpu cell 524f7326 -> 169d2720: its Dockerfile FROM line
+    # re-pinned; #4984 re-pinned the shared base to a registry digest, moving it 169d2720 -> ... and
     # the cpu cell ff61d9c3 -> 7c8696f2 with that new apt snapshot; #4984's follow-up re-pin
     # of the moved ubuntu digest moves the cpu cell again, 7c8696f2 -> 00b73806; #5022's
     # base header stopped claiming a CI publish, which re-hashes the base stage tag the cell
-    # FROMs - 00b73806 -> ec0792b8 (measured by the ci-unit battery on this branch).
-    assert es._image_hash(params, "cuda") == "227a9667"
+    # FROMs - 00b73806 -> ec0792b8; the fleet bump to CUDA 13.5.0 / ROCm 7.2.4 re-pinned the
+    # run stage and moved the cuda cell 227a9667 -> b99b737e (measured at this head).
+    assert es._image_hash(params, "cuda") == "b99b737e"
     assert es._image_hash(params, "cpu") == "ec0792b8"
     assert es._image_hash(params, "rocm") != "db98981b"
     cuda_df = (REPO / "containers/engines/dockerfiles/vllm/Dockerfile.cuda").read_text()

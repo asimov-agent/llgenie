@@ -15,7 +15,7 @@ WORKDIR /opt/llgenie/app
 COPY engine_runner.py entrypoint.sh params.json ./
 RUN chmod +x entrypoint.sh && python3 engine_runner.py install params.json && rm -rf /root/.cache
 
-FROM nvidia/cuda:13.0.2-runtime-ubuntu24.04
+FROM nvidia/cuda:13.5.0-runtime-ubuntu24.04
 USER root
 ENV DEBIAN_FRONTEND=noninteractive HF_HOME=/models/hf
 # The upstream base bakes a frozen apt snapshot; refresh it before installing, or the

@@ -431,7 +431,7 @@ make build-engine-base BACKEND=cuda                      # shared toolchain base
 make refresh-base-pins                                   # resolve each upstream base ref to its registry digest into containers/base-pins.json (issue #4984)
 make check-base-pins                                     # CI: every base ref a base Dockerfile renders carries a digest pin (hermetic, issue #4984)
 make check-engine-distro-refresh                         # CI: every engine stage that inherits an upstream base refreshes its apt snapshot before it installs (hermetic, issue #4984)
-make registry-tag-gc                                     # report the GHCR versions the committed fleet no longer names; GC=1 deletes them (explicit human-side action, issue #4984)
+make registry-tag-gc                                     # report the GHCR versions the committed fleet no longer names across both publishing namespaces; GC=1 deletes them, OWNER=<ns> restricts the sweep (explicit human-side action, issue #4984)
 make build-engine-vllm-cuda                              # per engine x arch shortcut: build-engine-<engine>-<arch>
 make build-engine-llama.cpp-prism-rocm
 make build-engines                                        # EVERY engine x variant, in parallel (JOBS=, default nproc; VERIFY=1 runs each built image's binary test)
