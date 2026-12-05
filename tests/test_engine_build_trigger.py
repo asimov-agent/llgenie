@@ -47,7 +47,7 @@ def _stub_repin(monkeypatch, engine=None, variant="cpu") -> None:
 def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="success", stall_holder=None,
              single_run_404=False, list_missing=False, dispatch_rc=0, dispatch_err="", checkout_ref="HEAD",
              per_run=None, deep_run=None, page_size=100, live_ids=None, queued_roster=None,
-             cancel_err="", live_head=None):
+             cancel_err="", live_head=None, dispatch_failures=0):
     """A fake `gh`-API recorder. `_gh` is a module-level function (not the `gh` binary), so we stub the API
     read path; the `gh workflow run` dispatch call is a subprocess we neutralize by replacing
     `subprocess.run` below, and `_sh` (the fan-out seam, issue #3066) is left real so a wave's dispatch/
@@ -72,7 +72,8 @@ def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="succe
     deeper than page 1 is still found, and count the pages the scan actually reads.
     """
     state = {"new_id": "77", "guard_conclusion": guard_conclusion, "dispatched": False,
-             "dispatch_ids": [], "api_calls": [], "seq": [], "pages_read": [], "paged_reads": []}
+             "dispatch_ids": [], "api_calls": [], "seq": [], "pages_read": [], "paged_reads": [],
+             "dispatch_attempts": 0}
 
     def _verdict_for(run_id: str):
         """Per-run verdict (issue #3066): a fan-out wave has one run per cell and their states differ."""
@@ -208,6 +209,12 @@ def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="succe
         recorded["calls"].append(args[0] if args else None)
         arg0 = args[0] if args else []
         if len(arg0) >= 2 and arg0[:2] == ["gh", "workflow"]:
+            state["dispatch_attempts"] += 1
+            # `dispatch_failures=N` (issue #6155) scripts the FIRST N dispatch attempts as a refusal:
+            # a refused dispatch starts no run, so the run only appears on the attempt that succeeds.
+            if dispatch_rc or state["dispatch_attempts"] <= dispatch_failures:
+                return type("R", (), {"stdout": "", "stderr": dispatch_err,
+                                      "returncode": dispatch_rc or 1})()
             state["dispatched"] = True
             state["dispatch_ids"].append(state["new_id"])
             # The ORDER of the (engine, arch) fields is what the fan-out ordering rule is about
@@ -215,8 +222,7 @@ def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="succe
             # queued before the first read of a producer verdict.
             state["seq"].append(("dispatch", [a for a in arg0 if "=" in a or a == "engine-build"]))
             state["new_id"] = str(int(state["new_id"]) + 1)
-            return type("R", (), {"stdout": "", "stderr": dispatch_err,
-                                  "returncode": dispatch_rc})()
+            return type("R", (), {"stdout": "", "stderr": "", "returncode": 0})()
         if len(arg0) >= 3 and arg0[:3] == ["gh", "run", "cancel"]:
             # Issue #5053: the superseded-head sweep cancels through THIS seam, so a test can prove
             # the expiry ran BEFORE the wave joined the queue and that the live head was untouched.
@@ -691,6 +697,57 @@ def test_a_rejected_dispatch_reports_the_cli_reason_not_a_bare_failure(monkeypat
     err = capsys.readouterr().err
     assert "HTTP 422" in err
     assert "the workflow input 'arch' is not valid" in err
+
+
+def test_a_rate_limited_dispatch_is_retried_until_the_run_appears(monkeypatch, capsys):
+    """A dispatch the Actions token throttles is dispatched again, and the cell is not lost (issue #6155).
+
+    Measured on PR #6152: trigger run 47561321590 refused every cell of the wave with `HTTP 403: API
+    rate limit exceeded for installation` in the same second and reported each as a MISSING VARIANT —
+    a throttle read as a build gap. The chef here refuses once, then answers success.
+    """
+    _stub_base(monkeypatch)
+    _stub_repin(monkeypatch, engine="llama.cpp")
+    monkeypatch.setattr(ebt, "DISPATCH_RETRY_DELAY", 0)  # no real sleeping in the hermetic suite
+    state = _fake_gh(monkeypatch, before_ids=[1],
+                     new_run={"status": "completed", "conclusion": "success"},
+                     dispatch_failures=1,
+                     dispatch_err="gh: HTTP 403 (Forbidden) — API rate limit exceeded for installation")
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie",
+               "--branch", "feat/bump", "--gh", "gh"])
+    assert rc == 0
+    assert state["dispatch_attempts"] == 2, "the throttled dispatch was retried exactly once"
+    err = capsys.readouterr().err
+    assert "[retry]" in err and "rate limit" in err
+
+
+def test_a_non_rate_limit_refusal_is_not_retried(monkeypatch):
+    """A real rejection (bad ref, unknown input, no permission) is reported once, never retried."""
+    _stub_base(monkeypatch)
+    _stub_repin(monkeypatch, engine="llama.cpp")
+    monkeypatch.setattr(ebt, "DISPATCH_RETRY_DELAY", 0)
+    state = _fake_gh(monkeypatch, before_ids=[1], new_run=None, dispatch_rc=1,
+                     dispatch_err="gh: HTTP 422 (Unprocessable Entity) — the workflow input 'arch' is not valid")
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie",
+               "--branch", "feat/bump", "--gh", "gh"])
+    assert rc == 1
+    assert state["dispatch_attempts"] == 1, "a genuine refusal must not burn the job window"
+
+
+def test_the_retry_bound_is_finite_and_named_in_the_failure_line(monkeypatch, capsys):
+    """Every attempt refused: the leg stops at the bound and says how many attempts it spent."""
+    _stub_base(monkeypatch)
+    _stub_repin(monkeypatch, engine="llama.cpp")
+    monkeypatch.setattr(ebt, "DISPATCH_RETRY_DELAY", 0)
+    state = _fake_gh(monkeypatch, before_ids=[1], new_run=None,
+                     dispatch_failures=ebt.DISPATCH_RETRY_LIMIT + 5,
+                     dispatch_err="gh: HTTP 403 (Forbidden) — API rate limit exceeded for installation")
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie",
+               "--branch", "feat/bump", "--gh", "gh"])
+    assert rc == 1
+    assert state["dispatch_attempts"] == ebt.DISPATCH_RETRY_LIMIT
+    err = capsys.readouterr().err
+    assert f"after {ebt.DISPATCH_RETRY_LIMIT} dispatch attempt(s)" in err
 
 
 # ---------------------------------------------------------------------------
