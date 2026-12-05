@@ -1,0 +1,1 @@
+| 2026-12-05 | `make post-merge-live-check` reads the `publish-agent-image.yml` lane back as a conditional third lane: a landing that moved `ci_images`' agent wiring is red unless a lane run on `main` concluded success at that landing or a descendant of it | [2026-12-05-agent-image-landing-gate-5945.md](agent-wiki/2026-12-05-agent-image-landing-gate-5945.md) | #5945 |

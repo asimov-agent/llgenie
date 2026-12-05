@@ -27,10 +27,16 @@ successor 47311398526 was created). The read therefore walks past superseded run
 actually ran, reads a cancelled run's own jobs before calling it anything, and reports an in-flight
 battery as pending rather than red.
 
-Usage: post_merge_live_check.py [--repo OWNER/REPO] [--workflow NAME ...] [--json]
-Exit: 0 = every battery green on main + fingerprint matches; 1 = a battery is red on main or the
-fingerprint mismatched; 3 = a battery is still in flight, so the landing is not yet certifiable;
-2 = the read failed.
+The landing record also reads the agent-image lane back (issue #5945): `publish-agent-image.yml`
+fires on a merge that touches the agent wiring, and the read proves that merge actually landed a
+publish. The lane is conditional — a landing that touched no wiring path has nothing to prove — and
+the wiring set is derived from `scripts/ci_images.py`, the same source `tag("agent")` is hashed
+from, never from the YAML.
+
+Usage: post_merge_live_check.py [--repo OWNER/REPO] [--workflow NAME ...] [--no-lane] [--json]
+Exit: 0 = every battery green on main + fingerprint matches + the agent lane landed; 1 = a battery
+is red on main, the fingerprint mismatched, or the wiring landed without a publish run; 3 = a
+battery or the lane is still in flight, so the landing is not yet certifiable; 2 = the read failed.
 """
 
 from __future__ import annotations
@@ -47,6 +53,18 @@ DEFAULT_REPO = "asimov-agent/llgenie"
 #: The batteries a landing must read (issue #2900): the registry/engine trend liveness battery
 #: and the live trending battery. A new battery is added here once, with its issue.
 BATTERIES = ("registry-liveness.yml", "ci-hf-live.yml")
+
+#: The agent-image lane (issue #5945). Conditional, not a battery: it only owes a run when a
+#: landing touched an input `tag("agent")` hashes.
+AGENT_LANE = "publish-agent-image.yml"
+#: The images whose inputs ARE the agent wiring: the agent itself and the test image the agent is
+#: built FROM (issue #5915), so a base rebuild counts as wiring too.
+WIRING_IMAGES = ("agent", "test")
+
+try:  # the tag's own input list, the single source the wiring set comes from (issue #5945)
+    from .ci_images import IMAGES  # type: ignore
+except ImportError:  # pragma: no cover - script mode
+    from ci_images import IMAGES
 
 #: A conclusion that is a real failure of the battery (issue #5886).
 RED_CONCLUSIONS = frozenset({"failure", "timed_out", "startup_failure"})
@@ -74,6 +92,84 @@ def _matrix_check() -> tuple[bool, str]:
         capture_output=True, text=True, timeout=300)
     line = ((r.stdout or "") + (r.stderr or "")).strip().splitlines()
     return r.returncode == 0, (line[0][:200] if line else "")
+
+
+def wiring_paths() -> list[str]:
+    """Every repo path the agent tag hashes (issue #5945).
+
+    Derived from `scripts/ci_images.py`, the module `tag("agent")` is computed from, so the lane's
+    trigger filter and the tag's inputs can never disagree in the gate's own reading.
+    """
+    paths: set[str] = set()
+    for name in WIRING_IMAGES:
+        dockerfile, extra = IMAGES[name]
+        paths.add(dockerfile)
+        paths.update(extra)
+    return sorted(paths)
+
+
+def wiring_landing(root: Path = REPO_ROOT) -> str:
+    """The newest landing on this tree that touched the agent wiring ('' when none exists)."""
+    r = subprocess.run(  # proc-allow: git answers which landing moved the agent wiring (issue #5945)
+        ["git", "log", "-1", "--format=%H", "HEAD", "--", *wiring_paths()],
+        capture_output=True, text=True, timeout=120)
+    if r.returncode != 0:
+        raise RuntimeError(f"git log for the wiring landing failed: {r.stderr.strip()[:160]}")
+    return (r.stdout or "").strip().splitlines()[0] if (r.stdout or "").strip() else ""
+
+
+def _ancestor(ancestor: str, head: str) -> bool:
+    """git's own answer to "is `ancestor` at or before `head`"."""
+    r = subprocess.run(  # proc-allow: git is the ancestry seam for the lane verdict (issue #5945)
+        ["git", "merge-base", "--is-ancestor", ancestor, head],
+        capture_output=True, text=True, timeout=120)
+    return r.returncode == 0
+
+
+def lane_verdict(repo: str, *, run_reader=None, ancestor=None, wiring: str = "") -> dict:
+    """Green / red / pending for the publish-agent-image lane (issue #5945).
+
+    The lane is conditional: a landing that touched no wiring path owes no publish. When the wiring
+    did land, the newest publish run must have measured that landing (or a descendant of it) and
+    concluded success — otherwise the published `llgenie/agent:latest` is not this tree's agent,
+    which is exactly the state issue #5945 was filed about.
+    """
+    if not wiring:
+        return {"workflow": AGENT_LANE, "run_id": None, "event": None, "conclusion": None,
+                "head_sha": None, "state": "green", "green": True,
+                "note": "no landing has touched the agent wiring, so no publish is owed"}
+    runs = (run_reader or main_runs)(repo, AGENT_LANE)
+    if not runs:
+        return {"workflow": AGENT_LANE, "run_id": None, "event": None, "conclusion": None,
+                "head_sha": None, "wiring_sha": wiring, "state": "red", "green": False,
+                "note": f"the landing that changed the agent wiring ({wiring[:12]}) triggered no "
+                        f"{AGENT_LANE} run on main: the published :latest cannot match this tree "
+                        f"(issue #5945); the human override is the dispatch (#2935)"}
+    is_ancestor = ancestor or _ancestor
+    for run in runs:
+        status, conclusion = run.get("status"), run.get("conclusion")
+        if status in PENDING_STATES or conclusion is None:
+            return {**run, "workflow": AGENT_LANE, "wiring_sha": wiring,
+                    "state": "pending", "green": False,
+                    "note": f"run {run['run_id']} is still in flight (issue #5886)"}
+        if conclusion == "success":
+            head = run.get("head_sha") or ""
+            if head and not is_ancestor(wiring, head):
+                return {**run, "workflow": AGENT_LANE, "wiring_sha": wiring,
+                        "state": "red", "green": False,
+                        "note": f"run {run['run_id']} measured head {head[:12]}, which predates the "
+                               f"wiring landing {wiring[:12]} — the published :latest is not this "
+                               f"tree's agent wiring (issue #5945)"}
+            return {**run, "workflow": AGENT_LANE, "wiring_sha": wiring,
+                    "state": "green", "green": True, "note": ""}
+        if conclusion in RED_CONCLUSIONS:
+            return {**run, "workflow": AGENT_LANE, "wiring_sha": wiring,
+                    "state": "red", "green": False, "note": f"conclusion {conclusion}"}
+        return {**run, "workflow": AGENT_LANE, "wiring_sha": wiring,
+                "state": "red", "green": False, "note": f"unrecognised conclusion {conclusion}"}
+    return {"workflow": AGENT_LANE, "run_id": None, "event": None, "conclusion": None,
+            "head_sha": None, "wiring_sha": wiring, "state": "red", "green": False,
+            "note": "every main run of the lane has concluded without publishing (issue #5945)"}
 
 
 def main_runs(repo: str, workflow: str) -> list[dict]:
@@ -157,6 +253,8 @@ def main(argv=None) -> int:
     ap.add_argument("--repo", default=DEFAULT_REPO)
     ap.add_argument("--workflow", action="append", choices=list(BATTERIES),
                     help="restrict the read to named batteries (default: all)")
+    ap.add_argument("--no-lane", action="store_true",
+                    help="skip the publish-agent-image lane read (issue #5945); the batteries alone")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
 
@@ -164,6 +262,8 @@ def main(argv=None) -> int:
     try:
         tip = main_tip(args.repo)
         verdicts = [battery_verdict(args.repo, wf, tip=tip) for wf in batteries]
+        wiring = "" if args.no_lane else wiring_landing()
+        lane = None if args.no_lane else lane_verdict(args.repo, wiring=wiring)
     except Exception as exc:  # noqa: BLE001  (a stream that cannot be read is exit 2, never silent zero)
         print(f"post-merge-live-check: CANNOT READ ({exc})", file=sys.stderr)
         return 2
@@ -172,7 +272,8 @@ def main(argv=None) -> int:
     fp = {"fingerprint": "check-trend-list-matrix", "green": ok, "note": note}
 
     if args.json:
-        print(json.dumps({"repo": args.repo, "batteries": verdicts, "fingerprint": fp}))
+        print(json.dumps({"repo": args.repo, "batteries": verdicts,
+                          "lane": lane, "fingerprint": fp}))
     else:
         for v in verdicts:
             print(f"post-merge-live-check: {v['workflow']} run={v['run_id']} event={v['event']} "
@@ -180,17 +281,25 @@ def main(argv=None) -> int:
                   f"head={(v.get('head_sha') or '')[:12]} green={int(v['green'])}"
                   + (f" superseded={','.join(str(r) for r in v['superseded'])}" if v["superseded"] else "")
                   + (f" note={v['note']}" if v["note"] else ""))
+        if lane is not None:
+            print(f"post-merge-live-check: lane {lane['workflow']} run={lane['run_id']} "
+                  f"conclusion={lane['conclusion']} state={lane['state']} "
+                  f"head={(lane.get('head_sha') or '')[:12]} "
+                  f"wiring={(lane.get('wiring_sha') or '')[:12]} green={int(lane['green'])}"
+                  + (f" note={lane['note']}" if lane["note"] else ""))
         print(f"post-merge-live-check: {fp['fingerprint']} green={int(fp['green'])}"
               + (f" note={fp['note']}" if fp["note"] else ""))
 
-    if all(v["green"] for v in verdicts) and fp["green"]:
+    if all(v["green"] for v in verdicts) and fp["green"] and (lane is None or lane["green"]):
         print("post-merge-live-check: OK — batteries green on main, trend matrix matches the "
-              "vendored trending (the live trending truth is the ci-hf-live verdict above)")
+              "vendored trending, and the agent-image lane landed for the wiring that moved "
+              "(the live trending truth is the ci-hf-live verdict above)")
         return 0
-    if any(v["state"] == "red" for v in verdicts) or not fp["green"]:
-        print("post-merge-live-check: NOT DONE — a battery is red on main or the trend matrix "
-              "drifted; open (or link) one trend-refresh issue naming the disagreeing cells and "
-              "land nothing on main over a red battery (issue #2900; the staleness home is #2901)")
+    if any(v["state"] == "red" for v in verdicts) or not fp["green"] or (lane and lane["state"] == "red"):
+        print("post-merge-live-check: NOT DONE — a battery is red on main, the trend matrix "
+              "drifted, or the agent wiring landed without a publish run; open (or link) one "
+              "trend-refresh issue naming the disagreeing cells, and land nothing on main over a "
+              "red battery (issue #2900; the staleness home is #2901; the lane rule is #5945)")
         return 1
     print("post-merge-live-check: PENDING — a battery is still in flight, so the landing is not yet "
           "certifiable; read it again once that run concludes (a run dropped while queued is not a "
