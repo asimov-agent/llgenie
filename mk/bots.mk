@@ -247,7 +247,7 @@ fleet-architecture-publish: ## File ONE deduped refined issue from the suggestio
 .PHONY: fleet-architecture-brief fleet-architecture-suggest _fleet-architecture-suggest fleet-architecture-publish
 .PHONY: verify-bot-outcome
 
-audit-ticks: ## Re-measure the acceptance-tick corpus over all closed issues; exit 0 only when zero unsuperseded stale ticks remain (issue #2631)
+audit-ticks: ## Re-measure the acceptance-tick corpus over all closed issues; exit 0 only when zero unsuperseded stale ticks and zero vehicle-red closing PRs remain (issue #2631, vehicle leg #5911)
 	python3 scripts/audit_acceptance_ticks.py audit --repo "$(GH_REPO)" --roster "$(AUDIT_OUT)/roster.json"
 
 audit-ticks-notes: ## Render the supersession note bodies for the roster's remaining stale ticks (AUDIT_OUT=; append-only, ticks stay as written) — issue #2631

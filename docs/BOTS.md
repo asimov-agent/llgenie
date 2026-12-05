@@ -2203,6 +2203,7 @@ green run.
 
 ```bash
 make audit-ticks        # re-measure all closed issues; exit 0 only at zero unsuperseded stale ticks
+                        # and zero vehicle-red closing PRs (the vehicle leg, issue #5911)
 make audit-ticks-notes  # render the supersession note bodies (the one renderer) into audit-out/notes
 make audit-ticks-post   # post each note once per issue; marker-idempotent, never edits an issue body
 ```

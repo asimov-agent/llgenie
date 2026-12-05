@@ -24,6 +24,15 @@ red-labelled mentions are narrative, not proof; a criterion is stale
 when NONE of its cited runs is completed/success AND the issue carries no
 SUPERSEDE-2288 note covering it (cover = the note quotes the criterion line);
 run state from `gh api repos/<repo>/actions/runs/<id>`.
+
+The vehicle leg (issue #5911, the retro half of the #3528 guard): the guard only
+refuses a tick at write time, so criteria ticked before it landed can sit on a
+closing PR whose head has a completed red check. `audit` pages the closed PRs,
+maps each issue to the PRs whose body carries an adjacent `closes|fixes|resolves
+#N`, reads `gh api repos/<repo>/commits/<head>/check-runs` (deduped by head),
+keeps the newest attempt per check name, and counts an issue vehicle-red when any
+completed check concluded failure/cancelled/timed_out. `queued`/`in_progress` is
+not red; an unreadable head is reported as unreadable, never as clean.
 """
 from __future__ import annotations
 
@@ -49,6 +58,7 @@ TICK_RE = re.compile(r"^\s*- \[x\].*?run\s*=\s*(\d{6,})")
 RUN_RE = re.compile(r"run\s*=\s*(\d{6,})")
 PROOF_SEGMENT_RE = re.compile(r"\(proven:.*?\)")
 CODE_SPAN_RE = re.compile(r"`[^`]*`")
+CLOSES_ADJ = re.compile(r"(?i)\b(?:closes|fixes|resolves)\s+#(\d+)\b")
 COUNTING_METHOD = (
     "GraphQL paging over all closed issues (orderBy CREATED_AT DESC, first:100); ticked lines "
     "matching ^\\s*- \\[x\\]; cited runs = run=<digits> tokens inside the (proven: ...) marker "
@@ -162,6 +172,103 @@ def head_green(repo: str, heads: list[str]) -> dict[str, list[dict]]:
     return facts
 
 
+# ---------------------------------------------------------------- the vehicle leg (issue #5911)
+
+
+def closed_prs(repo: str) -> list[dict]:
+    """Every closed PR (number, body, head sha), newest created first. The vehicle
+    leg needs the PR bodies because the closing relation is a `closes #N` keyword in
+    the body, not a field on the issue."""
+    items: list[dict] = []
+    cursor = ""
+    while True:
+        query = (
+            '{repository(owner:"%s",name:"%s"){'
+            'pullRequests(states:CLOSED,first:100%s,orderBy:{field:CREATED_AT,direction:DESC}){'
+            ' pageInfo{hasNextPage endCursor} nodes{number body headRefOid}}}}'
+        ) % (repo.split("/")[0], repo.split("/")[1],
+             f',after:"{cursor}"' if cursor else "")
+        page = _gh_json(["graphql", "-f", f"query={query}"])["data"]["repository"]["pullRequests"]
+        items.extend(page["nodes"])
+        if not page["pageInfo"]["hasNextPage"]:
+            return items
+        cursor = page["pageInfo"]["endCursor"]
+        time.sleep(0.15)
+
+
+def closing_prs(prs: list[dict]) -> dict[int, list[dict]]:
+    """issue number -> the closed PRs whose body carries an ADJACENT close keyword.
+    A bare `#N` in prose is not a claim, exactly as `check_pr_closing` requires."""
+    mapping: dict[int, list[dict]] = {}
+    seen: set[tuple[int, int]] = set()
+    for pr in prs:
+        for num in CLOSES_ADJ.findall(pr.get("body") or ""):
+            key = (int(num), pr["number"])
+            if key in seen:
+                continue  # a body may repeat the keyword; one vehicle per PR
+            seen.add(key)
+            mapping.setdefault(int(num), []).append(
+                {"pr": pr["number"], "head": (pr.get("headRefOid") or "")})
+    return mapping
+
+
+def head_checks(repo: str, head: str, cache: dict[str, Any]) -> list[list[str]] | None:
+    """(check name, conclusion) for the NEWEST attempt of every completed check at
+    `head`. `None` means the head could not be read — an unreadable vehicle is never
+    treated as clean. `queued`/`in_progress` attempts are skipped: no verdict yet."""
+    if not head:
+        return None
+    if head in cache:
+        return cache[head]
+    doc = _gh_json([f"repos/{repo}/commits/{head}/check-runs"], fail_ok=True)
+    if doc is None:
+        cache[head] = None
+        return None
+    runs = doc.get("check_runs") if isinstance(doc, dict) else doc
+    newest: dict[str, dict] = {}
+    for run in runs or []:
+        name = run.get("name") or ""
+        prev = newest.get(name)
+        if prev is None or (run.get("id") or 0) > (prev.get("id") or 0):
+            newest[name] = run
+    out = [[name, run["conclusion"]]
+           for name, run in sorted(newest.items())
+           if run.get("status") == "completed" and run.get("conclusion")]
+    cache[head] = out
+    return out
+
+
+def vehicle_census(repo: str, issues: list[dict],
+                   pr_map: dict[int, list[dict]]) -> dict[str, Any]:
+    """Per issue with a PROOF-citing ticked criterion: the closing vehicle and the
+    checks that never went green. Criteria whose `run=` tokens are narrative only
+    (issue #3425) have no run to invalidate, so they stay out of the denominator.
+    Returns {"red": {issue: [{pr, head, checks}]}, "unreadable": {issue: [pr...]}}."""
+    cache: dict[str, Any] = {}
+    red: dict[int, list[dict]] = {}
+    unreadable: dict[int, list[int]] = {}
+    for issue in issues:
+        if not any(TICK_RE.match(line) and proof_run_ids(line)
+                   for line in (issue.get("body") or "").splitlines()):
+            continue
+        number = int(issue["number"])
+        vehicles = pr_map.get(number)
+        if not vehicles:
+            continue  # closed by hand, or closed as a duplicate: no vehicle to read
+        for vehicle in vehicles:
+            checks = head_checks(repo, vehicle["head"], cache)
+            if checks is None:
+                unreadable.setdefault(number, []).append(vehicle["pr"])
+                continue
+            bad = [[name, concl] for name, concl in checks if concl in RED]
+            if bad:
+                red.setdefault(number, []).append(
+                    {"pr": vehicle["pr"], "head": vehicle["head"], "checks": bad})
+        time.sleep(0.1)
+    return {"red": {str(k): v for k, v in sorted(red.items())},
+            "unreadable": {str(k): v for k, v in sorted(unreadable.items())}}
+
+
 def issue_comments(repo: str, number: int) -> list[str]:
     docs = _gh_json([f"repos/{repo}/issues/{number}/comments", "--paginate"])
     return [c.get("body") or "" for c in docs if isinstance(c, dict)]
@@ -173,7 +280,8 @@ def issue_comments(repo: str, number: int) -> list[str]:
 def render_supersede_note(issue: int,
                           entries: list[tuple[str, list[str], list[str]]],
                           run_states: dict[str, list[str]],
-                          head_green: dict[str, list[dict]]) -> str:
+                          head_green: dict[str, list[dict]],
+                          vehicle: list[dict] | None = None) -> str:
     """The one renderer for a supersession note (never hand-built). entries:
     (criterion_line, cited_run_ids, conclusion_labels) exactly as `audit` found
     them; `run_states`/`head_green` are the stored measurements that let each
@@ -190,6 +298,12 @@ def render_supersede_note(issue: int,
         "acceptance going forward is governed by the #2288 machinery "
         "(`scripts/check_pr_acceptance.py`, `scripts/acceptance_writeback.py`).",
     ]
+    if vehicle:
+        lines.append("Closing vehicle (#5911): the PR that landed this issue had a completed "
+                     "red check at its head, so these ticks are not re-proven by the vehicle.")
+        for veh in vehicle:
+            checks = ", ".join(f"{name} ({concl})" for name, concl in veh["checks"])
+            lines.append(f"- PR #{veh['pr']} head {veh['head'][:10]}: {checks}")
     for line, run_ids, labels in entries:
         cited = ", ".join(f"run={r} ({labels[i]})" for i, r in enumerate(run_ids))
         lines.append(f"- cited: {cited}")
@@ -303,6 +417,24 @@ def audit(repo: str, roster_path: Path, quiet: bool) -> int:
                           if r in states and states[r][2]})
     green_at_head = head_green(repo, cited_heads)
 
+    # The vehicle leg (#5911): a criterion can cite a green run and still sit on a
+    # closing PR whose head has a completed red check. Issues whose criteria are
+    # already quoted by a SUPERSEDE-2288 note drop out of the denominator.
+    vehicle = vehicle_census(repo, issues, closing_prs(closed_prs(repo)))
+    bodies = {int(i["number"]): i.get("body") or "" for i in issues}
+    vehicle_criteria: dict[str, list] = {}
+    for num_str in list(vehicle["red"]):
+        crits = [(l.strip(), proof_run_ids(l),
+                  [states.get(r, ("unreadable", "", ""))[1]
+                   or states.get(r, ("unreadable", "", ""))[0]
+                   for r in proof_run_ids(l)])
+                 for l in bodies[int(num_str)].splitlines()
+                 if TICK_RE.match(l) and proof_run_ids(l)]
+        vehicle_criteria[num_str] = crits
+        covered = covered_criteria(issue_comments(repo, int(num_str)))
+        if crits and all(c[0] in covered for c in crits):
+            del vehicle["red"][num_str]
+
     roster = {
         "counting_method": COUNTING_METHOD,
         "closed_issues": len(issues),
@@ -311,20 +443,27 @@ def audit(repo: str, roster_path: Path, quiet: bool) -> int:
         "superseded": {str(k): [[l, rs] for l, rs in v] for k, v in sorted(superseded.items())},
         "run_states": {k: list(v) for k, v in states.items()},
         "head_green": green_at_head,
+        "vehicle_red": vehicle["red"],
+        "vehicle_criteria": {k: v for k, v in vehicle_criteria.items() if k in vehicle["red"]},
+        "vehicle_unreadable": vehicle["unreadable"],
     }
     roster_path.parent.mkdir(parents=True, exist_ok=True)
     roster_path.write_text(json.dumps(roster, indent=1), encoding="utf-8")
 
     n_stale = sum(len(v) for v in stale.values())
     n_super = sum(len(v) for v in superseded.values())
+    n_vehicle = sum(len(v) for v in vehicle["red"].values())
     if not quiet:
         print(f"closed issues paged: {len(issues)}")
         print(f"ticked criteria citing run=<id>: {len(ticks)}")
         print(f"stale (unsuperseded) ticks: {n_stale} across {len(stale)} issues")
         print(f"superseded (SUPERSEDE-2288 covered): {n_super} across {len(superseded)} issues")
+        print(f"vehicle-red closing PRs needing annotation: {n_vehicle} vehicle(s) across "
+              f"{len(vehicle['red'])} issues")
+        print(f"closing PRs whose head could not be read: {len(vehicle['unreadable'])} issue(s)")
         print(f"counting method: {COUNTING_METHOD}")
         print(f"roster: {roster_path}")
-    return 0 if n_stale == 0 else 1
+    return 0 if n_stale == 0 and n_vehicle == 0 else 1
 
 
 # ------------------------------------------------------------------------- notes/post
@@ -334,11 +473,13 @@ def notes(repo: str, roster_path: Path, notes_dir: Path) -> int:
     roster = json.loads(roster_path.read_text(encoding="utf-8"))
     notes_dir.mkdir(parents=True, exist_ok=True)
     written = 0
-    for num_str, entries in roster["stale"].items():
+    for num_str in sorted(set(roster["stale"]) | set(roster.get("vehicle_red", {}))):
+        entries = roster["stale"].get(num_str, []) or roster.get("vehicle_criteria", {}).get(num_str, [])
         rendered = render_supersede_note(
             int(num_str),
             [(line, rs, labs) for line, rs, labs in entries],
-            roster["run_states"], roster.get("head_green", {}))
+            roster["run_states"], roster.get("head_green", {}),
+            vehicle=roster.get("vehicle_red", {}).get(num_str, []))
         (notes_dir / f"{num_str}.md").write_text(rendered, encoding="utf-8")
         written += 1
     print(f"supersession notes rendered: {written} -> {notes_dir}")
@@ -348,7 +489,7 @@ def notes(repo: str, roster_path: Path, notes_dir: Path) -> int:
 def post(repo: str, roster_path: Path, notes_dir: Path) -> int:
     roster = json.loads(roster_path.read_text(encoding="utf-8"))
     posted = skipped = 0
-    for num_str in roster["stale"]:
+    for num_str in sorted(set(roster["stale"]) | set(roster.get("vehicle_red", {}))):
         num = int(num_str)
         if any(SUPERSEDE_MARKER in body for body in issue_comments(repo, num)):
             skipped += 1
