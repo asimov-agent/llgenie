@@ -83,6 +83,11 @@ v0.2.15 bump's cuda/rocm red, issue #2868). The engine build otherwise keeps the
 - **RAM/SSD tiers (derived from free RAM):** `--resident-budget-gib N`,
   `--mmap-experts` / `--low-ram on`, `--vram-reserve-mib`, `--kv-resident`, `--kv q4_0|int8|k8v4`.
 - Disk: about 80 GB (model) + 6 GB (MTP layer). Use an NVMe SSD.
+- **Context window:** the map records each family's trained window in `context` and the ladder the
+  engine offers in `context_options` (at v0.2.15: 262144 trained, `[8192, 32768, 65536, 131072,
+  204800, 262144, 393216, 524288]`), both derived from the pinned `setup.py` by
+  `make sync-strata-models` and verified hermetically by `make check-strata-models` (#243). Ask
+  `model_engine_pick.strata_context(family)` instead of reading it off this file.
 
 ## Serving as llm-local
 
