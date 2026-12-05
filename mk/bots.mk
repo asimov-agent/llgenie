@@ -250,11 +250,11 @@ fleet-architecture-publish: ## File ONE deduped refined issue from the suggestio
 audit-ticks: ## Re-measure the acceptance-tick corpus over all closed issues; exit 0 only when zero unsuperseded stale ticks and zero vehicle-red closing PRs remain (issue #2631, vehicle leg #5911, head cache #5912)
 	python3 scripts/audit_acceptance_ticks.py audit --repo "$(GH_REPO)" --roster "$(AUDIT_OUT)/roster.json" --vehicle-cache "$(AUDIT_OUT)/vehicle-cache.json"
 
-audit-ticks-notes: ## Render the supersession note bodies for the roster's remaining stale ticks (AUDIT_OUT=; append-only, ticks stay as written) — issue #2631
-	python3 scripts/audit_acceptance_ticks.py notes --repo "$(GH_REPO)" --roster "$(AUDIT_OUT)/roster.json" --notes-dir "$(AUDIT_OUT)/notes"
+audit-ticks-notes: ## Render the supersession note bodies for the roster's remaining stale ticks (AUDIT_OUT=; append-only, ticks stay as written) — issue #2631, vehicle verdicts from the head cache #5919
+	python3 scripts/audit_acceptance_ticks.py notes --repo "$(GH_REPO)" --roster "$(AUDIT_OUT)/roster.json" --notes-dir "$(AUDIT_OUT)/notes" --vehicle-cache "$(AUDIT_OUT)/vehicle-cache.json"
 
-audit-ticks-post: ## Post each rendered supersession note once per issue; marker-idempotent, never edits an issue body (AUDIT_OUT=) — issue #2631
-	python3 scripts/audit_acceptance_ticks.py post --repo "$(GH_REPO)" --roster "$(AUDIT_OUT)/roster.json" --notes-dir "$(AUDIT_OUT)/notes"
+audit-ticks-post: ## Post each rendered supersession note once per issue; marker-idempotent, never edits an issue body (AUDIT_OUT=) — issue #2631, head verdicts read from the cache, not re-fetched (#5919)
+	python3 scripts/audit_acceptance_ticks.py post --repo "$(GH_REPO)" --roster "$(AUDIT_OUT)/roster.json" --notes-dir "$(AUDIT_OUT)/notes" --vehicle-cache "$(AUDIT_OUT)/vehicle-cache.json"
 
 run-failure-reactor: ## Route a failed CI run to a remedy (issue #286): a PR this bot can push (this repo, or the owner's fork) -> dispatch the fix-bot with github.token (GH_TOKEN); else file ONE deduped issue labelled agent:implement (REPO=; RUN_ID=; DRY=1 previews; FILE_ONLY=1 overrides route A into filing — the host triage mode, issue #3019)
 	@test -n "$(REPO)" || { echo "Usage: make run-failure-reactor REPO=<owner/repo> RUN_ID=<run> [DRY=1]"; exit 1; }

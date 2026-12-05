@@ -370,6 +370,30 @@ def head_rows_cached(repo: str, head: str, live: dict[str, Any], records: dict[s
     return rows, False
 
 
+def cached_vehicle_reds(roster: dict, cache_path: Path | None) -> dict[str, list]:
+    """The vehicle verdicts the notes and post legs use, read from the head cache.
+
+    Each head record carries the judged reds measured for it, so these legs take the
+    verdict from the file the audit leg wrote instead of asking GitHub for the head a
+    second time (issue #5919). A head the cache cannot answer yields no verdict — the
+    legs never invent one — and with no cache file at all the roster's own rows are
+    used, exactly as before.
+    """
+    records = load_vehicle_cache(cache_path)["heads"]
+    verdicts: dict[str, list] = {}
+    for num_str, entries in (roster.get("vehicle_red") or {}).items():
+        for entry in entries:
+            head = entry.get("head", "")
+            record = records.get(head)
+            if record is None:
+                continue
+            verdicts.setdefault(num_str, [])  # the cache answered this head
+            if record.get("judged_reds"):
+                verdicts[num_str].append(
+                    {"pr": entry.get("pr"), "head": head, "checks": record["judged_reds"]})
+    return verdicts
+
+
 def vehicle_census(repo: str, issues: list[dict], pr_map: dict[int, list[dict]],
                    cache_path: Path | None = None,
                    ttl_hours: float = DEFAULT_CACHE_TTL_HOURS) -> dict[str, Any]:
@@ -420,6 +444,10 @@ def vehicle_census(repo: str, issues: list[dict], pr_map: dict[int, list[dict]],
                     bad.append([row.get("name") or "", row["conclusion"]])
                 else:
                     off_roster.append([row.get("name") or "", row["conclusion"], workflow])
+            # The derived verdict travels with the head record, so the notes and post
+            # legs can reuse it without re-reading the head (#5919).
+            records[vehicle["head"]]["judged_reds"] = bad
+            records[vehicle["head"]]["unjudged"] = off_roster
             if bad:
                 red.setdefault(number, []).append(
                     {"pr": vehicle["pr"], "head": vehicle["head"], "checks": bad})
@@ -649,8 +677,10 @@ def audit(repo: str, roster_path: Path, quiet: bool,
 # ------------------------------------------------------------------------- notes/post
 
 
-def notes(repo: str, roster_path: Path, notes_dir: Path) -> int:
+def notes(repo: str, roster_path: Path, notes_dir: Path,
+          vehicle_cache: Path | None = None) -> int:
     roster = json.loads(roster_path.read_text(encoding="utf-8"))
+    verdicts = cached_vehicle_reds(roster, vehicle_cache)
     notes_dir.mkdir(parents=True, exist_ok=True)
     written = 0
     for num_str in sorted(set(roster["stale"]) | set(roster.get("vehicle_red", {}))):
@@ -659,20 +689,29 @@ def notes(repo: str, roster_path: Path, notes_dir: Path) -> int:
             int(num_str),
             [(line, rs, labs) for line, rs, labs in entries],
             roster["run_states"], roster.get("head_green", {}),
-            vehicle=roster.get("vehicle_red", {}).get(num_str, []))
+            vehicle=verdicts.get(num_str, roster.get("vehicle_red", {}).get(num_str, [])))
         (notes_dir / f"{num_str}.md").write_text(rendered, encoding="utf-8")
         written += 1
     print(f"supersession notes rendered: {written} -> {notes_dir}")
+    print(f"vehicle verdicts read from the head cache: {len(verdicts)} vehicle(s) "
+          f"({vehicle_cache or 'no cache given'})")
     return 0
 
 
-def post(repo: str, roster_path: Path, notes_dir: Path) -> int:
+def post(repo: str, roster_path: Path, notes_dir: Path,
+         vehicle_cache: Path | None = None) -> int:
     roster = json.loads(roster_path.read_text(encoding="utf-8"))
-    posted = skipped = 0
+    verdicts = cached_vehicle_reds(roster, vehicle_cache)
+    posted = skipped = went_green = 0
     for num_str in sorted(set(roster["stale"]) | set(roster.get("vehicle_red", {}))):
         num = int(num_str)
         if any(SUPERSEDE_MARKER in body for body in issue_comments(repo, num)):
             skipped += 1
+            continue
+        if not roster["stale"].get(num_str) and num_str in verdicts and not verdicts[num_str]:
+            # The head cache says the closing vehicle is green: there is nothing to
+            # supersede, and the leg learned that from the cache, not from GitHub.
+            went_green += 1
             continue
         body = (notes_dir / f"{num_str}.md").read_text(encoding="utf-8")
         # The payload travels as a file, not piped stdin: main's `run_checked` still
@@ -685,7 +724,8 @@ def post(repo: str, roster_path: Path, notes_dir: Path) -> int:
         )
         posted += 1
         time.sleep(0.2)
-    print(f"supersession notes posted: {posted}; skipped (marker already on the issue): {skipped}")
+    print(f"supersession notes posted: {posted}; skipped (marker already on the issue): "
+          f"{skipped}; skipped (the head cache reports the vehicle green): {went_green}")
     return 0
 
 
@@ -708,10 +748,16 @@ def main(argv: list[str] | None = None) -> int:
     _common(n)
     n.add_argument("--roster", required=True)
     n.add_argument("--notes-dir", required=True)
+    n.add_argument("--vehicle-cache", default=None,
+                   help="the per-head cache the audit leg wrote; the vehicle verdicts "
+                        "are read from it instead of re-fetched (issue #5919)")
     p = sub.add_parser("post", help="append-only idempotent posting of the rendered notes")
     _common(p)
     p.add_argument("--roster", required=True)
     p.add_argument("--notes-dir", required=True)
+    p.add_argument("--vehicle-cache", default=None,
+                   help="the per-head cache the audit leg wrote; head verdicts come from "
+                        "it, never from a second GitHub read (issue #5919)")
 
     args = ap.parse_args(argv)
     if args.cmd == "audit":
@@ -719,8 +765,10 @@ def main(argv: list[str] | None = None) -> int:
                      vehicle_cache=Path(args.vehicle_cache),
                      cache_ttl_hours=args.cache_ttl_hours)
     if args.cmd == "notes":
-        return notes(args.repo, Path(args.roster), Path(args.notes_dir))
-    return post(args.repo, Path(args.roster), Path(args.notes_dir))
+        return notes(args.repo, Path(args.roster), Path(args.notes_dir),
+                     vehicle_cache=Path(args.vehicle_cache) if args.vehicle_cache else None)
+    return post(args.repo, Path(args.roster), Path(args.notes_dir),
+                vehicle_cache=Path(args.vehicle_cache) if args.vehicle_cache else None)
 
 
 if __name__ == "__main__":

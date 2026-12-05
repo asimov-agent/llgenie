@@ -568,3 +568,128 @@ def test_a_roster_that_cannot_be_read_narrows_nothing(tmp_path):
         assert aat.judged_denominator() is None
     finally:
         aat.REPO_ROOT = saved
+
+
+# ----------------------------------- the notes/post legs read the cache (#5919)
+
+def _no_head_reads(monkeypatch):
+    """Any attempt to read a head from GitHub in these legs is a failure."""
+    def boom(*_args, **_kwargs):
+        raise AssertionError("the notes/post leg re-read a head instead of using the cache")
+    monkeypatch.setattr(aat, "head_checks", boom)
+    monkeypatch.setattr(aat, "_head_check_rows", boom)
+    monkeypatch.setattr(aat, "head_green", boom)
+
+
+def test_the_cache_stores_the_verdict_the_audit_leg_measured(tmp_path):
+    """The head record carries the verdict the audit leg derived, not only the rows."""
+
+    # Given a closing PR whose head carries a judged red
+    _fake_gh(tmp_path, _fixtures(
+        pr_pages=[{"nodes": [{"number": 905, "body": "closes #13", "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: CHECKS_RED}))
+    # When  the vehicle leg measures that head and writes the cache
+    census = aat.vehicle_census("o/r", CACHE_ISSUE, CACHE_PRS, cache_path=CACHE_PATH(tmp_path))
+
+    # Then  the record stores the judged verdict beside the raw rows
+    record = json.loads(CACHE_PATH(tmp_path).read_text())["heads"][HEAD_B]
+    assert record["judged_reds"] == [["linux / lint", "failure"]]
+    assert record["unjudged"] == []
+    assert census["red"] == {"13": [{"pr": 905, "head": HEAD_B,
+                                    "checks": [["linux / lint", "failure"]]}]}
+
+
+def test_notes_report_the_vehicle_verdicts_the_audit_measured(tmp_path, monkeypatch):
+    """`audit-ticks-notes` reports the vehicle verdicts `audit-ticks` measured (#5919)."""
+
+    # Given a vehicle-red issue whose head the audit leg measured into the cache
+    _fake_gh(tmp_path, _fixtures(
+        pages=[{"nodes": [{"number": 12, "body": f"## Acceptance criteria\n{GREEN_CRIT}\n"}]}],
+        pr_pages=[{"nodes": [{"number": 903, "body": "Ship the sweep.\n\ncloses #12",
+                             "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: CHECKS_RED}))
+    roster = tmp_path / "roster.json"
+    cache = CACHE_PATH(tmp_path)
+    assert aat.audit("o/r", roster, quiet=True, vehicle_cache=cache) == 1
+    audit_verdicts = json.loads(roster.read_text())["vehicle_red"]
+
+    # When  the head becomes unreadable from GitHub and the notes leg runs with that cache
+    fixtures_path = Path(os.environ["GH_FIXTURES"])
+    data = json.loads(fixtures_path.read_text())
+    data["check_runs"] = {}
+    fixtures_path.write_text(json.dumps(data))
+    _no_head_reads(monkeypatch)
+    notes_dir = tmp_path / "notes"
+    assert aat.notes("o/r", roster, notes_dir, vehicle_cache=cache) == 0
+
+    # Then  the verdicts are the audit's, read from the cache, never re-fetched
+    assert aat.cached_vehicle_reds(json.loads(roster.read_text()), cache) == audit_verdicts
+    note = (notes_dir / "12.md").read_text()
+    assert "Closing vehicle (#5911)" in note
+    assert f"- PR #903 head {HEAD_B[:10]}: linux / lint (failure)" in note
+
+
+def test_post_decides_from_the_cache_and_skips_a_vehicle_it_reports_green(tmp_path, monkeypatch):
+    """The post leg takes head verdicts from the cache rather than GitHub (#5919)."""
+
+    # Given two vehicle-red issues, one with a stale tick and one without
+    _fake_gh(tmp_path, _fixtures(
+        pages=[{"nodes": [
+            {"number": 10, "body": f"## Acceptance criteria\n{RED_CRIT}\n"},
+            {"number": 12, "body": f"## Acceptance criteria\n{GREEN_CRIT}\n"}]}],
+        pr_pages=[{"nodes": [{"number": 900, "body": "Fix the gate.\n\ncloses #10",
+                             "headRefOid": HEAD_A},
+                            {"number": 903, "body": "Ship the sweep.\n\ncloses #12",
+                             "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_A: CHECKS_RED, HEAD_B: CHECKS_RED}))
+    roster = tmp_path / "roster.json"
+    cache = CACHE_PATH(tmp_path)
+    assert aat.audit("o/r", roster, quiet=True, vehicle_cache=cache) == 1
+
+    # When  the cache is re-measured to green for #12 while GitHub can no longer answer
+    # for either head, the legs still have to decide
+    data = json.loads(cache.read_text())
+    data["heads"][HEAD_B]["judged_reds"] = []
+    cache.write_text(json.dumps(data))
+    fixtures_path = Path(os.environ["GH_FIXTURES"])
+    fixture = json.loads(fixtures_path.read_text())
+    fixture["check_runs"] = {}
+    fixtures_path.write_text(json.dumps(fixture))
+    _no_head_reads(monkeypatch)
+    notes_dir = tmp_path / "notes"
+    assert aat.notes("o/r", roster, notes_dir, vehicle_cache=cache) == 0
+
+    # Then  the note for the green vehicle says nothing about it, and the post leg
+    # posts only the issue whose cached verdict is still red
+    assert "Closing vehicle" not in (notes_dir / "12.md").read_text()
+    assert "Closing vehicle" in (notes_dir / "10.md").read_text()
+    assert aat.post("o/r", roster, notes_dir, vehicle_cache=cache) == 0
+    posts = [json.loads(line) for line in Path(os.environ["GH_POSTS"]).read_text().splitlines()]
+    assert [p["post"] for p in posts] == [10]
+
+
+def test_a_head_the_cache_cannot_answer_keeps_the_roster_verdict(tmp_path, monkeypatch):
+    """A head absent from the cache yields no verdict: the roster rows stand."""
+
+    # Given a vehicle-red issue and a cache with no record for its head
+    _fake_gh(tmp_path, _fixtures(
+        pages=[{"nodes": [{"number": 12, "body": f"## Acceptance criteria\n{GREEN_CRIT}\n"}]}],
+        pr_pages=[{"nodes": [{"number": 903, "body": "Ship the sweep.\n\ncloses #12",
+                             "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: CHECKS_RED}))
+    roster = tmp_path / "roster.json"
+    assert aat.audit("o/r", roster, quiet=True) == 1
+
+    # When  the notes and post legs are given a cache that holds no record for that head
+    notes_dir = tmp_path / "notes"
+    empty_cache = tmp_path / "empty-cache.json"
+    empty_cache.write_text(json.dumps({"schema": aat.CACHE_SCHEMA, "generated_at": "",
+                                       "heads": {}}), encoding="utf-8")
+    assert aat.cached_vehicle_reds(json.loads(roster.read_text()), empty_cache) == {}
+    assert aat.notes("o/r", roster, notes_dir, vehicle_cache=empty_cache) == 0
+
+    # Then  they fall back to the roster's own rows and still post the note
+    assert "Closing vehicle (#5911)" in (notes_dir / "12.md").read_text()
+    assert aat.post("o/r", roster, notes_dir, vehicle_cache=empty_cache) == 0
+    posts = [json.loads(line) for line in Path(os.environ["GH_POSTS"]).read_text().splitlines()]
+    assert [p["post"] for p in posts] == [12]
