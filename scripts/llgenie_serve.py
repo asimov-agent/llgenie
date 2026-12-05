@@ -811,14 +811,17 @@ def reserve_bytes(pool_bytes, headroom_bytes=None):
     (`read_current_headroom_bytes()` when none is passed), floored at `OS_OVERHEAD`
     so an unmeasured host behaves exactly as it did before, and clamped to
     `RESERVE_MAX_POOL_FRAC` of the pool so a small pool is never strangled by a
-    reserve taken from a bigger one.
+    reserve taken from a bigger one. The clamp never goes below the floor: a pool
+    smaller than the floor cannot hold the model at all, and under-reserving it
+    would offload layers that do not fit (measured: a 2 GiB card and a 5.93 GB
+    model claimed 4 of 65 layers resident once the clamp undercut the floor).
     """
     head = headroom_bytes if headroom_bytes is not None else read_current_headroom_bytes()
     head = int(head) if head and int(head) > 0 else OS_OVERHEAD
     pool = int(pool_bytes or 0)
     if pool <= 0:
         return head
-    return min(head, int(pool * RESERVE_MAX_POOL_FRAC))
+    return max(min(head, int(pool * RESERVE_MAX_POOL_FRAC)), OS_OVERHEAD)
 
 
 # ---------------------------------------------------------------------------

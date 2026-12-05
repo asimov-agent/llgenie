@@ -17,9 +17,16 @@ answered "how much memory must stay free" twice:
 
 `reserve_bytes(pool_bytes, headroom_bytes=None)` is now the single source of that number:
 the measured headroom, floored at `OS_OVERHEAD`, clamped by `RESERVE_MAX_POOL_FRAC = 0.5`
-so a pool is never asked to keep free more than half of itself. All four sites - the three
-budget functions and the tier fit gate - read it. The floor keeps an unmeasured host
-byte-identical to before, so no existing budget test had to be renumbered.
+so a pool is never asked to keep free more than half of itself - and the floor wins when
+the clamp would fall below it. All four sites - the three budget functions and the tier fit
+gate - read it. The floor keeps an unmeasured host byte-identical to before.
+
+The clamp's first cut let a 2 GiB card keep only 1 GiB free, which made
+`gpu_offload_layers` claim 4 of 65 layers resident for a 5.93 GB model that does not fit
+on that card at all; the full unit suite caught it in 20 pinned launch cases
+(`test_mocked_llgenie_start_each_prism_quant_at_each_vram`,
+`test_mocked_llgenie_start_stock_model_at_each_vram`). The floor is now applied after the
+clamp, so a pool smaller than the floor keeps the floor.
 
 The four remaining gaps of the audit were filed as their own issues rather than folded into
 this lane: `-np` derivation #5921, `--jinja` gating #5922, the reasoning-effort flag #5923,
@@ -27,5 +34,6 @@ and the card-RAM versus total-RAM duality #5924.
 
 ## Status
 
-`tests/test_kv_quant_bytes.py` gained four tests (35 passed in that file); the OpenSpec
+`tests/test_kv_quant_bytes.py` gained six tests (37 passed in that file); the mocked launch
+cases in `tests/test_llgenie_serve.py` that the clamp broke now pass, and the OpenSpec
 change validates. Awaiting the PR and its CI verdict.

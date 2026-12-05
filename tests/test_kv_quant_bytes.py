@@ -334,6 +334,17 @@ def test_a_pool_never_reserves_more_than_half_of_itself():
     assert llama_ai.reserve_bytes(8 * GIB, headroom_bytes=10 * GIB) == 4 * GIB
 
 
+def test_a_pool_smaller_than_the_floor_still_keeps_the_floor():
+    """The half-pool clamp may not undercut the floor it is floored at."""
+    assert llama_ai.reserve_bytes(2 * GIB, headroom_bytes=10 * GIB) == llama_ai.OS_OVERHEAD
+
+
+def test_a_card_smaller_than_the_floor_offloads_no_layers():
+    """A 2 GiB card cannot hold a 5.93 GB model, so nothing goes to the GPU."""
+    meta = _qwen_exp_meta(size_gb=5.93, n_layer=65, ctx_train=262144)
+    assert llama_ai.gpu_offload_layers(meta, 30720, 2 * GIB, "cuda", "q4_0") == 0
+
+
 def test_the_measured_reserve_drives_every_budget_site(monkeypatch):
     """kv_quant_for, context_kv_budget_bytes and gpu_offload_layers subtract one number."""
     monkeypatch.setenv("LLGENIE_HEADROOM_BYTES", str(6 * GIB))
