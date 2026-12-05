@@ -1986,509 +1986,6 @@
       "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2089073298487615541"
     }
   ],
-  "bonsai-2-27b": [
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "49",
-      "hardware": "RTX 2070 Super 8GB",
-      "quant": "ternary Bonsai 2 (compressed Qwen3.8-27B, 5.9GB), short prompts",
-      "date": "2026-10-30",
-      "weight_gb": "5.9GB",
-      "source_post": "https://lightbrd.com/SJRonanMD/status/2116279475608662229"
-    },
-    {
-      "engine": "MLX",
-      "tps": "120",
-      "hardware": "NVIDIA RTX 5090",
-      "quant": "Ternary Bonsai 2 27B reported as the same ternary model run on an RTX 5090 (120 tok/s) and an Apple M5 Pro (28 tok/s)",
-      "date": "2026-10-26",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2114553793010352349"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "120",
-      "hardware": "Apple M5 Pro (Apple Silicon)",
-      "quant": "ternary, 5.95GB weights",
-      "date": "2026-10-26",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2114553793010352349",
-      "weight_gb": "5.95GB ternary"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "129",
-      "hardware": "RTX 3080 10GB, capped at 250W",
-      "quant": "Ternary-Bonsai-2-27B-Abliterated-v2 (Qwen3.8-27B, ternary weights). Code/math/JSON ~126-129 tok/s, prose ~86, planning ~104, copy-editing code ~354, four chats at once ~163 total (~40 each)",
-      "date": "2026-10-26",
-      "source_post": "https://lightbrd.com/PotatoLordsLab/status/2114517622804861130"
-    },
-    {
-      "engine": "MLX",
-      "tps": "28",
-      "hardware": "Apple M5 Pro (unified memory)",
-      "quant": "Ternary Bonsai 2 27B ternary weights (5.95GB file)",
-      "date": "2026-10-25",
-      "weight_gb": "5.95GB",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2114182765188993318"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "120",
-      "hardware": "NVIDIA RTX 5090",
-      "quant": "Ternary Bonsai 2 27B ternary weights (5.95GB file)",
-      "date": "2026-10-25",
-      "weight_gb": "5.95GB",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2114182765188993318"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "45",
-      "hardware": "2x RTX 5060 Ti 16GB (32GB total), all layers split across both cards",
-      "quant": "IQ4_XS at 15.5 GB instead of Q5_K_M at 19.7 GB (same score, 20% faster), 262k context in two 128k slots, q4_0 KV cache with flash attention, built-in MTP draft head; decode falls to 26.5 tok/s after 90k tokens",
-      "date": "2026-10-24",
-      "source_post": "https://lightbrd.com/laky_fx/status/2113901739170501046",
-      "weight_gb": "15.5GB IQ4_XS",
-      "context_tokens": "262144",
-      "system_ram_min": "32GB"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "85",
-      "hardware": "RTX 5070 Ti 16GB, 32GB system RAM",
-      "quant": "PrismML runtime, 8K context; short replies ~85 tok/s and a tool call passed, but a real Pi agent session at 64K left the machine unusable (GPU at 95%)",
-      "date": "2026-10-22",
-      "source_post": "https://lightbrd.com/rlarguesa/status/2113251561371513205",
-      "context_tokens": "8192",
-      "system_ram_min": "32GB"
-    },
-    {
-      "engine": "Strata",
-      "tps": "62",
-      "hardware": "DGX Spark (GB10, 128GB unified)",
-      "quant": "Ternary Bonsai 2 27B on gbx v0.8.2, 2.1x llama.cpp on the same machine",
-      "date": "2026-10-22",
-      "source_post": "https://lightbrd.com/GreenBitAI/status/2113307890522214885",
-      "weight_gb": "5.9GB ternary"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "97",
-      "hardware": "RTX 4070 12GB (bonsai-ada-surgery recipe)",
-      "quant": "5.9GB ternary weights, q8_0 KV cache; 60.4 tok/s reported at 245K context with q4_0/q3_0 KV, 158/164 HumanEval",
-      "date": "2026-10-22",
-      "source_post": "https://lightbrd.com/SympathyLabs/status/2113376897598116121",
-      "weight_gb": "5.9GB ternary",
-      "context_tokens": "245000"
-    },
-    {
-      "engine": "MLX",
-      "tps": "26",
-      "hardware": "M1 Pro MacBook Pro, 16GB unified memory",
-      "quant": "ternary 1.72 bits/weight PrismML MLX build; fits in 8.4GB",
-      "source_post": "https://lightbrd.com/pratikg/status/2112217547366088851",
-      "date": "2026-10-19",
-      "system_ram_min": "16GB",
-      "weight_gb": "8.4GB"
-    },
-    {
-      "engine": "MLX",
-      "tps": "52",
-      "hardware": "16GB M6 Mac mini (Apple Neural Engine)",
-      "quant": "code generation ~52 tok/s (GPU 36), ~300 tok/s prefill (GPU 185), ~12W (GPU 30W); median of 3 runs on the same machine/prompt; ANEMLL Forge based port, macOS 27 + Core AI",
-      "date": "2026-10-16",
-      "source_post": "https://lightbrd.com/CowboyCoderHQ/status/2110112587194974618"
-    },
-    {
-      "engine": "MLX",
-      "tps": "36",
-      "hardware": "16GB M6 Mac mini (GPU)",
-      "quant": "MLX + DFlash2 speculative decoding on GPU, ~36 tok/s at ~30W; plain text generation ~29 tok/s",
-      "date": "2026-10-16",
-      "source_post": "https://lightbrd.com/FeitengLi/status/2110169973167431911"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "300",
-      "hardware": "RTX 4090 (NVIDIA GPU via llama.cpp)",
-      "quant": "ternary weights (5.9GB); PrismML reports up to 5x the throughput and 3x the energy efficiency of the full-precision Qwen3.5 originals on RTX 4090 and M5 Pro — vendor figure",
-      "date": "2026-10-16",
-      "source_post": "https://lightbrd.com/eltc9584/status/2111091999638229038",
-      "weight_gb": "5.9GB ternary"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "2.5",
-      "hardware": "4GB VRAM + 32GB system RAM (MoE/quantized build, partial offload)",
-      "quant": "quantized-down Ternary Bonsai 2 27B / Qwen3.8-27B class build; llama-server print_timing slot lines tg 2.50 t/s (tg_3s 2.53), ~12 t/s prompt processing on a ~4K-token prompt",
-      "date": "2026-10-16",
-      "source_post": "https://lightbrd.com/AgoristQuest/status/2111038392578310446",
-      "system_ram_min": "32GB",
-      "context_tokens": "4221",
-      "engine_min_version": "llama-server (print_timing slot output)"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "60.4",
-      "hardware": "RTX 4070 12GB",
-      "quant": "PTQ1_0 ternary, ~16x faster than Qwen3.8-27B Q4_K_M (3.55 t/s)",
-      "date": "2026-10-12",
-      "source_post": "https://lightbrd.com/localai_lab/status/2109533645279199248",
-      "weight_gb": "5.9GB ternary (PTQ1_0)",
-      "context_tokens": "245000 (est)"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "80",
-      "hardware": "RTX 3090",
-      "quant": "ternary 1.76bpw, 262K context",
-      "date": "2026-10-10",
-      "source_post": "https://lightbrd.com/jstnimo/status/2108824415026700559"
-    },
-    {
-      "engine": "MLX",
-      "tps": "26",
-      "hardware": "M5 Pro MacBook Pro, 64GB unified memory",
-      "quant": "Apple MLX run: ternary Bonsai 2 27B at 26 tok/s in 8.4GB, vs Qwen3 30B 106, Qwen3 8B 61, Laguna XS 2.1 56, Qwen3 14B 34, Gemma 3 27B 18",
-      "weight_gb": "8.4GB",
-      "system_ram_min": "64GB",
-      "date": "2026-10-10",
-      "source_post": "https://lightbrd.com/pratikg/status/2108994425166967019"
-    },
-    {
-      "engine": "LM Studio",
-      "tps": "26",
-      "hardware": "M5 Pro 64GB Mac mini (Apple MLX)",
-      "quant": "ternary 27B",
-      "date": "2026-10-10",
-      "source_post": "https://lightbrd.com/pratikg/status/2108994425166967019"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "62",
-      "hardware": "RTX 3090 24GB",
-      "quant": "262K context",
-      "date": "2026-10-06",
-      "source_post": "https://lightbrd.com/lukemaj_/status/2107373060311707840"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "100",
-      "hardware": "12GB GPU",
-      "quant": "PTQ1_0 ternary, agentic workflow failures fixed via serve patch (bonsai-ada-surgery)",
-      "date": "2026-10-06",
-      "source_post": "https://lightbrd.com/CaryPalmerr/status/2107272801568636943"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "155.97",
-      "hardware": "RTX 5090",
-      "quant": "5.95GB ternary (PTQ1_0), SDK runtime",
-      "date": "2026-10-05",
-      "source_post": "https://lightbrd.com/qvac/status/2107139441425014846",
-      "weight_gb": "5.95GB",
-      "context_tokens": "262144",
-      "engine_min_version": "PrismML llama.cpp with usmaneth's PR #210 Handoff/DFlash runtime fix (est)"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "40",
-      "hardware": "RTX 3060 12GB",
-      "quant": "PQ2_0, 7.21GB, ~220K context, ~550 tok/s prefill",
-      "date": "2026-10-05",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2107064827923284104",
-      "weight_gb": "PQ2_0 7.21GB ternary",
-      "context_tokens": "220K",
-      "engine_min_version": "PrismML fork required (stock llama.cpp rejects the ternary files); llama-server -ngl 999 -c 220000 -fa on --jinja -np 1 --cache-type-k q4_0 --cache-type-v q4_0 (est)",
-      "system_ram_min": "12GB (card VRAM the run used)"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "75",
-      "hardware": "RTX 5080 16GB",
-      "quant": "ternary",
-      "date": "2026-10-02",
-      "source_post": "https://lightbrd.com/0xL1C10G/status/2105991198557229295"
-    },
-    {
-      "engine": "MLX",
-      "tps": "19",
-      "hardware": "Apple Silicon (MLX-Serve 26.10.1)",
-      "quant": "Bonsai 2 among the models MLX-Serve 26.10.1 improves; byte-identical outputs to 26.9.6 across 18 models",
-      "date": "2026-10-02",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2105932411326300284"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "50",
-      "hardware": "RTX 3060 12GB running a Hermes Agent loop, 125K context, ~50 tok/s fresh and ~22 tok/s average over a five-hour build",
-      "quant": "5.95GB ternary weight file; agent generated 328K tokens and a playable game with zero handwritten code",
-      "date": "2026-10-02",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2105846759754788886",
-      "weight_gb": "5.95GB",
-      "context_tokens": "128000"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "71",
-      "hardware": "RTX 5060 Ti 16GB",
-      "quant": "ternary, author conditions",
-      "date": "2026-10-01",
-      "source_post": "https://lightbrd.com/ivyxon_jp/status/2105625789761011752"
-    },
-    {
-      "engine": "MLX-fast (Bonsai 2)",
-      "tps": "600",
-      "hardware": "Mac mini (Apple Silicon)",
-      "quant": "mlx.fast Yukon challenge run, Ternary Bonsai 2 27B compressed to 5.9 GB; 'almost 600 tokens per second'",
-      "date": "2026-09-27",
-      "source_post": "https://lightbrd.com/ddalcu/status/2104267108893000033",
-      "weight_gb": "5.9GB (ternary)",
-      "system_ram_min": "16GB"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "54",
-      "hardware": "RTX 4070 Ti 12GB",
-      "quant": "Bonsai 2 27B PQ2, 64-token reasoning budget, 8K context, ~9.0GB VRAM (strict-agent test; 13/15 tasks correct)",
-      "weight_gb": "PQ2_0",
-      "context_tokens": "8192",
-      "engine_min_version": "PrismML llama.cpp fork (ternary packings)",
-      "date": "2026-09-27",
-      "source_post": "https://lightbrd.com/brokevibecoder/status/2104236304099881362",
-      "system_ram_min": "12GB VRAM"
-    },
-    {
-      "engine": "MLX-fast (Bonsai 2)",
-      "tps": "237.4",
-      "hardware": "16GB Mac (Apple Silicon)",
-      "quant": "compressed 27B ternary on mlx.fast, 302.7% over frozen baseline; 237.4 tok/s decode up from ~59 at baseline",
-      "date": "2026-09-26",
-      "source_post": "https://lightbrd.com/pratikg/status/2103905760115884172",
-      "system_ram_min": "16GB unified memory",
-      "weight_gb": "~5.9GB"
-    },
-    {
-      "engine": "MLX-fast (Bonsai 2)",
-      "tps": "148.4",
-      "hardware": "16GB Mac (Apple Silicon)",
-      "quant": "compressed 27B ternary, 125.8% over baseline (2.26x), YukonResearch challenge run",
-      "date": "2026-09-25",
-      "source_post": "https://lightbrd.com/pratikg/status/2103495500146307434",
-      "weight_gb": "~5.9GB",
-      "system_ram_min": "16GB"
-    },
-    {
-      "engine": "MLX-fast (Bonsai 2)",
-      "tps": "134.6",
-      "hardware": "Apple Silicon (Mac)",
-      "quant": "mlx.fast leaderboard run on Ternary Bonsai 2 27B, 134.6% faster than the frozen baseline; the post reports the percentage only",
-      "date": "2026-09-25",
-      "source_post": "https://lightbrd.com/GumbiiDigital/status/2103533375440949427"
-    },
-    {
-      "engine": "llama.cpp (PrismML fork)",
-      "tps": "256.3",
-      "hardware": "RTX 5090 32GB",
-      "quant": "PQ2_0 ternary target, DFlash2 draft (Q4 draft weights + ngram, F16 target and draft KV cache), full 262,144-token context, xhigh reasoning; prose/chat prompt — baseline target-only 143.46 tok/s, prose/think 223.02",
-      "date": "2026-09-20",
-      "source_post": "https://lightbrd.com/BennyDaBall_OG/status/2101685231761694894",
-      "weight_gb": "PQ2_0 ternary",
-      "context_tokens": "262144",
-      "engine_min_version": "PrismML-Eng/llama.cpp PR #210 (DFlash2 runtime handoff fix, Hadamard transforms)"
-    },
-    {
-      "engine": "MLX",
-      "tps": "143",
-      "hardware": "single RTX 5090",
-      "quant": "ternary 27B, 5.93GB (from 53.8GB), 98.2% of Qwen3.8-27B's aggregate score",
-      "date": "2026-09-20",
-      "source_post": "https://lightbrd.com/MartinSzerment/status/2101718479250264407",
-      "weight_gb": "5.93GB ternary"
-    },
-    {
-      "engine": "MLX",
-      "tps": "34.5",
-      "hardware": "Mac Studio M4 Max 128GB",
-      "quant": "ternary 1.72 bits/weight; 34.5 tok/s prose and 34.3 tok/s code, 242 tok/s prefill, 82.4/100 on Spark Bench",
-      "date": "2026-09-18",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2100946755487457783",
-      "system_ram_min": "128GB"
-    },
-    {
-      "engine": "MLX",
-      "tps": "9",
-      "hardware": "M1 Pro MacBook Pro 16GB",
-      "quant": "ternary 27B",
-      "date": "2026-09-18",
-      "source_post": "https://lightbrd.com/allambition/status/2101077523027435878",
-      "system_ram_min": "16GB",
-      "weight_gb": "5.9GB (ternary)"
-    },
-    {
-      "engine": "MLX-fast (Bonsai 2)",
-      "tps": "66",
-      "hardware": "M5 Max (Apple Silicon)",
-      "quant": "1-bit Bonsai 27B (3.9 GB, 1.125 effective bpw), ~44 tok/s on M5 Pro, ~11 tok/s on iPhone 17 Pro Max via MLX Swift; ternary Bonsai (5.9 GB) ~58 tok/s on M5 Max",
-      "date": "2026-07-15",
-      "source_post": "https://lightbrd.com/alimamakx/status/2077482728262402109"
-    }
-  ],
-  "bonsai-2-2b": [
-    {
-      "engine": "llama.cpp",
-      "tps": "4.53",
-      "hardware": "2012 Xeon (CPU only, no GPU)",
-      "quant": "ternary GGUF, 0.55GB file",
-      "date": "2026-10-30",
-      "source_post": "https://lightbrd.com/CCIE4K/status/2116306819727725043"
-    },
-    {
-      "engine": "llama.cpp",
-      "tps": "30",
-      "date": "2026-10-26",
-      "hardware": "OnePlus 13 phone, CPU only",
-      "quant": "ternary weights, running entirely on the phone's CPU",
-      "weight_gb": "0.43GB",
-      "source_post": "https://lightbrd.com/GlennSonna/status/2114726243698421767"
-    },
-    {
-      "engine": "llama.cpp",
-      "tps": "38.5",
-      "hardware": "Samsung Galaxy S25 CPU (arm64 phone)",
-      "quant": "Ternary Bonsai 2 2B ternary weights",
-      "date": "2026-10-25",
-      "source_post": "https://lightbrd.com/SpawnLauv/status/2114363853031260610"
-    },
-    {
-      "engine": "llama.cpp",
-      "tps": "35",
-      "hardware": "RTX 3060 12GB on the native Dawn WebGPU backend",
-      "quant": "Q2_0 ternary, WebGPU backend with PR #30914 (GET_ROWS + F32 activations); reported pp512 prompt processing 35 t/s -> 1900+ t/s, tg128 generation ~6-7x faster, baseline generation figure itself not stated",
-      "date": "2026-10-23",
-      "source_post": "https://lightbrd.com/ai_hakase_/status/2113529362133762535",
-      "engine_min_version": "llama.cpp PR #30914 (Q2_0 on the WebGPU backend)"
-    },
-    {
-      "engine": "MLX",
-      "tps": "500",
-      "hardware": "iPhone 18 Pro Max",
-      "quant": "ternary weights, 0.43GB; PrismML vendor figure",
-      "date": "2026-10-16",
-      "source_post": "https://lightbrd.com/AGTPinsights/status/2110846518374924793",
-      "weight_gb": "0.43GB ternary"
-    },
-    {
-      "engine": "MLX",
-      "tps": "500",
-      "hardware": "M4 Max (browser demo)",
-      "quant": "0.43GB ternary (Qwen3.5 base, -1/0/+1 weights); MLX in a browser demo; PrismML vendor figure",
-      "date": "2026-10-15",
-      "source_post": "https://lightbrd.com/AGTPinsights/status/2110846518374924793",
-      "weight_gb": "0.43GB ternary"
-    },
-    {
-      "engine": "MLX",
-      "tps": "120",
-      "hardware": "iPhone 18 Pro Max",
-      "quant": "Ternary (up to 120 tokens per second on iPhone 18 Pro Max)",
-      "date": "2026-10-15",
-      "source_post": "https://lightbrd.com/eltc9584/status/2111091999638229038",
-      "weight_gb": "0.43GB (ternary)"
-    }
-  ],
-  "qwen3.8-27b-dflash2-teksedge3090": [
-    {
-      "engine": "DFlash2",
-      "tps": "133",
-      "hardware": "single RTX 3090 24GB",
-      "quant": "DFlash2 speculative decoding + context lookup + prefix caching, quantized KV cache; ordinary conversation decode (381 tok/s only on text copied from the prompt)",
-      "date": "2026-10-29",
-      "engine_min_version": "DFlash2 with context lookup",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2115954253005017548"
-    },
-    {
-      "engine": "vLLM",
-      "tps": "114",
-      "date": "2026-10-27",
-      "hardware": "single RTX 3090 24GB",
-      "quant": "optimized MTP, the step before DFlash2 was added",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2115031766473879832"
-    },
-    {
-      "engine": "DFlash2",
-      "tps": "382",
-      "hardware": "RTX 3090 24GB",
-      "quant": "DFlash2 speculative decoding + context lookup + optimized lookup verification; reported progression 82 -> 114 (MTP) -> 138 (DFlash2 + lookup) -> 381 tok/s",
-      "date": "2026-10-25",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2114176652250898709",
-      "context_tokens": "25000"
-    },
-    {
-      "engine": "vLLM",
-      "tps": "381",
-      "hardware": "NVIDIA RTX 3090 24GB",
-      "quant": "DFlash2 + context lookup + prefix caching, quantized KV cache",
-      "date": "2026-10-23",
-      "engine_min_version": "DFlash2 + 16-token verification blocks + context lookup",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2113435074834165972"
-    },
-    {
-      "engine": "llama.cpp",
-      "tps": "80.76",
-      "hardware": "RTX 4090 24GB",
-      "quant": "Unsloth UD-Q4_K_XL + DFlash2 drafter, Q8_0 KV cache, --spec-draft-n-max 3, development llama.cpp build with PR #27342, 90K context",
-      "date": "2026-10-22",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2113070110038450648",
-      "weight_gb": "UD-Q4_K_XL",
-      "context_tokens": "90K",
-      "engine_min_version": "development llama.cpp build containing PR #27342, --spec-draft-n-max 3"
-    },
-    {
-      "engine": "DFlash2",
-      "tps": "80.76",
-      "hardware": "RTX 4090 24GB (single GPU)",
-      "quant": "Unsloth Q4_K_XL weights, Q8_0 KV cache, 90K context, --spec-draft-n-max 3, dev llama.cpp build with PR #27342 (native MTP at 100K context: 70.83 tok/s)",
-      "date": "2026-10-22",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2113070110038450648",
-      "weight_gb": "Unsloth Q4_K_XL",
-      "context_tokens": "90000",
-      "engine_min_version": "llama.cpp dev build with PR #27342, --spec-draft-n-max 3"
-    },
-    {
-      "engine": "vLLM",
-      "tps": "133",
-      "date": "2026-10-21",
-      "hardware": "single RTX 3090 24GB",
-      "quant": "optimized vLLM stack (MTP + DFlash2 + context lookup + prefix caching); ordinary conversation, not document reproduction",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2112703209978359906"
-    },
-    {
-      "engine": "DFlash2",
-      "tps": "180",
-      "hardware": "RTX 3090 24GB (hardware as reported for the DFlash2 figure; post states throughput varies with GPU and stack)",
-      "quant": "DFlash2 speculative decoding (MTP); Coder390 fine-tune, GPQA 178/198, MMLU 450/500, LiveCodeBench 90/100",
-      "date": "2026-10-20",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2112492942539571582"
-    },
-    {
-      "engine": "DFlash2",
-      "tps": "89.6",
-      "hardware": "RTX 5060 Ti 16GB",
-      "quant": "MiaAI_lab one-click kit with DFlash2 (same kit on MTP: 65 tok/s code, 40 text); code workload, normal text 44 tok/s; drafter fits next to the model, 90k tokens of context (a 3-hour soak of 4,940 requests, 0 errors)",
-      "date": "2026-10-11",
-      "source_post": "https://lightbrd.com/niklaslenz_ai/status/2109290423500058862",
-      "context_tokens": "90000"
-    },
-    {
-      "engine": "DFlash2",
-      "tps": "200",
-      "hardware": "RTX 5090 32GB (Windows validation box)",
-      "quant": "Ternary-Bonsai-2-27B PQ2_0 target with the DFlash2 drafter (the drafter gained about 40-50% tok/s over target-only), full 262K context",
-      "date": "2026-09-20",
-      "source_post": "https://lightbrd.com/BennyDaBall_OG/status/2101685231761694894",
-      "weight_gb": "PQ2_0 ternary",
-      "context_tokens": "262144"
-    }
-  ],
   "qwen3.6-35b-a3b": [
     {
       "engine": "Ollama",
@@ -2886,206 +2383,6 @@
       "system_ram_min": "32GB"
     }
   ],
-  "qwen3.5-9b": [
-    {
-      "engine": "MLX",
-      "tps": "25.1",
-      "hardware": "base M5 MacBook Pro (Apple Silicon, 4-bit 9B)",
-      "quant": "4-bit, drafting off",
-      "date": "2026-10-29",
-      "source_post": "https://lightbrd.com/tolewis/status/2115776851448660318"
-    },
-    {
-      "engine": "llama.cpp",
-      "tps": "22",
-      "hardware": "base M5 MacBook Pro (Apple Silicon, 4-bit 9B)",
-      "quant": "4-bit, drafting off (MTP off)",
-      "date": "2026-10-29",
-      "source_post": "https://lightbrd.com/tolewis/status/2115776851448660318"
-    },
-    {
-      "engine": "llama.cpp",
-      "tps": "36.59",
-      "hardware": "M1 Max 64GB MacBook Pro (Apple Silicon)",
-      "quant": "4-bit, single stream, short question, temp 0",
-      "date": "2026-10-28",
-      "source_post": "https://lightbrd.com/AIQuanting/status/2115484975311233426"
-    },
-    {
-      "engine": "Magnitude",
-      "tps": "41.61",
-      "hardware": "M1 Max 64GB MacBook Pro (Apple Silicon)",
-      "quant": "4-bit, single stream, short question, temp 0",
-      "date": "2026-10-28",
-      "source_post": "https://lightbrd.com/AIQuanting/status/2115484975311233426"
-    },
-    {
-      "engine": "Ollama",
-      "tps": "47.27",
-      "hardware": "M1 Max 64GB MacBook Pro (Apple Silicon)",
-      "quant": "4-bit, single stream, short question, temp 0",
-      "date": "2026-10-28",
-      "source_post": "https://lightbrd.com/AIQuanting/status/2115484975311233426"
-    },
-    {
-      "engine": "uzu",
-      "tps": "55.19",
-      "hardware": "M1 Max 64GB MacBook Pro (Apple Silicon)",
-      "quant": "4-bit, single stream, short question, temp 0",
-      "date": "2026-10-28",
-      "source_post": "https://lightbrd.com/AIQuanting/status/2115484975311233426"
-    },
-    {
-      "engine": "Rapid-MLX",
-      "tps": "29.4",
-      "hardware": "Mac mini M4 24GB (Apple Silicon, 120 GB/s unified memory)",
-      "quant": "4-bit; MTP (Multi-Token Prediction) on, 256-token generations, thinking off, holds ~29 t/s at 8K input; without MTP 20.0",
-      "date": "2026-10-27",
-      "source_post": "https://lightbrd.com/luokelabs/status/2115022033675513931",
-      "weight_gb": "5.4GB (4-bit)",
-      "context_tokens": "8192",
-      "system_ram_min": "24GB"
-    },
-    {
-      "engine": "oMLX",
-      "tps": "20.8",
-      "hardware": "Mac mini M4 24GB (Apple Silicon)",
-      "quant": "4-bit, thinking off, 256-token generations",
-      "date": "2026-10-27",
-      "source_post": "https://lightbrd.com/luokelabs/status/2115022033675513931",
-      "weight_gb": "5.4GB (4-bit)",
-      "system_ram_min": "24GB"
-    },
-    {
-      "engine": "MLX",
-      "tps": "19.3",
-      "hardware": "Mac mini M4 24GB (Apple Silicon)",
-      "quant": "mlx-lm, 4-bit, thinking off, 256-token generations",
-      "date": "2026-10-27",
-      "source_post": "https://lightbrd.com/luokelabs/status/2115022033675513931",
-      "weight_gb": "5.4GB (4-bit)",
-      "system_ram_min": "24GB"
-    },
-    {
-      "engine": "Ollama",
-      "tps": "17",
-      "hardware": "Mac mini M4 24GB (Apple Silicon)",
-      "quant": "GGUF, thinking off, 256-token generations",
-      "date": "2026-10-27",
-      "source_post": "https://lightbrd.com/luokelabs/status/2115022033675513931",
-      "system_ram_min": "24GB"
-    },
-    {
-      "engine": "uzu",
-      "tps": "92.1",
-      "hardware": "base M5 MacBook Pro (Apple Silicon)",
-      "quant": "4-bit (unified memory)",
-      "date": "2026-10-27",
-      "source_post": "https://lightbrd.com/SISpotlight/status/2115189014579806378"
-    },
-    {
-      "engine": "MLX",
-      "tps": "18",
-      "hardware": "16GB MacBook Air / Mac mini / base MacBook Pro (unified memory)",
-      "quant": "Qwen3.5-9B-4bit (~6GB of weights on a 16GB Mac); no measured t/s given, so 18 is this model's existing Apple Silicon figure carried from an earlier measurement, not this post's benchmark",
-      "date": "2026-10-23",
-      "source_post": "https://lightbrd.com/sarthakcore/status/2113747794326597831",
-      "weight_gb": "~6GB (MLX 4-bit)",
-      "system_ram_min": "16GB"
-    },
-    {
-      "engine": "llama.cpp",
-      "tps": "6.73",
-      "hardware": "32GB laptop, CPU",
-      "quant": "local run on a 32GB laptop, system RAM bound (RAM-bound, no GPU)",
-      "date": "2026-10-15",
-      "source_post": "https://lightbrd.com/ImDennisZhou/status/2110684180388741282",
-      "system_ram_min": "32GB"
-    },
-    {
-      "engine": "Ollama",
-      "tps": "6.73",
-      "hardware": "32GB laptop (CPU, no dedicated GPU)",
-      "quant": "CPU inference on a memory-constrained laptop; the author notes RAM pressure and reasoning overhead",
-      "date": "2026-10-15",
-      "source_post": "https://lightbrd.com/ImDennisZhou/status/2110684180388741282",
-      "system_ram_min": "32GB"
-    },
-    {
-      "engine": "MLX",
-      "tps": "115.5",
-      "hardware": "Apple Silicon (Mac, hardware not named in the post)",
-      "quant": "Rapid-MLX Apache-2.0 inference server on MLX, continuous batching + Radix prefix cache persisted to disk, 27 tool-call parser modules; first-token latency 0.55 s on a 2K prompt",
-      "date": "2026-10-13",
-      "source_post": "https://lightbrd.com/M_jawad_yasin/status/2110171228157731163",
-      "engine_min_version": "Rapid-MLX"
-    },
-    {
-      "engine": "MLX",
-      "tps": "25.1",
-      "hardware": "base M5 MacBook Pro (16GB, ~153 GB/s memory bandwidth)",
-      "quant": "Qwen3.5 9B on MLX; the same run measured llama.cpp 22.0 and Uzu 92.1 tok/s; ~5.2GB of weights streamed per token, so the one-token-per-pass ceiling is ~29 tok/s",
-      "date": "2026-10-09",
-      "source_post": "https://lightbrd.com/akshay_pachaar/status/2108497955049345102",
-      "weight_gb": "~5.2GB",
-      "system_ram_min": "16GB unified memory"
-    },
-    {
-      "engine": "llama.cpp",
-      "tps": "22",
-      "hardware": "base M5 MacBook Pro (16GB)",
-      "quant": "Qwen3.5 9B on llama.cpp, same machine as the MLX 25.1 and Uzu 92.1 runs",
-      "date": "2026-10-09",
-      "source_post": "https://lightbrd.com/akshay_pachaar/status/2108497955049345102",
-      "system_ram_min": "16GB unified memory"
-    },
-    {
-      "engine": "llama.cpp",
-      "tps": "17",
-      "hardware": "Apple Mac mini M4 (base chip, 32GB unified memory), LM Studio with llama.cpp on Metal",
-      "quant": "Q4",
-      "date": "2026-08-29",
-      "source_post": "https://lightbrd.com/tavioto/status/2093807682767495388",
-      "weight_gb": "5.6GB",
-      "system_ram_min": "32GB"
-    },
-    {
-      "engine": "vLLM",
-      "tps": "62",
-      "hardware": "RX 6750 XT",
-      "quant": "ROCm 7.15 native Windows runtime (custom rocBLAS via TheRock); requested engine build",
-      "date": "2026-08-18",
-      "source_post": "https://lightbrd.com/GameGPU_com/status/2089735525330485464",
-      "engine_min_version": "vLLM v2.0 ROCm 7.15 Windows build (TheRock rocBLAS)"
-    },
-    {
-      "engine": "llama.cpp",
-      "tps": "36",
-      "hardware": "AMD RX 5700 XT 8GB (Vulkan on Linux)",
-      "quant": "jackrong Qwen3.5-9B DSV4 Flash distill, ~36 tok/s, full-day coding session against a ~30-file codebase",
-      "date": "2026-06-24",
-      "source_post": "https://lightbrd.com/GuideboardLabs/status/2069828515156148597"
-    }
-  ],
-  "ornith-1.5-9b": [
-    {
-      "engine": "Magnitude",
-      "tps": "112",
-      "hardware": "laptop RTX A5000 16GB",
-      "quant": "Q4_K_M, Magnitude + DFlash speculative decoding, reasoning on; ~46 tok/s without DFlash, ~44 Ollama",
-      "date": "2026-10-29",
-      "source_post": "https://lightbrd.com/ImexAutopa89371/status/2115767672323334206"
-    },
-    {
-      "engine": "llama.cpp",
-      "tps": "15",
-      "hardware": "RTX 4060 8GB",
-      "quant": "MTP on with q8 KV caches (~200 tok/s prompt processing, 0.95 draft acceptance); turning MTP off doubles both figures",
-      "date": "2026-10-13",
-      "source_post": "https://lightbrd.com/EugeneSmarts/status/2109984797191803318",
-      "engine_min_version": "MTP speculative decoding enabled, q8_0 KV caches"
-    }
-  ],
   "qwen3.8-35b-a3b": [
     {
       "engine": "llama.cpp",
@@ -3140,35 +2437,6 @@
       "quant": "Unsloth IQ4_XS (~14.6GB on disk), Q4_0 KV cache, native MTP, 25 GPU layers; 64K context, 150 tok/s prefill",
       "date": "2026-09-16",
       "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2100045376380100955"
-    }
-  ],
-  "nemotron-3.5-bolt-e4b": [
-    {
-      "engine": "Ollama",
-      "tps": "30",
-      "hardware": "MacBook (Apple Silicon, unified memory)",
-      "quant": "NVFP4-compressed 4B-class, Ollama MLX runtime",
-      "date": "2026-10-29",
-      "source_post": "https://lightbrd.com/CobusGreylingZA/status/2115885690777108701"
-    },
-    {
-      "engine": "llama.cpp",
-      "tps": "84",
-      "hardware": "RTX Spark (24GB)",
-      "quant": "GGUF + speculative decoder, 74B fits in 24GB, 9B active (E4B)",
-      "date": "2026-10-16",
-      "source_post": "https://lightbrd.com/mark_k/status/2111070606359724397"
-    },
-    {
-      "engine": "llama.cpp",
-      "tps": "24",
-      "hardware": "RTX 3060 12GB + 16GB system RAM",
-      "quant": "2-bit GGUF (NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf), -ngl 99 --n-cpu-moe 66 -c 262144 -fa on, Q8_0 KV, 262K ctx, MoE CPU offload",
-      "context_tokens": "262144",
-      "system_ram_min": "16GB",
-      "engine_min_version": "llama.cpp -ngl 99 --n-cpu-moe 66 -c 262144",
-      "date": "2026-10-16",
-      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2110910826940965140"
     }
   ],
   "deepseek-v4.1-flash": [
@@ -3418,26 +2686,6 @@
       "quant": "official checkpoints; low end of the 22-25 tok/s range",
       "date": "2026-08-23",
       "source_post": "https://lightbrd.com/0x0SojalSec/status/2091576842771935619"
-    }
-  ],
-  "lfm3-1.7b": [
-    {
-      "engine": "llama.cpp",
-      "tps": "25",
-      "hardware": "2012 Xeon (CPU only, no GPU)",
-      "quant": "GGUF, CPU only",
-      "date": "2026-10-30",
-      "source_post": "https://lightbrd.com/CCIE4K/status/2116306819727725043"
-    },
-    {
-      "engine": "llama.cpp",
-      "tps": "3.66",
-      "hardware": "Raspberry Pi 4B, 8GB RAM",
-      "quant": "4-bit QAD, 1.05GB download",
-      "date": "2026-10-28",
-      "source_post": "https://lightbrd.com/sarthakcore/status/2115259623540502933",
-      "system_ram_min": "8GB",
-      "weight_gb": "1.05GB (4-bit QAD)"
     }
   ],
   "alpie-seed-9b": [
@@ -4006,6 +3254,352 @@
       "engine_min_version": "llama.cpp built from source, -c 250000 -fa on"
     }
   ],
+  "bonsai-2-27b": [
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "49",
+      "hardware": "RTX 2070 Super 8GB",
+      "quant": "ternary Bonsai 2 (compressed Qwen3.8-27B, 5.9GB), short prompts",
+      "date": "2026-10-30",
+      "weight_gb": "5.9GB",
+      "source_post": "https://lightbrd.com/SJRonanMD/status/2116279475608662229"
+    },
+    {
+      "engine": "MLX",
+      "tps": "120",
+      "hardware": "NVIDIA RTX 5090",
+      "quant": "Ternary Bonsai 2 27B reported as the same ternary model run on an RTX 5090 (120 tok/s) and an Apple M5 Pro (28 tok/s)",
+      "date": "2026-10-26",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2114553793010352349"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "120",
+      "hardware": "Apple M5 Pro (Apple Silicon)",
+      "quant": "ternary, 5.95GB weights",
+      "date": "2026-10-26",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2114553793010352349",
+      "weight_gb": "5.95GB ternary"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "129",
+      "hardware": "RTX 3080 10GB, capped at 250W",
+      "quant": "Ternary-Bonsai-2-27B-Abliterated-v2 (Qwen3.8-27B, ternary weights). Code/math/JSON ~126-129 tok/s, prose ~86, planning ~104, copy-editing code ~354, four chats at once ~163 total (~40 each)",
+      "date": "2026-10-26",
+      "source_post": "https://lightbrd.com/PotatoLordsLab/status/2114517622804861130"
+    },
+    {
+      "engine": "MLX",
+      "tps": "28",
+      "hardware": "Apple M5 Pro (unified memory)",
+      "quant": "Ternary Bonsai 2 27B ternary weights (5.95GB file)",
+      "date": "2026-10-25",
+      "weight_gb": "5.95GB",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2114182765188993318"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "120",
+      "hardware": "NVIDIA RTX 5090",
+      "quant": "Ternary Bonsai 2 27B ternary weights (5.95GB file)",
+      "date": "2026-10-25",
+      "weight_gb": "5.95GB",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2114182765188993318"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "45",
+      "hardware": "2x RTX 5060 Ti 16GB (32GB total), all layers split across both cards",
+      "quant": "IQ4_XS at 15.5 GB instead of Q5_K_M at 19.7 GB (same score, 20% faster), 262k context in two 128k slots, q4_0 KV cache with flash attention, built-in MTP draft head; decode falls to 26.5 tok/s after 90k tokens",
+      "date": "2026-10-24",
+      "source_post": "https://lightbrd.com/laky_fx/status/2113901739170501046",
+      "weight_gb": "15.5GB IQ4_XS",
+      "context_tokens": "262144",
+      "system_ram_min": "32GB"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "85",
+      "hardware": "RTX 5070 Ti 16GB, 32GB system RAM",
+      "quant": "PrismML runtime, 8K context; short replies ~85 tok/s and a tool call passed, but a real Pi agent session at 64K left the machine unusable (GPU at 95%)",
+      "date": "2026-10-22",
+      "source_post": "https://lightbrd.com/rlarguesa/status/2113251561371513205",
+      "context_tokens": "8192",
+      "system_ram_min": "32GB"
+    },
+    {
+      "engine": "Strata",
+      "tps": "62",
+      "hardware": "DGX Spark (GB10, 128GB unified)",
+      "quant": "Ternary Bonsai 2 27B on gbx v0.8.2, 2.1x llama.cpp on the same machine",
+      "date": "2026-10-22",
+      "source_post": "https://lightbrd.com/GreenBitAI/status/2113307890522214885",
+      "weight_gb": "5.9GB ternary"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "97",
+      "hardware": "RTX 4070 12GB (bonsai-ada-surgery recipe)",
+      "quant": "5.9GB ternary weights, q8_0 KV cache; 60.4 tok/s reported at 245K context with q4_0/q3_0 KV, 158/164 HumanEval",
+      "date": "2026-10-22",
+      "source_post": "https://lightbrd.com/SympathyLabs/status/2113376897598116121",
+      "weight_gb": "5.9GB ternary",
+      "context_tokens": "245000"
+    },
+    {
+      "engine": "MLX",
+      "tps": "26",
+      "hardware": "M1 Pro MacBook Pro, 16GB unified memory",
+      "quant": "ternary 1.72 bits/weight PrismML MLX build; fits in 8.4GB",
+      "source_post": "https://lightbrd.com/pratikg/status/2112217547366088851",
+      "date": "2026-10-19",
+      "system_ram_min": "16GB",
+      "weight_gb": "8.4GB"
+    },
+    {
+      "engine": "MLX",
+      "tps": "52",
+      "hardware": "16GB M6 Mac mini (Apple Neural Engine)",
+      "quant": "code generation ~52 tok/s (GPU 36), ~300 tok/s prefill (GPU 185), ~12W (GPU 30W); median of 3 runs on the same machine/prompt; ANEMLL Forge based port, macOS 27 + Core AI",
+      "date": "2026-10-16",
+      "source_post": "https://lightbrd.com/CowboyCoderHQ/status/2110112587194974618"
+    },
+    {
+      "engine": "MLX",
+      "tps": "36",
+      "hardware": "16GB M6 Mac mini (GPU)",
+      "quant": "MLX + DFlash2 speculative decoding on GPU, ~36 tok/s at ~30W; plain text generation ~29 tok/s",
+      "date": "2026-10-16",
+      "source_post": "https://lightbrd.com/FeitengLi/status/2110169973167431911"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "300",
+      "hardware": "RTX 4090 (NVIDIA GPU via llama.cpp)",
+      "quant": "ternary weights (5.9GB); PrismML reports up to 5x the throughput and 3x the energy efficiency of the full-precision Qwen3.5 originals on RTX 4090 and M5 Pro — vendor figure",
+      "date": "2026-10-16",
+      "source_post": "https://lightbrd.com/eltc9584/status/2111091999638229038",
+      "weight_gb": "5.9GB ternary"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "2.5",
+      "hardware": "4GB VRAM + 32GB system RAM (MoE/quantized build, partial offload)",
+      "quant": "quantized-down Ternary Bonsai 2 27B / Qwen3.8-27B class build; llama-server print_timing slot lines tg 2.50 t/s (tg_3s 2.53), ~12 t/s prompt processing on a ~4K-token prompt",
+      "date": "2026-10-16",
+      "source_post": "https://lightbrd.com/AgoristQuest/status/2111038392578310446",
+      "system_ram_min": "32GB",
+      "context_tokens": "4221",
+      "engine_min_version": "llama-server (print_timing slot output)"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "60.4",
+      "hardware": "RTX 4070 12GB",
+      "quant": "PTQ1_0 ternary, ~16x faster than Qwen3.8-27B Q4_K_M (3.55 t/s)",
+      "date": "2026-10-12",
+      "source_post": "https://lightbrd.com/localai_lab/status/2109533645279199248",
+      "weight_gb": "5.9GB ternary (PTQ1_0)",
+      "context_tokens": "245000 (est)"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "80",
+      "hardware": "RTX 3090",
+      "quant": "ternary 1.76bpw, 262K context",
+      "date": "2026-10-10",
+      "source_post": "https://lightbrd.com/jstnimo/status/2108824415026700559"
+    },
+    {
+      "engine": "MLX",
+      "tps": "26",
+      "hardware": "M5 Pro MacBook Pro, 64GB unified memory",
+      "quant": "Apple MLX run: ternary Bonsai 2 27B at 26 tok/s in 8.4GB, vs Qwen3 30B 106, Qwen3 8B 61, Laguna XS 2.1 56, Qwen3 14B 34, Gemma 3 27B 18",
+      "weight_gb": "8.4GB",
+      "system_ram_min": "64GB",
+      "date": "2026-10-10",
+      "source_post": "https://lightbrd.com/pratikg/status/2108994425166967019"
+    },
+    {
+      "engine": "LM Studio",
+      "tps": "26",
+      "hardware": "M5 Pro 64GB Mac mini (Apple MLX)",
+      "quant": "ternary 27B",
+      "date": "2026-10-10",
+      "source_post": "https://lightbrd.com/pratikg/status/2108994425166967019"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "62",
+      "hardware": "RTX 3090 24GB",
+      "quant": "262K context",
+      "date": "2026-10-06",
+      "source_post": "https://lightbrd.com/lukemaj_/status/2107373060311707840"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "100",
+      "hardware": "12GB GPU",
+      "quant": "PTQ1_0 ternary, agentic workflow failures fixed via serve patch (bonsai-ada-surgery)",
+      "date": "2026-10-06",
+      "source_post": "https://lightbrd.com/CaryPalmerr/status/2107272801568636943"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "155.97",
+      "hardware": "RTX 5090",
+      "quant": "5.95GB ternary (PTQ1_0), SDK runtime",
+      "date": "2026-10-05",
+      "source_post": "https://lightbrd.com/qvac/status/2107139441425014846",
+      "weight_gb": "5.95GB",
+      "context_tokens": "262144",
+      "engine_min_version": "PrismML llama.cpp with usmaneth's PR #210 Handoff/DFlash runtime fix (est)"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "40",
+      "hardware": "RTX 3060 12GB",
+      "quant": "PQ2_0, 7.21GB, ~220K context, ~550 tok/s prefill",
+      "date": "2026-10-05",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2107064827923284104",
+      "weight_gb": "PQ2_0 7.21GB ternary",
+      "context_tokens": "220K",
+      "engine_min_version": "PrismML fork required (stock llama.cpp rejects the ternary files); llama-server -ngl 999 -c 220000 -fa on --jinja -np 1 --cache-type-k q4_0 --cache-type-v q4_0 (est)",
+      "system_ram_min": "12GB (card VRAM the run used)"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "75",
+      "hardware": "RTX 5080 16GB",
+      "quant": "ternary",
+      "date": "2026-10-02",
+      "source_post": "https://lightbrd.com/0xL1C10G/status/2105991198557229295"
+    },
+    {
+      "engine": "MLX",
+      "tps": "19",
+      "hardware": "Apple Silicon (MLX-Serve 26.10.1)",
+      "quant": "Bonsai 2 among the models MLX-Serve 26.10.1 improves; byte-identical outputs to 26.9.6 across 18 models",
+      "date": "2026-10-02",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2105932411326300284"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "50",
+      "hardware": "RTX 3060 12GB running a Hermes Agent loop, 125K context, ~50 tok/s fresh and ~22 tok/s average over a five-hour build",
+      "quant": "5.95GB ternary weight file; agent generated 328K tokens and a playable game with zero handwritten code",
+      "date": "2026-10-02",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2105846759754788886",
+      "weight_gb": "5.95GB",
+      "context_tokens": "128000"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "71",
+      "hardware": "RTX 5060 Ti 16GB",
+      "quant": "ternary, author conditions",
+      "date": "2026-10-01",
+      "source_post": "https://lightbrd.com/ivyxon_jp/status/2105625789761011752"
+    },
+    {
+      "engine": "MLX-fast (Bonsai 2)",
+      "tps": "600",
+      "hardware": "Mac mini (Apple Silicon)",
+      "quant": "mlx.fast Yukon challenge run, Ternary Bonsai 2 27B compressed to 5.9 GB; 'almost 600 tokens per second'",
+      "date": "2026-09-27",
+      "source_post": "https://lightbrd.com/ddalcu/status/2104267108893000033",
+      "weight_gb": "5.9GB (ternary)",
+      "system_ram_min": "16GB"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "54",
+      "hardware": "RTX 4070 Ti 12GB",
+      "quant": "Bonsai 2 27B PQ2, 64-token reasoning budget, 8K context, ~9.0GB VRAM (strict-agent test; 13/15 tasks correct)",
+      "weight_gb": "PQ2_0",
+      "context_tokens": "8192",
+      "engine_min_version": "PrismML llama.cpp fork (ternary packings)",
+      "date": "2026-09-27",
+      "source_post": "https://lightbrd.com/brokevibecoder/status/2104236304099881362",
+      "system_ram_min": "12GB VRAM"
+    },
+    {
+      "engine": "MLX-fast (Bonsai 2)",
+      "tps": "237.4",
+      "hardware": "16GB Mac (Apple Silicon)",
+      "quant": "compressed 27B ternary on mlx.fast, 302.7% over frozen baseline; 237.4 tok/s decode up from ~59 at baseline",
+      "date": "2026-09-26",
+      "source_post": "https://lightbrd.com/pratikg/status/2103905760115884172",
+      "system_ram_min": "16GB unified memory",
+      "weight_gb": "~5.9GB"
+    },
+    {
+      "engine": "MLX-fast (Bonsai 2)",
+      "tps": "148.4",
+      "hardware": "16GB Mac (Apple Silicon)",
+      "quant": "compressed 27B ternary, 125.8% over baseline (2.26x), YukonResearch challenge run",
+      "date": "2026-09-25",
+      "source_post": "https://lightbrd.com/pratikg/status/2103495500146307434",
+      "weight_gb": "~5.9GB",
+      "system_ram_min": "16GB"
+    },
+    {
+      "engine": "MLX-fast (Bonsai 2)",
+      "tps": "134.6",
+      "hardware": "Apple Silicon (Mac)",
+      "quant": "mlx.fast leaderboard run on Ternary Bonsai 2 27B, 134.6% faster than the frozen baseline; the post reports the percentage only",
+      "date": "2026-09-25",
+      "source_post": "https://lightbrd.com/GumbiiDigital/status/2103533375440949427"
+    },
+    {
+      "engine": "llama.cpp (PrismML fork)",
+      "tps": "256.3",
+      "hardware": "RTX 5090 32GB",
+      "quant": "PQ2_0 ternary target, DFlash2 draft (Q4 draft weights + ngram, F16 target and draft KV cache), full 262,144-token context, xhigh reasoning; prose/chat prompt — baseline target-only 143.46 tok/s, prose/think 223.02",
+      "date": "2026-09-20",
+      "source_post": "https://lightbrd.com/BennyDaBall_OG/status/2101685231761694894",
+      "weight_gb": "PQ2_0 ternary",
+      "context_tokens": "262144",
+      "engine_min_version": "PrismML-Eng/llama.cpp PR #210 (DFlash2 runtime handoff fix, Hadamard transforms)"
+    },
+    {
+      "engine": "MLX",
+      "tps": "143",
+      "hardware": "single RTX 5090",
+      "quant": "ternary 27B, 5.93GB (from 53.8GB), 98.2% of Qwen3.8-27B's aggregate score",
+      "date": "2026-09-20",
+      "source_post": "https://lightbrd.com/MartinSzerment/status/2101718479250264407",
+      "weight_gb": "5.93GB ternary"
+    },
+    {
+      "engine": "MLX",
+      "tps": "34.5",
+      "hardware": "Mac Studio M4 Max 128GB",
+      "quant": "ternary 1.72 bits/weight; 34.5 tok/s prose and 34.3 tok/s code, 242 tok/s prefill, 82.4/100 on Spark Bench",
+      "date": "2026-09-18",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2100946755487457783",
+      "system_ram_min": "128GB"
+    },
+    {
+      "engine": "MLX",
+      "tps": "9",
+      "hardware": "M1 Pro MacBook Pro 16GB",
+      "quant": "ternary 27B",
+      "date": "2026-09-18",
+      "source_post": "https://lightbrd.com/allambition/status/2101077523027435878",
+      "system_ram_min": "16GB",
+      "weight_gb": "5.9GB (ternary)"
+    },
+    {
+      "engine": "MLX-fast (Bonsai 2)",
+      "tps": "66",
+      "hardware": "M5 Max (Apple Silicon)",
+      "quant": "1-bit Bonsai 27B (3.9 GB, 1.125 effective bpw), ~44 tok/s on M5 Pro, ~11 tok/s on iPhone 17 Pro Max via MLX Swift; ternary Bonsai (5.9 GB) ~58 tok/s on M5 Max",
+      "date": "2026-07-15",
+      "source_post": "https://lightbrd.com/alimamakx/status/2077482728262402109"
+    }
+  ],
   "muse-spark-open": [
     {
       "engine": "DFlash2",
@@ -4076,6 +3670,163 @@
       "source_post": "https://lightbrd.com/VaseGod/status/2110864545413788150",
       "context_tokens": "1M",
       "engine_min_version": "DFlash V2 speculative decoding"
+    }
+  ],
+  "bonsai-2-2b": [
+    {
+      "engine": "llama.cpp",
+      "tps": "4.53",
+      "hardware": "2012 Xeon (CPU only, no GPU)",
+      "quant": "ternary GGUF, 0.55GB file",
+      "date": "2026-10-30",
+      "source_post": "https://lightbrd.com/CCIE4K/status/2116306819727725043"
+    },
+    {
+      "engine": "llama.cpp",
+      "tps": "30",
+      "date": "2026-10-26",
+      "hardware": "OnePlus 13 phone, CPU only",
+      "quant": "ternary weights, running entirely on the phone's CPU",
+      "weight_gb": "0.43GB",
+      "source_post": "https://lightbrd.com/GlennSonna/status/2114726243698421767"
+    },
+    {
+      "engine": "llama.cpp",
+      "tps": "38.5",
+      "hardware": "Samsung Galaxy S25 CPU (arm64 phone)",
+      "quant": "Ternary Bonsai 2 2B ternary weights",
+      "date": "2026-10-25",
+      "source_post": "https://lightbrd.com/SpawnLauv/status/2114363853031260610"
+    },
+    {
+      "engine": "llama.cpp",
+      "tps": "35",
+      "hardware": "RTX 3060 12GB on the native Dawn WebGPU backend",
+      "quant": "Q2_0 ternary, WebGPU backend with PR #30914 (GET_ROWS + F32 activations); reported pp512 prompt processing 35 t/s -> 1900+ t/s, tg128 generation ~6-7x faster, baseline generation figure itself not stated",
+      "date": "2026-10-23",
+      "source_post": "https://lightbrd.com/ai_hakase_/status/2113529362133762535",
+      "engine_min_version": "llama.cpp PR #30914 (Q2_0 on the WebGPU backend)"
+    },
+    {
+      "engine": "MLX",
+      "tps": "500",
+      "hardware": "iPhone 18 Pro Max",
+      "quant": "ternary weights, 0.43GB; PrismML vendor figure",
+      "date": "2026-10-16",
+      "source_post": "https://lightbrd.com/AGTPinsights/status/2110846518374924793",
+      "weight_gb": "0.43GB ternary"
+    },
+    {
+      "engine": "MLX",
+      "tps": "500",
+      "hardware": "M4 Max (browser demo)",
+      "quant": "0.43GB ternary (Qwen3.5 base, -1/0/+1 weights); MLX in a browser demo; PrismML vendor figure",
+      "date": "2026-10-15",
+      "source_post": "https://lightbrd.com/AGTPinsights/status/2110846518374924793",
+      "weight_gb": "0.43GB ternary"
+    },
+    {
+      "engine": "MLX",
+      "tps": "120",
+      "hardware": "iPhone 18 Pro Max",
+      "quant": "Ternary (up to 120 tokens per second on iPhone 18 Pro Max)",
+      "date": "2026-10-15",
+      "source_post": "https://lightbrd.com/eltc9584/status/2111091999638229038",
+      "weight_gb": "0.43GB (ternary)"
+    }
+  ],
+  "qwen3.8-27b-dflash2-teksedge3090": [
+    {
+      "engine": "DFlash2",
+      "tps": "133",
+      "hardware": "single RTX 3090 24GB",
+      "quant": "DFlash2 speculative decoding + context lookup + prefix caching, quantized KV cache; ordinary conversation decode (381 tok/s only on text copied from the prompt)",
+      "date": "2026-10-29",
+      "engine_min_version": "DFlash2 with context lookup",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2115954253005017548"
+    },
+    {
+      "engine": "vLLM",
+      "tps": "114",
+      "date": "2026-10-27",
+      "hardware": "single RTX 3090 24GB",
+      "quant": "optimized MTP, the step before DFlash2 was added",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2115031766473879832"
+    },
+    {
+      "engine": "DFlash2",
+      "tps": "382",
+      "hardware": "RTX 3090 24GB",
+      "quant": "DFlash2 speculative decoding + context lookup + optimized lookup verification; reported progression 82 -> 114 (MTP) -> 138 (DFlash2 + lookup) -> 381 tok/s",
+      "date": "2026-10-25",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2114176652250898709",
+      "context_tokens": "25000"
+    },
+    {
+      "engine": "vLLM",
+      "tps": "381",
+      "hardware": "NVIDIA RTX 3090 24GB",
+      "quant": "DFlash2 + context lookup + prefix caching, quantized KV cache",
+      "date": "2026-10-23",
+      "engine_min_version": "DFlash2 + 16-token verification blocks + context lookup",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2113435074834165972"
+    },
+    {
+      "engine": "llama.cpp",
+      "tps": "80.76",
+      "hardware": "RTX 4090 24GB",
+      "quant": "Unsloth UD-Q4_K_XL + DFlash2 drafter, Q8_0 KV cache, --spec-draft-n-max 3, development llama.cpp build with PR #27342, 90K context",
+      "date": "2026-10-22",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2113070110038450648",
+      "weight_gb": "UD-Q4_K_XL",
+      "context_tokens": "90K",
+      "engine_min_version": "development llama.cpp build containing PR #27342, --spec-draft-n-max 3"
+    },
+    {
+      "engine": "DFlash2",
+      "tps": "80.76",
+      "hardware": "RTX 4090 24GB (single GPU)",
+      "quant": "Unsloth Q4_K_XL weights, Q8_0 KV cache, 90K context, --spec-draft-n-max 3, dev llama.cpp build with PR #27342 (native MTP at 100K context: 70.83 tok/s)",
+      "date": "2026-10-22",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2113070110038450648",
+      "weight_gb": "Unsloth Q4_K_XL",
+      "context_tokens": "90000",
+      "engine_min_version": "llama.cpp dev build with PR #27342, --spec-draft-n-max 3"
+    },
+    {
+      "engine": "vLLM",
+      "tps": "133",
+      "date": "2026-10-21",
+      "hardware": "single RTX 3090 24GB",
+      "quant": "optimized vLLM stack (MTP + DFlash2 + context lookup + prefix caching); ordinary conversation, not document reproduction",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2112703209978359906"
+    },
+    {
+      "engine": "DFlash2",
+      "tps": "180",
+      "hardware": "RTX 3090 24GB (hardware as reported for the DFlash2 figure; post states throughput varies with GPU and stack)",
+      "quant": "DFlash2 speculative decoding (MTP); Coder390 fine-tune, GPQA 178/198, MMLU 450/500, LiveCodeBench 90/100",
+      "date": "2026-10-20",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2112492942539571582"
+    },
+    {
+      "engine": "DFlash2",
+      "tps": "89.6",
+      "hardware": "RTX 5060 Ti 16GB",
+      "quant": "MiaAI_lab one-click kit with DFlash2 (same kit on MTP: 65 tok/s code, 40 text); code workload, normal text 44 tok/s; drafter fits next to the model, 90k tokens of context (a 3-hour soak of 4,940 requests, 0 errors)",
+      "date": "2026-10-11",
+      "source_post": "https://lightbrd.com/niklaslenz_ai/status/2109290423500058862",
+      "context_tokens": "90000"
+    },
+    {
+      "engine": "DFlash2",
+      "tps": "200",
+      "hardware": "RTX 5090 32GB (Windows validation box)",
+      "quant": "Ternary-Bonsai-2-27B PQ2_0 target with the DFlash2 drafter (the drafter gained about 40-50% tok/s over target-only), full 262K context",
+      "date": "2026-09-20",
+      "source_post": "https://lightbrd.com/BennyDaBall_OG/status/2101685231761694894",
+      "weight_gb": "PQ2_0 ternary",
+      "context_tokens": "262144"
     }
   ],
   "qwen2.5-0.5b": [
@@ -4637,6 +4388,187 @@
       "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2102223365268246864"
     }
   ],
+  "qwen3.5-9b": [
+    {
+      "engine": "MLX",
+      "tps": "25.1",
+      "hardware": "base M5 MacBook Pro (Apple Silicon, 4-bit 9B)",
+      "quant": "4-bit, drafting off",
+      "date": "2026-10-29",
+      "source_post": "https://lightbrd.com/tolewis/status/2115776851448660318"
+    },
+    {
+      "engine": "llama.cpp",
+      "tps": "22",
+      "hardware": "base M5 MacBook Pro (Apple Silicon, 4-bit 9B)",
+      "quant": "4-bit, drafting off (MTP off)",
+      "date": "2026-10-29",
+      "source_post": "https://lightbrd.com/tolewis/status/2115776851448660318"
+    },
+    {
+      "engine": "llama.cpp",
+      "tps": "36.59",
+      "hardware": "M1 Max 64GB MacBook Pro (Apple Silicon)",
+      "quant": "4-bit, single stream, short question, temp 0",
+      "date": "2026-10-28",
+      "source_post": "https://lightbrd.com/AIQuanting/status/2115484975311233426"
+    },
+    {
+      "engine": "Magnitude",
+      "tps": "41.61",
+      "hardware": "M1 Max 64GB MacBook Pro (Apple Silicon)",
+      "quant": "4-bit, single stream, short question, temp 0",
+      "date": "2026-10-28",
+      "source_post": "https://lightbrd.com/AIQuanting/status/2115484975311233426"
+    },
+    {
+      "engine": "Ollama",
+      "tps": "47.27",
+      "hardware": "M1 Max 64GB MacBook Pro (Apple Silicon)",
+      "quant": "4-bit, single stream, short question, temp 0",
+      "date": "2026-10-28",
+      "source_post": "https://lightbrd.com/AIQuanting/status/2115484975311233426"
+    },
+    {
+      "engine": "uzu",
+      "tps": "55.19",
+      "hardware": "M1 Max 64GB MacBook Pro (Apple Silicon)",
+      "quant": "4-bit, single stream, short question, temp 0",
+      "date": "2026-10-28",
+      "source_post": "https://lightbrd.com/AIQuanting/status/2115484975311233426"
+    },
+    {
+      "engine": "Rapid-MLX",
+      "tps": "29.4",
+      "hardware": "Mac mini M4 24GB (Apple Silicon, 120 GB/s unified memory)",
+      "quant": "4-bit; MTP (Multi-Token Prediction) on, 256-token generations, thinking off, holds ~29 t/s at 8K input; without MTP 20.0",
+      "date": "2026-10-27",
+      "source_post": "https://lightbrd.com/luokelabs/status/2115022033675513931",
+      "weight_gb": "5.4GB (4-bit)",
+      "context_tokens": "8192",
+      "system_ram_min": "24GB"
+    },
+    {
+      "engine": "oMLX",
+      "tps": "20.8",
+      "hardware": "Mac mini M4 24GB (Apple Silicon)",
+      "quant": "4-bit, thinking off, 256-token generations",
+      "date": "2026-10-27",
+      "source_post": "https://lightbrd.com/luokelabs/status/2115022033675513931",
+      "weight_gb": "5.4GB (4-bit)",
+      "system_ram_min": "24GB"
+    },
+    {
+      "engine": "MLX",
+      "tps": "19.3",
+      "hardware": "Mac mini M4 24GB (Apple Silicon)",
+      "quant": "mlx-lm, 4-bit, thinking off, 256-token generations",
+      "date": "2026-10-27",
+      "source_post": "https://lightbrd.com/luokelabs/status/2115022033675513931",
+      "weight_gb": "5.4GB (4-bit)",
+      "system_ram_min": "24GB"
+    },
+    {
+      "engine": "Ollama",
+      "tps": "17",
+      "hardware": "Mac mini M4 24GB (Apple Silicon)",
+      "quant": "GGUF, thinking off, 256-token generations",
+      "date": "2026-10-27",
+      "source_post": "https://lightbrd.com/luokelabs/status/2115022033675513931",
+      "system_ram_min": "24GB"
+    },
+    {
+      "engine": "uzu",
+      "tps": "92.1",
+      "hardware": "base M5 MacBook Pro (Apple Silicon)",
+      "quant": "4-bit (unified memory)",
+      "date": "2026-10-27",
+      "source_post": "https://lightbrd.com/SISpotlight/status/2115189014579806378"
+    },
+    {
+      "engine": "MLX",
+      "tps": "18",
+      "hardware": "16GB MacBook Air / Mac mini / base MacBook Pro (unified memory)",
+      "quant": "Qwen3.5-9B-4bit (~6GB of weights on a 16GB Mac); no measured t/s given, so 18 is this model's existing Apple Silicon figure carried from an earlier measurement, not this post's benchmark",
+      "date": "2026-10-23",
+      "source_post": "https://lightbrd.com/sarthakcore/status/2113747794326597831",
+      "weight_gb": "~6GB (MLX 4-bit)",
+      "system_ram_min": "16GB"
+    },
+    {
+      "engine": "llama.cpp",
+      "tps": "6.73",
+      "hardware": "32GB laptop, CPU",
+      "quant": "local run on a 32GB laptop, system RAM bound (RAM-bound, no GPU)",
+      "date": "2026-10-15",
+      "source_post": "https://lightbrd.com/ImDennisZhou/status/2110684180388741282",
+      "system_ram_min": "32GB"
+    },
+    {
+      "engine": "Ollama",
+      "tps": "6.73",
+      "hardware": "32GB laptop (CPU, no dedicated GPU)",
+      "quant": "CPU inference on a memory-constrained laptop; the author notes RAM pressure and reasoning overhead",
+      "date": "2026-10-15",
+      "source_post": "https://lightbrd.com/ImDennisZhou/status/2110684180388741282",
+      "system_ram_min": "32GB"
+    },
+    {
+      "engine": "MLX",
+      "tps": "115.5",
+      "hardware": "Apple Silicon (Mac, hardware not named in the post)",
+      "quant": "Rapid-MLX Apache-2.0 inference server on MLX, continuous batching + Radix prefix cache persisted to disk, 27 tool-call parser modules; first-token latency 0.55 s on a 2K prompt",
+      "date": "2026-10-13",
+      "source_post": "https://lightbrd.com/M_jawad_yasin/status/2110171228157731163",
+      "engine_min_version": "Rapid-MLX"
+    },
+    {
+      "engine": "MLX",
+      "tps": "25.1",
+      "hardware": "base M5 MacBook Pro (16GB, ~153 GB/s memory bandwidth)",
+      "quant": "Qwen3.5 9B on MLX; the same run measured llama.cpp 22.0 and Uzu 92.1 tok/s; ~5.2GB of weights streamed per token, so the one-token-per-pass ceiling is ~29 tok/s",
+      "date": "2026-10-09",
+      "source_post": "https://lightbrd.com/akshay_pachaar/status/2108497955049345102",
+      "weight_gb": "~5.2GB",
+      "system_ram_min": "16GB unified memory"
+    },
+    {
+      "engine": "llama.cpp",
+      "tps": "22",
+      "hardware": "base M5 MacBook Pro (16GB)",
+      "quant": "Qwen3.5 9B on llama.cpp, same machine as the MLX 25.1 and Uzu 92.1 runs",
+      "date": "2026-10-09",
+      "source_post": "https://lightbrd.com/akshay_pachaar/status/2108497955049345102",
+      "system_ram_min": "16GB unified memory"
+    },
+    {
+      "engine": "llama.cpp",
+      "tps": "17",
+      "hardware": "Apple Mac mini M4 (base chip, 32GB unified memory), LM Studio with llama.cpp on Metal",
+      "quant": "Q4",
+      "date": "2026-08-29",
+      "source_post": "https://lightbrd.com/tavioto/status/2093807682767495388",
+      "weight_gb": "5.6GB",
+      "system_ram_min": "32GB"
+    },
+    {
+      "engine": "vLLM",
+      "tps": "62",
+      "hardware": "RX 6750 XT",
+      "quant": "ROCm 7.15 native Windows runtime (custom rocBLAS via TheRock); requested engine build",
+      "date": "2026-08-18",
+      "source_post": "https://lightbrd.com/GameGPU_com/status/2089735525330485464",
+      "engine_min_version": "vLLM v2.0 ROCm 7.15 Windows build (TheRock rocBLAS)"
+    },
+    {
+      "engine": "llama.cpp",
+      "tps": "36",
+      "hardware": "AMD RX 5700 XT 8GB (Vulkan on Linux)",
+      "quant": "jackrong Qwen3.5-9B DSV4 Flash distill, ~36 tok/s, full-day coding session against a ~30-file codebase",
+      "date": "2026-06-24",
+      "source_post": "https://lightbrd.com/GuideboardLabs/status/2069828515156148597"
+    }
+  ],
   "qwen3.8-27b-radeon-pro-r9700": [
     {
       "engine": "vLLM",
@@ -4654,6 +4586,25 @@
       "date": "2026-08-17",
       "source_post": "https://lightbrd.com/Mayhem4Markets/status/2089147394680111348",
       "context_tokens": "262144"
+    }
+  ],
+  "ornith-1.5-9b": [
+    {
+      "engine": "Magnitude",
+      "tps": "112",
+      "hardware": "laptop RTX A5000 16GB",
+      "quant": "Q4_K_M, Magnitude + DFlash speculative decoding, reasoning on; ~46 tok/s without DFlash, ~44 Ollama",
+      "date": "2026-10-29",
+      "source_post": "https://lightbrd.com/ImexAutopa89371/status/2115767672323334206"
+    },
+    {
+      "engine": "llama.cpp",
+      "tps": "15",
+      "hardware": "RTX 4060 8GB",
+      "quant": "MTP on with q8 KV caches (~200 tok/s prompt processing, 0.95 draft acceptance); turning MTP off doubles both figures",
+      "date": "2026-10-13",
+      "source_post": "https://lightbrd.com/EugeneSmarts/status/2109984797191803318",
+      "engine_min_version": "MTP speculative decoding enabled, q8_0 KV caches"
     }
   ],
   "glm-5.3-flash": [
@@ -4947,6 +4898,35 @@
       "context_tokens": "131072",
       "date": "2026-10-20",
       "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2112379752866590844"
+    }
+  ],
+  "nemotron-3.5-bolt-e4b": [
+    {
+      "engine": "Ollama",
+      "tps": "30",
+      "hardware": "MacBook (Apple Silicon, unified memory)",
+      "quant": "NVFP4-compressed 4B-class, Ollama MLX runtime",
+      "date": "2026-10-29",
+      "source_post": "https://lightbrd.com/CobusGreylingZA/status/2115885690777108701"
+    },
+    {
+      "engine": "llama.cpp",
+      "tps": "84",
+      "hardware": "RTX Spark (24GB)",
+      "quant": "GGUF + speculative decoder, 74B fits in 24GB, 9B active (E4B)",
+      "date": "2026-10-16",
+      "source_post": "https://lightbrd.com/mark_k/status/2111070606359724397"
+    },
+    {
+      "engine": "llama.cpp",
+      "tps": "24",
+      "hardware": "RTX 3060 12GB + 16GB system RAM",
+      "quant": "2-bit GGUF (NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf), -ngl 99 --n-cpu-moe 66 -c 262144 -fa on, Q8_0 KV, 262K ctx, MoE CPU offload",
+      "context_tokens": "262144",
+      "system_ram_min": "16GB",
+      "engine_min_version": "llama.cpp -ngl 99 --n-cpu-moe 66 -c 262144",
+      "date": "2026-10-16",
+      "source_post": "https://lightbrd.com/Oluwaphilemon1/status/2110910826940965140"
     }
   ],
   "orbin-1.5-35b-moe": [
@@ -5584,6 +5564,26 @@
       "date": "2026-08-20",
       "source_post": "https://lightbrd.com/TeksEdge/status/2090257512574624234",
       "engine_min_version": "llama.cpp PR #27342 (DFlash 2 speculative decoding, not yet merged — PR/fork build)"
+    }
+  ],
+  "lfm3-1.7b": [
+    {
+      "engine": "llama.cpp",
+      "tps": "25",
+      "hardware": "2012 Xeon (CPU only, no GPU)",
+      "quant": "GGUF, CPU only",
+      "date": "2026-10-30",
+      "source_post": "https://lightbrd.com/CCIE4K/status/2116306819727725043"
+    },
+    {
+      "engine": "llama.cpp",
+      "tps": "3.66",
+      "hardware": "Raspberry Pi 4B, 8GB RAM",
+      "quant": "4-bit QAD, 1.05GB download",
+      "date": "2026-10-28",
+      "source_post": "https://lightbrd.com/sarthakcore/status/2115259623540502933",
+      "system_ram_min": "8GB",
+      "weight_gb": "1.05GB (4-bit QAD)"
     }
   ],
   "nanbeige4.3-33b": [
