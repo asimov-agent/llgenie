@@ -555,6 +555,10 @@ The launcher will:
   and batch still follow that file and the card.
 - Detect reasoning-capable models from the chat template and enable `--reasoning` /
   `--reasoning-format deepseek` so thoughts are preserved in `message.reasoning_content`.
+  `--reasoning-effort` is emitted only when the template reads the `reasoning_effort`
+  knob, at the highest of llama.cpp's levels (`minimal`, `low`, `medium`, `high`,
+  `xhigh`, `max`) whose thinking-token budget fits 25% of the `-c` window this launch
+  computed; `LLGENIE_REASONING_EFFORT` (legacy `LLAMA_REASONING_EFFORT`) overrides it.
 - Serve **one model at a time**: any existing `llama-server` on the port is stopped before
   launch. Default port `11434`, override with `--port`.
 - Serve under a **stable alias `llm-local`** (`--alias llm-local`) so OpenAI-compatible

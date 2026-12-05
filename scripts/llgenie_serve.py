@@ -377,6 +377,40 @@ def is_reasoning_model(meta):
     return any(m in tpl for m in reasoning_markers)
 
 
+# llama.cpp's own level set (common/arg.cpp at the pinned engine ref
+# 779b413a673d8c05b3be7c7108bf5d5e45841f9b): `--reasoning-effort LEVEL` is
+# forwarded to the chat template as the `reasoning_effort` kwarg. Each level
+# names how many thinking tokens the template is being asked to spend.
+REASONING_LEVELS = ("minimal", "low", "medium", "high", "xhigh", "max")
+REASONING_TOKENS = {"minimal": 256, "low": 512, "medium": 1024,
+                    "high": 2048, "xhigh": 4096, "max": 8192}
+REASONING_CONTEXT_SHARE = 0.25
+
+
+def reasoning_effort(meta, ctx, env=None):
+    """The reasoning level this launch can actually afford, or None.
+
+    Two measurements decide it (issue #5923): the chat template must read the
+    `reasoning_effort` knob at all — otherwise the flag is a blind default — and
+    the level's thinking-token budget must fit in the share of the context window
+    the KV arithmetic left for thinking. `LLGENIE_REASONING_EFFORT` (legacy
+    `LLAMA_REASONING_EFFORT`) overrides the derivation; an unrecognised value
+    emits no flag rather than a guess.
+    """
+    override = (env_seam("LLGENIE_REASONING_EFFORT", "LLAMA_REASONING_EFFORT",
+                         env) or "").strip().lower()
+    if override:
+        return override if override in REASONING_LEVELS else None
+    if "reasoning_effort" not in (meta.get("chat_template") or ""):
+        return None
+    budget = int(ctx) * REASONING_CONTEXT_SHARE
+    level = None
+    for name in REASONING_LEVELS:
+        if REASONING_TOKENS[name] <= budget:
+            level = name
+    return level
+
+
 # ----------------------------------------------------------------------------
 # Scan + pick
 # ----------------------------------------------------------------------------
@@ -1317,8 +1351,13 @@ def build_command(meta, ctx, port, card_bytes=None, backend=None):
         cmd += list(SAMPLING)
     # reasoning-capable model: enable reasoning + return thoughts in
     # `message.reasoning_content` (deepseek format) so thinking is preserved.
+    # The effort level is derived from the template and the context window this
+    # launch computed (issue #5923), never left to the template's default.
     if is_reasoning_model(meta):
         cmd += ["--reasoning", "on", "--reasoning-format", "deepseek"]
+        effort = reasoning_effort(meta, ctx)
+        if effort:
+            cmd += ["--reasoning-effort", effort]
     # MTP (multi-token-prediction) head: engage when the GGUF carries nextn
     # layers (e.g. Qwen3.8-27B MTP / Ternary-Bonsai MTP). The depth
     # (--spec-draft-n-max) is derived from the card's VRAM, not hard-coded

@@ -1075,6 +1075,81 @@ def test_build_command_reasoning_and_slots(server_on_path):
 
 
 # ---------------------------------------------------------------------------
+# --reasoning-effort derivation (issue #5923)
+#
+# llama.cpp forwards --reasoning-effort LEVEL to the chat template as the
+# `reasoning_effort` kwarg. The level is only meaningful when the template reads
+# that knob, and only affordable when the context window this launch computed
+# leaves room for the thinking the level asks for (25% of -c).
+# ---------------------------------------------------------------------------
+REASONING_TPL = "{% if reasoning_effort %}{{ reasoning_effort }}{% endif %} deepseek cot"
+
+
+def test_reasoning_effort_helper_derives_from_the_window():
+    # 2048 tokens -> 512 thinking tokens -> the highest level that fits is "low"
+    assert llgenie_serve.reasoning_effort({"chat_template": REASONING_TPL}, 2048) == "low"
+    # 65536 tokens -> 16384 -> the top level
+    assert llgenie_serve.reasoning_effort({"chat_template": REASONING_TPL}, 65536) == "max"
+    # a window too narrow for even "minimal" emits nothing rather than a guess
+    assert llgenie_serve.reasoning_effort({"chat_template": REASONING_TPL}, 1000) is None
+    # a template that never reads the knob gets no flag
+    assert llgenie_serve.reasoning_effort({"chat_template": "deepseek cot"}, 32768) is None
+    # the seam wins, both spellings, and an unrecognised value emits nothing
+    assert llgenie_serve.reasoning_effort(
+        {"chat_template": REASONING_TPL}, 1000,
+        env={"LLGENIE_REASONING_EFFORT": "high"}) == "high"
+    assert llgenie_serve.reasoning_effort(
+        {"chat_template": REASONING_TPL}, 1000,
+        env={"LLAMA_REASONING_EFFORT": "minimal"}) == "minimal"
+    assert llgenie_serve.reasoning_effort(
+        {"chat_template": REASONING_TPL}, 2048,
+        env={"LLGENIE_REASONING_EFFORT": "banana"}) is None
+
+
+def test_build_command_carries_a_derived_reasoning_effort(server_on_path):
+    meta = {
+        "file": "/models/r.gguf", "name": "r", "arch": "qwen3",
+        "n_layer": 28, "n_embd": 3584, "n_head": 28, "n_head_kv": 4,
+        "ctx_train": 32768, "chat_template": REASONING_TPL, "size_gb": 4.0,
+    }
+    cmd = llgenie_serve.build_command(
+        meta, ctx=2048, port=11434, card_bytes=16 * 1024 ** 3, backend="cuda",
+    )
+    assert "--reasoning" in cmd
+    assert cmd[cmd.index("--reasoning-effort") + 1] == "low"
+
+
+def test_build_command_omits_effort_for_a_template_that_does_not_read_it(server_on_path):
+    meta = {
+        "file": "/models/s.gguf", "name": "s", "arch": "deepseek",
+        "n_layer": 28, "n_embd": 3584, "n_head": 28, "n_head_kv": 4,
+        "ctx_train": 32768, "chat_template": "deepseek cot", "size_gb": 4.0,
+    }
+    cmd = llgenie_serve.build_command(
+        meta, ctx=4096, port=11434, card_bytes=48 * 1024 ** 3, backend="cuda",
+    )
+    assert "--reasoning" in cmd
+    assert "--reasoning-effort" not in cmd
+
+
+def test_build_command_reasoning_effort_override(server_on_path, monkeypatch):
+    meta = {
+        "file": "/models/t.gguf", "name": "t", "arch": "qwen3",
+        "n_layer": 28, "n_embd": 3584, "n_head": 28, "n_head_kv": 4,
+        "ctx_train": 32768, "chat_template": REASONING_TPL, "size_gb": 4.0,
+    }
+    monkeypatch.setenv("LLGENIE_REASONING_EFFORT", "high")
+    cmd = llgenie_serve.build_command(
+        meta, ctx=2048, port=11434, card_bytes=16 * 1024 ** 3, backend="cuda",
+    )
+    assert cmd[cmd.index("--reasoning-effort") + 1] == "high"
+    monkeypatch.setenv("LLGENIE_REASONING_EFFORT", "banana")
+    cmd = llgenie_serve.build_command(
+        meta, ctx=2048, port=11434, card_bytes=16 * 1024 ** 3, backend="cuda",
+    )
+    assert "--reasoning-effort" not in cmd
+    assert "--reasoning" in cmd
+
 # ---------------------------------------------------------------------------
 # MTP (spec-decode) card-driven flags (issue #84: n-max / p-min / -np)
 #
