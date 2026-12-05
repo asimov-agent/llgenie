@@ -49,7 +49,7 @@ install:
 binary: "{src}/engine/strata"
 binary_flags: ["--version", "--help"]   # v0.2.4's CLI answers BOTH (measured in the built image: `strata --version` -> `strata 0.1.49`, rc=0), so the probe needs no policy exemption
 detect: "{binary} --version"   # the engine names itself; the pin is what `make engine-bump` moved. No pipe at all, so `set -o pipefail` cannot turn the read into a 141 (issue #616). At v0.2.4 the banner still says 0.1.49 — that is the binary's truth, the tag carries the pin.
-pre_launch: "cd {src} && choice=$(py/bin/python -c 'import os,sys,setup; c=setup.gguf_choice(os.path.basename(sys.argv[1])); print(\"--family %s --model %s\" % c if c else \"\")' {model}) && (test -n \"$choice\" || (echo \"[strata] $(basename {model}) is not a Strata model file (setup.py gguf_choice)\" >&2; exit 1)) && py/bin/python setup.py --setup --yes --no-start --no-browser --gguf-dir $(dirname {model}) $choice ${{LLGENIE_CONTEXT:+--context $LLGENIE_CONTEXT}} ${{LLGENIE_KV:+--kv $LLGENIE_KV}} ${{LLGENIE_KV_STREAMING:+--kv-streaming $LLGENIE_KV_STREAMING}} ${{LLGENIE_LOW_RAM:+--low-ram $LLGENIE_LOW_RAM}} --data-dir /models/strata --port {port} --host {host}"
+pre_launch: "cd {src} && choice=$(py/bin/python -c 'import os,sys,setup; c=setup.gguf_choice(os.path.basename(sys.argv[1])); print(\"--family %s --model %s\" % c if c else \"\")' {model}) && (test -n \"$choice\" || (echo \"[strata] $(basename {model}) is not a Strata model file (setup.py gguf_choice)\" >&2; exit 1)) && py/bin/python setup.py --setup --yes --no-start --no-browser --gguf-dir $(dirname {model}) $choice ${{LLGENIE_CONTEXT:+--context $LLGENIE_CONTEXT}} ${{LLGENIE_KV:+--kv $LLGENIE_KV}} ${{LLGENIE_KV_STREAMING:+--kv-streaming $LLGENIE_KV_STREAMING}} ${{LLGENIE_LOW_RAM:+--low-ram $LLGENIE_LOW_RAM}} ${{LLGENIE_RESIDENT_BUDGET:+--resident-budget-gib $LLGENIE_RESIDENT_BUDGET}} ${{LLGENIE_VRAM_RESERVE:+--vram-reserve-mib $LLGENIE_VRAM_RESERVE}} ${{LLGENIE_MMAP_EXPERTS:+--mmap-experts}} ${{LLGENIE_KV_RESIDENT:+--kv-resident $LLGENIE_KV_RESIDENT}} --data-dir /models/strata --port {port} --host {host}"
 launch: "cd {src} && cfg=$(ls -t {src}/strata-*.json | head -1) && py/bin/python -c 'import json,sys; p,a=sys.argv[1:3]; c=json.load(open(p)); al=c.get(\"aliases\") or []; c[\"aliases\"]=al if a in al else al+[a]; json.dump(c,open(p,\"w\"),indent=1)' \"$cfg\" {alias} && py/bin/python serve/server.py --engine strata --config \"$cfg\" --api-key none --port {port} --host {host}"
 health: "GET /health"
 alias_mode: config
@@ -84,12 +84,17 @@ v0.2.15 bump's cuda/rocm red, issue #2868). The engine build otherwise keeps the
   the upstream Dockerfile does, so one image covers RTX 20/30/40/50.
 - **rocm:** RX 6800/6900 (gfx1030), 7900 XT/XTX (gfx1100), 7800/7700 (gfx1101),
   9060 XT (gfx1200), 9070 (gfx1201), R9700. The engine is compiled for the card.
-- **RAM/SSD tiers, `(operator-only)` for the residency flags:** `--resident-budget-gib`,
-  `--mmap-experts`, `--vram-reserve-mib` and `--kv-resident` are documented here and the
-  generated launch emits none of them (the engine reads `LLAMA_RESIDENT_BUDGET_GB`
-  itself, so llgenie must not double-author it); turning those into derived parameters is
-  a separate issue, not this one. `make check-engine-skill-flags` is the gate that keeps
-  the two lists from drifting (issue #242).
+- **RAM/SSD tiers, every residency flag derived (issue #5931):** `--resident-budget-gib` is
+  the host RAM left for the expert arena after the cache the launch already claimed, minus a
+  4 GiB headroom for the OS, the Python server and the streaming buffers; `--mmap-experts`
+  is set by the same weights-vs-RAM rule that makes `--low-ram` `mmap`; `--vram-reserve-mib`
+  is the engine's own 700 MiB automatic reserve plus the MiB of cache placed on the card; and
+  `--kv-resident N` keeps N cells of each layer in VRAM while the rest streams, capped by half
+  the card room and never below the engine's 20480-cell floor — when the room cannot hold
+  that many cells, llgenie emits no flag at all. None of these are baked numbers: they reach
+  the engine through the same `:+` indirection as `--context` and `--kv`. llgenie passes the
+  flag, never the engine's `LLAMA_RESIDENT_BUDGET_GB`, so the budget is authored once.
+  `make check-engine-skill-flags` is the gate that keeps the two lists from drifting (issue #242).
 - **Context and cache, derived from the card and the host RAM (issues #243, #245, #247):**
   the launch carries `${LLGENIE_CONTEXT:+--context $LLGENIE_CONTEXT}`,
   `${LLGENIE_KV:+--kv $LLGENIE_KV}` over the engine's accepted types
