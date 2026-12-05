@@ -282,15 +282,27 @@ def _guard_step(path: Path) -> dict:
     raise AssertionError(f"{path.name} carries no guard step")
 
 
-def _fake_gh(tmp_path: Path, write_logins: tuple[str, ...] = ("andyholst", "collaborator")) -> str:
-    """A `gh` answering the collaborator permission read; anything else is a 404, as GitHub answers."""
+def _fake_gh(tmp_path: Path, write_logins: tuple[str, ...] = ("andyholst", "collaborator"),
+             throttle_times: int = 0) -> str:
+    """A `gh` answering the collaborator permission read; anything else is a 404, as GitHub answers.
+
+    `throttle_times=N` makes the FIRST N permission reads answer the installation-token rate limit, so
+    a test can prove the guard retries a throttle and does not mistake it for a permission level
+    (issue #6156). Every permission read is counted in the file named by `GUARD_FAKE_CALLS`.
+    """
     tmp_path.mkdir(parents=True, exist_ok=True)
     gh = tmp_path / "gh"
     gh.write_text(f'#!{sys.executable}\n'
-                  f'import sys\n'
+                  f'import sys, os, pathlib\n'
                   f'a = sys.argv[1:]\n'
+                  f'counter = pathlib.Path(os.environ["GUARD_FAKE_CALLS"])\n'
+                  f'calls = int(counter.read_text()) if counter.exists() else 0\n'
+                  f'counter.write_text(str(calls + 1))\n'
                   f'if len(a) >= 2 and a[0] == "api" and "/collaborators/" in a[1] and a[1].endswith("/permission"):\n'
                   f'    login = a[1].split("/collaborators/")[1].rsplit("/", 1)[0]\n'
+                  f'    if calls < {throttle_times}:\n'
+                  f'        sys.stderr.write("gh: API rate limit exceeded for installation. (HTTP 403)\\n")\n'
+                  f'        raise SystemExit(1)\n'
                   f'    if login in {write_logins!r}:\n'
                   f'        print("write")\n'
                   f'        raise SystemExit(0)\n'
@@ -300,14 +312,24 @@ def _fake_gh(tmp_path: Path, write_logins: tuple[str, ...] = ("andyholst", "coll
     return str(tmp_path)
 
 
-def _run_guard(workflow: Path, tmp_path: Path, **env_overrides: str) -> subprocess.CompletedProcess:
+def _gh_calls(tmp_path: Path) -> int:
+    """How many times the guard actually called the fake `gh`."""
+    counter = tmp_path / "ghcalls"
+    return int(counter.read_text()) if counter.exists() else 0
+
+
+def _run_guard(workflow: Path, tmp_path: Path, throttle_times: int = 0, **env_overrides: str) -> subprocess.CompletedProcess:
     """Run the REAL guard script from `workflow` with the given `github.*` values."""
     step = _guard_step(workflow)
     script = tmp_path / "guard.sh"
     script.write_text(step["run"])
     env = {
-        "PATH": _fake_gh(tmp_path / "bin") + ":" + os.environ.get("PATH", "/usr/bin:/bin"),
+        "PATH": _fake_gh(tmp_path / "bin", throttle_times=throttle_times) + ":" + os.environ.get("PATH", "/usr/bin:/bin"),
         "HOME": str(tmp_path),
+        # The retry pause is a CI courtesy; in the suite it is zero so the rule is still measured,
+        # just without sleeping (issue #6156).
+        "GUARD_FAKE_CALLS": str(tmp_path / "ghcalls"),
+        "GUARD_RETRY_DELAY": "0",
         "ACTOR": "someone",
         "TRIGGER": "someone",
         "OWNER": "asimov-agent",
@@ -366,6 +388,52 @@ def test_a_stranger_is_refused_even_on_a_same_repo_head(tmp_path):
     # Then  it is refused
     assert done.returncode == 1, done.stdout + done.stderr
     assert "permission: none" in done.stdout, done.stdout
+
+
+def test_a_stranger_is_refused_on_a_single_permission_read(tmp_path):
+    """Issue #6156: only a rate limit is retryable. A 404 - GitHub's answer for a login that is not a
+    collaborator at all - is a real refusal, so the guard must not burn attempts on it."""
+
+    # Given a stranger whose every permission read answers 404
+    done = _run_guard(REPO / ".github" / "workflows" / "ci.yml", tmp_path,
+                      ACTOR="stranger", TRIGGER="stranger", HEAD_REPO="asimov-agent/llgenie")
+
+    # Then  it is refused after exactly one read - no retry
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert _gh_calls(tmp_path) == 1, f"the 404 was retried {_gh_calls(tmp_path)} times: {done.stdout}"
+    assert "rate limited" not in done.stdout, done.stdout
+
+
+def test_a_throttled_permission_read_is_retried_and_the_collaborator_passes(tmp_path):
+    """Issue #6156: on 2026-12-05 PR #6152's guard legs (check-runs 145803028335 and 145803027990)
+    refused a write collaborator because the installation token was momentarily throttled and the
+    fallback answered `none`. A rate limit is a transport failure, not a permission level."""
+
+    # Given the first read throttled, the second answered `write`
+    done = _run_guard(REPO / ".github" / "workflows" / "ci.yml", tmp_path, throttle_times=1,
+                      ACTOR="andyholst", TRIGGER="andyholst", HEAD_REPO="andyholst/llgenie")
+
+    # Then  the guard retries and allows the collaborator, naming the retry. The guard reads both
+    # actors: the throttled one took two reads, the other a single one.
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _gh_calls(tmp_path) == 3, f"expected one retry, saw {_gh_calls(tmp_path)} reads: {done.stdout}"
+    assert "rate limited (attempt 1/3)" in done.stdout, done.stdout
+    assert "write access" in done.stdout or "allowed" in done.stdout.lower(), done.stdout
+
+
+def test_a_permission_read_throttled_past_the_bound_is_refused_naming_the_throttle(tmp_path):
+    """Issue #6156: when GitHub never answers, the guard refuses - but it says so honestly instead of
+    claiming the actor has no write access, and the bound is finite."""
+
+    # Given every read throttled
+    done = _run_guard(REPO / ".github" / "workflows" / "ci.yml", tmp_path, throttle_times=10,
+                      ACTOR="andyholst", TRIGGER="andyholst", HEAD_REPO="andyholst/llgenie")
+
+    # Then  it is refused after exactly the bound, and the reason is the throttle
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert _gh_calls(tmp_path) == 3, f"the bound is not finite: {_gh_calls(tmp_path)} reads"
+    assert "could not be verified" in done.stdout, done.stdout
+    assert "rate limited" in done.stdout, done.stdout
 
 
 def test_the_bot_passes_on_workflow_dispatch_of_this_repo(tmp_path):

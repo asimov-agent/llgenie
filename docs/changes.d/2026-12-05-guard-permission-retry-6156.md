@@ -1,0 +1,1 @@
+| 2026-12-05 | the actor guard retries a permission read GitHub answered with a rate limit (three attempts, doubling pause) and refuses as a throttle when the bound is exhausted, instead of reporting `permission: none` | [2026-12-05-guard-permission-retry-6156.md](agent-wiki/2026-12-05-guard-permission-retry-6156.md) | #6156 |

@@ -84,7 +84,24 @@ jobs:
                 continue
               fi
             fi
-            perm=$(gh api "repos/$REPO/collaborators/$u/permission" --jq .permission 2>/dev/null || echo none)
+            # A rate limit is not a permission level: the read is retried within a bound before the
+            # guard decides, so a throttled installation token cannot turn a write collaborator into
+            # `none` (issue #6156, measured 2026-12-05: PR #6152 guard legs 145803028335 and
+            # 145803027990 refused a write collaborator on exactly that answer). A 404 - a login that
+            # is not a collaborator at all - is a real `none` and is refused without retries (#495,#510).
+            perm=none
+            throttled=0
+            for attempt in 1 2 3; do
+              response=$(gh api "repos/$REPO/collaborators/$u/permission" --jq .permission 2>&1 || true)
+              case "$response" in
+                admin|maintain|write) perm="$response"; break ;;
+                *[Rr]ate*limit*) throttled=1; echo "Guard: the permission read for $u was rate limited (attempt $attempt/3), retrying."; if [ "$attempt" -lt 3 ]; then sleep "${GUARD_RETRY_DELAY:-5}"; fi ;;
+                *) perm=none; break ;;
+              esac
+            done
+            if [ "$perm" = none ] && [ "$throttled" = 1 ]; then
+              echo "Refused: $u could not be verified - every permission read was rate limited (3 attempts, issue #6156)."; exit 1
+            fi
             case "$perm" in
               admin|maintain|write) echo "Collaborator $u has $perm - allowed." ;;
               *) echo "Refused: $u is not the owner or a collaborator with write access (permission: ${perm:-none})."; exit 1 ;;
