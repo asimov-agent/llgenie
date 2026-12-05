@@ -203,6 +203,13 @@ def finalize(gh: str, repo: str, pr: int, issue: int, head: str, criteria: int,
         print(f"[review-finalize] refusing: {why}; no write-back issued", file=sys.stderr)
         return 2
 
+    # #3528: the closing vehicle itself must be green at the head the tick would land on.
+    try:
+        aw.assert_vehicle_green(gh, repo, issue)
+    except aw.BodyError as exc:
+        print(f"[review-finalize] refusing: {exc}; no write-back issued", file=sys.stderr)
+        return 2
+
     # The seam's one write (tick + PATCH). No weakening: `proven` is explicit, ref required.
     out = aw.tick_acceptance(body, proven, verdict_ref)
     if dry:

@@ -206,16 +206,23 @@ def test_missing_section_canary_names_actual_headings():
 NO_SHA_REF = "reviewer=llgenie-pr-reviever review=42 comment=180 run=99"
 
 
-def _fake_gh(tmp_path, runs: dict, issue_body: str = "", drop_run: bool = False):
+def _fake_gh(tmp_path, runs: dict, issue_body: str = "", drop_run: bool = False,
+             closing_prs: list | None = None, check_runs: list | None = None,
+             head_sha: str = "abc1234567"):
     """Hermetic fake `gh`: answers `actions/runs/<id>` / `issue view` / the PATCH, logs every call.
 
     `runs` maps a run id to (status, conclusion, head_sha); a None entry makes the run unreadable
     (exit 1). Every argv is appended to calls.log so tests can assert what WAS and WAS NOT called.
     `drop_run=True` simulates the #3503 defect: the PATCH lands the body with the `run=<id>`
     token stripped, so the write-back's own read-back must catch the lost evidence.
+    `closing_prs` / `check_runs` (issue #3528) feed the vehicle guard's `pr list` and
+    `commits/<sha>/check-runs` reads.
     """
     (tmp_path / "runs.json").write_text(json.dumps(runs))
     (tmp_path / "issue.json").write_text(issue_body)
+    (tmp_path / "prs.json").write_text(json.dumps(closing_prs or []))
+    (tmp_path / "checks.json").write_text(json.dumps(check_runs or []))
+    (tmp_path / "head.json").write_text(json.dumps({"headRefOid": head_sha}))
     (tmp_path / "calls.log").write_text("")  # exists from setup: a zero-call run reads empty, not missing
     gh = tmp_path / "gh"
     gh.write_text(
@@ -228,6 +235,15 @@ def _fake_gh(tmp_path, runs: dict, issue_body: str = "", drop_run: bool = False)
         "with open(p('calls.log'), 'a') as fh:\n"
         "    fh.write(' '.join(sys.argv[1:]) + '\\n')\n"
         "a = sys.argv[1:]\n"
+        "if a[:2] == ['pr', 'list']:\n"
+        "    print(open(p('prs.json')).read())\n"
+        "    sys.exit(0)\n"
+        "if a[:2] == ['pr', 'view']:\n"
+        "    print(open(p('head.json')).read())\n"
+        "    sys.exit(0)\n"
+        "if a[:1] == ['api'] and 'check-runs' in ' '.join(a):\n"
+        "    print(json.dumps({'check_runs': json.loads(open(p('checks.json')).read())}))\n"
+        "    sys.exit(0)\n"
         "if a[:1] == ['api'] and any('actions/runs/' in t for t in a):\n"
         "    rid = [t for t in a if 'actions/runs/' in t][0].rsplit('/', 1)[-1]\n"
         "    rec = json.loads(open(p('runs.json')).read()).get(rid)\n"
@@ -390,3 +406,67 @@ def test_writeback_mirrors_the_pr_and_reads_both_bodies_back(tmp_path):
     assert "pulls/2" in log  # the PR mirror was PATCHed
     out = store.read_text()
     assert out.count("- [x]") == 3 and "run=42" in out
+
+
+# --- issue #3528: the closing vehicle must be green at the head the tick rides on ---------------
+
+CLOSING_PR = [{"number": 7, "body": "Fix the gate.\n\ncloses #42"}]
+GREEN = {"name": "linux / unit", "status": "completed", "conclusion": "success", "id": 10}
+RED = {"name": "linux / lint", "status": "completed", "conclusion": "failure", "id": 11}
+IN_FLIGHT = {"name": "linux / unit", "status": "in_progress", "conclusion": None, "id": 12}
+
+
+def test_the_vehicle_guard_is_not_vacuous(tmp_path):
+    """Given a head whose newest attempt of a check completed red, the guard names it (issue #3528)."""
+
+    gh, _, _ = _fake_gh(tmp_path, {"99": ("completed", "success", "abc1234567")}, BODY,
+                       closing_prs=CLOSING_PR, check_runs=[RED, GREEN])
+    with pytest.raises(aw.BodyError) as exc:
+        aw.assert_vehicle_green(str(gh), "o/r", 42)
+    assert "pr 7" in str(exc.value) and "linux / lint" in str(exc.value)
+
+
+def test_writeback_refuses_a_red_closing_vehicle_before_any_patch(tmp_path):
+    """Given/When/Then: a red check at the open closing PR head refuses the tick and writes nothing."""
+
+    gh, calls, store = _fake_gh(tmp_path, {"99": ("completed", "success", "abc1234567")}, BODY,
+                               closing_prs=CLOSING_PR, check_runs=[RED])
+    with pytest.raises(aw.BodyError) as exc:
+        aw.main(["writeback", "--issue", "42", "--proven", "1,2",
+                 "--verdict-ref", VERDICT, "--gh", str(gh), "--repo", "o/r"])
+    assert "#3528" in str(exc.value)
+    assert "pr list" in calls.read_text()          # the vehicle was read
+    assert "PATCH" not in calls.read_text()        # nothing was written
+    assert store.read_text() == BODY               # the boxes stayed `- [ ]`
+
+
+def test_writeback_passes_when_no_open_pr_closes_the_issue(tmp_path):
+    """No vehicle means nothing to guard — the #2288 proof still decides the tick."""
+
+    gh, calls, store = _fake_gh(tmp_path, {"99": ("completed", "success", "abc1234567")}, BODY,
+                               closing_prs=[{"number": 8, "body": "no closing keyword here"}],
+                               check_runs=[RED])
+    rc = aw.main(["writeback", "--issue", "42", "--proven", "1,2",
+                  "--verdict-ref", VERDICT, "--gh", str(gh), "--repo", "o/r"])
+    assert rc == 0 and "PATCH" in calls.read_text()
+    assert store.read_text() == aw.tick_acceptance(BODY, {1, 2}, VERDICT)
+
+
+def test_an_unjudged_head_is_not_a_red(tmp_path):
+    """Negative control (#3528): `in_progress` is not a failure, so the tick proceeds."""
+
+    gh, calls, _ = _fake_gh(tmp_path, {"99": ("completed", "success", "abc1234567")}, BODY,
+                           closing_prs=CLOSING_PR, check_runs=[IN_FLIGHT])
+    rc = aw.main(["writeback", "--issue", "42", "--proven", "1,2",
+                  "--verdict-ref", VERDICT, "--gh", str(gh), "--repo", "o/r"])
+    assert rc == 0 and "PATCH" in calls.read_text()
+
+
+def test_only_the_newest_attempt_of_a_check_decides_the_vehicle(tmp_path):
+    """A close+reopen leaves older failed attempts in the listing; the newest attempt is the verdict."""
+
+    gh, _, _ = _fake_gh(tmp_path, {"99": ("completed", "success", "abc1234567")}, BODY,
+                       closing_prs=CLOSING_PR,
+                       check_runs=[RED, {"name": "linux / lint", "status": "completed",
+                                        "conclusion": "success", "id": 21}])
+    assert aw.head_red_check_runs(str(gh), "o/r", "abc1234567") == []

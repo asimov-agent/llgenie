@@ -1,0 +1,1 @@
+| 2026-12-05 | the acceptance write-back guards its vehicle: a tick is refused when an open PR that `closes #<issue>` has a completed `failure`/`cancelled`/`timed_out` check at its live head, newest attempt only — in-flight lanes are not red | [note](agent-wiki/2026-12-05-acceptance-tick-green-vehicle-3528.md) | #3528 |
