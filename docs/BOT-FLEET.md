@@ -50,6 +50,14 @@ stay `ready`. A lane at 10 is not idle.
 | Live Hermes home | `~/.hermes/profiles/<profile>/` | The running process. A longer live file is drift until a pull request versions it. |
 | Kanban | `~/.hermes/kanban.db` | `hermes kanban`. One card is one assignment. |
 
+Inside a lane's tree, `SOUL.md` is authoritative for lane rules and a `skills/` file
+must not restate a SOUL-governed rule in contradictory terms; a rule change updates
+every versioned restatement in the lane in the same issue and PR. The byte gates named
+above (`sync-agent-profile`, `agent_lanes_check`) prove tree-to-live parity, not
+internal consistency — the profile owner is the lane that fixes a contradiction in its
+own tree (issue #3488; instances: https://github.com/asimov-agent/llgenie/issues/3484,
+https://github.com/asimov-agent/llgenie/issues/3454).
+
 `make fleet-sync-tick-install` installs `scripts/fleet_sync_tick.py`. That script
 syncs each `llgenie-*` profile from the tree with no `--force`. A live file that
 is newer than the tree, or a copy that would delete live lines, is refused and
