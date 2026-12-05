@@ -298,6 +298,12 @@ generate-engine-params: ## Regenerate containers/engines/params/*.json + binarie
 check-engine-params: ## CI: fail if committed engine params or the binaries manifest differ from what the skills generate
 	python3 scripts/engine_skills.py params --check
 
+check-engine-skill-flags: ## CI: fail when an engine skill documents a launch flag in its Hardware/Fork-only section that the generated params never emit and the skill never marks operator-only (issue #242)
+	python3 scripts/check_engine_skill_flags.py check
+
+engine-skill-flag-report: ## Print the documented-vs-emitted flag census for every engine skill (issue #242)
+	python3 scripts/check_engine_skill_flags.py report
+
 check-engine-coverage: ## CI: fail if a shipped servable engine has no buildable CI image cell (disabled, no linux, no params) and no recorded exception
 	python3 scripts/engine_coverage.py check
 

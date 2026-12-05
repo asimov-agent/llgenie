@@ -80,8 +80,11 @@ v0.2.15 bump's cuda/rocm red, issue #2868). The engine build otherwise keeps the
   the upstream Dockerfile does, so one image covers RTX 20/30/40/50.
 - **rocm:** RX 6800/6900 (gfx1030), 7900 XT/XTX (gfx1100), 7800/7700 (gfx1101),
   9060 XT (gfx1200), 9070 (gfx1201), R9700. The engine is compiled for the card.
-- **RAM/SSD tiers (derived from free RAM):** `--resident-budget-gib N`,
-  `--mmap-experts` / `--low-ram on`, `--vram-reserve-mib`, `--kv-resident`, `--kv q4_0|int8|k8v4`.
+- **RAM/SSD tiers, `(operator-only)` today:** `--resident-budget-gib N`,
+  `--mmap-experts` / `--low-ram on`, `--vram-reserve-mib`, `--kv-resident`, `--kv q4_0|int8|k8v4` —
+  the skill documents them and the generated launch emits none of them; turning them into derived
+  parameters is issue https://github.com/asimov-agent/llgenie/issues/245, and
+  `make check-engine-skill-flags` is the gate that keeps the two from drifting (issue #242).
 - Disk: about 80 GB (model) + 6 GB (MTP layer). Use an NVMe SSD.
 - **Context window:** the map records each family's trained window in `context` and the ladder the
   engine offers in `context_options` (at v0.2.15: 262144 trained, `[8192, 32768, 65536, 131072,

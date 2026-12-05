@@ -91,7 +91,8 @@ The engine name in the registry is MLX. The server comes from **mlx-lm**
 | cuda | `mlx[cuda{cuda_major}]` (cuda12 or cuda13 from the detected toolkit) | Linux, driver >= 550.54.14, compute capability >= 7.5 |
 | cpu | `mlx[cpu]` | Linux |
 
-Unified RAM bounds model + KV. Use `--max-kv-size`, plus `--kv-bits 4` where available.
+Unified RAM bounds model + KV. `--max-kv-size` and `--kv-bits 4` are `(operator-only)` knobs the
+operator passes for a specific checkpoint; the generated launch does not emit them (issue #242).
 
 ## Serving as llm-local
 

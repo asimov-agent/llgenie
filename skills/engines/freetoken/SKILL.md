@@ -71,8 +71,9 @@ upstream_watch: [pyproject.toml, setup.py, docs/install.md, docs/install_amd.md,
   ROCm 7.14. Source build with `PYTORCH_ROCM_ARCH`/`FREETOKEN_ROCM_ARCH` = the
   detected gfx target.
 - **VRAM-dependent MoE placement:** `--moe-strategy auto|fused|offload|cpu|hybrid`
-  (`auto` picks offload/hybrid from a bandwidth profile), plus `--moe-cache-size`,
-  `--moe-cpu-layers`, `--moe-hybrid-max-fetch`.
+  (`auto` picks offload/hybrid from a bandwidth profile) is emitted by the generated launch; the
+  companions `--moe-cache-size`, `--moe-cpu-layers`, `--moe-hybrid-max-fetch` are `(operator-only)`
+  — they tune a specific checkpoint and the generator does not pass them (issue #242).
 
 ## Launch
 

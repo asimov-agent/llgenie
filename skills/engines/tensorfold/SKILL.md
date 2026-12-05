@@ -83,13 +83,15 @@ upstream_watch: [pyproject.toml, README.md, RUNBOOK.md, src/tensorfold/server.py
 ## Hardware parameters
 
 - **metal:** Apple Silicon, Python >= 3.11, MLX >= 0.32.2 (pulled automatically).
-  Parallel decode: `--parallel N` (up to 8 on MLX).
+  Parallel decode: `--parallel N` (up to 8 on MLX) — `(operator-only)`, the generated launch does
+  not pass it (issue #242).
 - **cuda:** compute capability **>= 8.9** (Ada, Hopper, Blackwell, GB10, RTX 50).
   RTX 30 (8.6) is refused at startup. Upstream supports running inside
   `nvcr.io/nvidia/pytorch:26.07-py3`. Other CUDA bases need torch + triton + nvcc in the image.
-  2-rank: `--tp 2 --rank R --master HOST`.
+  2-rank: `--tp 2 --rank R --master HOST` — `(operator-only)`, set by the operator, never derived.
 - Drafting: MTP heads built into the checkpoints, plus an optional DFlash2 drafter
-  (`--drafter z-lab/Qwen3.8-27B-DFlash2`; `--no-drafts` disables it).
+  (`--drafter z-lab/Qwen3.8-27B-DFlash2`; `--no-drafts` disables it) — `(operator-only)`: the
+  drafter is a per-model choice the generator does not make (issue #242).
 
 ## Launch
 

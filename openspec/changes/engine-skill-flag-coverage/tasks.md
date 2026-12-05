@@ -1,0 +1,9 @@
+## Tasks
+
+- [x] Measure the drift: every `--flag` quoted in an engine skill's `Hardware parameters` / `Fork-only` section, checked against `containers/engines/params/<engine>.json` (22 documented flags, 1 emitted, 21 never emitted, across 6 engines).
+- [x] Write `scripts/check_engine_skill_flags.py` with `check` (exit 1 with one finding per drift) and `report` (the census), stdlib only, `--root` / `--engine` for hermetic runs.
+- [x] Wire it into the CI unit battery: `check-engine-skill-flags` and `engine-skill-flag-report` targets in `mk/engines.mk`, `make check-engine-skill-flags` added to `scripts/ci_unit.py` steps, the target classified in `scripts/issue_bot_gates.py` (DEFERRED, like `check-engine-params`).
+- [x] Declare the 21 unemitted flags `(operator-only)` in the six skills that document them: freetoken, llama.cpp-laurentzuijdwijk, llama.cpp-prism, mlx, strata, tensorfold — each naming the issue that would turn it into a derived parameter.
+- [x] Add `tests/test_check_engine_skill_flags.py`: emitted passes, unemitted fails, bullet declaration exempts, heading declaration exempts, flags outside the documented sections are not claimed, a bullet's indented continuation still belongs to the bullet, the shipped tree has no drift, and the gate is proven non-vacuous by stripping a real declaration from a copy.
+- [x] Record the change: `agent-wiki/2026-12-05-engine-skill-flag-coverage-242.md` and `docs/changes.d/2026-12-05-engine-skill-flag-coverage-242.md`, indexed by `make -s changes-index`.
+- [x] Verify before pushing: `make -s check-engine-skill-flags` exits 0 (22 flags, 0 missing), `pytest tests/test_check_engine_skill_flags.py` exits 0 (8 passed), `make -s openspec-validate NAME=engine-skill-flag-coverage` exits 0, `make -s check-wiring` exits 0 with the new script wired to a target CI runs, `make -s lint` exits 0.
