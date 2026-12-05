@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -299,8 +300,23 @@ def row_workflow(row: dict, run_names: dict[str, str]) -> str | None:
 
 #: The head cache the vehicle leg writes (issue #5912). A head is reusable when its
 #: closing PR and its newest check-run id are unchanged; anything else is re-read.
+#: The file lives outside the lane working tree so a cold lane reads what an earlier
+#: lane measured (issue #5918).
 CACHE_SCHEMA = "vehicle-cache/1"
-DEFAULT_CACHE_TTL_HOURS = 6.0
+DEFAULT_CACHE_TTL_HOURS = 72.0
+
+
+def cache_root() -> str:
+    """The durable root for audit artifacts (issue #5918). Overridable so a lane,
+    a container or a CI runner can point it at a volume it owns."""
+    return os.environ.get("LLGENIE_AUDIT_CACHE") or os.path.join(
+        os.path.expanduser("~"), ".cache", "llgenie-audit")
+
+
+def default_cache_path(repo: str) -> Path:
+    """Repo-keyed, so two repos never share a head cache, and never inside the
+    repository tree: the cache is a measurement artifact, not source (#5918)."""
+    return Path(cache_root()) / repo.replace("/", "_") / "vehicle-cache.json"
 
 
 def _now() -> float:
@@ -408,10 +424,12 @@ def vehicle_census(repo: str, issues: list[dict], pr_map: dict[int, list[dict]],
     is read at most once per run and reused from `cache_path` when it is unchanged and
     inside the TTL (#5912). Returns {"red", "unjudged", "unreadable", "cache"}."""
     live: dict[str, Any] = {}
-    records = load_vehicle_cache(cache_path)["heads"]
+    loaded = load_vehicle_cache(cache_path)
+    records = loaded["heads"]
     now = _now()
     reused = 0
     read = 0
+    reused_age: list[float] = []
     judged = judged_denominator()
     red: dict[int, list[dict]] = {}
     unjudged: dict[int, list[dict]] = {}
@@ -429,6 +447,7 @@ def vehicle_census(repo: str, issues: list[dict], pr_map: dict[int, list[dict]],
                                                vehicle["pr"], ttl_hours, now)
             if from_cache:
                 reused += 1
+                reused_age.append(float(records[vehicle["head"]]["measured_unix"]))
             else:
                 read += 1
             if rows is None:
@@ -462,6 +481,8 @@ def vehicle_census(repo: str, issues: list[dict], pr_map: dict[int, list[dict]],
             "cache": {"path": str(cache_path) if cache_path else None,
                       "ttl_hours": ttl_hours, "heads": len(records),
                       "reused": reused, "read": read,
+                      "oldest_reused_hours": (round((now - min(reused_age)) / 3600.0, 1)
+                                             if reused_age else 0.0),
                       "written_at": iso_now()}}
 
 
@@ -668,7 +689,9 @@ def audit(repo: str, roster_path: Path, quiet: bool,
         print(f"closing PRs whose head could not be read: {len(vehicle['unreadable'])} issue(s)")
         cache = vehicle["cache"]
         print(f"vehicle heads: {cache['reused']} reused from cache, {cache['read']} read anew "
-              f"(cache {cache['path'] or 'none'} written {cache['written_at']}, TTL {cache['ttl_hours']}h)")
+              f"(cache {cache['path'] or 'none'} written {cache['written_at']}, "
+              f"TTL {cache['ttl_hours']}h, oldest reused record "
+              f"{cache['oldest_reused_hours']}h old)")
         print(f"counting method: {COUNTING_METHOD}")
         print(f"roster: {roster_path}")
     return 0 if n_stale == 0 and n_vehicle == 0 else 1
@@ -740,8 +763,9 @@ def main(argv: list[str] | None = None) -> int:
     _common(a)
     a.add_argument("--roster", required=True)
     a.add_argument("--quiet", action="store_true")
-    a.add_argument("--vehicle-cache", default="audit-out/vehicle-cache.json",
-                   help="per-head check cache the vehicle leg reads/writes (issue #5912)")
+    a.add_argument("--vehicle-cache", default=None,
+                   help="per-head check cache the vehicle leg reads/writes (issue #5912); "
+                        "defaults to the durable repo-keyed path (issue #5918)")
     a.add_argument("--cache-ttl-hours", type=float, default=DEFAULT_CACHE_TTL_HOURS,
                    help="how long a cached head may be trusted before it is re-read")
     n = sub.add_parser("notes", help="render supersession comment bodies from the roster")
@@ -761,8 +785,9 @@ def main(argv: list[str] | None = None) -> int:
 
     args = ap.parse_args(argv)
     if args.cmd == "audit":
+        cache = Path(args.vehicle_cache) if args.vehicle_cache else default_cache_path(args.repo)
         return audit(args.repo, Path(args.roster), args.quiet,
-                     vehicle_cache=Path(args.vehicle_cache),
+                     vehicle_cache=cache,
                      cache_ttl_hours=args.cache_ttl_hours)
     if args.cmd == "notes":
         return notes(args.repo, Path(args.roster), Path(args.notes_dir),
