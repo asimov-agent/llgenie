@@ -1,0 +1,1 @@
+| 2026-12-05 | `make audit-ticks` reads cited run ids only from the `(proven: ...)` marker — quoted literals and "first red" narrative are no longer false-stale proof | [2026-12-05-audit-ticks-proof-scope-3425.md](agent-wiki/2026-12-05-audit-ticks-proof-scope-3425.md) | #3425, #2665, #3358, #2288, #2631 |

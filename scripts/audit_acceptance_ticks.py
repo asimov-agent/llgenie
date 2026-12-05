@@ -18,7 +18,9 @@ The #2288 follow-up (issue #2631) as a repo tool. Three legs, one file:
 
 Counting method (AC2 of #2631, recorded here and printed by `audit`):
 GraphQL paging over ALL closed issues (`orderBy CREATED_AT DESC`, first:100);
-ticked lines matching TICK_RE that cite `run=<digits>`; a criterion is stale
+ticked lines matching TICK_RE; the cited run ids are those inside the criterion's
+`(proven: ...)` marker per `proof_run_ids` (issue #3425) — code-quoted and
+red-labelled mentions are narrative, not proof; a criterion is stale
 when NONE of its cited runs is completed/success AND the issue carries no
 SUPERSEDE-2288 note covering it (cover = the note quotes the criterion line);
 run state from `gh api repos/<repo>/actions/runs/<id>`.
@@ -45,13 +47,38 @@ SUPERSEDE_MARKER = "<!-- SUPERSEDE-2288 -->"
 RED = {"failure", "cancelled", "timed_out", "startup_failure", "startup_error"}
 TICK_RE = re.compile(r"^\s*- \[x\].*?run\s*=\s*(\d{6,})")
 RUN_RE = re.compile(r"run\s*=\s*(\d{6,})")
+PROOF_SEGMENT_RE = re.compile(r"\(proven:.*?\)")
+CODE_SPAN_RE = re.compile(r"`[^`]*`")
 COUNTING_METHOD = (
     "GraphQL paging over all closed issues (orderBy CREATED_AT DESC, first:100); ticked lines "
-    "matching ^\\s*- \\[x\\].*?run=<digits>; stale iff no cited run is completed/success AND no "
+    "matching ^\\s*- \\[x\\]; cited runs = run=<digits> tokens inside the (proven: ...) marker "
+    "segment (the whole line when no marker exists), excluding inline-code quotes and "
+    "red-labelled mentions (issue #3425); stale iff no cited run is completed/success AND no "
     "SUPERSEDE-2288 note quotes the criterion; run state (status/conclusion/head/workflow) via "
     "gh api actions/runs/<id>; per-head survey of completed/success runs via gh api "
     "actions/runs?head_sha=<head>, stored in the roster as head_green."
 )
+
+
+def proof_run_ids(line: str) -> list[str]:
+    """Run ids that are actually proof for a tick (issue #3425).
+
+    A `run=<digits>` token counts as a cited proof only when it sits in the
+    `(proven: ...)` marker segment of the criterion (legacy ticks without the
+    marker fall back to the whole line). Inside that segment, a token quoted as
+    inline code (the expected output of the code under test) or labelled as a red
+    run ("first red run=...") is narrative, not proof.
+    """
+    marker = PROOF_SEGMENT_RE.search(line)
+    segment = marker.group(0) if marker else line
+    segment = CODE_SPAN_RE.sub("", segment)
+    ids: list[str] = []
+    for match in RUN_RE.finditer(segment):
+        context = segment[max(0, match.start() - 12):match.start()].lower()
+        if "red" in context:
+            continue
+        ids.append(match.group(1))
+    return ids
 
 
 # --------------------------------------------------------------------------- gh legs
@@ -233,7 +260,7 @@ def collect_stale(repo: str, issues: list[dict], states: dict) -> dict[int, list
         for line in body.splitlines():
             if not TICK_RE.match(line):
                 continue
-            run_ids = RUN_RE.findall(line)
+            run_ids = proof_run_ids(line)
             if not run_ids:
                 continue
             if any(states.get(r, ("unreadable", "", ""))[0] == "completed"
@@ -245,9 +272,9 @@ def collect_stale(repo: str, issues: list[dict], states: dict) -> dict[int, list
 
 def audit(repo: str, roster_path: Path, quiet: bool) -> int:
     issues = closed_issues(repo)
-    ticks = [(int(i["number"]), l.strip(), RUN_RE.findall(l))
+    ticks = [(int(i["number"]), l.strip(), proof_run_ids(l))
              for i in issues for l in (i.get("body") or "").splitlines()
-             if TICK_RE.match(l) and RUN_RE.findall(l)]
+             if TICK_RE.match(l) and proof_run_ids(l)]
     run_ids = sorted({r for _, _, rs in ticks for r in rs})
     states = run_states(repo, run_ids)
     stale = collect_stale(repo, issues, states)
