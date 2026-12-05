@@ -533,9 +533,10 @@ def kv_quant_for(meta, ctx, card_bytes, quant=KV_QUANT, prefer_larger=False):
     if card_bytes is None or not prefer_larger:
         return quant
     weights = int(float(meta.get("size_gb") or 0) * (1024 ** 3))
+    reserve = reserve_bytes(card_bytes)
     for cand in ("f16", "q8_0", quant):
         kv = int(kv_bytes_per_token(meta, cand) * int(ctx))
-        if weights + kv + OS_OVERHEAD <= int(card_bytes):
+        if weights + kv + reserve <= int(card_bytes):
             return cand
     return quant
 
@@ -570,7 +571,7 @@ def gpu_offload_layers(meta, ctx, card_bytes, backend, quant=KV_QUANT):
     """Layers to place on the GPU, or None when the backend has no GPU.
 
     cuda and metal get 99 when the weights and the `quant` KV cache for `ctx`
-    fit in the card after the 3 GB reserve (every layer). Otherwise they get
+    fit in the card after the measured reserve (every layer). Otherwise they get
     the fraction of `n_layer` those leftover bytes can hold. cpu omits `-ngl`.
 
     `quant` is the type the launch will emit (`build_command` passes the derived
@@ -582,7 +583,7 @@ def gpu_offload_layers(meta, ctx, card_bytes, backend, quant=KV_QUANT):
     n_layer = int(meta.get("n_layer") or 0)
     weights = int(float(meta.get("size_gb") or 0) * (1024 ** 3))
     kv = int(kv_bytes_per_token(meta, quant) * int(ctx))
-    room = int(card_bytes) - OS_OVERHEAD - kv
+    room = int(card_bytes) - reserve_bytes(card_bytes) - kv
     if n_layer <= 0 or weights <= 0 or room >= weights:
         return 99
     return max(0, min(n_layer, int(n_layer * room / weights)))
@@ -625,9 +626,9 @@ def parallel_slots(meta, ctx, card_bytes, quant=KV_QUANT):
 
 
 def context_kv_budget_bytes(meta, card_bytes):
-    """Bytes left for the KV cache on `card_bytes` after weights and OS reserve."""
+    """Bytes left for the KV cache on `card_bytes` after weights and the reserve."""
     weights = int(float(meta.get("size_gb") or 0) * (1024 ** 3))
-    budget = int(card_bytes) - OS_OVERHEAD - weights
+    budget = int(card_bytes) - reserve_bytes(card_bytes) - weights
     if budget < MIN_KV_BUDGET:
         return MIN_KV_BUDGET
     return budget
@@ -792,6 +793,35 @@ def read_current_headroom_bytes(total_bytes=None):
         measured = OS_OVERHEAD
     # floor + cap so the reserve is stable yet bounded by the real card.
     return min(max(measured, OS_OVERHEAD), cap)
+
+
+#: A memory pool may never be asked to keep free more than this fraction of itself.
+RESERVE_MAX_POOL_FRAC = 0.5
+
+
+def reserve_bytes(pool_bytes, headroom_bytes=None):
+    """The ONE reserve every fit decision uses (issue #5925, audit #91 gap 2.1).
+
+    Before this, the fit gate used `read_current_headroom_bytes()` while the launch
+    budget subtracted the flat `OS_OVERHEAD`: one launch, two answers to "how much
+    must stay free". This is the single source of that number.
+
+    `pool_bytes` is the memory the launch is fitting into - a discrete card, or the
+    whole system on a unified-memory host. The reserve is the measured headroom
+    (`read_current_headroom_bytes()` when none is passed), floored at `OS_OVERHEAD`
+    so an unmeasured host behaves exactly as it did before, and clamped to
+    `RESERVE_MAX_POOL_FRAC` of the pool so a small pool is never strangled by a
+    reserve taken from a bigger one. The clamp never goes below the floor: a pool
+    smaller than the floor cannot hold the model at all, and under-reserving it
+    would offload layers that do not fit (measured: a 2 GiB card and a 5.93 GB
+    model claimed 4 of 65 layers resident once the clamp undercut the floor).
+    """
+    head = headroom_bytes if headroom_bytes is not None else read_current_headroom_bytes()
+    head = int(head) if head and int(head) > 0 else OS_OVERHEAD
+    pool = int(pool_bytes or 0)
+    if pool <= 0:
+        return head
+    return max(min(head, int(pool * RESERVE_MAX_POOL_FRAC)), OS_OVERHEAD)
 
 
 # ---------------------------------------------------------------------------
@@ -1107,6 +1137,7 @@ def discover_top_tier(limit=10, total_ram_bytes=None, headroom_bytes=None,
     """
     total = total_ram_bytes if total_ram_bytes is not None else read_total_ram_bytes()
     head = headroom_bytes if headroom_bytes is not None else read_current_headroom_bytes(total)
+    reserve = reserve_bytes(total, head)  # the ONE reserve, clamped to the pool (issue #5925)
     kv_reserve = 1 * 1024 ** 3  # conservative KV headroom for the fit gate
     # Family mode: a score floor would filter a niche family out entirely —
     # force it to 0 (the repo list is already the complete, ranked family).
@@ -1241,7 +1272,7 @@ def discover_top_tier(limit=10, total_ram_bytes=None, headroom_bytes=None,
             if (repo_info["trendingScore"], repo_info["downloads"]) > bucket["best"]:
                 bucket["best"] = (repo_info["trendingScore"], repo_info["downloads"])
             fitting = [(repo, repo_info, f) for f in files
-                       if f["size_bytes"] + head + kv_reserve <= total]  # fit gate
+                       if f["size_bytes"] + reserve + kv_reserve <= total]  # fit gate
             if fitting:
                 bucket["files"].extend(fitting)
                 added = True
