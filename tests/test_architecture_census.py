@@ -406,3 +406,61 @@ def doc_measured(text: str) -> str:
     found = re.search(r"measured at `([0-9a-f]{7,})`", text)
     assert found, "the fixture doc states no measured-at pointer"
     return found.group(1)
+
+
+def set_origin_main(where: Path, sha: str) -> None:
+    """Point this checkout's `origin/main` ref at `sha`, as a real clone tracks the upstream tip."""
+    git("update-ref", "refs/remotes/origin/main", sha, cwd=where)
+
+
+def test_a_pointer_main_cannot_reach_reds_naming_it(tmp_path, capsys):
+    """A census pinned to the branch's own head is orphaned when the squash deletes it (issue #5934)."""
+
+    # Given a checkout whose origin/main is the base, and a doc pinned to this branch's head
+    where, base, head = scratch_repo(tmp_path)
+    set_origin_main(where, base)
+    write_doc(where, census_text(where, head))      # the counts match the head, so only the pin is wrong
+    gate = load_gate(where)
+    assert gate.commit_is_ancestor(head)            # HEAD alone is not enough to keep the pin valid
+
+    # When  the gate runs
+    rc = gate.check()
+
+    # Then  it exits non-zero, naming the pointer main cannot reach and the squash that orphaned it
+    out = capsys.readouterr().out
+    assert rc == 1, out
+    assert f"`{head}` is an ancestor of HEAD" in out
+    assert "origin/main` cannot reach it" in out
+    assert "squash" in out
+
+
+def test_a_pointer_origin_main_contains_passes(tmp_path, capsys):
+    """Once main's lineage contains the pointer, the census is reproducible from it."""
+
+    # Given the same doc and head, with origin/main now carrying that commit
+    where, base, head = scratch_repo(tmp_path)
+    set_origin_main(where, head)
+    write_doc(where, census_text(where, head))
+    gate = load_gate(where)
+
+    # When  the gate runs
+    rc = gate.check()
+
+    # Then  it passes and reports that pointer as the referent
+    out = capsys.readouterr().out
+    assert rc == 0, out
+    assert f"census measured at `{head}`" in out
+    assert gate.pointer_is_orphaned(head) is False
+
+
+def test_no_origin_main_ref_skips_the_reachability_rule(tmp_path):
+    """A checkout with no upstream ref has no denominator: the rule stays silent, never a false red."""
+
+    # Given a scratch repo with no remote-tracking refs at all
+    where, base, head = scratch_repo(tmp_path)
+    gate = load_gate(where)
+
+    # Then  the rule is not evaluable, and the existing fixtures judge the census on its counts
+    assert gate.main_remote_refs() == []
+    assert gate.pointer_is_orphaned(base) is None
+    assert gate.pointer_is_orphaned(head) is None

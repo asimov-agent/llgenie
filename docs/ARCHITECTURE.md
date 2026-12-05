@@ -164,12 +164,12 @@ picks which start script or image to run.
 
 ## Repository layout
 
-The tree is 7772 tracked files: `data/` 28, `skills/` 19 (18 engine directories plus their
-`README.md`), `containers/` 67, `tests/` 397, `scripts/` 227, `openspec/` 3102, `agent-wiki/`
-1204, `docs/` 1215 and `agents/` 1421 (13 profile dirs plus `manifest.json`,
+The tree is 7790 tracked files: `data/` 28, `skills/` 19 (18 engine directories plus their
+`README.md`), `containers/` 67, `tests/` 397, `scripts/` 227, `openspec/` 3114, `agent-wiki/`
+1207, `docs/` 1218 and `agents/` 1421 (13 profile dirs plus `manifest.json`,
 `standing-rules.md`, `fleet-block-exemptions.json`, `hermes-base-config.yaml` and `README.md`). The nine
-named content dirs sum to 7680; the remaining 92 tracked files are `.github/`, `.hermes/`, `tools/`,
-`docker-compose-files/`, `bots/`, `mk/` and the root-level files. (measured at `e226ea622ad638207f7d6c0e8a5b1982971ab807`)
+named content dirs sum to 7698; the remaining 92 tracked files are `.github/`, `.hermes/`, `tools/`,
+`docker-compose-files/`, `bots/`, `mk/` and the root-level files. (measured at `a55a452dfb64b2099fcc772c4a64555ebd4112af`)
 
 | Path | Role |
 |---|---|
@@ -185,8 +185,8 @@ named content dirs sum to 7680; the remaining 92 tracked files are `.github/`, `
 | `containers/ci-variant/` | the CUDA-toolkit variant-build image (`make test-variant-image`): its `Dockerfile` only — the two lockfiles are copied from `tools/` into a temp build context and are never tracked here (a committed copy is a stale pin the scan can never clear, issue #787) |
 | `data/` | vendored registry, the vendored model contract (schema + prose) it is validated against, quant catalog, strata model map, engine-skill gap, unsupported engines, trending README, and the scan failure/issue policy |
 | `docs/` | `ARCHITECTURE.md` (this map), `ENGINES.md` (per-engine build/serve), `BOTS.md` (automation, crons, credentials), `SCANS.md` (the scan pipeline), `SCANNERS.md` (scanner images), `SECURITY.md` (supply-chain pins), `RENOVATE.md` (dependency updates), and `changes.d/` (one index row per change — the change index is a directory, never one shared table, issue #934) |
-| `openspec/` | the change record: `config.yaml`, its `Dockerfile`, and `changes/<name>/{proposal.md,specs/**,tasks.md}` (794 changes) |
-| `agent-wiki/` | dated work record (1204 entries), one per change, referencing its issue and PR |
+| `openspec/` | the change record: `config.yaml`, its `Dockerfile`, and `changes/<name>/{proposal.md,specs/**,tasks.md}` (797 changes) |
+| `agent-wiki/` | dated work record (1207 entries), one per change, referencing its issue and PR |
 | `CHANGES.md` | those notes' index, newest first — one row rendered from each `docs/changes.d/<note>.md` by `make changes-index`; a note with no row, or a row naming a missing note, fails `make check-docs` (issues #678, #934) |
 | `tests/` | 343 `tests/test_*.py` files, fixtures, shared test helpers (`tests/top_tier_dry_run.py` for the live Hub dry run, `tests/hub_probe.py` for a probe's verdict on one Hub file) and the live end-to-end gates, discovered by `scripts/unit_tests.py` |
 | `mk/` | the include-split of the top `Makefile` (issue #800, reopened #2456–#2460): the domain targets now live in their own files — `gates.mk` (host/gate/coverage/lint, moved byte-identical out), `bots.mk` (the bot legs and their sweeps, issue #2460), `install.mk` (install/uninstall and the `ci-install-*` steps, issue #2461), `ci.mk` (the `ci-*` pipeline job targets, issue #2458), `security.mk` (the scan/secret supply-chain targets, issue #2459) and `engines.mk` (the engine-image/build/serve targets, issue #2456) and `tests.mk` (the host/user `test-*` suite targets moved byte-identical, issue #2677; the `ci-*` job targets stay in `ci.mk`) and `images.mk` (the image build/publish cluster — `test-image`, `test-variant-image`, the `publish-*` targets and the `agent-image*` targets including `agent-image-ref` (membership by recipe), moved byte-identical, issue #2678) and `agents.mk` (the fleet/agent cluster — the 30 agent/profile/lane/memory targets (`lane-preflight`, `agent-shell-keys-check`, `agent-fetch`, `hermes-smoke`, the `memory-*` targets, …) moved byte-identical, issue #2676) — each `include mk/<domain>.mk`, so every target keeps its `##` help line under the top entry point |
