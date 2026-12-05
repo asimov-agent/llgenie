@@ -125,9 +125,10 @@ def test_gate_rc_decides_the_verdict_and_the_item_is_named(monkeypatch, tmp_path
     # Then   the check-run is RED, names the item and passes the LIVE body + exact head to the gate
     assert red["conclusion"] == "failure" and "item 4" in red["output"]["text"]
     assert red["head_sha"] == HEAD and "PR_HEAD=" + HEAD in red["output"]["text"]
-    assert calls[0][0] == ["make", "-s", "check-pr-acceptance"]
-    assert calls[0][1]["env"]["PR_BODY"] == str(body)
-    assert calls[0][1]["env"]["PR_NUMBER"] == "3327"
+    make_call = next(c for c in calls if c[0][0] == "make")
+    assert make_call[0] == ["make", "-s", "check-pr-acceptance"]
+    assert make_call[1]["env"]["PR_BODY"] == str(body)
+    assert make_call[1]["env"]["PR_NUMBER"] == "3327"
     # And    a green gate rc=0 is a SUCCESS — the consumer never forces a verdict
     monkeypatch.setattr(RW, "run", lambda cmd, **kw: Result(0, "[check-pr-acceptance] OK"))
     green = RW.verdict(3321, 3327, HEAD, "asimov-agent/llgenie", str(body),
@@ -431,7 +432,14 @@ def _fake_gh(tmp_path: Path, issue_body: str) -> str:
 
 def _gate_via_make(cmd: list[str], *, cwd, env: dict) -> subprocess.CompletedProcess:
     """The seam's `make -s check-pr-acceptance` boundary, executed with the exact flags the make
-    target passes (mk/gates.mk:163) against scripts/check_pr_acceptance.py itself."""
+    target passes (mk/gates.mk:163) against scripts/check_pr_acceptance.py itself.
+
+    The consumer's head-fetch half (#3472) shells `git` through the same seam: in these tests that
+    git is REAL and runs against the scratch repo, so the squash range is measured on commits
+    rather than mocked.
+    """
+    if cmd[0] == "git":
+        return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True)
     assert cmd[:2] == ["make", "-s"], f"the seam must call the gate through make: {cmd}"
     return subprocess.run(
         [sys.executable, str(GATE), "check",
@@ -485,3 +493,126 @@ def test_a_matched_write_back_runs_the_unchanged_gate_at_the_cited_head(monkeypa
     # And    only then is the write-back a SUCCESS — the seam never forces a green (#3422 AC4)
     assert green["conclusion"] == "success", green["output"]["text"]
     assert head in green["output"]["text"]
+def _origin_and_checkout(tmp_path: Path) -> tuple[Path, str, str, str]:
+    """(checkout, base, head, sibling): a `main` checkout cloned WITHOUT the cited head commit, the
+    head reachable only through the `refs/pull/<pr>/head` ref, and a real non-ancestor sibling.
+
+    This is the #3472 shape: the re-eval job checks out `main`, an OPEN PR's head is not on main,
+    so `git merge-base origin/main <head>` cannot resolve the squash range.
+    """
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    _git(origin, "init", "-q", "--initial-branch=main")
+    (origin / "f.txt").write_text("base\n")
+    _git(origin, "add", "f.txt")
+    _git(origin, "commit", "-q", "-m", "base commit closes #3321")
+    base = _git(origin, "rev-parse", "HEAD")
+    (origin / "g.txt").write_text("head\n")
+    _git(origin, "add", "g.txt")
+    _git(origin, "commit", "-q", "-m", "the open PR head commit")
+    head = _git(origin, "rev-parse", "HEAD")
+    _git(origin, "branch", "sibling", base)
+    _git(origin, "checkout", "-q", "sibling")
+    (origin / "h.txt").write_text("sibling\n")
+    _git(origin, "add", "h.txt")
+    _git(origin, "commit", "-q", "-m", "sibling commit")
+    sibling = _git(origin, "rev-parse", "HEAD")
+    _git(origin, "checkout", "-q", "main")
+    _git(origin, "update-ref", "refs/pull/3327/head", head)
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    _git(checkout, "init", "-q", "--initial-branch=main")
+    (checkout / "m.txt").write_text("main tip\n")
+    _git(checkout, "add", "m.txt")
+    _git(checkout, "commit", "-q", "-m", "main tip")
+    subprocess.run(["git", "remote", "add", "origin", str(origin)], cwd=str(checkout),
+                   check=True, capture_output=True, text=True)
+    return checkout, base, head, sibling
+
+
+def _run_git_or_gate(cmd: list[str], *, cwd=None, env=None, **kw):
+    """git is real (the fetch and the squash range ARE git), the gate's `make` seam is the stub."""
+    if cmd[0] == "git":
+        return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True)
+    merged = {**(env or {})}
+    if kw.get("GH_STUB"):
+        merged["GH_STUB"] = kw["GH_STUB"]
+    if kw.get("GATE_CWD"):
+        merged["GATE_CWD"] = kw["GATE_CWD"]
+    return _gate_via_make(cmd, cwd=cwd, env=merged)
+
+
+def test_an_open_pr_head_is_fetched_before_the_gate_reads_the_squash_range(monkeypatch, tmp_path):
+    # Given  a `main` checkout that does not contain the cited OPEN PR head
+    checkout, base, head, sibling = _origin_and_checkout(tmp_path)
+    assert RW._head_readable(checkout, head) is False
+
+    # When   the consumer resolves the squash base for that head
+    effective = RW._effective_base(checkout, head, base, 3327)
+    # Then   the PR ref was fetched and the squash half stays measured at the real base
+    assert effective == base
+    assert RW._head_readable(checkout, head) is True
+
+    # And    when the head cannot be fetched at all, only the squash half is dropped — never a
+    #        squash-range red over a head whose boxes are proven (#3472)
+    absent = "0" * 40
+    missing = RW._effective_base(checkout, absent, base, 9999)
+    assert missing == ""
+
+
+def test_the_gate_itself_still_reds_on_an_unreadable_squash_range(tmp_path):
+    # Given  the UNCHANGED gate and a base whose range cannot be resolved against the rev
+    checkout, base, _head, _sibling = _origin_and_checkout(tmp_path)
+    body = tmp_path / "pr-body.md"
+    body.write_text("closes #3321")
+    issue = tmp_path / "issue.md"
+    issue.write_text("## Acceptance criteria\n- [x] done (proven: make lint rc=0 " + base + ")\n")
+    gh = _fake_gh(tmp_path, issue.read_text())
+    # When   it is run with the unreadable base and an absent rev
+    p = subprocess.run([sys.executable, str(GATE), "check", "--body-file", str(body),
+                        "--base", base, "--rev", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+                        "--gh", gh, "--cwd", str(checkout)],
+                       capture_output=True, text=True)
+    # Then   the gate is red on the squash range: the fix is in the consumer, not in the gate
+    assert p.returncode != 0
+    assert "squash range" in (p.stdout + p.stderr)
+
+
+def test_a_write_back_at_a_head_the_checkout_lacks_verdicts_on_the_boxes(monkeypatch, tmp_path):
+    # Given  the checkout without the head, and a stub gh serving the linked issue
+    checkout, base, head, sibling = _origin_and_checkout(tmp_path)
+    monkeypatch.setattr(RW, "run", lambda cmd, cwd=None, env=None, **kw:
+                        _run_git_or_gate(cmd, cwd=cwd, env=env, GH_STUB=_fake_gh(tmp_path, ""),
+                                        GATE_CWD=str(checkout)))
+
+    def verdict_for(issue_body: str, pr: int | None) -> dict:
+        gh = _fake_gh(tmp_path, issue_body)
+        monkeypatch.setattr(RW, "run", lambda cmd, cwd=None, env=None, **kw:
+                            _run_git_or_gate(cmd, cwd=cwd, env=env, GH_STUB=gh,
+                                           GATE_CWD=str(checkout)))
+        pr_body = tmp_path / f"pr-body-{len(issue_body)}.md"
+        pr_body.write_text("closes #3321\n\n" + issue_body)
+        return RW.verdict(3321, pr, head, "asimov-agent/llgenie", str(pr_body),
+                          base, checkout, str(tmp_path / f"out-{len(issue_body)}.json"),
+                          run_id="46393084030")
+
+    # When   every criterion is ticked with a proof at the cited head
+    green = verdict_for(ISSUE_PROVEN.replace("@HEAD", head), 3327)
+    # Then   the re-eval is SUCCESS, not the squash-range red the checkout produced (#3472)
+    assert green["conclusion"] == "success", green["output"]["text"]
+    assert "squash-range" not in green["output"]["text"]
+
+    # And    an unticked box is still RED even with the squash half skipped
+    red = verdict_for(ISSUE_UNTICKED.replace("@HEAD", head), 3327)
+    assert red["conclusion"] == "failure", red["output"]["text"]
+
+    # And    a proof measured at a sibling head is still RED (#3108)
+    stale = verdict_for(ISSUE_STALE_HEAD.replace("@HEAD", head).replace("@SIBLING", sibling), 3327)
+    assert stale["conclusion"] == "failure", stale["output"]["text"]
+
+
+def test_the_reeval_workflow_fetches_the_cited_head():
+    # The workflow must carry the fetch itself, not rely on a checkout of main containing it.
+    text = (ROOT / ".github/workflows/acceptance-writeback-reeval.yml").read_text()
+    assert 'git fetch --no-tags origin "pull/${PR}/head"' in text
+    assert "issue #3472" in text

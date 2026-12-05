@@ -1,0 +1,1 @@
+| 2026-12-05 | the write-back re-eval fetches the cited open PR head before reading the squash range, and skips that half only when the fetch cannot deliver the commit — the checkout-lacks-the-head red that no verdict could clear | [note](agent-wiki/2026-12-05-acceptance-reeval-head-3472.md) | #3472 |
