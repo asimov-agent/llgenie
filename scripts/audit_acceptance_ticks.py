@@ -73,7 +73,10 @@ COUNTING_METHOD = (
     "completed failure/cancelled/timed_out check whose run's workflow is in the judged set "
     "of data/verdict-roster.json (issue #5913), resolved from the check row's run link via "
     "gh api actions/runs/<run_id>; a red from an unjudged workflow is recorded in the roster "
-    "as vehicle_unjudged with its workflow name and never counts as a finding."
+    "as vehicle_unjudged with its workflow name and never counts as a finding. The vehicle "
+    "leg caches each head's check set in a per-head record keyed by head sha and the newest "
+    "check-run id, so a later run re-queries GitHub only for heads that moved or aged past "
+    "the TTL (issue #5912)."
 )
 
 
@@ -192,7 +195,7 @@ def closed_prs(repo: str) -> list[dict]:
         query = (
             '{repository(owner:"%s",name:"%s"){'
             'pullRequests(states:CLOSED,first:100%s,orderBy:{field:CREATED_AT,direction:DESC}){'
-            ' pageInfo{hasNextPage endCursor} nodes{number body headRefOid}}}}'
+            ' pageInfo{hasNextPage endCursor} nodes{number body headRefOid merged}}}}'
         ) % (repo.split("/")[0], repo.split("/")[1],
              f',after:"{cursor}"' if cursor else "")
         page = _gh_json(["graphql", "-f", f"query={query}"])["data"]["repository"]["pullRequests"]
@@ -220,10 +223,11 @@ def closing_prs(prs: list[dict]) -> dict[int, list[dict]]:
 
 
 def _head_check_rows(repo: str, head: str, cache: dict[str, Any]) -> list[dict] | None:
-    """The NEWEST completed attempt of every check at `head`, as raw rows so the
-    vehicle leg can also read which workflow posted each one (issue #5913). `None`
-    means the head could not be read — an unreadable vehicle is never treated as
-    clean. `queued`/`in_progress` attempts are skipped: no verdict yet."""
+    """The NEWEST completed attempt of every check at `head`, as raw rows: the vehicle
+    leg needs the workflow that posted each row (#5913) and the newest check-run id,
+    which is what the head cache keys on (#5912). `None` means the head could not be
+    read — an unreadable vehicle is never treated as clean. `queued`/`in_progress`
+    attempts are skipped: no verdict yet."""
     if not head:
         return None
     if head in cache:
@@ -293,8 +297,82 @@ def row_workflow(row: dict, run_names: dict[str, str]) -> str | None:
     return run_names.get(link.group(1)) or None
 
 
-def vehicle_census(repo: str, issues: list[dict],
-                   pr_map: dict[int, list[dict]]) -> dict[str, Any]:
+#: The head cache the vehicle leg writes (issue #5912). A head is reusable when its
+#: closing PR and its newest check-run id are unchanged; anything else is re-read.
+CACHE_SCHEMA = "vehicle-cache/1"
+DEFAULT_CACHE_TTL_HOURS = 6.0
+
+
+def _now() -> float:
+    return time.time()
+
+
+def iso_now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def load_vehicle_cache(path: Path | None) -> dict[str, Any]:
+    """The per-head records from a previous run, or an empty cache. A missing or
+    malformed file is not an error: the leg simply re-measures."""
+    if not path or not path.is_file():
+        return {"schema": CACHE_SCHEMA, "generated_at": "", "heads": {}}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {"schema": CACHE_SCHEMA, "generated_at": "", "heads": {}}
+    if data.get("schema") != CACHE_SCHEMA:
+        return {"schema": CACHE_SCHEMA, "generated_at": "", "heads": {}}
+    data.setdefault("heads", {})
+    return data
+
+
+def save_vehicle_cache(path: Path | None, heads: dict[str, dict]) -> None:
+    """Write the head records atomically (temp + replace), so a half-written cache
+    never masquerades as a measurement."""
+    if not path:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"schema": CACHE_SCHEMA, "generated_at": iso_now(), "heads": heads}
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
+def cache_usable(entry: dict, pr: int, ttl_hours: float, now: float) -> bool:
+    """A cached head is trusted only while it is (a) the same closing PR, (b) a head
+    that actually produced a check set, and (c) inside the TTL. A moved head is a
+    different key, so it is re-read by construction; an expired record is re-read
+    because a re-run at the same head can change the verdict (#5912)."""
+    if not entry or entry.get("pr") != pr or entry.get("checks") is None:
+        return False
+    measured = entry.get("measured_unix")
+    if measured is None:
+        return False
+    return now - float(measured) <= ttl_hours * 3600.0
+
+
+def head_rows_cached(repo: str, head: str, live: dict[str, Any], records: dict[str, dict],
+                     pr: int, ttl_hours: float,
+                     now: float) -> tuple[list[dict] | None, bool]:
+    """(rows, from_cache). A fresh record for the same head and PR is returned without
+    touching GitHub; anything else is measured and written back. The raw rows are what
+    is stored, so a reused head still carries the workflow attribution the judged
+    denominator needs (#5913). A head that cannot be read is stored as unreadable and
+    never reused (#5912)."""
+    entry = records.get(head)
+    if entry is not None and cache_usable(entry, pr, ttl_hours, now):
+        return entry["checks"], True
+    rows = _head_check_rows(repo, head, live)
+    records[head] = {"pr": pr,
+                    "max_run_id": max((int(row.get("id") or 0) for row in rows), default=0)
+                    if rows else 0,
+                    "checks": rows, "measured_unix": now, "measured_at": iso_now()}
+    return rows, False
+
+
+def vehicle_census(repo: str, issues: list[dict], pr_map: dict[int, list[dict]],
+                   cache_path: Path | None = None,
+                   ttl_hours: float = DEFAULT_CACHE_TTL_HOURS) -> dict[str, Any]:
     """Per issue with a PROOF-citing ticked criterion: the closing vehicle and the
     checks that never went green. Criteria whose `run=` tokens are narrative only
     (issue #3425) have no run to invalidate, so they stay out of the denominator.
@@ -302,9 +380,14 @@ def vehicle_census(repo: str, issues: list[dict],
     verdict judges (`data/verdict-roster.json`, #2116) — the same denominator the
     merge gate uses (#5913). A red from a lane outside that roster is recorded in
     "unjudged" with its workflow name, never as a finding; a red whose run cannot be
-    attributed stays a finding, because the leg may not narrow on a guess. Returns
-    {"red": ..., "unjudged": ..., "unreadable": ...}."""
-    cache: dict[str, Any] = {}
+    attributed stays a finding, because the leg may not narrow on a guess. Each head
+    is read at most once per run and reused from `cache_path` when it is unchanged and
+    inside the TTL (#5912). Returns {"red", "unjudged", "unreadable", "cache"}."""
+    live: dict[str, Any] = {}
+    records = load_vehicle_cache(cache_path)["heads"]
+    now = _now()
+    reused = 0
+    read = 0
     judged = judged_denominator()
     red: dict[int, list[dict]] = {}
     unjudged: dict[int, list[dict]] = {}
@@ -318,11 +401,16 @@ def vehicle_census(repo: str, issues: list[dict],
         if not vehicles:
             continue  # closed by hand, or closed as a duplicate: no vehicle to read
         for vehicle in vehicles:
-            rows = _head_check_rows(repo, vehicle["head"], cache)
+            rows, from_cache = head_rows_cached(repo, vehicle["head"], live, records,
+                                               vehicle["pr"], ttl_hours, now)
+            if from_cache:
+                reused += 1
+            else:
+                read += 1
             if rows is None:
                 unreadable.setdefault(number, []).append(vehicle["pr"])
                 continue
-            run_names = head_run_names(repo, vehicle["head"], cache)
+            run_names = head_run_names(repo, vehicle["head"], live)
             bad, off_roster = [], []
             for row in rows:
                 if row["conclusion"] not in RED:
@@ -339,9 +427,14 @@ def vehicle_census(repo: str, issues: list[dict],
                 unjudged.setdefault(number, []).append(
                     {"pr": vehicle["pr"], "head": vehicle["head"], "checks": off_roster})
         time.sleep(0.1)
+    save_vehicle_cache(cache_path, records)
     return {"red": {str(k): v for k, v in sorted(red.items())},
             "unjudged": {str(k): v for k, v in sorted(unjudged.items())},
-            "unreadable": {str(k): v for k, v in sorted(unreadable.items())}}
+            "unreadable": {str(k): v for k, v in sorted(unreadable.items())},
+            "cache": {"path": str(cache_path) if cache_path else None,
+                      "ttl_hours": ttl_hours, "heads": len(records),
+                      "reused": reused, "read": read,
+                      "written_at": iso_now()}}
 
 
 def issue_comments(repo: str, number: int) -> list[str]:
@@ -459,7 +552,9 @@ def collect_stale(repo: str, issues: list[dict], states: dict) -> dict[int, list
     return stale
 
 
-def audit(repo: str, roster_path: Path, quiet: bool) -> int:
+def audit(repo: str, roster_path: Path, quiet: bool,
+          vehicle_cache: Path | None = None,
+          cache_ttl_hours: float = DEFAULT_CACHE_TTL_HOURS) -> int:
     issues = closed_issues(repo)
     ticks = [(int(i["number"]), l.strip(), proof_run_ids(l))
              for i in issues for l in (i.get("body") or "").splitlines()
@@ -495,7 +590,8 @@ def audit(repo: str, roster_path: Path, quiet: bool) -> int:
     # The vehicle leg (#5911): a criterion can cite a green run and still sit on a
     # closing PR whose head has a completed red check. Issues whose criteria are
     # already quoted by a SUPERSEDE-2288 note drop out of the denominator.
-    vehicle = vehicle_census(repo, issues, closing_prs(closed_prs(repo)))
+    vehicle = vehicle_census(repo, issues, closing_prs(closed_prs(repo)),
+                             cache_path=vehicle_cache, ttl_hours=cache_ttl_hours)
     bodies = {int(i["number"]): i.get("body") or "" for i in issues}
     vehicle_criteria: dict[str, list] = {}
     for num_str in list(vehicle["red"]):
@@ -512,6 +608,7 @@ def audit(repo: str, roster_path: Path, quiet: bool) -> int:
 
     roster = {
         "counting_method": COUNTING_METHOD,
+        "measured_at": iso_now(),
         "closed_issues": len(issues),
         "ticked_criteria_citing_runs": len(ticks),
         "stale": {str(k): [[l, rs, labs] for l, rs, labs in v] for k, v in sorted(stale.items())},
@@ -522,6 +619,7 @@ def audit(repo: str, roster_path: Path, quiet: bool) -> int:
         "vehicle_criteria": {k: v for k, v in vehicle_criteria.items() if k in vehicle["red"]},
         "vehicle_unjudged": vehicle["unjudged"],
         "vehicle_unreadable": vehicle["unreadable"],
+        "vehicle_cache": vehicle["cache"],
     }
     roster_path.parent.mkdir(parents=True, exist_ok=True)
     roster_path.write_text(json.dumps(roster, indent=1), encoding="utf-8")
@@ -540,6 +638,9 @@ def audit(repo: str, roster_path: Path, quiet: bool) -> int:
         print(f"red lanes outside the verdict roster (demoted, not findings): {n_off} "
               f"check(s) across {len(vehicle['unjudged'])} vehicle(s)")
         print(f"closing PRs whose head could not be read: {len(vehicle['unreadable'])} issue(s)")
+        cache = vehicle["cache"]
+        print(f"vehicle heads: {cache['reused']} reused from cache, {cache['read']} read anew "
+              f"(cache {cache['path'] or 'none'} written {cache['written_at']}, TTL {cache['ttl_hours']}h)")
         print(f"counting method: {COUNTING_METHOD}")
         print(f"roster: {roster_path}")
     return 0 if n_stale == 0 and n_vehicle == 0 else 1
@@ -599,6 +700,10 @@ def main(argv: list[str] | None = None) -> int:
     _common(a)
     a.add_argument("--roster", required=True)
     a.add_argument("--quiet", action="store_true")
+    a.add_argument("--vehicle-cache", default="audit-out/vehicle-cache.json",
+                   help="per-head check cache the vehicle leg reads/writes (issue #5912)")
+    a.add_argument("--cache-ttl-hours", type=float, default=DEFAULT_CACHE_TTL_HOURS,
+                   help="how long a cached head may be trusted before it is re-read")
     n = sub.add_parser("notes", help="render supersession comment bodies from the roster")
     _common(n)
     n.add_argument("--roster", required=True)
@@ -610,7 +715,9 @@ def main(argv: list[str] | None = None) -> int:
 
     args = ap.parse_args(argv)
     if args.cmd == "audit":
-        return audit(args.repo, Path(args.roster), args.quiet)
+        return audit(args.repo, Path(args.roster), args.quiet,
+                     vehicle_cache=Path(args.vehicle_cache),
+                     cache_ttl_hours=args.cache_ttl_hours)
     if args.cmd == "notes":
         return notes(args.repo, Path(args.roster), Path(args.notes_dir))
     return post(args.repo, Path(args.roster), Path(args.notes_dir))

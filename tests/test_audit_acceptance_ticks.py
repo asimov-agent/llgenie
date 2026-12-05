@@ -342,6 +342,100 @@ def test_an_unreadable_vehicle_is_not_clean(tmp_path):
     assert aat.head_checks("o/r", "", {}) is None
 
 
+# ----------------------------------------------------- the per-head cache (#5912)
+
+CACHE_ISSUE = [{"number": 13, "body": f"## Acceptance criteria\n{RED_CRIT}\n"}]
+CACHE_PRS = {13: [{"pr": 905, "head": HEAD_B}]}
+CACHE_PATH = lambda tmp_path: tmp_path / "vehicle-cache.json"  # noqa: E731
+
+
+def test_a_second_run_reads_the_head_from_cache_not_from_github(tmp_path):
+    # First run measures the head; the second run has NO check-runs fixture for it
+    # at all, so a re-query would report the vehicle unreadable. The cached verdict
+    # survives, which is the whole point of the cache.
+    _fake_gh(tmp_path, _fixtures(
+        pr_pages=[{"nodes": [{"number": 905, "body": "closes #13", "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: CHECKS_RED}))
+    first = aat.vehicle_census("o/r", CACHE_ISSUE, CACHE_PRS, cache_path=CACHE_PATH(tmp_path))
+    assert first["cache"]["reused"] == 0 and first["cache"]["read"] == 1
+    assert first["red"] == {"13": [{"pr": 905, "head": HEAD_B,
+                                    "checks": [["linux / lint", "failure"]]}]}
+
+    fixtures_path = Path(os.environ["GH_FIXTURES"])
+    data = json.loads(fixtures_path.read_text())
+    data["check_runs"] = {}
+    fixtures_path.write_text(json.dumps(data))
+    second = aat.vehicle_census("o/r", CACHE_ISSUE, CACHE_PRS, cache_path=CACHE_PATH(tmp_path))
+    assert second["cache"]["reused"] == 1 and second["cache"]["read"] == 0
+    assert second["red"] == first["red"]
+    assert second["cache"]["heads"] == 1
+
+
+def test_a_moved_head_is_never_answered_from_the_cache(tmp_path):
+    # The cache is keyed by head sha: an amended or rebased PR is a different head,
+    # so its check set is measured fresh instead of inherited from the old head.
+    cache = CACHE_PATH(tmp_path)
+    _fake_gh(tmp_path, _fixtures(
+        pr_pages=[{"nodes": [{"number": 905, "body": "closes #13", "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: CHECKS_RED}))
+    aat.vehicle_census("o/r", CACHE_ISSUE, CACHE_PRS, cache_path=cache)
+
+    fixtures_path = Path(os.environ["GH_FIXTURES"])
+    fixture = json.loads(fixtures_path.read_text())
+    fixture["check_runs"][HEAD_C] = [{"id": 9, "name": "linux / lint",
+                                      "status": "completed", "conclusion": "success"}]
+    fixtures_path.write_text(json.dumps(fixture))
+    census = aat.vehicle_census("o/r", CACHE_ISSUE, {13: [{"pr": 905, "head": HEAD_C}]},
+                               cache_path=cache)
+    assert census["cache"]["reused"] == 0 and census["cache"]["read"] == 1
+    assert census["red"] == {}
+    assert HEAD_B in json.loads(cache.read_text())["heads"]
+
+
+def test_a_cache_entry_closed_out_by_the_ttl_is_re_read(tmp_path):
+    cache = CACHE_PATH(tmp_path)
+    _fake_gh(tmp_path, _fixtures(
+        pr_pages=[{"nodes": [{"number": 905, "body": "closes #13", "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: CHECKS_RED}))
+    aat.vehicle_census("o/r", CACHE_ISSUE, CACHE_PRS, cache_path=cache)
+    data = json.loads(cache.read_text())
+    data["heads"][HEAD_B]["measured_unix"] = aat._now() - 10 * 3600.0
+    cache.write_text(json.dumps(data))
+    census = aat.vehicle_census("o/r", CACHE_ISSUE, CACHE_PRS, cache_path=cache, ttl_hours=6.0)
+    assert census["cache"]["read"] == 1  # too old to trust, so it was measured again
+    assert census["red"] == {"13": [{"pr": 905, "head": HEAD_B,
+                                    "checks": [["linux / lint", "failure"]]}]}
+
+
+def test_a_stale_record_never_rescues_an_unreadable_head(tmp_path):
+    cache = CACHE_PATH(tmp_path)
+    cache.write_text(json.dumps({"schema": aat.CACHE_SCHEMA, "generated_at": "",
+                                 "heads": {HEAD_B: {"pr": 905, "max_run_id": 0,
+                                                   "checks": None,
+                                                   "measured_unix": aat._now()}}}))
+    _fake_gh(tmp_path, _fixtures(
+        pr_pages=[{"nodes": [{"number": 905, "body": "closes #13", "headRefOid": HEAD_B}]}]))
+    census = aat.vehicle_census("o/r", CACHE_ISSUE, CACHE_PRS, cache_path=cache)
+    assert census["unreadable"] == {"13": [905]}
+    assert census["red"] == {}
+    # the failed measurement is recorded, so a later run still re-reads it
+    assert json.loads(cache.read_text())["heads"][HEAD_B]["checks"] is None
+
+
+def test_the_cache_is_written_atomically_with_a_date_and_method(tmp_path):
+    _fake_gh(tmp_path, _fixtures(
+        pr_pages=[{"nodes": [{"number": 905, "body": "closes #13", "headRefOid": HEAD_B}]}],
+        check_runs={HEAD_B: CHECKS_RED}))
+    census = aat.vehicle_census("o/r", CACHE_ISSUE, CACHE_PRS, cache_path=CACHE_PATH(tmp_path))
+    record = json.loads(CACHE_PATH(tmp_path).read_text())
+    assert record["schema"] == aat.CACHE_SCHEMA
+    assert record["generated_at"].endswith("Z")
+    assert record["heads"][HEAD_B]["measured_at"].endswith("Z")
+    assert not (CACHE_PATH(tmp_path).with_suffix(".json.tmp")).exists()
+    assert census["cache"]["written_at"] == record["generated_at"]
+    assert "vehicle-cache" in aat.COUNTING_METHOD or "per-head record" in aat.COUNTING_METHOD
+
+
 def test_a_green_cited_run_on_a_red_vehicle_is_counted(tmp_path):
     _fake_gh(tmp_path, _fixtures(pr_pages=[{"nodes": [PR_CLOSE_10, PR_CLOSE_11, PR_PROSE]}],
                                 check_runs={HEAD_B: CHECKS_RED}))
