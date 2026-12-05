@@ -1,0 +1,10 @@
+# Tasks: context-policy (issue #244)
+
+- [x] Write the policy module (`scripts/context_policy.py`) with the stated resolution order and a reason for every decision (proven: `python3 scripts/check_context_policy.py report` rc=0 at 960ac92887ea65ff802932c21cbe27b738abcaf3)
+- [x] Declare `context_policy` on every engine skill and keep each declaration consistent with the launch it renders (proven: `make -s check-context-policy` rc=0, "18 engine skill(s)", 960ac92887ea65ff802932c21cbe27b738abcaf3)
+- [x] Render `{context}`/`{context_flag}` from the decision in `engine_skills.context()` (proven: `pytest tests/test_context_policy.py -q` rc=0, 21 passed, 960ac92887ea65ff802932c21cbe27b738abcaf3)
+- [x] Print the decision in `--dry` for engine launches in `scripts/llgenie_serve.py` (proven: `pytest tests/test_context_policy.py -q` rc=0 — `test_the_dry_plan_prints_the_decision_for_every_engine`, 960ac92887ea65ff802932c21cbe27b738abcaf3)
+- [x] Wire the gate into CI: `make check-context-policy` in `mk/engines.mk`, `.PHONY` in the Makefile, the `ci-unit` sequence, the DEFERRED classification, and the stage test's roster (proven: `pytest tests/test_ci_unit_stage.py -q` rc=0 and `make -s check-wiring` rc=0, 554 documents, 960ac92887ea65ff802932c21cbe27b738abcaf3)
+- [x] Register the new modules in `scripts/package-layers.json` with their cross-group edges (proven: `make -s check-package-layers` rc=0, "212 modules in 5 groups, 98 cross-group edges all stated, 0 cycles")
+- [x] Document the targets (README, docs/ARCHITECTURE.md, agent-wiki note + its docs/changes.d row) and re-pin the census pointer (proven: `make -s check-docs` rc=0 and `make -s check-architecture-census` rc=0 at the branch head)
+- [x] Validate the change and run the lane gates before pushing (proven: `make -s openspec-validate NAME=context-policy` rc=0; `make -s lane-preflight` rc=0 at the branch head)

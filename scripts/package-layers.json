@@ -710,6 +710,11 @@
       "from": "check_context_policy",
       "to": "engine_skills",
       "reason": "the context-policy gate reads the skills through the ONE front-matter loader (issue #244); a second parser would disagree with the launcher that renders them."
+    },
+    {
+      "from": "check_context_policy",
+      "to": "context_policy",
+      "reason": "the gate is the CLI for the policy module it checks: it reads the skills through engine_skills and reports what context_policy.py decides (issue #244)."
     }
   ]
 }
