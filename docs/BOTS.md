@@ -2212,6 +2212,14 @@ make audit-ticks-post   # post each note once per issue; marker-idempotent, neve
   cited run is `completed/success` AND no `<!-- SUPERSEDE-2288 -->` comment on
   the issue quotes it; the counting method is printed with every run and stored
   in the roster.
+- **The vehicle leg reads only the lanes the verdict judges (issue #5913).** A
+  closing PR's head is vehicle-red when a check posted by a workflow listed as
+  `judged` in `data/verdict-roster.json` (`ci.yml`) concluded
+  `failure`/`cancelled`/`timed_out`. A red from a lane the verdict does not judge
+  (`scope.yml`, `holds.yml`, `engine-build-pr-trigger.yml`) is recorded in the
+  roster as `vehicle_unjudged`, labelled with its workflow, and printed as a
+  demoted line — it never reddens the sweep. A check row whose run cannot be
+  attributed stays a finding: the leg narrows only on attribution it can read.
 - **Supersession, not rewrite.** 172 stale criteria on 44 closed issues
   (measured 2026-11-13 over 1308 closed issues; 40 cited runs at 39 distinct
   heads, zero green runs of the cited workflows there) resolve as notes that
