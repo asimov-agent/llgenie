@@ -2,13 +2,17 @@
 
 <!-- Written only by `make wiki-log-append EVENT=<text>` (issue #6194). One dated line per maintenance action, oldest first. -->
 
+<<<<<<< HEAD
+=======
+>>>>>>> 9d3d8e6c5 (feat(ci): measure the top-tier fit band on every pinned card size)
 - 2026-12-06T05:43:37Z wiki-index-build: rendered index.md from 1225 page(s)
 - 2026-12-06T05:44:19Z wiki-index-build: rendered index.md from 1226 page(s)
-- 2026-12-06T08:33:34Z wiki-index-build: rendered index.md from 1229 page(s)
 - 2026-12-06T08:33:34Z wiki index re-rendered after #6193, #6212 and #6183 landed on main
-- 2026-12-06T09:12:03Z wiki-index-build: rendered index.md from 1230 page(s)
+- 2026-12-06T08:33:34Z wiki-index-build: rendered index.md from 1229 page(s)
 - 2026-12-06T09:12:03Z strata probe made its stamp check loud (issue #6231)
+- 2026-12-06T09:12:03Z wiki-index-build: rendered index.md from 1230 page(s)
 - 2026-12-06T09:14:31Z wiki-index-build: rendered index.md from 1231 page(s)
 - 2026-12-06T09:46:25Z wiki-index-build: rendered index.md from 1233 page(s)
 - 2026-12-06T12:29:56Z wiki-index-build: rendered index.md from 1234 page(s)
 - 2026-12-06T13:09:06Z wiki-index-build: rendered index.md from 1234 page(s)
+- 2026-12-06T14:19:58Z wiki-index-build: rendered index.md from 1234 page(s)

@@ -70,12 +70,17 @@ test-top-tier: ## REAL top-tier acceptance (no mocks): live HF trending + fit ga
 	@HF_BIN="$${HF_BIN:-$(shell command -v hf || echo $(HOME)/models/hf-env/bin/hf)}" \
 		$(PY) -m pytest tests/test_top_tier_acceptance.py -p no:cacheprovider -q -m acceptance
 
-test-top-tier-ci: ## REAL top-tier acceptance inside the test container (CI/CPU). `hf` + gguf are bundled in the image.
-	# Pin a deterministic card size (16 GB, the documented LLAMA_RAM_BYTES override) so the
-	# fit gate deterministically offers top-tier models on any CI runner regardless of its
-	# actual free RAM — still a REAL `hf` download, no mock. On the dev host use `test-top-tier`
-	# (no pin) so it uses the real card.
-	$(TEST_RUN) sh -c 'LLAMA_RAM_BYTES=17179869184 python -m pytest tests/test_top_tier_acceptance.py -p no:cacheprovider -q -m acceptance'
+CARD_GIB ?= 16
+CARD_BYTES_8 ?= 8589934592
+CARD_BYTES_16 ?= 17179869184
+CARD_BYTES_48 ?= 51539607552
+CARD_BYTES ?= $(CARD_BYTES_$(CARD_GIB))
+
+test-top-tier-ci: ## REAL top-tier acceptance inside the test container (CI/CPU). `hf` + gguf are bundled in the image. CARD_GIB=<8|16|48> pins the card the fit gate measures (issue #6201).
+	# The card is the stage's pin, not the runner's luck: LLAMA_RAM_BYTES is set from CARD_GIB
+	# so the fit gate answers deterministically on any CI runner, whatever card it has — still
+	# a REAL `hf` call, no mock. On the dev host use `test-top-tier` (no pin) for the real card.
+	$(TEST_RUN) sh -c 'if [ -z "$(CARD_BYTES)" ]; then echo "[top-tier] unknown CARD_GIB=$(CARD_GIB) - the pinned cards are 8, 16 and 48 GiB (issue #6201)"; exit 1; fi; LLAMA_RAM_BYTES=$(CARD_BYTES) python -m pytest tests/test_top_tier_acceptance.py -p no:cacheprovider -q -m acceptance'
 
 test-top-tier-serve: ## Download a lightweight top-tier model, load it, answer 'hi', check RAM (host GPU or CPU).
 	# End-to-end serve proof for the downloaded top-tier model: real lightweight download,
@@ -96,13 +101,14 @@ else
 endif
 
 
-test-top-tier-cli-ci: ## REAL CLI dry-run in the test container: llgenie --download-top-tier [--family] --dry (no download/network writes)
+test-top-tier-cli-ci: ## REAL CLI dry-run in the test container: llgenie --download-top-tier [--family] --dry (no download/network writes). CARD_GIB pins the card the preview is measured against (issue #6201).
 	# Run the ACTUAL launcher entry point end-to-end with --dry, verifying the real
 	# dispatch (main -> _main_download_top_tier), dynamic card readout, and the ranked
-	# preview — no download and no server start. Deterministic card via LLAMA_RAM_BYTES.
+	# preview — no download and no server start. The card comes from CARD_GIB, so this leg
+	# measures the same band the stage pinned (issue #6201).
 	# The --family variant (issue #61) previews a known low-end family (1 provider)
 	# the same way — a real HF family search, still no download.
-	$(TEST_RUN) python -m pytest tests/test_top_tier_acceptance.py::test_cli_download_top_tier_dry_run_detailed tests/test_top_tier_acceptance.py::test_family_dry_run_known_lowend_one_provider -p no:cacheprovider -q -s -m acceptance
+	$(TEST_RUN) sh -c 'if [ -z "$(CARD_BYTES)" ]; then echo "[top-tier] unknown CARD_GIB=$(CARD_GIB) - the pinned cards are 8, 16 and 48 GiB (issue #6201)"; exit 1; fi; LLAMA_RAM_BYTES=$(CARD_BYTES) python -m pytest tests/test_top_tier_acceptance.py::test_cli_download_top_tier_dry_run_detailed tests/test_top_tier_acceptance.py::test_family_dry_run_known_lowend_one_provider -p no:cacheprovider -q -s -m acceptance'
 
 test: ## Full fast suite (unit + install; hermetic files in the container, install artifacts on the host)
 	# tests/test_install.py asserts the REAL ~/bin/llgenie + ~/models, which a `--rm` container with

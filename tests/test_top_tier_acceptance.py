@@ -113,6 +113,11 @@ def test_discover_top_tier_fit_gate():
     """
     total = llgenie_serve.read_total_ram_bytes()
     head = llgenie_serve.read_current_headroom_bytes(total)
+    # The floor is the SAME one the discovery uses (issue #6191): MIN_TOP_TIER_GB is a
+    # quality constant, not a card requirement, and a floor the pinned card cannot reach
+    # is an empty set. Card cells (issue #6201) therefore assert against the pool floor.
+    floor = llgenie_serve.fit_floor_bytes(total, llgenie_serve.reserve_bytes(total, head),
+                                         llgenie_serve.TOP_TIER_KV_RESERVE_BYTES)
     cands = llgenie_serve.discover_top_tier(limit=4, total_ram_bytes=total, headroom_bytes=head)
     assert cands, "expected at least one top-tier model to fit this machine"
     for c in cands:
@@ -123,7 +128,8 @@ def test_discover_top_tier_fit_gate():
         owner, family = c["repo"].split("/", 1)
         assert c["dest_path"].startswith(str(Path(llgenie_serve.MODELS_ROOT) / owner / family))
         assert c["filename"] == Path(c["dest_path"]).name
-        assert c["size_gb"] >= llgenie_serve.MIN_TOP_TIER_GB, "a toy model is not 'top tier'"
+        assert c["size_bytes"] >= floor, \
+            f"a quant below this pool's floor ({floor / 1024 ** 3:g} GiB) is not 'top tier'"
 
 
 def test_provider_placement_specific():
@@ -393,10 +399,11 @@ def test_cli_download_top_tier_dry_run_detailed():
     total = llgenie_serve.read_total_ram_bytes()
     head = llgenie_serve.read_current_headroom_bytes(total)
     # run the REAL binary via subprocess (the CLI entry point, real argv -> main).
-    # Pin a 48 GB card via LLAMA_RAM_BYTES so a top-tier model reliably fits on ANY
-    # host/CI-runner, exercising the ranked-preview branch (not the no-fit branch).
     env = dict(os.environ)
-    env["LLAMA_RAM_BYTES"] = str(48 * 1024 ** 3)
+    # The card is the stage's pin, never the test's invention (issue #6201): `make
+    # test-top-tier-ci CARD_GIB=<n>` exports LLAMA_RAM_BYTES, so each card cell measures
+    # its own band. Bare pytest (no stage) keeps the historical 16 GiB default.
+    env.setdefault("LLAMA_RAM_BYTES", str(16 * 1024 ** 3))
     out, attempts = run_dry_run(
         [sys.executable, str(REPO / "scripts/llgenie_serve.py"),
          "--download-top-tier", "--dry", "--count", "2"],
@@ -435,8 +442,8 @@ def test_family_dry_run_known_lowend_one_provider():
     """Story: the REAL CLI `--download-top-tier --family qwen --count 1 --dry`
     previews a known low-end family for ONE provider without downloading.
 
-    Given  the real launcher with LLAMA_RAM_BYTES pinned to a small (8 GB) card
-           (so the low-end qwen models fit),
+    Given  the real launcher with the card the stage pinned (`CARD_GIB`, issue #6201)
+           (the 8 GiB cell measures the 8 GiB band),
     When   it runs `--download-top-tier --family qwen --count 1 --dry` (real HF
            family search, no download because --dry),
     Then   it exits 0, prints the `[family] qwen ... match` line and the dynamic
@@ -447,7 +454,9 @@ def test_family_dry_run_known_lowend_one_provider():
     """
     _real_hf()
     env = dict(os.environ)
-    env["LLAMA_RAM_BYTES"] = str(8 * 1024 ** 3)
+    # The stage pins the card (CARD_GIB, issue #6201); the test follows it instead of
+    # inventing one, so the 8 GiB cell really measures the 8 GiB band.
+    env.setdefault("LLAMA_RAM_BYTES", str(8 * 1024 ** 3))
     env["LLAMA_HEADROOM_BYTES"] = str(1 * 1024 ** 3)
     out, attempts = run_dry_run(
         [sys.executable, str(REPO / "scripts/llgenie_serve.py"),
@@ -469,7 +478,7 @@ def test_family_dry_run_known_lowend_one_provider():
     # Every listed row must satisfy the fit gate against the pinned card: the
     # preview is a promise the launcher can keep, not a suggestion (issue #6191).
     gib = 1024 ** 3
-    pinned_card = 8 * gib
+    pinned_card = int(env["LLAMA_RAM_BYTES"])
     reserve = llgenie_serve.reserve_bytes(pinned_card, 1 * gib)
     weight_space = (pinned_card - reserve - llgenie_serve.TOP_TIER_KV_RESERVE_BYTES) / gib
     for ln in lines:
@@ -482,7 +491,7 @@ def test_family_dry_run_known_lowend_one_provider():
         assert size_match, f"candidate row must show a decimal size: {ln}"
         size_gb = float(size_match.group(1))
         assert size_gb <= weight_space, (
-            f"row {ln!r} is {size_gb:.2f} GB but the pinned 8 GB card has only "
+            f"row {ln!r} is {size_gb:.2f} GB but the pinned {pinned_card / gib:g} GiB card has only "
             f"{weight_space:.2f} GB of weight space (reserve {reserve / gib:.1f} GB + "
             f"KV {llgenie_serve.TOP_TIER_KV_RESERVE_BYTES / gib:.1f} GB)")
     # nothing downloaded, no server

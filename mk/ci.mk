@@ -35,8 +35,19 @@ ci-openspec: bash-check ## CI job openspec: validate the STRUCTURE of every acti
 ci-cpu-health: bash-check ## CI job cpu-health: Linux answers "hi" through the llama.cpp image; macOS never starts an engine image
 	$(MAKE) test-health
 
-ci-top-tier: bash-check ## CI job top-tier: same targets on both OSes (venv on macOS, test image on Linux)
-	$(MAKE) test-top-tier-ci && $(MAKE) test-top-tier-serve-ci && $(MAKE) test-top-tier-cli-ci
+TOP_TIER_CARDS ?= 16 8   # GiB pins the top-tier stage measures, biggest first (issue #6201)
+CARDS ?= $(TOP_TIER_CARDS)
+
+ci-top-tier-card: bash-check ## CI top-tier card cell: the acceptance battery pinned to ONE card size, CARD_GIB=<8|16|48> GiB (issue #6201)
+	$(MAKE) test-top-tier-ci CARD_GIB=$(CARD_GIB)
+
+ci-top-tier-serve-legs: bash-check ## the top-tier stage's serve/cli legs, run once, on the primary card (issue #6201)
+	$(MAKE) test-top-tier-serve-ci && $(MAKE) test-top-tier-cli-ci
+
+ci-top-tier: bash-check ## CI job top-tier: same targets on both OSes (venv on macOS, test image on Linux). CARDS (default TOP_TIER_CARDS: 16 GiB and 8 GiB) names every card the acceptance battery measures; the heavy serve/cli legs run once, on the primary card (issue #6201)
+	$(MAKE) ci-top-tier-card CARD_GIB=$(firstword $(CARDS)); \
+	$(MAKE) ci-top-tier-serve-legs; \
+	for card in $(wordlist 2,$(words $(CARDS)),$(CARDS)); do $(MAKE) ci-top-tier-card CARD_GIB=$$card || exit 1; done
 
 ci-install: bash-check ## CI job install (issue #1027): PRODUCT-ONLY — prepare the environment, install the llgenie tool (venv + launcher, no engine pull/test), then the installed llgenie dry run, the CLI arg surface and make uninstall, as separate steps. The inference-engine install-test lives in the engine-build producer's `test-engine-install`. macOS never runs a container.
 	$(MAKE) test-env
