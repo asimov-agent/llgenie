@@ -477,20 +477,25 @@ fragments by `make changes-index` (`scripts/changes_index.py`). Rules that follo
 - **A rule is only enforced where a gate checks BOTH directions — a one-directional gate is the
   blind spot.** The change-record rule was gated note→fragment but never change→note, so a
   behavioural change with no `agent-wiki/` note merged green. Close the silent direction; assert the
-  surface set additively, never a pinned list. Full rule (surface set, live→tree sync owes a note,
-  committed-diff not working-tree, stem need not match filename): `references/changes-index-maintenance.md`.
+  surface set additively, never a pinned list. Full rule: `references/changes-index-maintenance.md`.
 - **The wiki page contract is a Makefile lane, not a hand-edit (issue #6193).** `agent-wiki/SCHEMA.md`
   states the page types and shapes, `scripts/wiki_schema.py` is its only reader, and the lane runs
   through `make wiki-maintain` / `make wiki-schema-report` / `make check-wiki-schema` /
-  `make wiki-schema-baseline`. Detail and the ratchet rules: `references/wiki-schema-contract.md`.
+  `make wiki-schema-baseline`. Rules: `references/wiki-schema-contract.md`.
+- **The instruction corpus has a ceiling and a ratchet (issue #6205).** `make agents-budget-report`
+  prints the census, `make check-agents-budget` reddens a file over 20,000 bytes / 40 lines /
+  100,000 chars or past its row in `data/agents-budget-baseline.json`. See
+  `references/instruction-corpus-budget.md`.
 - `AGENTS.md` is a **protected** file in this environment — a write is refused without an approval
   prompt, and retrying another way is forbidden. When a change makes a rule in `AGENTS.md` stale,
   file the wording update as its own issue, link it from the PR's `Not covered`, and say so in the
   body rather than shipping a rulebook that contradicts the gate.
-- The OpenSpec CLI runs as root in its container: `make openspec-new` leaves the new change dir
-  root-owned, so `write_file` fails with `Permission denied`. Fix it without sudo by
+- OpenSpec's CLI runs as root: `make openspec-new` leaves the change dir root-owned, so `write_file`
+  fails. Fix without sudo:
   `docker run --rm -v "$PWD":/repo alpine chown -R "$(id -u):$(id -g)" /repo/openspec/changes/<name>`.
-- In this checkout `origin` is the upstream (`asimov-agent/llgenie`) and `fork` is `andyholst/llgenie` — check `git remote -v` before pushing. A new branch and PR can be created on `origin` (`gh pr create --head <branch>`); only an **existing** PR whose head sits on the fork needs `git push fork` (read `headRepositoryOwner` first).
+- In this checkout `origin` is the upstream (`asimov-agent/llgenie`) and `fork` is
+  `andyholst/llgenie`: push a new branch to `origin` and open the PR with `--head <branch>`; only an
+  **existing** PR whose head sits on the fork needs `git push fork`.
 
 ## Pitfalls
 

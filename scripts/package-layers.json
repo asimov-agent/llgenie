@@ -55,6 +55,7 @@
     ],
     "Structural gates": [
       "agent_lanes_check",
+      "agents_budget",
       "changes_index",
       "check_agent_access",
       "check_agent_profiles",

@@ -381,6 +381,8 @@ ends non-success instead of reporting a fix.
 | `make agent-profiles-report` | Print every host-agent profile with its SOUL.md size, its skills and its standing rules, then every finding (issue #791) |
 | `make agent-rule-sync` | Dry-run: compare each llgenie profile AGENTS.md with the repository file and each SOUL.md with agents/<profile>/SOUL.md (issue #3377). APPLY=1 copies AGENTS.md and a soul that would not drop a live line. Does not touch skills and does not pass --force. |
 | `make agent-shell-keys-check` | Prove every credential a container receives is visible in the AGENT's shell (Hermes strips provider keys from its terminal tool, issue #358); AGENT_SHELL_CHECK_KEYS= narrows it to the keys this job has; the report is REDACTED before it prints (issue #359) |
+| `make agents-budget-baseline` | after a lane shrinks an instruction file, re-record the debt so the ratchet's floor moves down with it (issue #6205) |
+| `make agents-budget-report` | CI: print the instruction-corpus census — AGENTS.md bytes, every SOUL.md line count, every SKILL.md char count, and which files sit over their ceiling with a grandfathered baseline (issue #6205) |
 | `make all-pipelines-sweep` | CI: umbrella sweep — enumerate the tree's workflows, dispatch + await every dispatchable one (except itself), report every disabled one and the `N ok · M failed · K disabled` summary (issue #1102; REPO= owner/repo, REF= the branch to dispatch at) |
 | `make architecture-bot-doc` | Rewrite the architecture doc with Hermes INSIDE the agent image from the brief (DOC=; the doc is the ONLY writable file); the transcript is REDACTED (issue #449) |
 | `make arm-auto-merge-report` | Show the open PRs that carry no auto-merge intent yet, with their author and mergeable state (issue #912) |
@@ -402,6 +404,7 @@ ends non-success instead of reporting a fix.
 | `make check-agent-profiles` | CI: fail when a listed host-agent profile has no SOUL.md, a skill's frontmatter name disagrees with its directory, a skill names a missing reference, exceeds the 100,000-character skill-writer limit, or carries a secret value, a SOUL.md dropped a standing rule — searched in the file's own voice, so a QUOTED rule satisfies nothing — or a file, or a whole skill directory, exists only in the live profile with no counterpart in the tree (issue #791, #922, #1069, #1086, #2084) |
 | `make check-agent-profiles-ratchet` | CI: refuse committed-tree findings past the recorded baseline (tests/fixtures/agent-profiles-baseline.json) — live-alone drift is excluded so a clean lane greens on a drifted host, but the fleet tree cannot rot silently (issue #1090) |
 | `make check-agent-skills` | CI: fail when a bot leg does not preload its project skill, names a missing one, or carries a rulebook inline instead of a pointer (issue #577) |
+| `make check-agents-budget` | CI: fail when an instruction file crosses its budget for the first time, or grows past the grandfathered row in data/agents-budget-baseline.json — the ratchet allows shrinkage only (issue #6205) |
 | `make check-claim-reader` | CI: fail when a LIVE file re-opens the run-liveness read outside scripts/bot_claims.py (the claim protocol is ONE reader; issues #799) |
 | `make check-dispatch-forms` | CI: fail when a dispatchable workflow does not state the work it will do: name, documented dispatch inputs, header block, and the docs/BOTS.md table |
 | `make check-docs` | CI: fail when a user-facing (## help) make target is undocumented, a recorded exception is stale, an agent-wiki/ note references no issue or has no index row in docs/changes.d/, or README.md carries change history (issues #257, #678, #934) |
@@ -3580,6 +3583,23 @@ is the only reader of that contract, and the maintenance surface is four targets
 
 The documentation-maintainer leg owns the lane: it runs `make wiki-maintain` and fixes what the
 report names, rather than hand-editing the corpus.
+
+## The instruction corpus has a ceiling, and the ceiling ratchets (issue #6205)
+
+`AGENTS.md` is 110,346 bytes, the thirteen profile personas run 54–210 lines, and the biggest skill
+file is 99,956 characters. `scripts/agents_budget.py` measures all three families against
+20,000 bytes / 40 lines / 100,000 characters:
+
+- `make agents-budget-report` prints the census and exits 0 whatever it finds;
+- `make check-agents-budget` fails RED when a file crosses its ceiling for the first time, or grows
+  past its row in `data/agents-budget-baseline.json`. Files that were already over budget when the
+  gate landed are grandfathered there, so the corpus can only get smaller — the same ratchet shape as
+  `make check-wiki-schema` (issue #6193).
+- `make agents-budget-baseline` re-records the grandfathered debt after a lane shrinks a file, which
+  is how the ratchet's floor moves down with the corpus (issue #6205).
+
+The lanes that actually move the numbers are the `AGENTS.md` split (issue #6204) and the persona
+rewrites (issues #6206–#6208); this gate is what proves they landed.
 
 ## How the bots stay out of each other's way
 

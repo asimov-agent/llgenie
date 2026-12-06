@@ -39,6 +39,8 @@ REPO = Path(__file__).resolve().parents[1]
 #: `make check-wiki-schema` (issue #6193), after `make check-docs`.
 #: `make fleet-sop-report` and `make check-fleet-sop` (issue #6212), after
 #: `make check-architecture-census`.
+#: `make agents-budget-report` and `make check-agents-budget` (issue #6205), after
+#: `make check-agent-profiles-ratchet`.
 MAKE_SEQUENCE: tuple[str, ...] = (
     "make test-unit",
     "make skills-validate",
@@ -103,6 +105,8 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-import-roots",
     "make check-package-layers",
     "make check-agent-profiles-ratchet",
+    "make agents-budget-report",  # added by issue #6205 (the corpus census, printed)
+    "make check-agents-budget",  # added by issue #6205 (the instruction-corpus budget)
 )
 
 
