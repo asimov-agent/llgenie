@@ -73,7 +73,10 @@ def test_engine_binary_answers_the_flags_a_user_types(capsys):
     assert "[engine-image]" in out, out
 
 
-STRATA_SRC = "/opt/llgenie/engines/strata/src"
+# Strata 0.2.16+ moved every entry point into terminal/: the venv, setup.py, the built
+# engine and its stamp all live under src/terminal (issue #3543). A probe that reads the root
+# layout finds no stamp and the verify stage reddens on a pip-sane image.
+STRATA_SRC = "/opt/llgenie/engines/strata/src/terminal"
 STRATA_STAMP = "engine/BUILD.json"
 STRATA_BIN = "engine/strata"
 
