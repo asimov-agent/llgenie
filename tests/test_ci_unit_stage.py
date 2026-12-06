@@ -66,7 +66,9 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     # `make check-file-hygiene`, and `make check-engine-skill-flags` (issue #242), inserted
     # directly after `make check-engine-params` and ahead of `make check-base-pins`; and
     # `make check-context-policy` (issue #244), inserted directly after
-    # `make check-engine-skill-gap`.
+    # directly after `make check-engine-skill-gap`; and `make fleet-sop-report` +
+    # `make check-fleet-sop` (issue #6212), inserted directly after
+    # `make check-architecture-census`.
     assert base[0] == "make test-unit" and len(base) == 51
     expected = list(base)
     expected.insert(expected.index("make check-wiring") + 1, "make check-ci-discipline")
@@ -78,6 +80,8 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make check-file-hygiene") + 1, "make check-conflict-markers")  # issue #5040 stray conflict markers
     expected.insert(expected.index("make check-engine-skill-gap") + 1, "make check-context-policy")  # issue #244 context policy
     expected.insert(expected.index("make check-docs") + 1, "make check-wiki-schema")  # issue #6193 the agent-wiki page contract
+    expected.insert(expected.index("make check-architecture-census") + 1, "make fleet-sop-report")  # issue #6212 fleet SOP census
+    expected.insert(expected.index("make fleet-sop-report") + 1, "make check-fleet-sop")  # issue #6212 fleet SOP gate
     assert list(ci_unit.MAKE_SEQUENCE) == expected
 
 
@@ -85,14 +89,14 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
     # When the target names are derived from the sequence
     targets = ci_unit.sequence_targets()
     # Then they are the 51 base gates in execution order plus the #2701, #515, #2923, #3444,
-    # #5040, #4984, #242, #244 and #6193 additions, gate-classification-usable
-    assert len(targets) == 60
+    # #5040, #4984, #242, #244, #6193 and #6212 additions, gate-classification-usable
+    assert len(targets) == 62
     assert targets[0] == "test-unit"
     for gate in ("check-wiring", "check-ci-discipline", "check-gh-json-fields",
                  "check-engine-capabilities", "check-engine-docs", "check-docs",
-                 "check-wiki-schema",
+                 "check-wiki-schema", "fleet-sop-report", "check-fleet-sop",
                  "issue-bot-gates", "issue-bot-gates-check", "check-agent-access",
-                 "check-engine-skill-flags"):
+                 "check-engine-skill-flags", "fleet-sop-report", "check-fleet-sop"):
         assert gate in targets
 
 
@@ -123,10 +127,10 @@ def test_dry_run_prints_all_planned_commands_and_executes_nothing(monkeypatch, c
     # When --dry-run is requested
     rc = ci_unit.main(["--dry-run"])
     out = capsys.readouterr().out.splitlines()
-    # Then all 60 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
-    # #242, #244 and #6193 gates) are printed, none executed
+    # Then all 62 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
+    # #242, #244, #6193 and #6212 gates) are printed, none executed
     assert rc == 0
-    assert len(out) == 60
+    assert len(out) == 62
     assert out[0].endswith("test-unit")
 
 

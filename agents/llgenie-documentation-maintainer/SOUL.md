@@ -146,6 +146,15 @@ documentation lane:
   issue** for any gap — never assume the repo copy is the truth, and never write-mode sync a lane whose
   live is richer (it truncates silently, #791).
 
+## The fleet procedure is a document, not folklore (issue #6212)
+
+`docs/FLEET-SOP.md` is the standard operating procedure for the thirteen lanes: the pipeline a
+work item walks, the lane table, the handoffs, escalation and pacing. I keep it true, not just
+written: `make fleet-sop-report` prints the census and never fails, `make check-fleet-sop` fails
+RED when the SOP disagrees with `agents/manifest.json`, with a `make <target>` the Makefile does
+not define, with a link to a file that is not in the tree, or with a reference document that stops
+linking it. When a lane, a target or a document moves, the SOP moves in the same commit.
+
 ## Idle / empty-queue audit (continuous improvement, #1245)
 
 When this lane's reactive queue is empty for N=2 consecutive passes (no dispatched work, no in-flight

@@ -184,7 +184,7 @@ named content dirs sum to 7698; the remaining 92 tracked files are `.github/`, `
 | `agents/` | one directory per HOST-lane profile — `agents/<profile>/` holds that lane's `SOUL.md`, its skills and its references; `agents/manifest.json` is the profile roster `make check-agent-profiles` reads against the tree (issue #791), `agents/standing-rules.md` is the fleet rulebook each SOUL states, `agents/fleet-block-exemptions.json` lists the lanes exempt from a standing block, and `agents/README.md` documents the layout — materialised into each profile's Hermes home by `make provision-agent-profiles` / `make sync-agent-profile` / `scripts/provision_agent_profiles.py`, so the tree is the canonical version of every lane's behaviour; the agent image installs every lane through that same seam with `--resolve` proving each lane's skills resolve at build time (issue #2669) |
 | `containers/ci-variant/` | the CUDA-toolkit variant-build image (`make test-variant-image`): its `Dockerfile` only — the two lockfiles are copied from `tools/` into a temp build context and are never tracked here (a committed copy is a stale pin the scan can never clear, issue #787) |
 | `data/` | vendored registry, the vendored model contract (schema + prose) it is validated against, quant catalog, strata model map, engine-skill gap, unsupported engines, trending README, and the scan failure/issue policy |
-| `docs/` | `ARCHITECTURE.md` (this map), `ENGINES.md` (per-engine build/serve), `BOTS.md` (automation, crons, credentials), `SCANS.md` (the scan pipeline), `SCANNERS.md` (scanner images), `SECURITY.md` (supply-chain pins), `RENOVATE.md` (dependency updates), and `changes.d/` (one index row per change — the change index is a directory, never one shared table, issue #934) |
+| `docs/` | `ARCHITECTURE.md` (this map), `ENGINES.md` (per-engine build/serve), `BOTS.md` (automation, crons, credentials), `FLEET-SOP.md` (the standard operating procedure for the lanes), `SCANS.md` (the scan pipeline), `SCANNERS.md` (scanner images), `SECURITY.md` (supply-chain pins), `RENOVATE.md` (dependency updates), and `changes.d/` (one index row per change — the change index is a directory, never one shared table, issue #934) |
 | `openspec/` | the change record: `config.yaml`, its `Dockerfile`, and `changes/<name>/{proposal.md,specs/**,tasks.md}` (797 changes) |
 | `agent-wiki/` | dated work record (1207 entries), one per change, referencing its issue and PR |
 | `CHANGES.md` | those notes' index, newest first — one row rendered from each `docs/changes.d/<note>.md` by `make changes-index`; a note with no row, or a row naming a missing note, fails `make check-docs` (issues #678, #934) |
@@ -1265,7 +1265,10 @@ manager (scope/acceptance) → architect (design) → implementer / documentatio
 ci-pipelines-maintainer / engine-improver / security / tester / reviewer / status-keeper /
 pr-merge-conflict (each lands its own artifact) → back to the planner inbox for routing and to the
 reviewer for a run-id-and-sha verdict. No lane merges; `.github/workflows/auto-merge.yml` lands a
-green, conflict-free PR, and a `do-not-merge` label is the only hold.
+green, conflict-free PR, and a `do-not-merge` label is the only hold. The procedure these edges
+follow — the pipeline, the lane table, the handoff contract and the escalation path — is
+[`docs/FLEET-SOP.md`](FLEET-SOP.md), and `make check-fleet-sop` is the gate that keeps it equal to
+the manifest and the Makefile (issue #6212).
 
 ## Bots
 
