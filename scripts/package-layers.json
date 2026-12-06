@@ -121,6 +121,7 @@
       "unit_tests",
       "verdict_roster",
       "verify_lane_contract",
+      "wiki_schema",
       "worktree_base",
       "worktree_prune_guard",
       "worktree_report"
