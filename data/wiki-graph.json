@@ -1,8 +1,8 @@
 {
-  "nodes": 1237,
+  "nodes": 1238,
   "edges": 10,
   "linked_nodes": 8,
-  "orphans": 1229,
+  "orphans": 1230,
   "orphan_notes": [
     "2026-08-26-issue46-repair-spawn-reuse-worktree",
     "2026-09-05-top-tier-trending-download",
@@ -1224,6 +1224,7 @@
     "2026-12-05-vehicle-head-cache-5912",
     "2026-12-05-vehicle-verdict-denominator-5913",
     "2026-12-06-agent-image-installer-pin-6225",
+    "2026-12-06-agent-model-chain-probe",
     "2026-12-06-engine-build-push-group-per-engine",
     "2026-12-06-engine-build-wave-chain-bound",
     "2026-12-06-stall-holder-scoped-to-engine",
@@ -1236,7 +1237,7 @@
   ],
   "components": 2,
   "dangling": [],
-  "issues": 2188,
+  "issues": 2191,
   "graph": [
     {
       "note": "2026-10-13-weekly-registry-sync",
