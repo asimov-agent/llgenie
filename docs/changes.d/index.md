@@ -1,0 +1,1 @@
+| 2026-12-06 | the topical index of `agent-wiki/` — 1,225 notes in 13 topic sections, one line per page with its date and issue references — rendered by `make wiki-index-build`, never hand-edited (issue #6194) | [index.md](agent-wiki/index.md) | #6194 |

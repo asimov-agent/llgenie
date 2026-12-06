@@ -1,0 +1,1 @@
+| 2026-12-06 | the wiki entry point is rendered: `scripts/wiki_index.py` builds `agent-wiki/index.md` (1,225 notes, 13 topics) and seeds `agent-wiki/log.md`, gated by `make check-wiki-index` in the unit battery (issue #6194) | [2026-12-06-wiki-index-render.md](agent-wiki/2026-12-06-wiki-index-render.md) | #6194 |

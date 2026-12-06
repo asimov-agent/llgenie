@@ -66,6 +66,7 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-secret-output",
     "make check-docs",
     "make check-wiki-schema",  # added by issue #6193 (the agent-wiki page contract)
+    "make check-wiki-index",  # added by issue #6194 (the wiki index and log must match the corpus)
     "make check-file-hygiene",
     "make check-conflict-markers",  # issue #5040: a squash must not leave a conflict marker in a tracked file
     "make check-architecture-census",

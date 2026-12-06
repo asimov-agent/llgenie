@@ -426,6 +426,7 @@ ends non-success instead of reporting a fix.
 | `make check-report-header` | CI: fail when a reporting leg emits a status header missing one of the six fields (`BOT <name>` · `working on #<id>` · `branch <ref>` · `since <hh:mmZ>` · `blocked on <x\|none>` · `next <y>`) — a report without an id, a branch or a run id is not a report (issue #1615) |
 | `make check-report-hygiene` | CI: fail when a reporting leg blames ownership (another lane, someone else, this lane) without a @<sha> evidence anchor — evidence-or-silence (issue #1292) |
 | `make check-strata-models-live` | Explicit upstream audit (not a CI job): clone Strata's pinned commit and compare the LIVE setup.py to the committed map |
+| `make check-wiki-index` | Fail RED when agent-wiki/index.md is missing, stale against the pages on disk, links a page that is gone, or when agent-wiki/log.md carries no dated entry (issue #6194) |
 | `make check-wiki-schema` | CI: fail when an agent-wiki page breaks agent-wiki/SCHEMA.md — no title, no issue reference, a thin entity page, an archive page without `status: superseded`, or a record with no index fragment; the corpus that predates the contract is grandfathered in data/wiki-schema-baseline.json, so the debt can only shrink (issue #6193) |
 | `make check-wiring` | CI: fail when a test/script is wired to no make target or only to one CI never runs, when a recorded host-only exception is stale, when a workflow calls a make target that does not exist, or when a `.PHONY` entry names no target or a target that runs nothing (issue #883) |
 | `make check-workflows` | CI: fail when a YAML file's GitHub expression does not parse, when a YAML file lacks a trailing newline, when a workflow has no top-level name, when a `workflow_run` roster names a workflow that does not exist or leaves one unwatched, when the documented exemption count in `docs/SECURITY.md` differs from the `tests/fixtures/workflow-run-exemptions.json` roster or its count sentence is missing (#3168), and (chained) when actionlint's full ruleset — shellcheck or section syntax — reports any finding in `.github/workflows/` (issues #330, #349, #329) |
@@ -518,6 +519,8 @@ ends non-success instead of reporting a fix.
 | `make verify-bot-outcome` | Shared bot-outcome backstop (#3124): fail a success/fixed marker when there is no durable changed path (moved head, agent/issue-<n>-* branch on origin, or PR naming the issue); an empty PR/issue body or a session that was never created is vacuous. Env: BOT_OUTCOME_BOT/ISSUE/PR/PRE_HEAD/POST_HEAD/BRANCH/HEAD/PR_BODY_FILE/ISSUE_BODY_FILE/SESSION_CREATED/CHANGED/REPO |
 | `make verify-closure` | Prove a merged PR closed what its body claims: prints every closing reference and its state, and fails naming an issue that is still OPEN (PR= REPO=) — the closure half of a landing, run as its own step in the auto-merge lane (issue #5024) |
 | `make web-coverage` | Which URLs a bot run depends on, and do they resolve (a fixture list, or ISSUE_FILE=); non-zero on a dead one — no model call, no key |
+| `make wiki-index-build` | Render agent-wiki/index.md, the topical entry point of the corpus, and append this render to agent-wiki/log.md (issue #6194) |
+| `make wiki-index-report` | Print the agent-wiki/index.md topic census and its coverage defects; a report prints and never blocks a merge (issue #6194) |
 | `make wiki-maintain` | Run the wiki maintenance stages in order — schema, index coherence, link density, duplicate stems, archive, staleness — one verdict line each, failing closed when a gated stage is red (issue #6193, the owner's Makefile-contract rule) |
 | `make wiki-schema-baseline` | Re-record the grandfathered agent-wiki debt from the current census (issue #6193) |
 | `make wiki-schema-report` | Show the agent-wiki page census: pages by type, findings per rule, grandfathered debt (issue #6193) |
@@ -3728,4 +3731,23 @@ The Monday 03:43Z lane (`.github/workflows/fleet-architecture-review.yml`) chain
 ### Import roots
 
 `make check-import-roots` refuses a test file that carries its own `sys.path` entry (only `tests/conftest.py` may) or imports a `scripts/` module bare, and it **ratchets** against `tests/fixtures/import-roots-baseline.json`: the count may fall as the migration batches land and may never rise, so the guard can ship before the migration finishes (issue #796). When a count rises, the refusal prints the aggregate line **and** the `file:line` of every site that rule counted, so the author of the new root reads it in the gate's own output instead of running `report` (issue #1066). The baseline records a count, not a set, so the output names all of them and says so — it never guesses which one is new.
+
+## The wiki is a compiled corpus: its index and log are generated (issue #6194)
+
+`agent-wiki/` is the fleet's memory, and a corpus of 1,225 notes needs an entry point. Two backbone
+files are rendered, never hand-written — `agent-wiki/index.md`, the topical index (one section per
+topic, one line per page with its date and issue references), and `agent-wiki/log.md`, the
+maintenance log, one dated line per action the maintainer took.
+
+| Target | What it does |
+|---|---|
+| `make wiki-index-build` | Renders `agent-wiki/index.md` from the notes on disk and records the render in `agent-wiki/log.md` |
+| `make wiki-index-report` | Prints the topic census and every coverage defect; a report prints and exits 0 whatever the debt |
+| `make wiki-log-append EVENT=<text>` | The only sanctioned way a line reaches the log |
+| `make check-wiki-index` | Fails RED when the index is missing, stale against the pages, links a page that is gone, or the log has no dated entry |
+
+The renderer is `scripts/wiki_index.py` (stdlib only, no subprocess), and `make check-wiki-index`
+runs inside `ci-unit` right after `make check-docs`, so a note added without a re-render reddens the
+battery. `llgenie-documentation-maintainer` owns the lane; `llgenie-status-keeper` reads the log in
+its status round.
 
