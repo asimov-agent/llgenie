@@ -39,10 +39,29 @@
 # BUDGETS: max_tokens 16000 stays the deliberate reply budget (issue #2319);
 # context_window is each model's catalog-published length (measured 2026-11-19
 # against inference-api.nousresearch.com/v1/models).
+#
+# THE PORTAL IDENTITY (issue #6240): the Nous Portal 400s a chat request whose tag set carries
+# no identity. Hermes 0.23.x builds `product=`, `client=` and `conversation=` only
+# (agent/portal_tags.py), and a custom-provider hop sends no tags at all — measured 2026-12-06:
+# no tags -> 400 "missing tags", Hermes's tags -> 400 "missing user tag", the same request plus a
+# `user=` tag -> 200. So every hop of the fleet chain resolves through ONE named custom provider,
+# `nous-portal`, whose `extra_body.tags` are forwarded verbatim onto the wire. It is still a
+# custom route — the bundled `nous` profile is OAuth-only — it just adds the tag the endpoint
+# requires.
+providers:
+  nous-portal:
+    base_url: https://inference-api.nousresearch.com/v1
+    key_env: NOUS_API_KEY
+    api_mode: chat_completions
+    extra_body:
+      tags:
+        - product=llgenie-fleet
+        - client=hermes-client-v0.23.2
+        - user=andy.holst@protonmail.com
 
 model:
   default: meituan/longcat-2.5:free
-  provider: custom
+  provider: nous-portal
   base_url: https://inference-api.nousresearch.com/v1
   key_env: NOUS_API_KEY
   max_tokens: 16000
@@ -60,21 +79,21 @@ model:
   aliases:
     nous-longcat:
       model: meituan/longcat-2.5:free
-      provider: custom
+      provider: nous-portal
       base_url: https://inference-api.nousresearch.com/v1
       key_env: NOUS_API_KEY
       max_tokens: 16000
       context_window: 1048576
     nous-hy4:
       model: tencent/hy4-flash:free
-      provider: custom
+      provider: nous-portal
       base_url: https://inference-api.nousresearch.com/v1
       key_env: NOUS_API_KEY
       max_tokens: 16000
       context_window: 1048576
     nous-step:
       model: stepfun/step-3.7-flash:free
-      provider: custom
+      provider: nous-portal
       base_url: https://inference-api.nousresearch.com/v1
       key_env: NOUS_API_KEY
       max_tokens: 16000
@@ -87,21 +106,21 @@ model:
       # the retired member. The catalog referee requires an equal budget, so this slot
       # now declares the published 1048576 like nous-hy4 / fallback_providers[0].
       model: tencent/hy4-flash:free
-      provider: custom
+      provider: nous-portal
       base_url: https://inference-api.nousresearch.com/v1
       key_env: NOUS_API_KEY
       max_tokens: 16000
       context_window: 1048576
     nous-solar:
       model: upstage/solar-mini4:free
-      provider: custom
+      provider: nous-portal
       base_url: https://inference-api.nousresearch.com/v1
       key_env: NOUS_API_KEY
       max_tokens: 16000
       context_window: 524288
     nous-deepseek:
       model: deepseek/deepseek-v4-flash-0731
-      provider: custom
+      provider: nous-portal
       base_url: https://inference-api.nousresearch.com/v1
       key_env: NOUS_API_KEY
       max_tokens: 16000
@@ -113,15 +132,15 @@ model:
 # deepseek/deepseek-v4-flash-0731 answers LAST. Each entry carries its own
 # custom route (see SHAPE above): a hop resolves the entry, not the profile.
 fallback_providers:
-  - provider: custom
+  - provider: nous-portal
     model: tencent/hy4-flash:free
     base_url: https://inference-api.nousresearch.com/v1
     key_env: NOUS_API_KEY
-  - provider: custom
+  - provider: nous-portal
     model: stepfun/step-3.7-flash:free
     base_url: https://inference-api.nousresearch.com/v1
     key_env: NOUS_API_KEY
-  - provider: custom
+  - provider: nous-portal
     # Deliberate duplicate (#3026, declared by model.documented_duplicate_issue):
     # this was qwen/qwen4-max:free, now retired from the catalog. It re-pins to the
     # live tencent/hy4-flash:free already used by slot [0]; two slots on one id are
@@ -129,11 +148,11 @@ fallback_providers:
     model: tencent/hy4-flash:free
     base_url: https://inference-api.nousresearch.com/v1
     key_env: NOUS_API_KEY
-  - provider: custom
+  - provider: nous-portal
     model: upstage/solar-mini4:free
     base_url: https://inference-api.nousresearch.com/v1
     key_env: NOUS_API_KEY
-  - provider: custom
+  - provider: nous-portal
     model: deepseek/deepseek-v4-flash-0731
     base_url: https://inference-api.nousresearch.com/v1
     key_env: NOUS_API_KEY
@@ -149,15 +168,15 @@ auxiliary:
     model: qwen3.8-flash-next-iq3_xxs
     base_url: http://127.0.0.1:8080/v1
     fallback_chain:
-      - provider: custom
+      - provider: nous-portal
         model: tencent/hy4-flash:free
         base_url: https://inference-api.nousresearch.com/v1
         key_env: NOUS_API_KEY
-      - provider: custom
+      - provider: nous-portal
         model: stepfun/step-3.7-flash:free
         base_url: https://inference-api.nousresearch.com/v1
         key_env: NOUS_API_KEY
-      - provider: custom
+      - provider: nous-portal
         # Deliberate duplicate (#3026, declared by model.documented_duplicate_issue):
         # this was qwen/qwen4-max:free, now retired from the catalog. It re-pins to the
         # live tencent/hy4-flash:free already used by slot [0]; two slots on one id are
@@ -165,11 +184,11 @@ auxiliary:
         model: tencent/hy4-flash:free
         base_url: https://inference-api.nousresearch.com/v1
         key_env: NOUS_API_KEY
-      - provider: custom
+      - provider: nous-portal
         model: upstage/solar-mini4:free
         base_url: https://inference-api.nousresearch.com/v1
         key_env: NOUS_API_KEY
-      - provider: custom
+      - provider: nous-portal
         model: deepseek/deepseek-v4-flash-0731
         base_url: https://inference-api.nousresearch.com/v1
         key_env: NOUS_API_KEY

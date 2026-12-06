@@ -401,6 +401,7 @@ ends non-success instead of reporting a fix.
 | `make changes-index` | Render CHANGES.md from the one-row-per-change files in docs/changes.d/ (never edit CHANGES.md by hand; one row per file is what keeps two open PRs from conflicting — issue #934) |
 | `make changes-resolve` | Repair a CHANGES.md merge conflict: take BASE's file (default origin/main) and re-render from the merged fragments, then stage it (issue #1103; BASE=<ref>) |
 | `make check-agent-model` | CI: fail when the model chain in agents/hermes-base-config.yaml drifts from what scripts/agent_model_pin.py referees — order, budgets, wiring, seams, or a `-m` bot call is back (issue #405 → #2929) |
+| `make check-agent-model-chain` | CI (publish-agent-image, pre-build): fail RED when a member of the model chain is absent from the live catalog, refused by the endpoint, or budget-mismatched — a dead chain is named before the image is built instead of surfacing as `hermes exited 2` in the smoke (issue #6238) |
 | `make check-agent-profiles` | CI: fail when a listed host-agent profile has no SOUL.md, a skill's frontmatter name disagrees with its directory, a skill names a missing reference, exceeds the 100,000-character skill-writer limit, or carries a secret value, a SOUL.md dropped a standing rule — searched in the file's own voice, so a QUOTED rule satisfies nothing — or a file, or a whole skill directory, exists only in the live profile with no counterpart in the tree (issue #791, #922, #1069, #1086, #2084) |
 | `make check-agent-profiles-ratchet` | CI: refuse committed-tree findings past the recorded baseline (tests/fixtures/agent-profiles-baseline.json) — live-alone drift is excluded so a clean lane greens on a drifted host, but the fleet tree cannot rot silently (issue #1090) |
 | `make check-agent-skills` | CI: fail when a bot leg does not preload its project skill, names a missing one, or carries a rulebook inline instead of a pointer (issue #577) |
@@ -967,17 +968,12 @@ build inputs of the image hash, and the build itself asserts the alias landed wi
 then `make check-agent-model` (it names any place still behind).
 
 #### The chain is probed before the image is built (issue #6238)
-
 `check-agent-model` referees the *shape* of the chain; it never asks the endpoint whether the ids still
 exist. A fleet that boots on an id the Nous catalog stopped publishing reaches `make hermes-smoke` and
 fails there as `[hermes-smoke] FAIL: hermes exited 2` — after the whole image build. Two targets close
 that gap, both run in the `publish-agent-image` lane ahead of the build:
-
-```bash
 make chain-probe-report          # one line per declared id: catalog listing, declared budget, endpoint reply — always exits 0
 make check-agent-model-chain     # the gate: exits 1 when NO declared hop answers the request Hermes sends
-```
-
 Membership and budget come from `GET /v1/models` (no auth, issue #2930); reachability from a minimal
 `POST /v1/chat/completions` per id — first with the tag set Hermes itself builds, then, only if that 400s,
 again with a `user=<identity>` tag (`model.probe_user_tag` in `agents/hermes-base-config.yaml`, or
@@ -986,6 +982,19 @@ only with the identity tag is a request-shape finding (issue #6240), not a live 
 no such id for is a dead hop; a 5xx is a transport hiccup, reported and never called dead. One live hop is
 enough to keep the gate green — a dead member beside it is printed, not fatal. `NOUS_API_KEY` is required:
 without it the probe still measures membership and says reachability is inconclusive.
+
+#### Every hop carries the identity the Portal requires (issue #6240)
+The Nous Portal 400s a chat request whose tag set carries no identity. Hermes 0.23.x builds only
+`product=`, `client=` and `conversation=` (`agent/portal_tags.py`), and a chain hop that resolves as
+a plain custom provider sends no tags at all — measured 2026-12-06: no tags → 400 "missing tags",
+Hermes's own set → 400 "missing user tag", the same request plus a `user=` tag → 200. So every hop
+of the fleet chain names one provider, `providers.nous-portal`, whose `extra_body.tags` the
+transport merges into the top level of the request body.
+make portal-tags-report    # the declared tag set, and the live reply when NOUS_API_KEY is present
+make check-portal-tags     # the gate: RED when no `user=` identity is declared or the endpoint rejects the shape
+`check-portal-tags` reads the declaration without the network; the wire probe runs only when a key
+is available. A 404 or 402 on the model is not a tag finding — the request passed tag validation —
+and is the chain probe's business (`make check-agent-model-chain`, issue #6238).
 
 #### What `make hermes-smoke` proves (issue #407)
 
