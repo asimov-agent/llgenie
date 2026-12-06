@@ -88,6 +88,8 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make fleet-sop-report") + 1, "make check-fleet-sop")  # issue #6212 fleet SOP gate
     expected.insert(expected.index("make check-fleet-sop") + 1, "make fleet-map-report")  # issue #6213 derived fleet map
     expected.insert(expected.index("make fleet-map-report") + 1, "make check-fleet-map")  # issue #6213 fleet map gate
+    expected.insert(expected.index("make check-agent-model") + 1, "make portal-tags-report")  # issue #6240 the identity tag census
+    expected.insert(expected.index("make portal-tags-report") + 1, "make check-portal-tags")  # issue #6240 the Portal accepts the shape
     expected.insert(expected.index("make check-agent-profiles-ratchet") + 1, "make agents-budget-report")  # issue #6205 the corpus census
     expected.insert(expected.index("make agents-budget-report") + 1, "make check-agents-budget")  # issue #6205 the instruction-corpus budget
     assert list(ci_unit.MAKE_SEQUENCE) == expected
@@ -97,8 +99,8 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
     # When the target names are derived from the sequence
     targets = ci_unit.sequence_targets()
     # Then they are the 51 base gates in execution order plus the #2701, #515, #2923, #3444,
-    # #5040, #4984, #242, #244, #6193, #6212, #6194, #6205 and #6213 additions, gate-classification-usable
-    assert len(targets) == 67
+    # #5040, #4984, #242, #244, #6193, #6212, #6194, #6205, #6213 and #6240 additions, gate-classification-usable
+    assert len(targets) == 69
     assert targets[0] == "test-unit"
     for gate in ("check-wiring", "check-ci-discipline", "check-gh-json-fields",
                  "check-engine-capabilities", "check-engine-docs", "check-docs",
@@ -137,10 +139,10 @@ def test_dry_run_prints_all_planned_commands_and_executes_nothing(monkeypatch, c
     # When --dry-run is requested
     rc = ci_unit.main(["--dry-run"])
     out = capsys.readouterr().out.splitlines()
-    # Then all 67 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
-    # #242, #244, #6193, #6212, #6194, #6205 and #6213 gates) are printed, none executed
+    # Then all 69 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
+    # #242, #244, #6193, #6212, #6194, #6205, #6213 and #6240 gates) are printed, none executed
     assert rc == 0
-    assert len(out) == 67
+    assert len(out) == 69
     assert out[0].endswith("test-unit")
 
 
