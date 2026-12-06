@@ -6,6 +6,9 @@ issue: 1794
 
 # Fold the change-note audit "locate by issue number, never by guessed stem" lesson (own-domain-audit.md)
 
+Graph neighbours: [[2026-12-06-wiki-graph-nodes-and-gate]] (#6186).
+
+
 The documentation-maintainer lane's `references/own-domain-audit.md` (§Check 3 — change-note coverage)
 gained a live-only correction to its audit procedure: when verifying a merged change's
 note/fragment/index trio, **enumerate the real fragment names — do not guess the slug from the PR
