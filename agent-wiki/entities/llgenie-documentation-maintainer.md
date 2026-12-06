@@ -18,8 +18,11 @@ The make targets this lane's instruction files name that the Makefile defines:
 - `make agents-budget-report`
 - `make auto-merge-explain`
 - `make bot-preflight`
+- `make chain-probe-report`
 - `make changes-index`
 - `make changes-index-report`
+- `make check-agent-model`
+- `make check-agent-model-chain`
 - `make check-agent-profiles`
 - `make check-agent-profiles-ratchet`
 - `make check-agents-budget`
@@ -30,10 +33,7 @@ The make targets this lane's instruction files name that the Makefile defines:
 - `make check-host-space`
 - `make check-pr-acceptance`
 - `make check-pr-agents-line`
-- `make check-pr-closing`
-- `make check-pr-sync-line`
-- `make check-wiki-entities`
-- ... and 22 more named in the lane's skill files
+- ... and 25 more named in the lane's skill files
 
 ## Lanes it works with
 
