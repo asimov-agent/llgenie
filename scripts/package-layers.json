@@ -123,6 +123,7 @@
       "verdict_roster",
       "verify_lane_contract",
       "wiki_schema",
+      "wiki_index",
       "worktree_base",
       "worktree_prune_guard",
       "worktree_report"
