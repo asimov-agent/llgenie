@@ -1,0 +1,1 @@
+| 2026-12-06 | the agent-wiki notes become a graph: wikilink gate, committed graph artifact, `make wiki-graph`/`wiki-graph-report`/`check-wiki-graph` | [note](agent-wiki/2026-12-06-wiki-graph-nodes-and-gate.md) | #6186 |
