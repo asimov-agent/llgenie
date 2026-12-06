@@ -1,0 +1,1 @@
+| 2026-12-06 | the strata verify probe checks `engine/BUILD.json` first and exits 1 with `MISSING-BUILD-STAMP`, and `parse_strata_probe` names the tag it could not read (issue #6231) | [2026-12-06-strata-probe-loud-failure.md](agent-wiki/2026-12-06-strata-probe-loud-failure.md) | #6231 |
