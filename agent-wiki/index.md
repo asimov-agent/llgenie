@@ -4,6 +4,7 @@
 
 
 1234 active page(s) in 13 topic(s); 0 entity page(s), 0 archived page(s).
+1234 active page(s) in 13 topic(s); 13 entity page(s), 0 archived page(s).
 
 ## Engines and inference servers (199 page(s))
 
@@ -331,8 +332,9 @@
 - [2026-09-08 — issue #61: `--download-top-tier --family <keyword>`](2026-09-08-issue61-top-tier-family-keyword.md) — 2026-09-08 — #61
 - [2026-09-05 top-tier-trending-download](2026-09-05-top-tier-trending-download.md) — 2026-09-05 — #49, #50
 
-## Agent instructions and profiles (135 page(s))
+## Agent instructions and profiles (136 page(s))
 
+- [Wiki entity pages for the fleet lanes (issue #6215)](2026-12-06-wiki-entity-pages-6215.md) — 2026-12-06 — #6215
 - [The fleet SOP becomes a document the gates can read (issue #6212)](2026-12-06-fleet-sop-6212.md) — 2026-12-06 — #3106, #6212
 - [The instruction corpus gets a budget, and the budget ratchets (issue #6205)](2026-12-06-agents-budget-6205.md) — 2026-12-06 — #475, #6193, #6203, #6204, #6205, #6206, #6208
 - [2026-12-05 — SOUL-over-skill authority written into the agents contract (issue #3488)](2026-12-05-soul-skill-authority-3488.md) — 2026-12-05 — #3488, #3489
@@ -1277,3 +1279,19 @@
 - [Bots sync with upstream `main` before they start work](2026-10-15-bot-sync-before-work.md) — 2026-10-15 — #246, #303
 - [2026-10-11 Hub tree listing over IPv4](2026-10-11-hub-tree-ipv4.md) — 2026-10-11 — #154, #161
 - [2026-09-07 — project overview snapshot (full-repo survey)](2026-09-07-project-overview-snapshot.md) — 2026-09-07 — #25, #27, #37, #49, #51, #53, #55, #56, #58
+
+## Entities (13 page(s))
+
+- [llgenie-architect](entities/llgenie-architect.md) — 0000-00-00
+- [llgenie-business-analyst](entities/llgenie-business-analyst.md) — 0000-00-00
+- [llgenie-ci-pipelines-maintainer](entities/llgenie-ci-pipelines-maintainer.md) — 0000-00-00
+- [llgenie-documentation-maintainer](entities/llgenie-documentation-maintainer.md) — 0000-00-00
+- [llgenie-engine-improver](entities/llgenie-engine-improver.md) — 0000-00-00
+- [llgenie-issse-implementer](entities/llgenie-issse-implementer.md) — 0000-00-00
+- [llgenie-planner](entities/llgenie-planner.md) — 0000-00-00
+- [llgenie-pr-merge-conflict](entities/llgenie-pr-merge-conflict.md) — 0000-00-00
+- [llgenie-pr-reviever](entities/llgenie-pr-reviever.md) — 0000-00-00
+- [llgenie-product-manager](entities/llgenie-product-manager.md) — 0000-00-00
+- [llgenie-security](entities/llgenie-security.md) — 0000-00-00
+- [llgenie-status-keeper](entities/llgenie-status-keeper.md) — 0000-00-00
+- [llgenie-tester](entities/llgenie-tester.md) — 0000-00-00

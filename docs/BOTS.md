@@ -409,6 +409,7 @@ ends non-success instead of reporting a fix.
 | `make check-dispatch-forms` | CI: fail when a dispatchable workflow does not state the work it will do: name, documented dispatch inputs, header block, and the docs/BOTS.md table |
 | `make check-docs` | CI: fail when a user-facing (## help) make target is undocumented, a recorded exception is stale, an agent-wiki/ note references no issue or has no index row in docs/changes.d/, or README.md carries change history (issues #257, #678, #934) |
 | `make check-engine-skill-gap` | CI: fail when a registry engine has no skill and no dated decision in data/unsupported-engines.json, or when data/engine-skill-gap.json is stale |
+| `make check-fleet-entity-pages` | CI: fail when docs/ARCHITECTURE.md's fleet roster names a lane without pointing at its agent-wiki/entities/ page (issue #6215) |
 | `make check-fleet-roster` | CI: fail when a profile in agents/manifest.json is absent from docs/ARCHITECTURE.md's `## Host lane fleet` roster (SUBSET check, no live profiles in CI — issue #3106) |
 | `make check-fleet-sop` | CI: fail when docs/FLEET-SOP.md is missing a section in pipeline order, a manifest lane has no row, the SOP cites a make target the Makefile does not define, a doc link resolves to no file, or docs/ARCHITECTURE.md and README.md stop linking it (issue #6212) |
 | `make check-holds` | CI: fail when an open PR carries `do-not-merge` with no resolving issue named anywhere (issue #948) |
@@ -429,6 +430,7 @@ ends non-success instead of reporting a fix.
 | `make check-report-header` | CI: fail when a reporting leg emits a status header missing one of the six fields (`BOT <name>` · `working on #<id>` · `branch <ref>` · `since <hh:mmZ>` · `blocked on <x\|none>` · `next <y>`) — a report without an id, a branch or a run id is not a report (issue #1615) |
 | `make check-report-hygiene` | CI: fail when a reporting leg blames ownership (another lane, someone else, this lane) without a @<sha> evidence anchor — evidence-or-silence (issue #1292) |
 | `make check-strata-models-live` | Explicit upstream audit (not a CI job): clone Strata's pinned commit and compare the LIVE setup.py to the committed map |
+| `make check-wiki-entities` | CI: fail when a manifest lane has no entity page, a committed page does not match the render, a page carries fewer than two wikilinks or two sources, a wikilink or source points at something that does not exist, or an entity names no lane (issue #6215) |
 | `make check-wiki-index` | Fail RED when agent-wiki/index.md is missing, stale against the pages on disk, links a page that is gone, or when agent-wiki/log.md carries no dated entry (issue #6194) |
 | `make check-wiki-schema` | CI: fail when an agent-wiki page breaks agent-wiki/SCHEMA.md — no title, no issue reference, a thin entity page, an archive page without `status: superseded`, or a record with no index fragment; the corpus that predates the contract is grandfathered in data/wiki-schema-baseline.json, so the debt can only shrink (issue #6193) |
 | `make check-wiring` | CI: fail when a test/script is wired to no make target or only to one CI never runs, when a recorded host-only exception is stale, when a workflow calls a make target that does not exist, or when a `.PHONY` entry names no target or a target that runs nothing (issue #883) |
@@ -522,6 +524,8 @@ ends non-success instead of reporting a fix.
 | `make verify-bot-outcome` | Shared bot-outcome backstop (#3124): fail a success/fixed marker when there is no durable changed path (moved head, agent/issue-<n>-* branch on origin, or PR naming the issue); an empty PR/issue body or a session that was never created is vacuous. Env: BOT_OUTCOME_BOT/ISSUE/PR/PRE_HEAD/POST_HEAD/BRANCH/HEAD/PR_BODY_FILE/ISSUE_BODY_FILE/SESSION_CREATED/CHANGED/REPO |
 | `make verify-closure` | Prove a merged PR closed what its body claims: prints every closing reference and its state, and fails naming an issue that is still OPEN (PR= REPO=) — the closure half of a landing, run as its own step in the auto-merge lane (issue #5024) |
 | `make web-coverage` | Which URLs a bot run depends on, and do they resolve (a fixture list, or ISSUE_FILE=); non-zero on a dead one — no model call, no key |
+| `make wiki-entity-build` | Render agent-wiki/entities/<lane>.md for every lane in agents/manifest.json from the tree (issue #6215) |
+| `make wiki-entity-report` | Show the fleet entity census: every lane in agents/manifest.json, the entity page it has, and every defect in the entity layer (issue #6215; the report never fails) |
 | `make wiki-index-build` | Render agent-wiki/index.md, the topical entry point of the corpus, and append this render to agent-wiki/log.md (issue #6194) |
 | `make wiki-index-report` | Print the agent-wiki/index.md topic census and its coverage defects; a report prints and never blocks a merge (issue #6194) |
 | `make wiki-maintain` | Run the wiki maintenance stages in order — schema, index coherence, link density, duplicate stems, archive, staleness — one verdict line each, failing closed when a gated stage is red (issue #6193, the owner's Makefile-contract rule) |
@@ -3791,4 +3795,21 @@ The renderer is `scripts/wiki_index.py` (stdlib only, no subprocess), and `make 
 runs inside `ci-unit` right after `make check-docs`, so a note added without a re-render reddens the
 battery. `llgenie-documentation-maintainer` owns the lane; `llgenie-status-keeper` reads the log in
 its status round.
+
+## The fleet lanes have compiled wiki pages (issue #6215)
+
+`agent-wiki/` is a record layer: over a thousand dated notes and no concept layer.
+`scripts/wiki_entities.py` compiles one entity page per lane in `agents/manifest.json` into
+`agent-wiki/entities/<lane>.md` — the lane's standing rules, the make targets its own instruction
+files name that the Makefile defines, the lanes it works with, and the wiki records that mention it.
+
+| Target | What it does |
+|---|---|
+| `make wiki-entity-build` | Render every lane's entity page from the tree |
+| `make wiki-entity-report` | Print the census and every defect; always exits 0 |
+| `make check-wiki-entities` | Fail RED on a missing page, a hand-edited page, a page with fewer than two wikilinks or two sources, a wikilink or source that points at nothing, or an entity naming no lane |
+| `make check-fleet-entity-pages` | Fail RED when `docs/ARCHITECTURE.md`'s fleet roster names a lane without pointing at its entity page |
+
+Both checks run in `ci-unit`, directly after `make check-fleet-sop`. Entity pages are generated, so a
+lane that changes its SOUL or its targets re-runs `make wiki-entity-build` in the same commit batch.
 

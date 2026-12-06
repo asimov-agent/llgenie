@@ -493,6 +493,11 @@ fragments by `make changes-index` (`scripts/changes_index.py`). Rules that follo
   prompt, and retrying another way is forbidden. When a change makes a rule in `AGENTS.md` stale,
   file the wording update as its own issue, link it from the PR's `Not covered`, and say so in the
   body rather than shipping a rulebook that contradicts the gate.
+- **The fleet's lanes have generated wiki records.** `make wiki-entity-build` renders
+  `agent-wiki/entities/<lane>.md`; `make check-wiki-entities` and `make check-fleet-entity-pages` are
+  the gates, and a lane that changes its SOUL, rules or targets must re-run the build in the same
+  commit. The targets, the failure modes and the "never hand-edit" rule are in
+  `references/wiki-entity-pages.md` (issue #6215).
 - OpenSpec's CLI runs as root: `make openspec-new` leaves the change dir root-owned, so `write_file`
   fails. Fix without sudo:
   `docker run --rm -v "$PWD":/repo alpine chown -R "$(id -u):$(id -g)" /repo/openspec/changes/<name>`.
