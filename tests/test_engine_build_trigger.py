@@ -47,7 +47,7 @@ def _stub_repin(monkeypatch, engine=None, variant="cpu") -> None:
 def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="success", stall_holder=None,
              single_run_404=False, list_missing=False, dispatch_rc=0, dispatch_err="", checkout_ref="HEAD",
              per_run=None, deep_run=None, page_size=100, live_ids=None, queued_roster=None,
-             cancel_err="", live_head=None, dispatch_failures=0):
+             cancel_err="", live_head=None, dispatch_failures=0, holder_jobs=None):
     """A fake `gh`-API recorder. `_gh` is a module-level function (not the `gh` binary), so we stub the API
     read path; the `gh workflow run` dispatch call is a subprocess we neutralize by replacing
     `subprocess.run` below, and `_sh` (the fan-out seam, issue #3066) is left real so a wave's dispatch/
@@ -185,6 +185,12 @@ def _fake_gh(monkeypatch, before_ids=None, new_run=None, guard_conclusion="succe
                 return json.dumps([len(page_runs)] + [r["id"] for r in matched])
             return "\n".join(str(r["id"]) for r in matched)
         if "/jobs" in target:
+            # issue #6180: the engine of a dispatched run is read from its producer JOB names. A test
+            # can give a stall holder real jobs so the scoping is exercised against real JSON.
+            rid = target.split("/")[0]
+            if holder_jobs and rid in holder_jobs:
+                return json.dumps({"jobs": [{"name": name, "status": "in_progress", "conclusion": None}
+                                            for name in holder_jobs[rid]]})
             return json.dumps({"jobs": [{"name": "guard", "conclusion": state["guard_conclusion"]}]})
         # single-run verdict
         if single_run_404:
@@ -461,7 +467,7 @@ def test_the_push_group_holder_is_found_deep_in_the_workflow_list(monkeypatch):
     _stub_base(monkeypatch)
     _stub_repin(monkeypatch, engine="surogate")
     state = _fake_gh(monkeypatch, before_ids=list(range(1, 10)), page_size=3, live_ids=["8"])
-    holder = ebt._push_group_holder("asimov-agent/llgenie", "gh")
+    holder = ebt._push_group_holder("asimov-agent/llgenie", "gh", "surogate")
     assert holder == "8", holder
     pages = [p for _endpoint, p in state["paged_reads"]]
     assert pages == [1, 2, 3, 4], pages  # the holder is on page 3; page 4 ends the scan
@@ -1096,6 +1102,50 @@ def test_a_stalled_rocm_tail_expiry_names_the_push_group_holder_and_files_a_miss
     assert "STALLED behind engine-build-push group holder run 55" in printed
     assert "MISSING VARIANT engine=llama.cpp arch=rocm" in printed
     assert "`## Not covered`" in printed
+
+
+def test_the_holder_engine_is_read_from_the_producer_job_names(monkeypatch):
+    """#6180: `inputs` is null on dispatched runs, so the holder's engine comes from its job names
+    (`engine-build-<engine>-<arch>`), and a run whose producer has not materialised is unknown."""
+    _fake_gh(monkeypatch, holder_jobs={"55": ["guard", "matrix", "engine-build-llama-cpp-prism-vulkan"],
+                                       "56": ["guard"]})
+    assert ebt._run_engine("asimov-agent/llgenie", "gh", "55") == "llama-cpp-prism"
+    assert ebt._run_engine("asimov-agent/llgenie", "gh", "56") == ""
+
+
+def test_a_cell_is_never_blamed_on_another_engine_in_progress_build(monkeypatch, capsys):
+    """#6180, measured on PR #6152: the wave's 27 cells all printed the SAME holder — the one run that
+    happened to be in progress, a llama.cpp-cuda producer. A llama.cpp rocm tail may only be blamed on
+    a run building llama.cpp; an ollama build is not its queue."""
+    _stub_base(monkeypatch)
+    _stub_variants(monkeypatch, ["rocm"])
+    _fake_gh(monkeypatch, before_ids=[1], stall_holder=55,
+             holder_jobs={"55": ["guard", "matrix", "engine-build-ollama-cpu"]},
+             per_run={"77": {"status": "queued", "conclusion": None}})
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie", "--branch", "main",
+               "--gh", "gh", "--wait-min", "0"])
+    assert rc == 1
+    printed = _printed(capsys)
+    assert "FAIL engine=llama.cpp arch=rocm" in printed
+    assert "holder run 55" not in printed, \
+        "an ollama producer is not the gate a llama.cpp publish is queued behind"
+    assert "MISSING VARIANT engine=llama.cpp arch=rocm" in printed
+
+
+def test_a_same_engine_holder_is_named_and_bound_to_that_engine(monkeypatch, capsys):
+    """The flip side of #6180: when the in-progress run IS this engine, the stall is named, with the
+    engine it belongs to, so the reader can see which queue the cell is waiting on."""
+    _stub_base(monkeypatch)
+    _stub_variants(monkeypatch, ["rocm"])
+    _fake_gh(monkeypatch, before_ids=[1], stall_holder=55,
+             holder_jobs={"55": ["guard", "matrix", "engine-build-llama.cpp-cuda"]},
+             per_run={"77": {"status": "queued", "conclusion": None}})
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie", "--branch", "main",
+               "--gh", "gh", "--wait-min", "0"])
+    assert rc == 1
+    printed = _printed(capsys)
+    assert "STALLED behind engine-build-push group holder run 55" in printed
+    assert "the run holding llama.cpp's publish queue" in printed
 
 
 def test_the_missing_variant_report_is_not_a_tick_even_when_the_other_cells_are_green(monkeypatch, capsys):
