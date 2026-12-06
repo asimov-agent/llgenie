@@ -97,8 +97,8 @@ def test_the_paid_fallback_stays_last(tmp_path):
     """A different last entry is drift, and it is named with the value the file actually says."""
     # Given a chain whose last fallback is some other model
     chain = _chain_text().replace(
-        "  - provider: custom\n    model: deepseek/deepseek-v4-flash-0731",
-        "  - provider: custom\n    model: anthropic/claude-sonnet-4.5",
+        "  - provider: nous-portal\n    model: deepseek/deepseek-v4-flash-0731",
+        "  - provider: nous-portal\n    model: anthropic/claude-sonnet-4.5",
     )
     assert "claude-sonnet-4.5" in chain
     root = _tree(tmp_path, **{"agents/hermes-base-config.yaml": chain})
@@ -116,8 +116,8 @@ def test_a_paid_model_before_the_last_slot_is_a_finding(tmp_path):
     """Only the LAST entry may be paid: the paid snapshot promoted early is caught."""
     # Given the paid model repeated at the fourth position
     chain = _chain_text().replace(
-        "  - provider: custom\n    model: upstage/solar-mini4:free",
-        "  - provider: custom\n    model: deepseek/deepseek-v4-flash-0731",
+        "  - provider: nous-portal\n    model: upstage/solar-mini4:free",
+        "  - provider: nous-portal\n    model: deepseek/deepseek-v4-flash-0731",
     )
     root = _tree(tmp_path, **{"agents/hermes-base-config.yaml": chain})
 
@@ -185,9 +185,9 @@ def test_the_default_route_must_carry_base_url(tmp_path):
     """A profile run resolves its config as its WHOLE route: dropping the endpoint from the
     chain home is drift, because the installed profiles inherit it."""
     chain = _chain_text().replace(
-        "  default: meituan/longcat-2.5:free\n  provider: custom\n"
+        "  default: meituan/longcat-2.5:free\n  provider: nous-portal\n"
         "  base_url: https://inference-api.nousresearch.com/v1\n",
-        "  default: meituan/longcat-2.5:free\n  provider: custom\n",
+        "  default: meituan/longcat-2.5:free\n  provider: nous-portal\n",
     )
     root = _tree(tmp_path, **{"agents/hermes-base-config.yaml": chain})
     bad = _PIN.chain_findings(root)
@@ -198,13 +198,13 @@ def test_a_fallback_entry_without_its_custom_route_is_a_finding(tmp_path):
     """A hop resolves the fallback ENTRY (provider + base_url + key_env), not the profile —
     Hermes's bundled nous provider is OAuth-only and a bare entry is silently skipped."""
     chain = _chain_text().replace(
-        "  - provider: custom\n    model: deepseek/deepseek-v4-flash-0731\n"
+        "  - provider: nous-portal\n    model: deepseek/deepseek-v4-flash-0731\n"
         "    base_url: https://inference-api.nousresearch.com/v1\n    key_env: NOUS_API_KEY\n",
         "  - provider: nous\n    model: deepseek/deepseek-v4-flash-0731\n",
     )
     root = _tree(tmp_path, **{"agents/hermes-base-config.yaml": chain})
     bad = _PIN.chain_findings(root)
-    assert any("fallback_providers[4]" in f and "custom" in f for f in bad), bad
+    assert any("fallback_providers[4]" in f and "provider" in f for f in bad), bad
     assert any("fallback_providers[4].base_url" in f for f in bad), bad
 
 
@@ -242,10 +242,10 @@ def test_every_alias_carries_the_written_budget():
 def test_an_alias_without_its_budget_is_a_finding(tmp_path):
     """A chain entry that lost its budget is drift, named per alias."""
     chain = _chain_text().replace(
-        "    nous-hy4:\n      model: tencent/hy4-flash:free\n      provider: custom\n"
+        "    nous-hy4:\n      model: tencent/hy4-flash:free\n      provider: nous-portal\n"
         "      base_url: https://inference-api.nousresearch.com/v1\n"
         "      key_env: NOUS_API_KEY\n      max_tokens: 16000",
-        "    nous-hy4:\n      model: tencent/hy4-flash:free\n      provider: custom\n"
+        "    nous-hy4:\n      model: tencent/hy4-flash:free\n      provider: nous-portal\n"
         "      base_url: https://inference-api.nousresearch.com/v1\n"
         "      key_env: NOUS_API_KEY\n      max_tokens: 128",
     )

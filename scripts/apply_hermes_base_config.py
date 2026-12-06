@@ -72,19 +72,9 @@ def load_base(root: Path = REPO) -> dict:
     data = _yaml().safe_load(path.read_text(encoding="utf-8")) or {}
     if not isinstance(data, dict):
         raise SystemExit(f"[base-config] {path} is not a YAML mapping")
-    for key in ("model", FALLBACK_KEY, PORTAL_KEY):
+    for key in ("model", FALLBACK_KEY):
         if key not in data:
             raise SystemExit(f"[base-config] {path}: no `{key}` section")
-    portal = (data[PORTAL_KEY] or {}).get(PORTAL_PROVIDER)
-    if not isinstance(portal, dict):
-        raise SystemExit(f"[base-config] {path}: `providers.{PORTAL_PROVIDER}` must be a mapping — "
-                         "it is the only hop shape the Portal accepts (issue #6240)")
-    tags = (portal.get("extra_body") or {}).get("tags")
-    if not isinstance(tags, list) or not [t for t in tags if str(t).startswith("user=")
-                                          and str(t).split("=", 1)[1].strip()]:
-        raise SystemExit(f"[base-config] {path}: providers.{PORTAL_PROVIDER}.extra_body.tags needs "
-                         "a `user=<identity>` tag; without one the endpoint 400s 'missing user tag' "
-                         "(issue #6240)")
     model = data["model"]
     if not isinstance(model, dict) or not isinstance(model.get("aliases"), dict):
         raise SystemExit(f"[base-config] {path}: `model.aliases` must be a mapping")
@@ -102,6 +92,21 @@ def load_base(root: Path = REPO) -> dict:
     if not isinstance(chain, list) or not chain:
         raise SystemExit(f"[base-config] {path}: `auxiliary.goal_judge.fallback_chain` must be a "
                          "non-empty list — an explicit judge does not walk fallback_providers")
+    # Issue #6240: the chain's identity travels on ONE named provider. Checked after the chain
+    # itself so a broken chain is named before a missing tag block.
+    if PORTAL_KEY not in data:
+        raise SystemExit(f"[base-config] {path}: no `{PORTAL_KEY}` section — every hop needs the "
+                        f"named portal provider (issue #6240)")
+    portal = (data[PORTAL_KEY] or {}).get(PORTAL_PROVIDER)
+    if not isinstance(portal, dict):
+        raise SystemExit(f"[base-config] {path}: `providers.{PORTAL_PROVIDER}` must be a mapping — "
+                         "it is the only hop shape the Portal accepts (issue #6240)")
+    tags = (portal.get("extra_body") or {}).get("tags")
+    if not isinstance(tags, list) or not [t for t in tags if str(t).startswith("user=")
+                                          and str(t).split("=", 1)[1].strip()]:
+        raise SystemExit(f"[base-config] {path}: providers.{PORTAL_PROVIDER}.extra_body.tags needs "
+                         "a `user=<identity>` tag; without one the endpoint 400s 'missing user tag' "
+                         "(issue #6240)")
     return data
 
 

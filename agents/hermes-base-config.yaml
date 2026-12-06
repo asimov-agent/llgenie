@@ -176,7 +176,7 @@ auxiliary:
         model: stepfun/step-3.7-flash:free
         base_url: https://inference-api.nousresearch.com/v1
         key_env: NOUS_API_KEY
-      - provider: custom
+      - provider: nous-portal
         # Deliberate duplicate (#3026, declared by model.documented_duplicate_issue):
         # this was qwen/qwen4-max:free, now retired from the catalog. It re-pins to the
         # live tencent/hy4-flash:free already used by slot [0]; two slots on one id are
