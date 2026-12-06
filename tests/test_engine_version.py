@@ -11,6 +11,7 @@ current host (e.g. GPU images on a GPU-less runner).
 """
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -72,6 +73,39 @@ def test_engine_binary_answers_the_flags_a_user_types(capsys):
     assert "[engine-image]" in out, out
 
 
+STRATA_SRC = "/opt/llgenie/engines/strata/src"
+STRATA_STAMP = "engine/BUILD.json"
+STRATA_BIN = "engine/strata"
+
+
+def strata_probe_script(src: str) -> str:
+    """The shell the verify stage runs inside the strata image.
+
+    The stamp check comes first and exits 1 when the file is absent, so a
+    never-built engine cannot slip past the return-code assert into the parser
+    as an empty stdout (issue #6231): the `|| true` that used to trail the whole
+    chain swallowed exactly that case.
+    """
+    return (
+        f"cd {src} && "
+        f"if test -f {STRATA_STAMP}; then cat {STRATA_STAMP}; "
+        f"else echo 'MISSING-BUILD-STAMP'; exit 1; fi; "
+        f"echo '---'; "
+        f"objdump -d --no-show-raw-insn {STRATA_BIN} --disassemble=ggml_cpu_init | grep -c zmm || true"
+    )
+
+
+def parse_strata_probe(stdout: str, tag: str) -> tuple[dict, int]:
+    """(stamp dict, AVX-512 zmm count) — names the tag when the stamp is missing."""
+    if "---" not in stdout:
+        raise AssertionError(
+            f"{tag}: the image carries no {STRATA_STAMP} to read "
+            f"(probe stdout: {stdout.strip()!r})"
+        )
+    meta_txt, zmm = stdout.rsplit("---", 1)
+    return json.loads(meta_txt), int(zmm.strip() or 0)
+
+
 def test_strata_engine_runs_on_avx2_cpus_and_setup_reuses_it():
     """Strata only: the engine compiled into the image must run on an AVX2 CPU without
     AVX-512 (Intel 12th-14th gen, the RTX 4090 laptop it crashed on). Built with ggml's
@@ -86,24 +120,54 @@ def test_strata_engine_runs_on_avx2_cpus_and_setup_reuses_it():
         print(f"[portable] {engine or '-'}/{arch or '-'}: not Strata, nothing to check")
         return
     spec = ei.resolve(engine, None, arch)
-    src = "/opt/llgenie/engines/strata/src"
-    script = (f"cd {src} && cat engine/BUILD.json && echo '---' && "
-              "objdump -d --no-show-raw-insn engine/strata --disassemble=ggml_cpu_init | grep -c zmm || true")
-    r = subprocess.run([ei.RUNTIME, "run", "--rm", "--entrypoint", "bash", spec["tag"], "-c", script],
+    r = subprocess.run([ei.RUNTIME, "run", "--rm", "--entrypoint", "bash", spec["tag"],
+                        "-c", strata_probe_script(STRATA_SRC)],
                        capture_output=True, text=True, timeout=600)
-    assert r.returncode == 0, r.stdout + r.stderr
-    meta_txt, zmm = r.stdout.rsplit("---", 1)
-    import json
-    meta = json.loads(meta_txt)
+    assert r.returncode == 0, (
+        f"{spec['tag']}: strata probe failed "
+        f"(no {STRATA_STAMP} under {STRATA_SRC}): {r.stdout}\n{r.stderr}"
+    )
+    meta, zmm = parse_strata_probe(r.stdout, spec["tag"])
     assert meta["source"] == "local" and meta.get("src"), meta
-    assert int(zmm.strip() or 0) == 0, f"{engine}/{arch}: ggml_cpu_init uses AVX-512 (zmm): SIGILL on AVX2 CPUs"
+    assert zmm == 0, f"{engine}/{arch}: ggml_cpu_init uses AVX-512 (zmm): SIGILL on AVX2 CPUs"
     # setup.py's own check accepts the shipped engine (no recompile)
-    check = (f"cd {src} && py/bin/python -c 'import json,setup; m=json.load(open(\"engine/BUILD.json\")); "
+    check = (f"cd {STRATA_SRC} && py/bin/python -c 'import json,setup; m=json.load(open(\"engine/BUILD.json\")); "
              "print(m[\"src\"] == setup.source_hash(setup.ENGINE_SOURCES))'")
     r = subprocess.run([ei.RUNTIME, "run", "--rm", "--entrypoint", "bash", spec["tag"], "-c", check],
                        capture_output=True, text=True, timeout=300)
     assert r.stdout.strip().splitlines()[-1] == "True", r.stdout + r.stderr
     print(f"[portable] strata/{arch}: no AVX-512 in ggml_cpu_init, BUILD.json matches setup.py")
+
+
+def test_the_probe_exits_loud_when_the_image_has_no_build_stamp(tmp_path):
+    """Hermetic proof of the fix: the shell the verify stage runs exits 1 and names
+    the missing stamp, instead of returning 0 with an empty stdout that the parser
+    later mis-reads as `ValueError: not enough values to unpack` (issue #6231)."""
+    src = tmp_path / "src"
+    (src / "engine").mkdir(parents=True)
+    (src / "engine" / "strata").write_text("")  # the binary, no stamp beside it
+    r = subprocess.run(["bash", "-c", strata_probe_script(str(src))],
+                       capture_output=True, text=True)
+    assert r.returncode == 1, f"the probe must fail when engine/BUILD.json is absent: {r.stdout}"
+    assert "MISSING-BUILD-STAMP" in r.stdout, r.stdout
+    with pytest.raises(AssertionError) as exc:
+        parse_strata_probe(r.stdout, "llgenie/strata:3cc9d598-11407e45-rocm")
+    assert "engine/BUILD.json" in str(exc.value)
+    assert "3cc9d598-11407e45-rocm" in str(exc.value), str(exc.value)
+
+
+def test_the_probe_splits_the_stamp_from_the_zmm_count(tmp_path):
+    src = tmp_path / "src"
+    eng = src / "engine"
+    eng.mkdir(parents=True)
+    eng.joinpath("BUILD.json").write_text(json.dumps({"source": "local", "src": "abc123"}, indent=1))
+    eng.joinpath("strata").write_text("")
+    r = subprocess.run(["bash", "-c", strata_probe_script(str(src))],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    meta, zmm = parse_strata_probe(r.stdout, "llgenie/strata:3cc9d598-11407e45-rocm")
+    assert meta["source"] == "local" and meta["src"] == "abc123", meta
+    assert zmm == 0, r.stdout
 
 
 if __name__ == "__main__":
