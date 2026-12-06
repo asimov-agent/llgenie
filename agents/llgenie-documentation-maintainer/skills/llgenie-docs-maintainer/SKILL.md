@@ -486,6 +486,9 @@ fragments by `make changes-index` (`scripts/changes_index.py`). Rules that follo
   prints the census, `make check-agents-budget` reddens a file over 20,000 bytes / 40 lines /
   100,000 chars or past its row in `data/agents-budget-baseline.json`. See
   `references/instruction-corpus-budget.md`.
+- **The model chain is probed before the image is built (issue #6238).** `make chain-probe-report` prints
+  the census, `make check-agent-model-chain` reddens a dead hop. Rules:
+  `references/agent-model-chain-probe.md`.
 - `AGENTS.md` is a **protected** file in this environment — a write is refused without an approval
   prompt, and retrying another way is forbidden. When a change makes a rule in `AGENTS.md` stale,
   file the wording update as its own issue, link it from the PR's `Not covered`, and say so in the

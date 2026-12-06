@@ -205,6 +205,10 @@ jobs:
         run: make publish-ci-images
       - name: make agent-image-installer-sha (the sha256 pinned for the fetched Hermes installer must still match the bytes its URL serves, issue #6225)
         run: make agent-image-installer-sha
+      - name: make check-agent-model-chain (issue #6238: the chain the image installs must be live BEFORE the build — every declared id listed in the catalog and answered by the endpoint, named by id and reason when it is not)
+        env:
+          NOUS_API_KEY: ${{ secrets.NOUS_PORTAL_API_TOKEN }}
+        run: make check-agent-model-chain
       - name: make publish-agent-image (build + push the Hermes image when its hash is not on GHCR yet; the dispatch force input rebuilds even a published hash, issue #990)
         # nosemgrep: yaml.github-actions.security.run-shell-injection.run-shell-injection — authorized actor, quoted, make-routed (issue #1595)
         run: make publish-agent-image ${{ inputs.force == 'true' && 'FORCE=--force' || '' }}

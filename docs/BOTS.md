@@ -966,6 +966,27 @@ build inputs of the image hash, and the build itself asserts the alias landed wi
 **To move the pin:** change the three values in `scripts/agent_model_pin.py` and the two defaults,
 then `make check-agent-model` (it names any place still behind).
 
+#### The chain is probed before the image is built (issue #6238)
+
+`check-agent-model` referees the *shape* of the chain; it never asks the endpoint whether the ids still
+exist. A fleet that boots on an id the Nous catalog stopped publishing reaches `make hermes-smoke` and
+fails there as `[hermes-smoke] FAIL: hermes exited 2` — after the whole image build. Two targets close
+that gap, both run in the `publish-agent-image` lane ahead of the build:
+
+```bash
+make chain-probe-report          # one line per declared id: catalog listing, declared budget, endpoint reply — always exits 0
+make check-agent-model-chain     # the gate: exits 1 when NO declared hop answers the request Hermes sends
+```
+
+Membership and budget come from `GET /v1/models` (no auth, issue #2930); reachability from a minimal
+`POST /v1/chat/completions` per id — first with the tag set Hermes itself builds, then, only if that 400s,
+again with a `user=<identity>` tag (`model.probe_user_tag` in `agents/hermes-base-config.yaml`, or
+`PROBE_USER` / `LLGENIE_PROBE_USER_TAG`). A hop that answers as Hermes asks is live; a hop that answers
+only with the identity tag is a request-shape finding (issue #6240), not a live hop; a hop the catalog has
+no such id for is a dead hop; a 5xx is a transport hiccup, reported and never called dead. One live hop is
+enough to keep the gate green — a dead member beside it is printed, not fatal. `NOUS_API_KEY` is required:
+without it the probe still measures membership and says reachability is inconclusive.
+
 #### What `make hermes-smoke` proves (issue #407)
 
 The smoke used to ask for the sentence `ok` and assert it came back — and a model whose tool calling is
