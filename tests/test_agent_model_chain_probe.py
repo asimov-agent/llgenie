@@ -8,14 +8,12 @@ fixtures in the unit battery).
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-from agent_model_chain_probe import (HERMES_TAGS, load_chain, member_status, probe_payload, render,
-                                     verdict)  # noqa: E402
+from scripts.agent_model_chain_probe import (HERMES_TAGS, load_chain, member_status, probe_payload,
+                                            render, verdict)
 
 CHAIN = """
 model:
