@@ -82,12 +82,17 @@ permissions:
 
 # concurrency: stacking is intended — it builds and publishes images at their pins, so a second run would rebuild what the first is publishing (issue #917).
 concurrency:
-  # A run that PUBLISHES serialises globally: two pushes could race on the same :<arch> tag and one
-  # would overwrite the other's image. A build-and-verify run serialises only with the SAME selection,
-  # so a narrow dispatch does not sit behind a four-hour sweep with ZERO jobs and no runner — measured:
+  # A run that PUBLISHES serialises PER ENGINE: the race the group exists to prevent is two runs
+  # writing the SAME tag, and a tag is `<pin8>-<hash8>-<variant>` inside the package `llgenie/<engine>`
+  # — two different engines can never overwrite each other's image. Keying the group on the engine
+  # keeps that guarantee exactly (two dispatches of one engine still queue FIFO) while a fleet wave of
+  # 27 cells stops draining one cell at a time — measured on PR #6152 (issue #6179): 47 producers
+  # sitting `pending` behind one holder, 3 of 52 concluded, and the wave needed ~30 h against a
+  # 240-minute fan-out bound. A build-and-verify run serialises only with the SAME selection, so a
+  # narrow dispatch does not sit behind a four-hour sweep with ZERO jobs and no runner — measured:
   # `engine=llama.cpp arch=cpu push=false` dispatched as run 40199747645 waited, 0 jobs, behind the
   # full sweep 40199122842 (#621).
-  group: engine-build-${{ inputs.push == 'true' && 'push' || format('build-{0}-{1}', inputs.engine, inputs.arch) }}
+  group: engine-build-${{ inputs.push == 'true' && format('push-{0}', inputs.engine) || format('build-{0}-{1}', inputs.engine, inputs.arch) }}
   cancel-in-progress: false
   # queue: max — a pending push run is never superseded by the next dispatch. GitHub's default
   # `queue: single` cancels-and-replaces a PENDING run in the group on every newer run, so a bump's

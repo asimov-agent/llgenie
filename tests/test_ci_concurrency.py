@@ -22,6 +22,7 @@ every event is exactly the bug this guards.
 from __future__ import annotations
 
 import re
+from argparse import Namespace
 from pathlib import Path
 
 import yaml
@@ -167,14 +168,35 @@ def test_no_workflow_cancels_every_run_unconditionally():
     )
 
 
-def test_engine_build_serialises_publishing_runs_but_not_a_narrow_dispatch():
-    """A narrow `engine-build` dispatch must not vanish behind a full sweep (issue #621).
+def _group_for(value, push: str, engine: str, arch: str) -> str:
+    """What GitHub would compute as the concurrency group for one dispatch.
+
+    The expression is EVALUATED with `inputs.push/engine/arch` bound, not grepped — a group that
+    merely contains the word `push` is exactly the shape this guards against (issue #6179). GitHub's
+    `format('{0}-{1}', a, b)` is `template.format(*args)`, so the helper binds that semantics.
+    """
+    m = re.search(r"\$\{\{\s*(.*?)\s*\}\}", str(value), re.S)
+    assert m, f"not a workflow expression: {value!r}"
+    expr = m.group(1).replace("&&", " and ").replace("||", " or ")
+    computed = eval(expr, {"__builtins__": {}, "format": lambda t, *a: str(t).format(*a),  # noqa: S307
+                          "Namespace": Namespace},
+                    {"inputs": Namespace(push=push, engine=engine, arch=arch)})
+    return str(value)[:m.start()] + str(computed)
+
+
+def test_engine_build_serialises_publishing_runs_per_engine_but_not_a_narrow_dispatch():
+    """A narrow `engine-build` dispatch must not vanish behind a full sweep (issue #621), and a
+    publishing run must not serialise the whole fleet behind one build (issue #6179).
 
     Measured: `engine=llama.cpp arch=cpu push=false` (run 40199747645) was created while the full sweep
     (run 40199122842) was running, and it sat `pending` with **zero jobs** — the global `engine-build`
     group queued it behind four hours of work, which looks exactly like a dispatcher that does not work.
-    The group is therefore keyed by the selection for a build-only run, while every run that PUBLISHES
-    shares one group (two pushes must not race on the same `:<arch>` tag).
+    The group is therefore keyed by the selection for a build-only run. For a run that PUBLISHES the key
+    is the ENGINE: the tag a run writes is `<pin8>-<hash8>-<variant>` inside the package `llgenie/<engine>`,
+    so two different engines cannot overwrite each other's image, and two dispatches of one engine still
+    queue FIFO behind each other — the bounded parallelism that keeps a fleet wave from exhausting the
+    runner pool. Measured on PR #6152 (head `dc989b2791d8`, 2026-12-05): 47 push producers `pending`
+    behind one holder, 3 of 52 concluded, ~30 h of serial work against a 240-minute fan-out bound.
     """
 
     # Given the engine-build workflow's concurrency block
@@ -182,17 +204,23 @@ def test_engine_build_serialises_publishing_runs_but_not_a_narrow_dispatch():
     assert conc, "engine-build.yml declares no concurrency group"
     group, cancel = conc
 
-    # When  the group expression is read
-    text = str(group)
+    # When  two push dispatches of DIFFERENT engines are evaluated
+    llama = _group_for(group, "true", "llama.cpp", "cpu")
+    ollama = _group_for(group, "true", "ollama", "cpu")
 
-    # Then  it is keyed by the dispatch inputs, not a constant
-    assert text.startswith("engine-build-"), text
-    assert "inputs.engine" in text and "inputs.arch" in text, \
-        f"the group is not keyed by the selection, so a narrow dispatch queues behind a sweep: {text}"
+    # Then  they are in different groups: a fleet wave is not one cell at a time (#6179)
+    assert llama != ollama, f"two engines share a publish group, so the fleet serialises: {llama} / {ollama}"
 
-    # And  a publishing run still serialises globally, because two pushes could race on a tag
-    assert "inputs.push" in text and "'push'" in text, \
-        f"a publishing run must share one global group (tag race), got: {text}"
+    # And  two dispatches of the SAME engine still share one group: the tag race is per engine, and
+    # one build per engine at a time is the runner-pool bound.
+    assert _group_for(group, "true", "llama.cpp", "cpu") == _group_for(group, "true", "llama.cpp", "rocm"), \
+        "publishing runs of one engine must still queue FIFO (issue #917)"
+
+    # And  a build-only dispatch is still keyed by engine AND arch, so a narrow dispatch does not
+    # queue behind a sweep (#621).
+    assert _group_for(group, "false", "llama.cpp", "cpu") != _group_for(group, "false", "ollama", "cpu")
+    assert _group_for(group, "false", "llama.cpp", "cpu") != _group_for(group, "false", "llama.cpp", "rocm")
+    assert str(group).startswith("engine-build-"), group
 
     # And  it never cancels a running sweep
     assert cancel is False or str(cancel).lower() == "false", cancel
