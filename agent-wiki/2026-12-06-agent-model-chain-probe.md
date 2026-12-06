@@ -22,8 +22,8 @@ answers the request Hermes sends: the chain is dead, not the image", rc 1, befor
 
 **Pitfall found.** The Portal 400s "missing user tag" for a chat request carrying no identity — Hermes
 0.23.2's own tag set (`agent/portal_tags.py:85 nous_portal_tags`) sends only `product=`, `client=` and
-`conversation=` (issue #6240). Measured: `user=andy.holst@protonmail.com` answers 200, `user=llgenie-fleet`
-500s. So the probe asks twice — Hermes's tag set first, then the identity tag — and records an id that
+`conversation=` (issue #6240). Measured: any tag set carrying a `user=` identity answers 200, and the
+fleet label `user=llgenie-fleet` is enough — no personal address is needed. So the probe asks twice — Hermes's tag set first, then the identity tag — and records an id that
 answers only with the tag as a shape finding rather than a live hop. Without a key or identity it measures
 membership only and says reachability is inconclusive, never calling a member it could not ask dead.
 

@@ -11,7 +11,8 @@ Against `https://inference-api.nousresearch.com/v1/chat/completions` on 2026-12-
 - Hermes 0.23.2's own tag set (`product=hermes-agent`, `client=hermes-client-v0.23.2`, and
   `conversation=<session>` when a session id exists, from `agent/portal_tags.py`) → 400
   `missing user tag`
-- the identical request plus `user=andy.holst@protonmail.com` → 200, 1 choice
+- the identical request plus any `user=<identity>` tag → 200, 1 choice (`user=llgenie-fleet`,
+  `user=anonymous`, `user=asimov-agent` and the owner's address all answered 200 on re-measure)
 
 Resolving the fleet chain through Hermes's own runtime (`hermes_cli.runtime_provider.resolve_runtime_provider()`
 against the applied base config) returns `request_overrides = {"extra_body": {"tags": [...]}}`, and
@@ -33,6 +34,7 @@ the endpoint reads.
 
 ## Pitfall found
 
-A `user=` tag naming an identity the account does not recognise 500s (`user=llgenie-fleet` → 500).
-The identity has to be a real portal account, which is why the declared tag is the owner's address
-and not a fleet label.
+A `user=` tag is required but its value is not an account lookup: re-measured 2026-12-06, `user=llgenie-fleet`,
+`user=anonymous` and `user=asimov-agent` all returned 200 on the same model. An early run saw a 500 for
+`user=llgenie-fleet`; that was transient, not a rule. The declared identity is therefore the fleet label,
+not a personal address.
