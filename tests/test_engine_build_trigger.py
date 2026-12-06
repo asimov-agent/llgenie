@@ -922,17 +922,57 @@ def test_rocm_cell_gets_the_extended_budget_and_cpu_keeps_the_default(monkeypatc
     assert {b for _, _, b in w["seen"]} == {ebt.DEFAULT_MAX_WAIT + ebt.WAIT_MIN_BY_ARCH["rocm"]}
 
 
-def test_a_single_cell_wave_keeps_its_class_budget_and_a_wide_wave_caps_at_the_job_window():
-    """The wave bound is `min(FANOUT_MAX_MINUTES, max(cell budget, sum of the wave's budgets))`: a lone
-    cell is still awaited on its own class budget, a wide wave never outlives the trigger job's
-    250-minute window — the script reports the stalls instead of being killed mid-await — and an
-    explicit `--wait-min` is never widened (#3066)."""
-    assert ebt._fanout_bound(150, [150], None) == 150
-    assert ebt._fanout_bound(60, [60], None) == 60
-    budgets = [60, 60, 150, 60]
-    assert [ebt._fanout_bound(b, budgets, None) for b in budgets] == [ebt.FANOUT_MAX_MINUTES] * 4
-    assert ebt._fanout_bound(90, budgets, 90) == 90
-    assert ebt.FANOUT_MAX_MINUTES < 250
+def test_a_cell_is_bound_by_its_own_engine_chain_and_the_ceiling_sits_below_the_job_window():
+    """A wave bound is `min(FANOUT_MAX_MINUTES, max(cell budget, the chain of its OWN engine))`: a lone
+    cell keeps its class budget, a cell queues behind the publishes of its engine and of nothing else
+    (issues #3066, #6179), the ceiling stays under the trigger job's 360-minute window so the script
+    names the stalls instead of being killed mid-await, and an explicit `--wait-min` is never widened."""
+    assert ebt._fanout_bound(150, 150, None) == 150
+    assert ebt._fanout_bound(60, 60, None) == 60
+    chain = 60 + 60 + 150 + 60  # llama.cpp publishes cpu, cuda, rocm, vulkan one at a time
+    assert [ebt._fanout_bound(b, chain, None) for b in (60, 60, 150, 60)] == [chain] * 4
+    assert chain < ebt.FANOUT_MAX_MINUTES
+    assert [ebt._fanout_bound(b, 900, None) for b in (60, 150)] == [ebt.FANOUT_MAX_MINUTES] * 2
+    assert ebt._fanout_bound(90, chain, 90) == 90
+    assert ebt.FANOUT_MAX_MINUTES < 360
+
+
+def test_the_queue_a_cell_waits_on_is_its_engine_chain_not_the_whole_wave():
+    """The measured fleet wave (issue #6178) is 27 cells across 14 engines. A cell's real wait is the
+    chain of publishes its engine has queued, so llama.cpp's vulkan variant waits 330 minutes and a
+    lone sglang/cuda waits its own 60 — the whole-wave sum counted every engine against every cell."""
+    cells = [("llama.cpp", "cpu"), ("llama.cpp", "cuda"), ("llama.cpp", "rocm"), ("llama.cpp", "vulkan"),
+             ("sglang", "cuda"), ("vllm", "rocm"), ("ollama", "cpu")]
+    chains = ebt._engine_chains(cells, None)
+    assert chains[("llama.cpp", "vulkan")] == 330
+    assert chains[("sglang", "cuda")] == 60
+    assert chains[("vllm", "rocm")] == 150
+    assert chains[("ollama", "cpu")] == 60
+    assert ebt._fanout_bound(60, chains[("llama.cpp", "vulkan")], None) == 330
+    assert ebt._fanout_bound(60, chains[("sglang", "cuda")], None) == 60
+
+
+def test_a_two_engine_wave_bounds_each_cell_by_its_own_chain(monkeypatch, capsys):
+    """Cells of different engines in one wave are awaited on different bounds (#6178): llama.cpp's two
+    variants queue 210 minutes behind each other while sglang's single cell keeps its 60-minute class
+    budget, and the fan-out line names the longest engine chain rather than a flat wave sum."""
+    _stub_base(monkeypatch)
+    monkeypatch.setattr(ebt.cpp, "repinned_cells",
+                        lambda base, root=None: [("llama.cpp", "rocm"), ("llama.cpp", "cpu"),
+                                                ("sglang", "cuda")])
+    monkeypatch.setattr(ebt, "_published",
+                        lambda engine, variant, digest=None, registry="": (False, "fake"))
+    _fake_gh(monkeypatch, before_ids=[1], new_run=None)
+    w = _stub_wave(monkeypatch, lambda key, wave: {"run_id": "77", "status": "completed",
+                                                   "conclusion": "success"})
+    rc = _run(["check", "--base", _BASE, "--repo", "asimov-agent/llgenie", "--branch", "main",
+               "--gh", "gh"])
+    assert rc == 0
+    bounds = {(e, a): b for e, a, b in w["seen"]}
+    assert bounds[("llama.cpp", "cpu")] == 210
+    assert bounds[("llama.cpp", "rocm")] == 210
+    assert bounds[("sglang", "cuda")] == 60
+    assert "2 engine chains, longest 210 min" in _printed(capsys)
 
 
 def test_wait_min_override_applies_to_every_arch(monkeypatch):
@@ -1059,9 +1099,10 @@ def test_a_multi_variant_wave_queues_every_producer_before_awaiting_any_verdict(
     assert last_dispatch < first_verdict, \
         "a wave that awaits a producer before dispatching the next one re-serializes the queue"
     out = capsys.readouterr().out
-    bound = ebt.FANOUT_MAX_MINUTES
-    assert out.count(f"await bound {bound} min") == 4, \
-        "every cell of a wide wave is awaited on the same fan-out bound, not its own serial slice"
+    chain = 60 + 60 + 150 + 60  # the four llama.cpp publishes queue one behind the other (#6179)
+    assert chain < ebt.FANOUT_MAX_MINUTES, "an engine chain must fit inside the ceiling"
+    assert out.count(f"await bound {chain} min") == 4, \
+        "every cell of a single-engine wave is awaited on that engine's chain, not on the ceiling"
 
 
 def test_the_arch_filter_narrows_the_wave_without_widening_its_bound(monkeypatch, capsys):
