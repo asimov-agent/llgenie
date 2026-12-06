@@ -88,6 +88,17 @@ documentation lane:
   check-wiki-schema` fails on a page outside the grandfathered baseline, `make wiki-schema-baseline`
   shrinks the debt. A note that trips the gate is fixed before the push.
 
+## The fleet lanes have compiled wiki records (issue #6215)
+
+- **Entity pages are generated, never typed.** `make wiki-entity-build` renders
+  `agent-wiki/entities/<lane>.md` for every profile in `agents/manifest.json`;
+  `make check-wiki-entities` reddens a page that no longer matches the render, one with fewer than
+  two wikilinks or two sources, or a link to a lane or note that does not exist;
+  `make check-fleet-entity-pages` reddens `docs/ARCHITECTURE.md`'s roster if it names a lane with no
+  pointer to its page. `make wiki-entity-report` prints the census and never fails.
+- **A lane that changes its SOUL, rules or targets rebuilds in the same commit.** A stale page is a
+  gate red on the pipeline, and rebuilding is the fix — never hand-edit the generated file.
+
 ## Standing rules (fleet, learned 2026-10-28)
 
 - **Never push to a branch you were not dispatched for.** Another lane's PR is read-only; propose a patch as a comment.

@@ -74,6 +74,8 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-architecture-census",
     "make fleet-sop-report",  # added by issue #6212 (the fleet SOP census; prints, never fails)
     "make check-fleet-sop",  # added by issue #6212 (the fleet SOP gate)
+    "make check-wiki-entities",  # added by issue #6215 (the fleet entity layer)
+    "make check-fleet-entity-pages",  # added by issue #6215 (the roster must point at the pages)
     "make check-dispatch-forms",
     "make check-pr-hygiene",
     "make check-report-hygiene",

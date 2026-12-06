@@ -206,6 +206,23 @@ check-wiki-index: ## Fail RED when agent-wiki/index.md is missing, stale against
 changes-resolve: ## Repair a CHANGES.md merge conflict: take BASE's file (default origin/main) and re-render from the merged fragments, then stage it (issue #1103; BASE=<ref>)
 	python3 scripts/changes_index.py resolve --base "$(if $(BASE),$(BASE),origin/main)"
 
+wiki-entity-report: ## Show the fleet entity census: every lane in agents/manifest.json, the entity page it has, and every defect in the entity layer (issue #6215; the report never fails)
+	python3 scripts/wiki_entities.py report
+
+wiki-entity-build: ## Render agent-wiki/entities/<lane>.md for every lane in agents/manifest.json from the tree (issue #6215)
+	python3 scripts/wiki_entities.py build
+
+check-wiki-entities: ## CI: fail when a manifest lane has no entity page, a committed page does not match the render, a page carries fewer than two wikilinks or two sources, a wikilink or source points at something that does not exist, or an entity names no lane (issue #6215)
+	python3 scripts/wiki_entities.py check
+
+check-fleet-entity-pages: ## CI: fail when docs/ARCHITECTURE.md's fleet roster names a lane without pointing at its agent-wiki/entities/ page (issue #6215)
+	python3 scripts/wiki_entities.py roster-check
+
+.PHONY: wiki-entity-report
+.PHONY: wiki-entity-build
+.PHONY: check-wiki-entities
+.PHONY: check-fleet-entity-pages
+
 check-pr-hygiene: ## CI: fail when a producer's commit message or PR body is empty, a placeholder, a subject with no body, or when AGENTS.md lost the mandate (issue #313); also fail when a CHANGES.md row has no docs/changes.d/<stem>.md fragment or a note appears twice (issue #1063)
 	python3 scripts/check_pr_hygiene.py check
 	python3 scripts/check_pr_hygiene.py changes-index

@@ -86,6 +86,8 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make fleet-sop-report") + 1, "make check-fleet-sop")  # issue #6212 fleet SOP gate
     expected.insert(expected.index("make check-agent-profiles-ratchet") + 1, "make agents-budget-report")  # issue #6205 the corpus census
     expected.insert(expected.index("make agents-budget-report") + 1, "make check-agents-budget")  # issue #6205 the instruction-corpus budget
+    expected.insert(expected.index("make check-fleet-sop") + 1, "make check-wiki-entities")  # issue #6215 entity layer
+    expected.insert(expected.index("make check-wiki-entities") + 1, "make check-fleet-entity-pages")  # issue #6215 roster pointer
     assert list(ci_unit.MAKE_SEQUENCE) == expected
 
 
@@ -93,13 +95,14 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
     # When the target names are derived from the sequence
     targets = ci_unit.sequence_targets()
     # Then they are the 51 base gates in execution order plus the #2701, #515, #2923, #3444,
-    # #5040, #4984, #242, #244, #6193, #6212, #6194 and #6205 additions, gate-classification-usable
-    assert len(targets) == 65
+    # #5040, #4984, #242, #244, #6193, #6212, #6194, #6205 and #6215 additions, gate-classification-usable
+    assert len(targets) == 67
     assert targets[0] == "test-unit"
     for gate in ("check-wiring", "check-ci-discipline", "check-gh-json-fields",
                  "check-engine-capabilities", "check-engine-docs", "check-docs",
                  "check-wiki-schema", "check-wiki-index", "fleet-sop-report", "check-fleet-sop",
                  "agents-budget-report", "check-agents-budget",
+                 "check-wiki-entities", "check-fleet-entity-pages",
                  "issue-bot-gates", "issue-bot-gates-check", "check-agent-access",
                  "check-engine-skill-flags"):
         assert gate in targets
@@ -132,10 +135,10 @@ def test_dry_run_prints_all_planned_commands_and_executes_nothing(monkeypatch, c
     # When --dry-run is requested
     rc = ci_unit.main(["--dry-run"])
     out = capsys.readouterr().out.splitlines()
-    # Then all 65 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
-    # #242, #244, #6193, #6212, #6194 and #6205 gates) are printed, none executed
+    # Then all 67 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
+    # #242, #244, #6193, #6212, #6194, #6205 and #6215 gates) are printed, none executed
     assert rc == 0
-    assert len(out) == 65
+    assert len(out) == 67
     assert out[0].endswith("test-unit")
 
 
