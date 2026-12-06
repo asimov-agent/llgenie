@@ -7,11 +7,9 @@ variants and a Dockerfile per backend — and asserts the gate's verdict on it.
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts import strata_build_stamp  # noqa: E402
+from scripts import strata_build_stamp
 
 REPO = Path(__file__).resolve().parents[1]
 
