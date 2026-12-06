@@ -686,10 +686,10 @@ def _wait_budget(arch: str, override: int | None) -> int:
 def _fanout_bound(cell_budget: int, wave_budgets: list[int], override: int | None) -> int:
     """The wait bound ONE cell gets inside a fan-out wave (issue #3066).
 
-    Every `push=true` run joins the same global `engine-build-push` FIFO, so a cell's real wait is the
-    queue in front of it, not its own build time: with more than one cell dispatching, each cell is
-    bounded by `min(FANOUT_MAX_MINUTES, max(cell budget, sum of the wave budgets))` — the wave's own
-    queue, capped below the trigger job's window so an unfinished cell is REPORTED (task 1.6) rather
+    Each `push=true` run joins its engine's `engine-build-push-<engine>` FIFO (#6179), so a cell's real
+    wait is the queue in front of it, not its own build time: with more than one cell dispatching, each
+    cell is bounded by `min(FANOUT_MAX_MINUTES, max(cell budget, sum of the wave budgets))` — the wave's
+    own queue, capped below the trigger job's window so an unfinished cell is REPORTED (task 1.6) rather
     than cut off by the job timeout. A single dispatching cell keeps its class bound, and an explicit
     `--wait-min` keeps that exact bound for every cell (#2892 semantics unchanged).
     """
@@ -726,9 +726,10 @@ def check(base: str, engine_filter: str = "", arch: str = "", dry: bool = False,
     (#2892): a cell whose exact tag already resolves a manifest is announced and NOT dispatched;
     when every cell skipped, the pass is green with zero dispatches. Fan-out (issue #3066): every
     unpublished cell is DISPATCHED before any producer verdict is awaited, cheapest class first, and
-    the wave is awaited in ONE shared poll loop — a `push=true` run only ever joins the global
-    engine-build-push FIFO, so queuing the whole wave up front is what makes a multi-variant bump cost
-    less than the sum of its builds. The wait bound is per-arch (`WAIT_MIN_BY_ARCH` over
+    the wave is awaited in ONE shared poll loop — a `push=true` run joins its engine's
+    `engine-build-push-<engine>` group (#6179), so queuing the whole wave up front is what makes a
+    multi-variant bump cost less than the sum of its builds. The wait bound is per-arch
+    (`WAIT_MIN_BY_ARCH` over
     `DEFAULT_MAX_WAIT`; `wait_min` overrides every class) widened to the wave's own queue inside the
     trigger job's window (`FANOUT_MAX_MINUTES`), and a cancelled/skipped producer gets at most ONE
     replacement dispatch on the carried budget. A cell that never reaches a verdict is reported as a
