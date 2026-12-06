@@ -900,3 +900,10 @@ MIT — see [LICENSE](LICENSE).
   no layer. A credential that may not publish fails in seconds, quoting the registry's own message,
   instead of after a build that could never succeed. It needs the same credential the
   login uses (`GHCR_TOKEN`), so the step passes the owner PAT.
+- The Hermes installer the image fetches arrives over an unversioned URL, so its **content** is a
+  pinned input too: `make agent-image-installer-sha` (issue #6225) measures the bytes that URL
+  serves against `ARG HERMES_INSTALL_SCRIPT_SHA` in `containers/agent/Dockerfile` and exits 1 when
+  they differ. `publish-agent-image.yml` runs it before the build, so a pin that has aged fails in
+  seconds instead of killing a 60-minute build at the verify step. When upstream legitimately
+  changes the installer, re-measure with `curl -fsSL <url> | sha256sum` and bump the ARG in the
+  same commit — the Dockerfile is a hash input, so the image tag moves with the pin.

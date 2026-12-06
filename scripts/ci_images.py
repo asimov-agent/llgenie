@@ -26,6 +26,10 @@ Commands (driven by make, never by hand):
                     build — ask the registry for a push-scoped token, then initiate an empty blob
                     upload (the cheapest real write there is); the registry's own refusal is the
                     verdict                                              make agent-image-push-check
+    installer-sha     measure the bytes the agent image's Hermes installer URL serves against the
+                    sha256 pinned in containers/agent/Dockerfile, and fail when they differ — a
+                    60-minute build that dies on the verify step is a slow way to learn the pin
+                    aged (issue #6225)                             make agent-image-installer-sha
 """
 from __future__ import annotations
 
@@ -34,6 +38,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -676,15 +681,75 @@ def pushcheck(name: str) -> int:
     return 1
 
 
+#: The agent image's Hermes installer arrives over an unversioned URL (issue #2958). The
+#: Dockerfile pins the sha256 of the bytes that URL serves and scripts/install_hermes_ci.sh
+#: refuses to run anything else. `installer-sha` measures the live bytes against the pin so the
+#: lane learns the pin has aged in one line, before an hour-long build dies on the verify step
+#: (issue #6225, after main run 47613313178 failed exactly that way).
+AGENT_DOCKERFILE = "containers/agent/Dockerfile"
+INSTALLER_SHA_ARG = re.compile(r'ARG HERMES_INSTALL_SCRIPT_SHA="([0-9a-fA-F]{64})"')
+INSTALLER_URL_ARG = re.compile(r'ARG HERMES_INSTALL_URL="([^"]+)"')
+
+
+def installer_pin(text: str) -> str:
+    """The sha256 the agent image pins the installer's content to (issue #2958)."""
+    match = INSTALLER_SHA_ARG.search(text)
+    if not match:
+        raise ValueError(f"{AGENT_DOCKERFILE} pins no HERMES_INSTALL_SCRIPT_SHA")
+    return match.group(1).lower()
+
+
+def installer_url(text: str) -> str:
+    """The unversioned URL the agent image fetches the installer from."""
+    match = INSTALLER_URL_ARG.search(text)
+    if not match:
+        raise ValueError(f"{AGENT_DOCKERFILE} declares no HERMES_INSTALL_URL")
+    return match.group(1)
+
+
+def installer_drift(pin: str, body: bytes) -> str:
+    """The finding when the served bytes are not the pinned ones; '' when they match."""
+    got = hashlib.sha256(body).hexdigest()
+    if got == pin:
+        return ""
+    return f"installer content drift: the URL serves sha256 {got}, the Dockerfile pins {pin}"
+
+
+def installer_sha(root: Path = REPO, body: bytes | None = None) -> int:
+    """Compare the pinned installer sha with the bytes the URL serves (or with `body`)."""
+    text = (root / AGENT_DOCKERFILE).read_text(encoding="utf-8")
+    pin, url = installer_pin(text), installer_url(text)
+    served = body
+    if served is None:
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:
+                served = response.read()
+        except (urllib.error.URLError, OSError) as exc:
+            print(f"[ci-images] installer-sha: cannot reach {url}: {exc}", file=sys.stderr)
+            return 1
+    drift = installer_drift(pin, served)
+    if drift:
+        print(f"[ci-images] installer-sha: {drift}. Re-measure with `curl -fsSL {url} | sha256sum` "
+              f"and bump ARG HERMES_INSTALL_SCRIPT_SHA in the same commit (issue #6225).",
+              file=sys.stderr)
+        return 1
+    print(f"[ci-images] installer-sha OK: {url} serves exactly the pinned sha256 {pin}", flush=True)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="CI images on GHCR: publish once per hash, pull everywhere")
     ap.add_argument("cmd", choices=("publish", "pull", "ensure", "ref", "tag", "latest",
-                                    "pushcheck", "source-check"))
+                                    "pushcheck", "source-check", "installer-sha"))
     ap.add_argument("names", nargs="*", default=list(IMAGES), help=f"default: {' '.join(IMAGES)}")
     ap.add_argument("--force", action="store_true",
                     help="publish: rebuild + push even when the content hash is already on the "
                          "registry (the publish-agent-image dispatch `force` input, issue #990)")
+    ap.add_argument("--from-file", help="installer-sha: compare against the bytes in this file "
+                                        "instead of fetching the URL (the hermetic proof path)")
     a = ap.parse_args(argv)
+    if a.cmd == "installer-sha":
+        return installer_sha(body=Path(a.from_file).read_bytes() if a.from_file else None)
     for n in a.names:
         if n not in IMAGES:
             ap.error(f"unknown image {n!r} (have {', '.join(IMAGES)})")

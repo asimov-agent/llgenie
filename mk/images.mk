@@ -20,6 +20,9 @@ agent-image-push-check: ## Prove the GHCR credential can PUSH the agent image BE
 	@test -n "$$GHCR_TOKEN" || { echo "ERROR: GHCR_TOKEN is unset - this target asks GHCR to prove a credential can push the llgenie/agent package"; exit 1; }
 	python3 scripts/ci_images.py pushcheck agent
 
+agent-image-installer-sha: ## Measure the Hermes installer the agent image fetches against the sha256 pinned in containers/agent/Dockerfile; fail when the pin has aged, before the (up to 60-minute) build dies on the verify step (issue #6225)
+	python3 scripts/ci_images.py installer-sha
+
 agent-image: ## The agent (Hermes) image: pull ghcr.io/<registry>/llgenie/agent:latest, else build it here
 	python3 scripts/ci_images.py ensure agent
 
