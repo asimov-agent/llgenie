@@ -140,6 +140,12 @@ TOP_TIER_FAMILIES = (
     "k2-", "mova",     # IFM/K2-Horizon-MoVA-36B-A4B-GGUF (trend ~74)
 )
 MIN_TOP_TIER_GB = 4.0          # below this the quant file is treated as a toy/small
+#: The floor is a QUALITY floor ("not a toy quant"), not a card requirement. A
+#: card that cannot reach it has no admissible band at all, so the floor is capped
+#: at this fraction of the pool's weight space (issue #6191).
+TIER_FLOOR_POOL_FRAC = 0.75
+#: KV headroom the fit gate always keeps free for the context, in bytes.
+TOP_TIER_KV_RESERVE_BYTES = 1 * 1024 ** 3
 # Growing tier ladder for the `TierGB` placement folder. Extends DOWN to 1/2/4 GB so
 # tiny CPU cards and small models get truthful folders too, and UP past 48 GB so big
 # cards (256/512 GB+) get truthful tiers instead of everything-capped-at-48GB.
@@ -827,6 +833,28 @@ def reserve_bytes(pool_bytes, headroom_bytes=None):
     return max(min(head, int(pool * RESERVE_MAX_POOL_FRAC)), OS_OVERHEAD)
 
 
+def fit_floor_bytes(pool_bytes, reserve, kv_reserve):
+    """The smallest weight file worth offering on THIS pool (issue #6191).
+
+    `MIN_TOP_TIER_GB` means "not a toy quant". It is a quality floor, not a card
+    requirement, and a floor the card cannot reach is not a floor - it is an empty
+    set. Measured at origin/main a5cf9d606: an 8 GiB pool, the one reserve
+    (`reserve_bytes` floors at `OS_OVERHEAD` = 3 GiB, issue #5925) and the 1 GiB KV
+    reserve leave 4 GiB of weight space, so the 4 GiB floor admits only a file of
+    exactly 4 GiB. No real GGUF is that size, the CI-pinned 8 GiB card found zero
+    candidates, and `--download-top-tier --family qwen` answered "nothing fits" for
+    a family it runs fine.
+
+    The floor is therefore the smaller of the documented constant and
+    `TIER_FLOOR_POOL_FRAC` of the weight space - always strictly below the space,
+    and unchanged on any card big enough to reach the constant.
+    """
+    space = int(pool_bytes or 0) - int(reserve or 0) - int(kv_reserve or 0)
+    if space <= 0:
+        return 0
+    return min(int(MIN_TOP_TIER_GB * 1024 ** 3), int(space * TIER_FLOOR_POOL_FRAC))
+
+
 # ---------------------------------------------------------------------------
 # llama-server resolution
 # ---------------------------------------------------------------------------
@@ -1120,7 +1148,7 @@ def _split_repo(repo):
 
 def discover_top_tier(limit=10, total_ram_bytes=None, headroom_bytes=None,
                       min_trending_score=0, per_provider=2, skip_summary=None,
-                      family=None, family_repos=None, models_root=None):
+                      family=None, family_repos=None, models_root=None, stats=None):
     """Ranked top-tier GGUF candidates that FIT the card, with real file sizes.
 
     Combines the three signals (trending + top-tier family + fit gate) using the
@@ -1142,12 +1170,18 @@ def discover_top_tier(limit=10, total_ram_bytes=None, headroom_bytes=None,
     the CLI can print its readout without a second API pass). Everything
     downstream (fit gate, high+lower per provider, pre-flight probe + refill,
     placement) is the SAME code. `family=None` is byte-identical to the
-    pre-existing trending path.
+    pre-existing trending path. `stats` (optional dict) is filled with the fit
+    arithmetic - total, reserve, kv_reserve, weight_space, floor and the largest
+    file the pool could not hold - so a caller can explain a zero-candidate run
+    instead of guessing (issue #6191).
     """
     total = total_ram_bytes if total_ram_bytes is not None else read_total_ram_bytes()
     head = headroom_bytes if headroom_bytes is not None else read_current_headroom_bytes(total)
     reserve = reserve_bytes(total, head)  # the ONE reserve, clamped to the pool (issue #5925)
-    kv_reserve = 1 * 1024 ** 3  # conservative KV headroom for the fit gate
+    kv_reserve = TOP_TIER_KV_RESERVE_BYTES  # conservative KV headroom for the fit gate
+    # The floor is measured against the space this pool actually has, so a card
+    # smaller than MIN_TOP_TIER_GB still gets its best fitting quant (issue #6191).
+    floor = fit_floor_bytes(total, reserve, kv_reserve)
     # Family mode: a score floor would filter a niche family out entirely —
     # force it to 0 (the repo list is already the complete, ranked family).
     if family is not None:
@@ -1160,8 +1194,8 @@ def discover_top_tier(limit=10, total_ram_bytes=None, headroom_bytes=None,
             return []
         return sorted(
             [f for f in files
-             # top-tier: real model file, big enough to be non-trivial
-             if f["size_gb"] >= MIN_TOP_TIER_GB
+             # top-tier: real model file, big enough to be non-trivial on THIS pool
+             if f["size_bytes"] >= floor
              and not os.path.basename(f["path"]).startswith(("mmproj", "Qwen_VL"))
              and "-multi-of-" not in os.path.basename(f["path"])
              and "-00001-of-" not in os.path.basename(f["path"])
@@ -1187,6 +1221,7 @@ def discover_top_tier(limit=10, total_ram_bytes=None, headroom_bytes=None,
     # `(sizes[0]-sizes[1]) >= 0.25 * sizes[0]` on the owner's combined picks.
     cands = []
     skipped = []  # (repo, filename, reason) for gated/dead repos
+    near_miss = 0  # biggest quality-passing file seen that the pool could not hold
     seen_repos = set()
     # owner -> {"best": (trendingScore, downloads), "files": [(repo, repo_info, f), ...]}
     owners: dict = {}
@@ -1285,12 +1320,28 @@ def discover_top_tier(limit=10, total_ram_bytes=None, headroom_bytes=None,
             if fitting:
                 bucket["files"].extend(fitting)
                 added = True
+            elif files:
+                # `files` is sorted descending, so files[0] is the biggest quant this
+                # provider offers and the closest thing the card missed.
+                near_miss = max(near_miss, files[0]["size_bytes"])
         cands = _emit()
         if not added and not new_repos:
             break  # source list exhausted (all seen) — nothing more to refill with
         if len(cands) >= limit:
             break
         window = max(window * 2, limit * 3)  # widen the search window for the next pass
+    # Hand the arithmetic to the caller so a zero-candidate run can say WHY
+    # (issue #6191): the card, the reserve, the KV headroom, the space left, and
+    # the biggest quant the pool was asked to hold.
+    if stats is not None:
+        stats.update({
+            "total": total,
+            "reserve": reserve,
+            "kv_reserve": kv_reserve,
+            "weight_space": total - reserve - kv_reserve,
+            "floor": floor,
+            "largest_seen": near_miss,
+        })
     # populate the skip summary (repo, reason) for the caller's completion report
     if skip_summary is not None:
         skip_summary.extend(skipped)
@@ -1516,19 +1567,30 @@ def _main_download_top_tier(args):
             sys.exit(1)
     # `--count` = number of PROVIDERS; each yields per_provider quants (high+lower).
     skip_summary = []  # (repo, reason) for gated/dead repos dropped pre-flight
+    fit_stats = {}    # the fit arithmetic, filled by discover_top_tier (issue #6191)
     cands = discover_top_tier(limit=max(1, limit * per_provider),
                               total_ram_bytes=total, headroom_bytes=head,
                               min_trending_score=args.min_trending_score,
                               per_provider=per_provider, skip_summary=skip_summary,
                               family=family,
-                              family_repos=(family_repos if family else None))
+                              family_repos=(family_repos if family else None),
+                              stats=fit_stats)
     if not cands:
+        # "Nothing fits" with no numbers is unreadable: name the term of the
+        # arithmetic that starved the run so a small card is told apart from an
+        # empty Hub response (issue #6191).
+        detail = (f"the {fit_stats.get('reserve', 0) / (1024 ** 3):.1f} GB reserve and "
+                  f"{fit_stats.get('kv_reserve', 0) / (1024 ** 3):.1f} GB KV headroom leave "
+                  f"{fit_stats.get('weight_space', 0) / (1024 ** 3):.1f} GB of weight space "
+                  f"(floor {fit_stats.get('floor', 0) / (1024 ** 3):.1f} GB)")
+        seen = (f"; the largest file seen is {fit_stats['largest_seen'] / (1024 ** 3):.2f} GB"
+                if fit_stats.get("largest_seen") else "")
         if family:
-            print(f"[top-tier] no model from family '{family}' fits the available card "
-                  "right now. Nothing downloaded.")
+            print(f"[top-tier] no model from family '{family}' fits the "
+                  f"{total / (1024 ** 3):.0f} GB card: {detail}{seen}. Nothing downloaded.")
         else:
-            print("[top-tier] no trending top-tier GGUF model fits the available card right now. "
-                  "Nothing downloaded.")
+            print(f"[top-tier] no trending top-tier GGUF model fits the "
+                  f"{total / (1024 ** 3):.0f} GB card: {detail}{seen}. Nothing downloaded.")
         return
     if family:
         total_str = (f"top {limit} providers of family '{family}' "
