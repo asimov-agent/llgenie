@@ -34,7 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from apply_hermes_base_config import BASE_CONFIG, load_base  # noqa: E402
+from apply_hermes_base_config import BASE_CONFIG, PORTAL_PROVIDER, load_base  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -48,7 +48,7 @@ FREE_SUFFIX = ":free"
 NOUS_ENDPOINT = "https://inference-api.nousresearch.com/v1"
 MAX_TOKENS = 16000                            # every alias carries a written budget
 KEY_ENV = "NOUS_API_KEY"
-MODEL_ROUTE = {"provider": "custom", "base_url": NOUS_ENDPOINT, "key_env": KEY_ENV,
+MODEL_ROUTE = {"provider": PORTAL_PROVIDER, "base_url": NOUS_ENDPOINT, "key_env": KEY_ENV,
                "max_tokens": MAX_TOKENS}          # the route a profile run must carry
 
 HERMES_VERSION = "0.23.2"
@@ -109,7 +109,7 @@ def chain_findings(root: Path = REPO) -> list[str]:
         if not isinstance(entry, dict):
             out.append(f"{BASE_CONFIG}: alias {name} is not a mapping")
             continue
-        for key, want in (("provider", "custom"), ("base_url", NOUS_ENDPOINT),
+        for key, want in (("provider", PORTAL_PROVIDER), ("base_url", NOUS_ENDPOINT),
                           ("key_env", KEY_ENV), ("max_tokens", MAX_TOKENS)):
             if entry.get(key) != want:
                 out.append(f"{BASE_CONFIG}: alias {name}.{key} is {entry.get(key)!r} (expected {want!r})")
@@ -160,13 +160,35 @@ def chain_findings(root: Path = REPO) -> list[str]:
         if not isinstance(entry, dict):
             out.append(f"{BASE_CONFIG}: fallback_providers[{pos}] is not a mapping")
             continue
-        if entry.get("provider") != "custom":
+        if entry.get("provider") != PORTAL_PROVIDER:
             out.append(f"{BASE_CONFIG}: fallback_providers[{pos}] names provider "
-                       f"{entry.get('provider')!r} — hops need a full custom route")
+                       f"{entry.get('provider')!r} — hops need a full route through "
+                       f"{PORTAL_PROVIDER} (issue #6240)")
         for key, want in (("base_url", NOUS_ENDPOINT), ("key_env", KEY_ENV)):
             if entry.get(key) != want:
                 out.append(f"{BASE_CONFIG}: fallback_providers[{pos}].{key} is "
                            f"{entry.get(key)!r} (expected {want!r})")
+
+    # the portal identity (issue #6240): the tag set every hop carries, declared exactly once
+    portal = (base.get("providers") or {}).get(PORTAL_PROVIDER)
+    if not isinstance(portal, dict):
+        out.append(f"{BASE_CONFIG}: no providers.{PORTAL_PROVIDER} entry — the Portal 400s a "
+                   "chat request whose tags carry no identity (issue #6240), so the chain needs "
+                   "one named provider that declares them")
+    else:
+        for key, want in (("base_url", NOUS_ENDPOINT), ("key_env", KEY_ENV)):
+            if portal.get(key) != want:
+                out.append(f"{BASE_CONFIG}: providers.{PORTAL_PROVIDER}.{key} is "
+                           f"{portal.get(key)!r} (expected {want!r})")
+        tags = (portal.get("extra_body") or {}).get("tags")
+        if not isinstance(tags, list) or not tags:
+            out.append(f"{BASE_CONFIG}: providers.{PORTAL_PROVIDER}.extra_body.tags is not a "
+                       "non-empty list")
+        elif not [t for t in tags if isinstance(t, str) and t.startswith("user=")
+                  and t.split("=", 1)[1].strip()]:
+            out.append(f"{BASE_CONFIG}: providers.{PORTAL_PROVIDER} declares no `user=<identity>` "
+                       "tag — measured: without one the endpoint answers 400 'missing user tag' "
+                       "(issue #6240)")
 
     # the seams are the only writers, and they must be wired (issue #2929)
     script = _read(root / INSTALL_SCRIPT)

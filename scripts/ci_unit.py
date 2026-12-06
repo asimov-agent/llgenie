@@ -37,6 +37,8 @@ REPO = Path(__file__).resolve().parents[1]
 #: `make check-conflict-markers` (issue #5040), after `make check-file-hygiene`;
 #: `make check-context-policy` (issue #244), after `make check-engine-skill-gap`;
 #: `make check-wiki-schema` (issue #6193), after `make check-docs`.
+#: `make portal-tags-report` and `make check-portal-tags` (issue #6240), after
+#: `make check-agent-model`;
 #: `make fleet-sop-report` and `make check-fleet-sop` (issue #6212), after
 #: `make check-architecture-census`.
 #: `make agents-budget-report` and `make check-agents-budget` (issue #6205), after
@@ -102,6 +104,8 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-agent-skills",
     "make check-agent-profiles",
     "make check-agent-model",
+    "make portal-tags-report",  # added by issue #6240 (the identity tag set, printed)
+    "make check-portal-tags",  # added by issue #6240 (the Portal accepts the request shape)
     "make issue-bot-gates",
     "make issue-bot-gates-check",
     "make check-import-roots",

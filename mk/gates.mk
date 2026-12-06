@@ -30,9 +30,12 @@ model-pin-report: ## Print the model chain, its ONE home, the Hermes pin, and ev
 
 chain-probe-report: ## Print every id the fleet's chain declares, whether the Nous catalog still lists it, and what the endpoint answered for it (RUN lane: publish-agent-image, before the build — issue #6238)
 	$(PY) scripts/agent_model_chain_probe.py --report $(if $(PROBE_USER),--user-tag "$(PROBE_USER)",)
-
 check-agent-model-chain: ## CI (publish-agent-image, pre-build): fail RED when a member of the model chain is absent from the live catalog, refused by the endpoint, or budget-mismatched — a dead chain is named before the image is built instead of surfacing as `hermes exited 2` in the smoke (issue #6238)
 	$(PY) scripts/agent_model_chain_probe.py $(if $(PROBE_USER),--user-tag "$(PROBE_USER)",)
+portal-tags-report: ## Print the identity tag set every chain hop sends and the live reply when a key is present (issue #6240)
+	$(PY) scripts/portal_request_shape.py report
+check-portal-tags: ## CI: fail when the chain declares no `user=` identity or the Portal rejects the request shape (issue #6240)
+	$(PY) scripts/portal_request_shape.py check
 
 # ---- every bot leg loads its contract from a project skill (issue #577) --------------
 # A leg's inline prompt used to be its whole rulebook (1005-1629 characters, the same
