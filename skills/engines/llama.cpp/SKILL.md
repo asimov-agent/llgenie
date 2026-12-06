@@ -6,8 +6,8 @@ id: llama.cpp
 repo: https://github.com/ggml-org/llama.cpp
 ref: master
 ref_kind: branch
-pinned: 779b413a673d8c05b3be7c7108bf5d5e45841f9b
-verified: "2026-11-30"
+pinned: 7f6ead10de4fdc3ddd5028db4de6d1dd3d8694b2
+verified: "2026-12-05"
 license: MIT
 servable: true
 context_policy: serve-path  # the serve path derives min(trained, KV budget) (issue #247)

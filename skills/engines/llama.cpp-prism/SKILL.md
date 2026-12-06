@@ -6,8 +6,8 @@ id: llama.cpp-prism
 repo: https://github.com/PrismML-Eng/llama.cpp
 ref: prism
 ref_kind: branch
-pinned: 43f31f400c66dd44ce52a044119db77c271fed06
-verified: "2026-11-30"
+pinned: ba8becbe83fc7026ead9775f9f9696b576f64417
+verified: "2026-12-05"
 license: MIT
 servable: true
 context_policy: serve-path  # the serve path derives min(trained, KV budget) (issue #247)

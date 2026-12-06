@@ -68,8 +68,9 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     # `make check-context-policy` (issue #244), inserted directly after
     # directly after `make check-engine-skill-gap`; `make fleet-sop-report` +
     # `make check-fleet-sop` (issue #6212), inserted directly after
-    # `make check-architecture-census`; and `make check-wiki-index` (issue #6194),
-    # inserted directly after `make check-docs`.
+    # `make check-architecture-census`; `make check-wiki-index` (issue #6194), inserted
+    # directly after `make check-docs`; and `make check-engine-distro-refresh` (issue #4984),
+    # inserted directly after `make check-base-pins`.
     assert base[0] == "make test-unit" and len(base) == 51
     expected = list(base)
     expected.insert(expected.index("make check-wiring") + 1, "make check-ci-discipline")
@@ -79,6 +80,7 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make check-issue-bodies") + 1, "make check-agent-access")
     expected.insert(expected.index("make check-engine-params") + 1, "make check-engine-skill-flags")  # issue #242 documented launch flags
     expected.insert(expected.index("make check-engine-skill-flags") + 1, "make check-base-pins")  # issue #4984 base pins
+    expected.insert(expected.index("make check-base-pins") + 1, "make check-engine-distro-refresh")  # issue #4984 inherited bases must refresh
     expected.insert(expected.index("make check-file-hygiene") + 1, "make check-conflict-markers")  # issue #5040 stray conflict markers
     expected.insert(expected.index("make check-engine-skill-gap") + 1, "make check-context-policy")  # issue #244 context policy
     expected.insert(expected.index("make check-docs") + 1, "make check-wiki-schema")  # issue #6193 the agent-wiki page contract
@@ -93,8 +95,8 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
     # When the target names are derived from the sequence
     targets = ci_unit.sequence_targets()
     # Then they are the 51 base gates in execution order plus the #2701, #515, #2923, #3444,
-    # #5040, #4984, #242, #244, #6193, #6212, #6194 and #6205 additions, gate-classification-usable
-    assert len(targets) == 65
+    # #5040, #4984 (x2), #242, #244, #6193, #6212, #6194, #6205 and #6148 additions, gate-classification-usable
+    assert len(targets) == 66
     assert targets[0] == "test-unit"
     for gate in ("check-wiring", "check-ci-discipline", "check-gh-json-fields",
                  "check-engine-capabilities", "check-engine-docs", "check-docs",
@@ -132,10 +134,10 @@ def test_dry_run_prints_all_planned_commands_and_executes_nothing(monkeypatch, c
     # When --dry-run is requested
     rc = ci_unit.main(["--dry-run"])
     out = capsys.readouterr().out.splitlines()
-    # Then all 65 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
-    # #242, #244, #6193, #6212, #6194 and #6205 gates) are printed, none executed
+    # Then all 66 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984 (x2),
+    # #242, #244, #6193, #6212, #6194, #6205 and #6148 gates) are printed, none executed
     assert rc == 0
-    assert len(out) == 65
+    assert len(out) == 66
     assert out[0].endswith("test-unit")
 
 
