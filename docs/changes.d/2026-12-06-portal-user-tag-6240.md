@@ -1,0 +1,1 @@
+| 2026-12-06 | `providers.nous-portal` is the one hop shape the fleet chain uses, `make portal-tags-report` prints its tag set and `make check-portal-tags` reddens a chain with no `user=` identity or a rejected request shape | [2026-12-06-portal-user-tag-6240.md](agent-wiki/2026-12-06-portal-user-tag-6240.md) | #6240 |

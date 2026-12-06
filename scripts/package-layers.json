@@ -1,5 +1,5 @@
 {
-  "note": "The layering of scripts/ as data (issue #795). The five groups are the \u00a7Scripts groups of docs/ARCHITECTURE.md; every module of scripts/ belongs to exactly one. A cross-group import is refused unless it is listed in allowed_edges with its reason, a cycle is always refused, and a listed edge that no longer exists is refused too, so this file cannot rot into fiction. Read by scripts/check_package_layers.py (`make check-package-layers`, wired into `make ci-unit`).",
+  "note": "The layering of scripts/ as data (issue #795). The five groups are the §Scripts groups of docs/ARCHITECTURE.md; every module of scripts/ belongs to exactly one. A cross-group import is refused unless it is listed in allowed_edges with its reason, a cycle is always refused, and a listed edge that no longer exists is refused too, so this file cannot rot into fiction. Read by scripts/check_package_layers.py (`make check-package-layers`, wired into `make ci-unit`).",
   "groups": {
     "Product path": [
       "base_pins",
@@ -157,12 +157,11 @@
       "acceptance_writeback",
       "acceptance_writeback_reeval",
       "agent_image_profiles_check",
-      "apply_hermes_base_config",
-      "seed_profile_hermes_env",
       "agent_model_pin",
       "agent_profile_sync",
       "agent_rule_sync",
       "agent_shell_keys_check",
+      "apply_hermes_base_config",
       "architecture_bot",
       "arm_auto_merge",
       "audit_acceptance_ticks",
@@ -182,10 +181,10 @@
       "code_review",
       "engine_skill_scaffold",
       "fetch_smoke",
-      "fleet_sync_tick",
-      "fleet_architecture",
       "fix_bot_report",
       "fix_bot_sweep",
+      "fleet_architecture",
+      "fleet_sync_tick",
       "fold-live-profile",
       "hermes_model_route",
       "hermes_skills_register",
@@ -198,10 +197,11 @@
       "issue_implementer",
       "issue_refiner",
       "jev_preflight_tracker",
-      "monitor_triage_sweep",
       "memory_bootstrap",
+      "monitor_triage_sweep",
       "nerve_profile_check",
       "orchestrator_tick",
+      "portal_request_shape",
       "pr_body_write",
       "pr_heads",
       "pr_reconcile_guard",
@@ -209,11 +209,10 @@
       "provision_agent_profiles",
       "push_target_guard",
       "queued_run_alarm",
-      "refresh_hermes_pm_digest",
-      "trend_staleness_issue",
-      "rebase_diff_guard",
       "rebase_bot_sweep",
+      "rebase_diff_guard",
       "rebase_sweep_record",
+      "refresh_hermes_pm_digest",
       "registry_change_issue",
       "registry_review",
       "require_env",
@@ -221,10 +220,12 @@
       "review_finalize",
       "run_failure_reactor",
       "scrub_log",
+      "seed_profile_hermes_env",
       "stale_branch_cleanup",
       "stale_ref_scan",
       "stalled_job_watchdog",
       "sweep_concurrency",
+      "trend_staleness_issue",
       "verify_closure",
       "web_evidence",
       "worktree_prune"
@@ -419,7 +420,7 @@
     {
       "from": "ci_images",
       "to": "engine_image",
-      "reason": "issue #5018: the CI image lanes answer the same three-way registry question (published / absent / unreachable) as the engine probes, and engine_image.py is the ONE home of that vocabulary (MANIFEST_UNKNOWN, UNREACHABLE, registry_unreachable, issue #5014) \u2014 importing it keeps the two classifiers from inventing two dialects for one registry."
+      "reason": "issue #5018: the CI image lanes answer the same three-way registry question (published / absent / unreachable) as the engine probes, and engine_image.py is the ONE home of that vocabulary (MANIFEST_UNKNOWN, UNREACHABLE, registry_unreachable, issue #5014) — importing it keeps the two classifiers from inventing two dialects for one registry."
     },
     {
       "from": "ci_monitor",
@@ -444,7 +445,7 @@
     {
       "from": "engine_alias_move",
       "to": "engine_image",
-      "reason": "the alias mover spells the committed ref with engine_image.resolve's exact-tag formula and re-reads the post-move digest through engine_image._digest_http \u2014 the may-arm's manifest authority, not a second registry read path (issue #2996, issue #2892)."
+      "reason": "the alias mover spells the committed ref with engine_image.resolve's exact-tag formula and re-reads the post-move digest through engine_image._digest_http — the may-arm's manifest authority, not a second registry read path (issue #2996, issue #2892)."
     },
     {
       "from": "engine_alias_move",
@@ -604,7 +605,7 @@
     {
       "from": "rebase_bot_sweep",
       "to": "check_pr_base",
-      "reason": "check_pr_base holds the ONE definition of staleness \u2014 the merge-base-is-not-the-base-tip rule of issue #845 \u2014 and the sweep measures a PR's staleness through it (staleness_from_compare) instead of restating the rule, so the gate that reds a stale branch and the sweep that rebases it cannot drift (issue #2071)."
+      "reason": "check_pr_base holds the ONE definition of staleness — the merge-base-is-not-the-base-tip rule of issue #845 — and the sweep measures a PR's staleness through it (staleness_from_compare) instead of restating the rule, so the gate that reds a stale branch and the sweep that rebases it cannot drift (issue #2071)."
     },
     {
       "from": "registry_cache_orphans",

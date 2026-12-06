@@ -1198,8 +1198,9 @@
 - [One contract for a fragment-only change (#1100)](2026-10-30-check-docs-fragment-only-agrees.md) — 2026-10-30 — #1063, #1091, #1100, #1101, #934
 - [2026-10-26 — the README is the user guide, changes are dated notes indexed by CHANGES.md](2026-10-26-readme-user-guide-changes-index.md) — 2026-10-26 — #678, #680, #681, #682
 
-## Unclassified records (77 page(s))
+## Unclassified records (78 page(s))
 
+- [2026-12-06 — every chain hop carries the identity the Nous Portal requires](2026-12-06-portal-user-tag-6240.md) — 2026-12-06 — #6238, #6240
 - [The notes and post legs read the vehicle head cache (#5919)](2026-12-05-vehicle-cache-notes-post-5919.md) — 2026-12-05 — #5912, #5919
 - [The head cache now outlives the lane that wrote it (#5918)](2026-12-05-vehicle-cache-durable-5918.md) — 2026-12-05 — #5912, #5918
 - [2026-12-05: the guard retries a throttled permission read (#6156)](2026-12-05-guard-permission-retry-6156.md) — 2026-12-05 — #295, #6152, #6156

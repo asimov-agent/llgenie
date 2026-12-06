@@ -46,6 +46,10 @@ ROUTE_KEYS = ("default", "provider", "base_url", "key_env", "max_tokens",
               "context_window")  # inside `model:` (issue #2929: the route travels)
 OWNED_KEYS = ROUTE_KEYS + ("aliases",)  # inside `model:`
 FALLBACK_KEY = "fallback_providers"  # top level
+# Issue #6240: the Nous Portal 400s a chat request whose tags carry no identity, so every hop of
+# the chain resolves through ONE named custom provider that declares the tags on the wire.
+PORTAL_KEY = "providers"  # top level
+PORTAL_PROVIDER = "nous-portal"
 AUX_KEY = "auxiliary"  # top level; only goal_judge is owned (issue #3089)
 JUDGE_KEY = "goal_judge"
 
@@ -68,9 +72,19 @@ def load_base(root: Path = REPO) -> dict:
     data = _yaml().safe_load(path.read_text(encoding="utf-8")) or {}
     if not isinstance(data, dict):
         raise SystemExit(f"[base-config] {path} is not a YAML mapping")
-    for key in ("model", FALLBACK_KEY):
+    for key in ("model", FALLBACK_KEY, PORTAL_KEY):
         if key not in data:
             raise SystemExit(f"[base-config] {path}: no `{key}` section")
+    portal = (data[PORTAL_KEY] or {}).get(PORTAL_PROVIDER)
+    if not isinstance(portal, dict):
+        raise SystemExit(f"[base-config] {path}: `providers.{PORTAL_PROVIDER}` must be a mapping — "
+                         "it is the only hop shape the Portal accepts (issue #6240)")
+    tags = (portal.get("extra_body") or {}).get("tags")
+    if not isinstance(tags, list) or not [t for t in tags if str(t).startswith("user=")
+                                          and str(t).split("=", 1)[1].strip()]:
+        raise SystemExit(f"[base-config] {path}: providers.{PORTAL_PROVIDER}.extra_body.tags needs "
+                         "a `user=<identity>` tag; without one the endpoint 400s 'missing user tag' "
+                         "(issue #6240)")
     model = data["model"]
     if not isinstance(model, dict) or not isinstance(model.get("aliases"), dict):
         raise SystemExit(f"[base-config] {path}: `model.aliases` must be a mapping")
@@ -112,6 +126,7 @@ def _owned_view(data: dict) -> dict:
     view = {key: model.get(key) for key in ROUTE_KEYS}
     view["aliases"] = model.get("aliases") or {}
     view[FALLBACK_KEY] = data.get(FALLBACK_KEY)
+    view[PORTAL_KEY] = (data.get(PORTAL_KEY) or {}).get(PORTAL_PROVIDER)
     aux = data.get(AUX_KEY)
     view[JUDGE_KEY] = aux.get(JUDGE_KEY) if isinstance(aux, dict) else None
     return view
@@ -141,6 +156,9 @@ def drift(home: Path, base: dict) -> list[str]:
     if fallback != want_fallback:
         out.append(f"{config_path(home)}: {FALLBACK_KEY} is {fallback!r} "
                    f"(expected the base order ending {want_fallback[-1].get('model')!r})")
+    if view[PORTAL_KEY] != base[PORTAL_KEY][PORTAL_PROVIDER]:
+        out.append(f"{config_path(home)}: providers.{PORTAL_PROVIDER} is {view[PORTAL_KEY]!r} "
+                   f"(expected the portal tags the base config declares, issue #6240)")
     want_judge = base[AUX_KEY][JUDGE_KEY]
     if view[JUDGE_KEY] != want_judge:
         out.append(f"{config_path(home)}: auxiliary.goal_judge is {view[JUDGE_KEY]!r} "
@@ -168,6 +186,8 @@ def apply(home: Path, base: dict) -> None:
     for name, value in base["model"]["aliases"].items():
         aliases[name] = copy.deepcopy(value)
     data[FALLBACK_KEY] = copy.deepcopy(base[FALLBACK_KEY])
+    data[PORTAL_KEY] = dict(data.get(PORTAL_KEY) or {})
+    data[PORTAL_KEY][PORTAL_PROVIDER] = copy.deepcopy(base[PORTAL_KEY][PORTAL_PROVIDER])
     aux = data.get(AUX_KEY)
     if aux is None:
         aux = data[AUX_KEY] = {}
