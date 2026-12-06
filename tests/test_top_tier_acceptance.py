@@ -441,8 +441,9 @@ def test_family_dry_run_known_lowend_one_provider():
            family search, no download because --dry),
     Then   it exits 0, prints the `[family] qwen ... match` line and the dynamic
            memory readout, lists at most 1 provider x per_provider(2) = 2
-           candidate rows each `owner/repo -> <TierGB>/<file>`, confirms nothing
-           was downloaded or served, and spawns no server.
+           candidate rows each `owner/repo -> <TierGB>/<file>`, every one of them
+           small enough to fit the pinned card's weight space (issue #6191), confirms
+           nothing was downloaded or served, and spawns no server.
     """
     _real_hf()
     env = dict(os.environ)
@@ -463,14 +464,27 @@ def test_family_dry_run_known_lowend_one_provider():
     assert "headroom" in s, "dry run must print the headroom readout"
     # candidate rows: at most 1 provider x per_provider(2) = 2
     lines = [ln for ln in s.splitlines() if " -> " in ln and ".gguf" in ln]
-    assert lines, f"dry run must list candidate rows; got:\n{s[-800:]}"
-    assert len(lines) <= 2, f"--count 1 with per-provider 2 => <=2 rows, got {len(lines)}"
+    assert lines, f"dry run must list candidate rows; got:\n{s}"
+    assert len(lines) <= 2, f"--count 1 with per_provider 2 => <=2 rows, got {len(lines)}"
+    # Every listed row must satisfy the fit gate against the pinned card: the
+    # preview is a promise the launcher can keep, not a suggestion (issue #6191).
+    gib = 1024 ** 3
+    pinned_card = 8 * gib
+    reserve = llgenie_serve.reserve_bytes(pinned_card, 1 * gib)
+    weight_space = (pinned_card - reserve - llgenie_serve.TOP_TIER_KV_RESERVE_BYTES) / gib
     for ln in lines:
         assert "/" in ln, f"candidate row must show the provider repo: {ln}"
         assert ".gguf" in ln, f"candidate row must name the .gguf file: {ln}"
         assert "GB" in ln, f"candidate row must show size: {ln}"
         # provider-aware placement: <owner>/<family>/<TierGB>/<file>
         assert re.search(r"/\d+GB/[^/]+\.gguf$", ln), f"row must end in <TierGB>/<file>: {ln}"
+        size_match = re.search(r"(\d+\.\d+)\s*GB", ln)
+        assert size_match, f"candidate row must show a decimal size: {ln}"
+        size_gb = float(size_match.group(1))
+        assert size_gb <= weight_space, (
+            f"row {ln!r} is {size_gb:.2f} GB but the pinned 8 GB card has only "
+            f"{weight_space:.2f} GB of weight space (reserve {reserve / gib:.1f} GB + "
+            f"KV {llgenie_serve.TOP_TIER_KV_RESERVE_BYTES / gib:.1f} GB)")
     # nothing downloaded, no server
     assert "nothing was downloaded or served" in s, \
         f"dry run must confirm nothing was downloaded; got:\n{s[-400:]}"

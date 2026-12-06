@@ -1744,6 +1744,117 @@ def test_fit_gate_rejects_too_big_model(monkeypatch):
         "fit gate must REJECT a 29 GB model on a 12 GB card (budget {budget/1e9:.0f}GB), got {result}"
 
 
+def test_fit_floor_is_relative_to_the_pool():
+    """The "not a toy quant" floor must be measured against the pool being fitted.
+
+    Given  an 8 GiB card whose one reserve (3 GiB, issue #5925) and 1 GiB KV
+           headroom leave exactly 4 GiB of weight space,
+    When   the top-tier quality floor for that pool is computed,
+    Then   the floor is 3 GiB - strictly below the weight space - and not the
+           unreachable 4 GiB constant that made the band empty (issue #6191).
+
+    Given  a 48 GiB card (44 GiB of weight space),
+    When   the same floor is computed,
+    Then   it is still MIN_TOP_TIER_GB (4 GiB): big cards are unaffected.
+    """
+    gib = 1024 ** 3
+    reserve = llgenie_serve.reserve_bytes(8 * gib, 1 * gib)
+    assert reserve == 3 * gib, "the 8 GiB pool must still carry the OS_OVERHEAD reserve"
+    floor = llgenie_serve.fit_floor_bytes(8 * gib, reserve, 1 * gib)
+    assert floor == 3 * gib, (
+        f"a 4 GiB floor on a 4 GiB weight space is an empty band; got {floor / gib:.2f} GiB")
+
+    big_reserve = llgenie_serve.reserve_bytes(48 * gib, 3 * gib)
+    big_floor = llgenie_serve.fit_floor_bytes(48 * gib, big_reserve, 1 * gib)
+    assert big_floor == int(llgenie_serve.MIN_TOP_TIER_GB * gib), (
+        f"a 44 GiB weight space must keep the documented {llgenie_serve.MIN_TOP_TIER_GB} GB floor, "
+        f"got {big_floor / gib:.2f} GiB")
+
+
+def test_fit_floor_leaves_a_non_empty_band_for_every_pool():
+    """No pool size may produce a floor it can never satisfy (issue #6191).
+
+    Given  every pool from 4 GiB to 512 GiB, each against its own reserve,
+    When   the floor and the weight space are compared,
+    Then   every pool that has weight space has a floor strictly below it.
+    """
+    gib = 1024 ** 3
+    for pool_gb in range(4, 513):
+        pool = pool_gb * gib
+        reserve = llgenie_serve.reserve_bytes(pool, 1 * gib)
+        space = pool - reserve - 1 * gib
+        if space <= 0:
+            continue  # a 4 GiB pool has no weight space at all: nothing can fit, by design
+        floor = llgenie_serve.fit_floor_bytes(pool, reserve, 1 * gib)
+        assert 0 < floor < space, (
+            f"{pool_gb} GiB pool: reserve {reserve / gib:.1f} GiB leaves {space / gib:.1f} GiB, "
+            f"floor {floor / gib:.2f} GiB leaves no band")
+
+
+def test_small_pool_offers_the_largest_quant_that_fits(monkeypatch):
+    """A card below the constant floor gets its biggest fitting quant.
+
+    Given  an 8 GiB card (4 GiB weight space) and a provider whose top-tier files
+           are 4.59 GiB (over the space) and 3.88 GiB (fits),
+    When   top-tier discovery runs against that provider,
+    Then   the 3.88 GiB quant is offered and the 4.59 GiB one is not - the card is
+           not declared unable to serve the family (issue #6191).
+    """
+    total = 8 * 1024 ** 3
+    head = 1 * 1024 ** 3
+    repos = [{"repo": "unsloth/Qwen3.5-9B-GGUF", "downloads": 1, "likes": 1, "trendingScore": 500}]
+
+    def fake_trending(limit=25):
+        return repos
+
+    def fake_files(repo):
+        return [{"path": "model-Q5_K_S.gguf", "size_bytes": 4927337984, "size_gb": 4.59},
+                {"path": "model-Q3_K_M.gguf", "size_bytes": 4168487936, "size_gb": 3.88}]
+
+    monkeypatch.setattr(llgenie_serve, "_trending_gguf_repos", fake_trending)
+    monkeypatch.setattr(llgenie_serve, "_repo_gguf_files", fake_files)
+    monkeypatch.setattr(llgenie_serve, "_probe_file_downloadable", lambda *a, **k: "ok")
+
+    result = llgenie_serve.discover_top_tier(limit=1, total_ram_bytes=total,
+                                           headroom_bytes=head, min_trending_score=0,
+                                           per_provider=2)
+    names = [c["filename"] for c in result]
+    assert "model-Q3_K_M.gguf" in names, f"the fitting quant must be offered, got {names}"
+    assert "model-Q5_K_S.gguf" not in names, f"a file over the weight space must be dropped, got {names}"
+    for c in result:
+        assert c["size_bytes"] + llgenie_serve.reserve_bytes(total, head) + 1024 ** 3 <= total
+
+
+def test_nothing_fits_prints_the_arithmetic(monkeypatch, capsys):
+    """A zero-candidate run must name its own cause.
+
+    Given  a family whose only top-tier file is 4.59 GiB, bigger than the 4 GiB of
+           weight space an 8 GiB card has,
+    When   `--download-top-tier --dry` previews that family on the pinned card,
+    Then   the "nothing fits" line carries the card, the reserve, the KV headroom,
+           the weight space and the largest file it saw (issue #6191).
+    """
+    total = 8 * 1024 ** 3
+    monkeypatch.setenv("LLAMA_RAM_BYTES", str(total))
+    monkeypatch.setenv("LLAMA_HEADROOM_BYTES", str(1 * 1024 ** 3))
+    repos = [{"repo": "unsloth/Qwen3.5-9B-GGUF", "downloads": 1, "likes": 1, "trendingScore": 500}]
+    monkeypatch.setattr(llgenie_serve, "_family_gguf_repos", lambda family, limit=300: repos)
+    monkeypatch.setattr(llgenie_serve, "_repo_gguf_files",
+                       lambda repo: [{"path": "model-Q5_K_S.gguf", "size_bytes": 4927337984,
+                                      "size_gb": 4.59}])
+    monkeypatch.setattr(llgenie_serve, "_probe_file_downloadable", lambda *a, **k: "ok")
+
+    import argparse
+    args = argparse.Namespace(download_top_tier=True, family="qwen", count=1,
+                              per_provider=2, min_trending_score=0, dry=True,
+                              list=False, port=11434)
+    llgenie_serve._main_download_top_tier(args)
+    out = capsys.readouterr().out
+    for token in ("8 GB card", "3.0 GB reserve", "1.0 GB KV headroom",
+                  "4.0 GB of weight space", "largest file seen is 4.59 GB"):
+        assert token in out, f"the nothing-fits line must say {token!r}, got:\n{out}"
+
+
 def test_lower_quant_keeps_comfortable_headroom(monkeypatch):
     """The HIGH quant is the biggest that fits; the LOWER quant is chosen ~25%+ smaller
     so it leaves comfortable headroom (no model teeters at the OOM edge)."""
