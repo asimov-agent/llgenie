@@ -28,6 +28,12 @@ check-agent-model: ## CI: fail when the model chain in agents/hermes-base-config
 model-pin-report: ## Print the model chain, its ONE home, the Hermes pin, and every finding (issue #405 → #2929)
 	$(PY) scripts/agent_model_pin.py report
 
+chain-probe-report: ## Print every id the fleet's chain declares, whether the Nous catalog still lists it, and what the endpoint answered for it (RUN lane: publish-agent-image, before the build — issue #6238)
+	$(PY) scripts/agent_model_chain_probe.py --report $(if $(PROBE_USER),--user-tag "$(PROBE_USER)",)
+
+check-agent-model-chain: ## CI (publish-agent-image, pre-build): fail RED when a member of the model chain is absent from the live catalog, refused by the endpoint, or budget-mismatched — a dead chain is named before the image is built instead of surfacing as `hermes exited 2` in the smoke (issue #6238)
+	$(PY) scripts/agent_model_chain_probe.py $(if $(PROBE_USER),--user-tag "$(PROBE_USER)",)
+
 # ---- every bot leg loads its contract from a project skill (issue #577) --------------
 # A leg's inline prompt used to be its whole rulebook (1005-1629 characters, the same
 # UNATTENDED paragraph seven times). The contract is a Hermes project skill now -

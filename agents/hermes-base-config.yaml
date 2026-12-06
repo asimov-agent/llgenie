@@ -54,6 +54,7 @@ model:
   # The live 2026-11-26 catalog has no longcat id. That drift is tracked as #3087
   # (outside #3026's two chosen targets), so the membership gate records it here
   # instead of re-filing it on every run; an id absent without its issue still reds.
+  probe_user_tag: andy.holst@protonmail.com  # the portal identity make check-agent-model-chain asks as (issue #6238)
   catalog_known_absent:
     meituan/longcat-2.5:free: 3087
   aliases:
