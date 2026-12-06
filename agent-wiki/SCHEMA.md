@@ -1,0 +1,37 @@
+# agent-wiki schema
+
+The wiki is a compiled corpus, not a log: a landing record is read once and then folded into the
+pages that describe the thing the change touched. This file is the contract; `scripts/wiki_schema.py`
+is the only reader of it, and `make check-wiki-schema` is the gate that keeps it true (issue #6193).
+
+## Page types
+
+| type | path | what it is |
+|---|---|---|
+| record | `agent-wiki/YYYY-MM-DD-<stem>.md` | a dated landing note: what was verified against the spec, the decision, the status |
+| entity | `agent-wiki/entities/<name>.md` | a page about one thing that outlives a single change: an engine, a gate, a lane, a rule |
+| archive | `agent-wiki/_archive/<stem>.md` | a superseded record. A record is never deleted; it is moved here with `status: superseded` |
+
+`agent-wiki/index.md` and `agent-wiki/log.md` are rendered artifacts of the corpus. They are written
+by targets, never by hand.
+
+## Shape of every page
+
+1. an H1 title (`# <title>`) as the first line after any frontmatter;
+2. at least one issue or PR reference (`#<number>`);
+3. an entity page carries at least two `[[wikilinks]]` and a `## Sources` section naming the record
+   stems it was compiled from;
+4. an archive page carries a `status: superseded` line;
+5. every record has exactly one fragment in `docs/changes.d/` — the index row for it.
+
+## The gate
+
+| target | behaviour |
+|---|---|
+| `make wiki-schema-report` | prints the census (pages by type, findings per rule, grandfathered debt), exits 0 |
+| `make check-wiki-schema` | exits 1 naming the path and rule of any finding not recorded in `data/wiki-schema-baseline.json` |
+| `make wiki-schema-baseline` | re-records the grandfathered set from the current census — the debt it stores can only shrink |
+| `make wiki-maintain` | runs the stages in order (schema, index coherence, link density, duplicate stems, archive, staleness), one verdict line each, exits non-zero when a gated stage is red |
+
+The debt that exists at landing is grandfathered in the baseline so 1,224 notes need not be
+rewritten at once; a page added after the contract lands has to comply on the day it is added.

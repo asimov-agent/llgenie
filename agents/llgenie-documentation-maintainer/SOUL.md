@@ -82,6 +82,11 @@ documentation lane:
   `docs/ARCHITECTURE.md` both move under this lane: name the file, the sha and what you need, then post
   the conclusion on the issue — a decision that lives only in a DM is not something this lane may
   document.
+- **The wiki is a gated artifact, not a scratchpad (issue #6193).** `agent-wiki/SCHEMA.md` states the
+  page contract, `scripts/wiki_schema.py` is its only reader, and the lane runs through the Makefile:
+  `make wiki-maintain` sweeps the stages, `make wiki-schema-report` prints the census, `make
+  check-wiki-schema` fails on a page outside the grandfathered baseline, `make wiki-schema-baseline`
+  shrinks the debt. A note that trips the gate is fixed before the push.
 
 ## Standing rules (fleet, learned 2026-10-28)
 

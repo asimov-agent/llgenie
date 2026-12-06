@@ -425,6 +425,7 @@ ends non-success instead of reporting a fix.
 | `make check-report-header` | CI: fail when a reporting leg emits a status header missing one of the six fields (`BOT <name>` · `working on #<id>` · `branch <ref>` · `since <hh:mmZ>` · `blocked on <x\|none>` · `next <y>`) — a report without an id, a branch or a run id is not a report (issue #1615) |
 | `make check-report-hygiene` | CI: fail when a reporting leg blames ownership (another lane, someone else, this lane) without a @<sha> evidence anchor — evidence-or-silence (issue #1292) |
 | `make check-strata-models-live` | Explicit upstream audit (not a CI job): clone Strata's pinned commit and compare the LIVE setup.py to the committed map |
+| `make check-wiki-schema` | CI: fail when an agent-wiki page breaks agent-wiki/SCHEMA.md — no title, no issue reference, a thin entity page, an archive page without `status: superseded`, or a record with no index fragment; the corpus that predates the contract is grandfathered in data/wiki-schema-baseline.json, so the debt can only shrink (issue #6193) |
 | `make check-wiring` | CI: fail when a test/script is wired to no make target or only to one CI never runs, when a recorded host-only exception is stale, when a workflow calls a make target that does not exist, or when a `.PHONY` entry names no target or a target that runs nothing (issue #883) |
 | `make check-workflows` | CI: fail when a YAML file's GitHub expression does not parse, when a YAML file lacks a trailing newline, when a workflow has no top-level name, when a `workflow_run` roster names a workflow that does not exist or leaves one unwatched, when the documented exemption count in `docs/SECURITY.md` differs from the `tests/fixtures/workflow-run-exemptions.json` roster or its count sentence is missing (#3168), and (chained) when actionlint's full ruleset — shellcheck or section syntax — reports any finding in `.github/workflows/` (issues #330, #349, #329) |
 | `make ci-free-disk` | CI: free runner disk for the large engine images (Linux runner: drop preinstalled SDKs; macOS runner: report only) |
@@ -515,6 +516,9 @@ ends non-success instead of reporting a fix.
 | `make verify-bot-outcome` | Shared bot-outcome backstop (#3124): fail a success/fixed marker when there is no durable changed path (moved head, agent/issue-<n>-* branch on origin, or PR naming the issue); an empty PR/issue body or a session that was never created is vacuous. Env: BOT_OUTCOME_BOT/ISSUE/PR/PRE_HEAD/POST_HEAD/BRANCH/HEAD/PR_BODY_FILE/ISSUE_BODY_FILE/SESSION_CREATED/CHANGED/REPO |
 | `make verify-closure` | Prove a merged PR closed what its body claims: prints every closing reference and its state, and fails naming an issue that is still OPEN (PR= REPO=) — the closure half of a landing, run as its own step in the auto-merge lane (issue #5024) |
 | `make web-coverage` | Which URLs a bot run depends on, and do they resolve (a fixture list, or ISSUE_FILE=); non-zero on a dead one — no model call, no key |
+| `make wiki-maintain` | Run the wiki maintenance stages in order — schema, index coherence, link density, duplicate stems, archive, staleness — one verdict line each, failing closed when a gated stage is red (issue #6193, the owner's Makefile-contract rule) |
+| `make wiki-schema-baseline` | Re-record the grandfathered agent-wiki debt from the current census (issue #6193) |
+| `make wiki-schema-report` | Show the agent-wiki page census: pages by type, findings per rule, grandfathered debt (issue #6193) |
 | `make wiring-report` | Show how every test/script is wired (which make target, and whether CI runs it) and the recorded host-only exceptions |
 | `make workflows-report` | Show every YAML file the workflow gate reads, how many expressions it validated, and its verdict |
 | `make worktree-base` | Resolve the base a worktree MUST be cut from — `refs/remotes/origin/main`, fetched first, NEVER the primary checkout's HEAD (issue #845); ADD=1 PATH= DIR= BRANCH= passes the resolved base to `git worktree add` so the dispatch seam cuts from origin/main regardless of what the primary checkout is parked on |
@@ -3548,6 +3552,26 @@ separately as **#2064**; this docs change is `docs/`-only by its own scope rule.
 first is the cross-link from this file's own profiles section above — `docs/BOTS.md` is the reference four
 lane skills preload (`llgenie-pipeline-maintenance`, `llgenie-docs-maintainer`, `github-issue-triage`,
 `llgenie-bot-orchestration`).
+
+## The wiki is a compiled corpus, and the Makefile maintains it (issue #6193)
+
+`agent-wiki/SCHEMA.md` is the contract every page in `agent-wiki/` must satisfy: a record is a dated
+note, an entity page lives under `entities/` and links at least two other pages, and a superseded
+record is moved to `_archive/` with `status: superseded` — never deleted. `scripts/wiki_schema.py`
+is the only reader of that contract, and the maintenance surface is four targets:
+
+- `make wiki-schema-report` prints the census (pages by type, findings per rule, grandfathered debt)
+  and exits 0;
+- `make check-wiki-schema` fails RED on any finding not recorded in `data/wiki-schema-baseline.json`,
+  so the 1,224 pages that predate the contract do not have to be rewritten at once and the debt can
+  only shrink;
+- `make wiki-schema-baseline` re-records the grandfathered set from the current census;
+- `make wiki-maintain` runs the stages in order — schema, index coherence, link density, duplicate
+  stems, archive, staleness — printing one verdict line each and failing closed when a gated stage
+  is red.
+
+The documentation-maintainer leg owns the lane: it runs `make wiki-maintain` and fixes what the
+report names, rather than hand-editing the corpus.
 
 ## How the bots stay out of each other's way
 
