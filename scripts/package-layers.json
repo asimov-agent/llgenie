@@ -104,6 +104,7 @@
       "check_wiring",
       "check_workflows",
       "check_zero_job_pending",
+      "wiki_graph",
       "claim_reader_guard",
       "cron_sweeper_resume",
       "engine_coverage",

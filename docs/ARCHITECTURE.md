@@ -844,6 +844,13 @@ trend matrix lives under `tests/fixtures/`:
 - `data/verdict-roster.json` is the dated decision per workflow that may post a check-run at a
   PR head — the roster `check_workflows` reds on when a poster has none, and the set
   `ci-verdict` judges is a subset of it (issue #2116).
+- `data/wiki-graph.json` is the `agent-wiki/` graph rendered by `scripts/wiki_graph.py`: one node
+  per note, the `out`/`in` neighbour lists of every linked node, the orphan census, and the
+  dangling-link list; `make wiki-graph` rewrites it and `make check-wiki-graph` fails when it no
+  longer matches the notes (issue #6186).
+- `data/wiki-graph-baseline.json` is the shrink-only ratchet behind that gate: the orphan and edge
+  counts recorded when the graph was last measured, so a new island or a removed link reddens the
+  gate while the legacy set of unlinked notes is retired one edge at a time (issue #6186).
 
 ## CI
 
