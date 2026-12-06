@@ -181,7 +181,7 @@ jobs:
     # dispatch-only actor-guard job is skipped on that event.
     if: always() && ((github.event_name == 'workflow_dispatch' && needs['actor-guard'].result == 'success') || (github.event_name != 'workflow_dispatch' && needs.guard.result == 'success'))
     runs-on: ubuntu-latest
-    timeout-minutes: 250   # a max window that can hold a push=true build+push for a bump PR; producer itself can run 240 min
+    timeout-minutes: 360   # GitHub's ceiling: long enough to await the longest engine chain (issue #6178); a producer itself can run 240/360 min
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

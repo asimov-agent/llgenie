@@ -131,12 +131,14 @@ DISPATCH_RETRY_LIMIT = 3       # attempts for one cell's dispatch: the first plu
 DISPATCH_RETRY_DELAY = 15      # seconds before the next attempt, doubled per attempt (15, then 30)
 #: The refusal text the Actions token answers when the installation is throttled.
 RATE_LIMIT_RE = re.compile(r"rate limit exceeded", re.I)
-#: The ceiling of one fan-out wave's shared await bound (issue #3066). Dispatching every cell before
-#: awaiting any verdict only helps if the wave can still NAME its unfinished cells inside the
-#: dispatched trigger job's own window (engine-build-pr-trigger.yml gives the trigger job 250 min), so
-#: the bound sits below it: the script ends the wait and reports the stall instead of the job being
-#: cancelled mid-await with no verdict line at all.
-FANOUT_MAX_MINUTES = 240
+#: The ceiling of a fan-out wave's await bound (issue #3066). Dispatching every cell before awaiting
+#: any verdict only helps if the wave can still NAME its unfinished cells inside the dispatched trigger
+#: job's own window (engine-build-pr-trigger.yml gives the trigger job 360 min), so the ceiling sits
+#: below it: the script ends the wait and reports the stall instead of the job being cancelled
+#: mid-await with no verdict line at all. Issue #6178: the bound is a cell's own engine chain, and the
+#: longest fleet chain (llama.cpp/ollama, four variants) is 330 class minutes, so a 240 ceiling bit
+#: for every fleet wave.
+FANOUT_MAX_MINUTES = 340
 #: How far the #2059 404 fallback pages the engine-build run LIST (issue #5044). The repo-wide list is
 #: newest-first across EVERY workflow (40000 runs measured on 2026-12-03), so a producer dispatched
 #: hours before a wait-bound expires is not on its first page: run 46970136453 (PR #5013) sat on page
@@ -713,21 +715,34 @@ def _wait_budget(arch: str, override: int | None) -> int:
     return WAIT_MIN_BY_ARCH.get(arch, DEFAULT_MAX_WAIT)
 
 
-def _fanout_bound(cell_budget: int, wave_budgets: list[int], override: int | None) -> int:
-    """The wait bound ONE cell gets inside a fan-out wave (issue #3066).
+def _engine_chains(cells: list[tuple[str, str]], override: int | None) -> dict[tuple[str, str], int]:
+    """The serial publish chain each cell of a wave queues behind (issue #6178).
 
-    Each `push=true` run joins its engine's `engine-build-push-<engine>` FIFO (#6179), so a cell's real
-    wait is the queue in front of it, not its own build time: with more than one cell dispatching, each
-    cell is bounded by `min(FANOUT_MAX_MINUTES, max(cell budget, sum of the wave budgets))` — the wave's
-    own queue, capped below the trigger job's window so an unfinished cell is REPORTED (task 1.6) rather
-    than cut off by the job timeout. A single dispatching cell keeps its class bound, and an explicit
-    `--wait-min` keeps that exact bound for every cell (#2892 semantics unchanged).
+    A publishing engine build shares a concurrency group with the publishes of ITS engine
+    (issue #6179), so llama.cpp/vulkan waits behind llama.cpp/cpu, cuda and rocm and behind nothing
+    else. Counting the whole wave against every cell made a fleet bump expire every cell.
+    """
+    per_engine: dict[str, list[int]] = {}
+    for engine, variant in cells:
+        per_engine.setdefault(engine, []).append(_wait_budget(variant, override))
+    return {(engine, variant): sum(per_engine[engine]) for engine, variant in cells}
+
+
+def _fanout_bound(cell_budget: int, chain_budget: int, override: int | None) -> int:
+    """The wait bound ONE cell gets inside a fan-out wave (issues #3066, #6178).
+
+    A `push=true` run queues behind the publishes of its own engine, so a cell's real wait is that
+    engine's chain, not the whole wave: with several cells dispatching, each is bounded by
+    `min(FANOUT_MAX_MINUTES, max(cell budget, the chain of its engine))` — capped below the trigger
+    job's window so an unfinished cell is REPORTED (task 1.6) rather than cut off by the job timeout.
+    A single dispatching cell keeps its class bound, and an explicit `--wait-min` keeps that exact
+    bound for every cell (#2892 semantics unchanged).
     """
     if override is not None:
         return override
-    if len(wave_budgets) <= 1:
+    if chain_budget <= cell_budget:
         return cell_budget
-    return min(FANOUT_MAX_MINUTES, max(cell_budget, sum(wave_budgets)))
+    return min(FANOUT_MAX_MINUTES, chain_budget)
 
 
 def _missing_variant(e: str, v: str, outcome: dict, bound: int) -> str:
@@ -859,23 +874,27 @@ def check(base: str, engine_filter: str = "", arch: str = "", dry: bool = False,
         print(f"[will] wave-reuse: {len(reuse)} of {len(ordered)} cells already have a producer queued "
               f"at head {head[:12]} of {branch} — awaiting those runs instead of re-dispatching the "
               f"wave (issue #5060)")
+    #: Every cell of this wave — reused or dispatched now — queues behind the publishes of its OWN
+    #: engine, so the chain is computed over the whole wave, not the deficit (issues #6178, #6179).
+    chains = _engine_chains(ordered, wait_min)
     ordered = deficit
-    wave = [_wait_budget(v, wait_min) for _, v in ordered]
+    wave = [(e, v) for e, v in ordered]
     if len(wave) > 1:
+        engines = len({e for e, _ in ordered})
         print(f"[will] fan-out: {len(wave)} producer dispatches queued before any verdict is awaited "
-              f"(issue #3066)")
+              f"({engines} engine chains, longest {max(chains.values())} min, issues #3066, #6178)")
     pending: list[dict] = []
     outcomes: dict[tuple[str, str], dict] = {}
     bounds: dict[tuple[str, str], int] = {}
     for (e, v), rid in sorted(reuse.items()):
-        bound = _fanout_bound(_wait_budget(v, wait_min), wave, wait_min)
+        bound = _fanout_bound(_wait_budget(v, wait_min), chains[(e, v)], wait_min)
         bounds[(e, v)] = bound
         print(f"[will] awaiting producer run {rid} already queued at head {head[:12]} for "
               f"engine={e} arch={v} (bound {bound} min, issue #5060)")
         pending.append({"key": (e, v), "run_id": rid, "bound_min": bound, "t0": time.time()})
     for e, v in ordered:
         budget = _wait_budget(v, wait_min)
-        bound = _fanout_bound(budget, wave, wait_min)
+        bound = _fanout_bound(budget, chains[(e, v)], wait_min)
         bounds[(e, v)] = bound
         print(f"[will] dispatching engine-build push=true engine={e} arch={v} @ {branch} "
               f"(await bound {bound} min, class budget {budget} min)")
