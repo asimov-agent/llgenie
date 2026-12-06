@@ -37,6 +37,8 @@ REPO = Path(__file__).resolve().parents[1]
 #: `make check-conflict-markers` (issue #5040), after `make check-file-hygiene`;
 #: `make check-context-policy` (issue #244), after `make check-engine-skill-gap`;
 #: `make check-wiki-schema` (issue #6193), after `make check-docs`.
+#: `make fleet-sop-report` and `make check-fleet-sop` (issue #6212), after
+#: `make check-architecture-census`.
 MAKE_SEQUENCE: tuple[str, ...] = (
     "make test-unit",
     "make skills-validate",
@@ -67,6 +69,8 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-file-hygiene",
     "make check-conflict-markers",  # issue #5040: a squash must not leave a conflict marker in a tracked file
     "make check-architecture-census",
+    "make fleet-sop-report",  # added by issue #6212 (the fleet SOP census; prints, never fails)
+    "make check-fleet-sop",  # added by issue #6212 (the fleet SOP gate)
     "make check-dispatch-forms",
     "make check-pr-hygiene",
     "make check-report-hygiene",

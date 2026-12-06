@@ -2,7 +2,10 @@
 
 This page is the map of the thirteen Hermes lanes on the host: who owns a piece of
 work, which planner cron starts it, and what happens to a red pull request. The
-catalog of make targets, secrets, and CI legs stays in
+procedure those lanes follow — the pipeline a work item walks, the lane table, the
+handoff contract and the escalation path — is
+[`docs/FLEET-SOP.md`](FLEET-SOP.md), gated by `make check-fleet-sop` (issue #6212).
+The catalog of make targets, secrets, and CI legs stays in
 [`docs/BOTS.md`](BOTS.md). The behaviour each lane loads is the tree under
 `agents/`, not a private edit of `~/.hermes/profiles/`.
 

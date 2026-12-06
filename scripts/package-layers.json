@@ -107,6 +107,7 @@
       "engine_coverage",
       "engine_gate_report",
       "engine_source_guard",
+      "fleet_sop",
       "git_identity",
       "issue_bot_gates",
       "lint_linefeeds",

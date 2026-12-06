@@ -114,6 +114,13 @@ wiki-maintain: ## Run the wiki maintenance stages in order — schema, index coh
 .PHONY: check-wiki-schema
 .PHONY: wiki-schema-baseline
 .PHONY: wiki-maintain
+fleet-sop-report: ## CI: print the fleet SOP census — sections, lane rows, cited make targets and findings — without failing, so a report never blocks a merge (issue #6212)
+	python3 scripts/fleet_sop.py report
+
+check-fleet-sop: ## CI: fail when docs/FLEET-SOP.md is missing a section in pipeline order, a manifest lane has no row, the SOP cites a make target the Makefile does not define, a doc link resolves to no file, or docs/ARCHITECTURE.md and README.md stop linking it (issue #6212)
+	python3 scripts/fleet_sop.py check
+
+.PHONY: fleet-sop-report check-fleet-sop
 
 check-empty-files: ## CI: fail when a tracked or diff-added path is a zero-byte non-sentinel file (issue #1509) — a `.wt-probe.txt`-class empty diagnostic must never ride a squash to main again; `.gitkeep`-style sentinels are the only allowed empty case. Uses the added-paths gate against `origin/main` when the base resolves (the PR and main-push case — scope.yml fetches it), else the present-empties scan (a bare local checkout)
 	@if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then \

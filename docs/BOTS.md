@@ -407,6 +407,7 @@ ends non-success instead of reporting a fix.
 | `make check-docs` | CI: fail when a user-facing (## help) make target is undocumented, a recorded exception is stale, an agent-wiki/ note references no issue or has no index row in docs/changes.d/, or README.md carries change history (issues #257, #678, #934) |
 | `make check-engine-skill-gap` | CI: fail when a registry engine has no skill and no dated decision in data/unsupported-engines.json, or when data/engine-skill-gap.json is stale |
 | `make check-fleet-roster` | CI: fail when a profile in agents/manifest.json is absent from docs/ARCHITECTURE.md's `## Host lane fleet` roster (SUBSET check, no live profiles in CI — issue #3106) |
+| `make check-fleet-sop` | CI: fail when docs/FLEET-SOP.md is missing a section in pipeline order, a manifest lane has no row, the SOP cites a make target the Makefile does not define, a doc link resolves to no file, or docs/ARCHITECTURE.md and README.md stop linking it (issue #6212) |
 | `make check-holds` | CI: fail when an open PR carries `do-not-merge` with no resolving issue named anywhere (issue #948) |
 | `make check-host-space` | Host: refuse a /tmp worktree or container build when the shared tmpfs is below the headroom threshold (<20% space OR <50k inodes free) — the planner's preflight before dispatch (issue #1583) |
 | `make check-import-roots` | CI: fail when a test file carries its own `sys.path` entry or imports a `scripts/` module bare — a ratchet against the recorded counts (issue #796) |
@@ -446,6 +447,7 @@ ends non-success instead of reporting a fix.
 | `make fleet-architecture-brief` | Read docs/ARCHITECTURE.md, agents/manifest.json and every lane SOUL.md into ONE brief (FLEET_BRIEF=; deterministic, no model, #3106) |
 | `make fleet-architecture-publish` | File ONE deduped refined issue from the suggestions file, nothing when empty or an open issue already exists (REPO=; FLEET_SUGGEST=; STAMP=; DRY=1 previews; never merges — #3106) |
 | `make fleet-architecture-suggest` | Hermes inside the agent image: read the brief and write ONLY the suggestions file (FLEET_BRIEF=/FLEET_SUGGEST=; never edits code — #3106) |
+| `make fleet-sop-report` | CI: print the fleet SOP census — sections, lane rows, cited make targets and findings — without failing, so a report never blocks a merge (issue #6212) |
 | `make generate-engine-params` | Regenerate containers/engines/params/*.json + binaries.json (binary file + documented flags per image) from the current engine skills (per engine x arch; ENGINE=<id> writes only that engine) |
 | `make hermes-smoke` | Prove the alias the bots use can CALL A TOOL, inside the agent image: a terminal call that prints a per-run nonce, asserted from the session transcript (die in seconds, not after 20 min); the transcript is REDACTED before it prints (issues #359, #407) |
 | `make implement-issue` | Implement issue.md with Hermes INSIDE the agent image (AGENTS.md is the authority; NOUS_API_KEY/GH_TOKEN from secrets; runs the gates; pushes nothing); the transcript is REDACTED before it prints (issue #359) |
@@ -655,8 +657,11 @@ name resolved and each skill's content is in the prompt the model receives. It r
 ### The host agents' SOUL and skills live under `agents/` (issue #791)
 
 How the thirteen lanes, the five planner cron jobs, and a red pull request fit
-together is [`docs/BOT-FLEET.md`](BOT-FLEET.md) (issue #3470). This file stays the
-target catalog.
+together is [`docs/BOT-FLEET.md`](BOT-FLEET.md) (issue #3470). The procedure they
+follow — pipeline, lane table, handoffs, escalation, pacing — is
+[`docs/FLEET-SOP.md`](FLEET-SOP.md) (issue #6212), kept honest by
+`make fleet-sop-report` (prints, never fails) and `make check-fleet-sop` (fails RED).
+This file stays the target catalog.
 
 The fleet's **host** agents are not CI legs. They are Hermes profiles on the owner's machine, and
 **all 13 of them** are tree-versioned under `agents/` — one directory per profile, mirroring the
