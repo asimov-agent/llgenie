@@ -565,7 +565,7 @@ def _await_cells(repo: str, pending: list[dict], gh: str) -> dict[tuple[str, str
     live = list(pending)
     outcomes: dict[tuple[str, str], dict] = {}
     while live:
-        holder = None  # read at most once per sweep, not once per still-pending cell
+        holders: dict[str, str] = {}  # read once per engine per sweep, not once per still-pending cell
         for p in list(live):
             run = _run_verdict(repo, p["run_id"], gh)
             p["last"] = run
@@ -574,15 +574,17 @@ def _await_cells(repo: str, pending: list[dict], gh: str) -> dict[tuple[str, str
             # re-reads it from the run LIST, and if that still yields nothing this poll simply keeps
             # watching — the wall-clock bound below still bounds the wait, and the failure names `404`
             # so a reader can tell a poll race from a real conclusion.
-            # A push=true run sits `pending` with 0 jobs and NO heartbeat while it waits behind the
-            # global engine-build-push concurrency group (engine-build.yml:80, issue #917/#621). It will
+            # A push=true run sits `pending` with 0 jobs and NO heartbeat while it waits behind its
+            # engine's publish concurrency group (engine-build.yml:82, issue #917/#621/#6179). It will
             # never materialise a job until the group holder concludes — a re-dispatch is futile and
-            # this trigger must name the holder rather than report a bare "queued/None" (measured stall:
-            # #1696 channel 42201352115 behind 42191808660's hung vllm-rocm, 3h+ 0-jobs, issue #1860).
+            # this trigger must name THAT engine's holder rather than any in-progress run (measured stall:
+            # #1696 channel 42201352115 behind 42191808660's hung vllm-rocm, 3h+ 0-jobs, issue #1860;
+            # the unscoped scan blamed one llama.cpp run for all 27 cells of PR #6152, issue #6180).
             if run.get("status") in ("pending", "queued") and not p["stall_holder"]:
-                if holder is None:
-                    holder = _push_group_holder(repo, gh)
-                p["stall_holder"] = holder
+                engine = p["key"][0]
+                if engine not in holders:
+                    holders[engine] = _push_group_holder(repo, gh, engine)
+                p["stall_holder"] = holders[engine]
             # A cancelled/skipped producer is TERMINAL, never something to wait out (issue #1931): a run
             # cancelled mid-wait (concurrency cancel on a newer push) can report `conclusion: "cancelled"`
             # while its `status` never flips to "completed", so concluding on the status field alone polls
@@ -644,14 +646,42 @@ def _await_cells(repo: str, pending: list[dict], gh: str) -> dict[tuple[str, str
     return outcomes
 
 
-def _push_group_holder(repo: str, gh: str) -> str:
-    """In-progress engine-build push run holding the global `engine-build-push` group (the gate a
-    pending push=true dispatch waits behind). Empty when none found — the gate is free then, so a
+def _run_engine(repo: str, gh: str, run_id: str) -> str:
+    """The engine an engine-build dispatch is building (issue #6180).
+
+    `inputs` is null for dispatched runs on BOTH the list and the single-run endpoint (measured on run
+    47579455586: `inputs: null`), so the engine is read from the producer's JOB names — the matrix
+    names every job `engine-build-<engine>-<arch>`. Returns "" when the run has no producer job yet:
+    nothing is known about whose queue it holds.
+    """
+    jobs = _gh(repo, f"{run_id}/jobs", "--jq", '.jobs[] | select(.status == "in_progress") | .name')
+    for raw in re.findall(r"engine-build-([A-Za-z0-9._-]+)", jobs):
+        engine = re.sub(r"-(?:cpu|cuda|rocm|vulkan)$", "", raw)
+        if engine:
+            return engine
+    return ""
+
+
+def _push_group_holder(repo: str, gh: str, engine: str) -> str:
+    """The in-progress engine-build run THIS engine's publish is queued behind (#917/#1860).
+
+    The publish group is keyed per engine (engine-build.yml:82, issue #6179), so a run of a DIFFERENT
+    engine is not this cell's holder — naming it blames a build the cell never queued behind (measured
+    on PR #6152: a single in-progress llama.cpp-cuda producer was printed as the holder of all 27
+    cells). A run whose producer job has not materialised keeps its queue position as the fallback:
+    unknown engine is not a different engine. Empty when none found — the gate is free then, so a
     pending run is worth surfacing to the producer logic rather than blaming a holder."""
     ids = _paged_run_ids(repo, gh,
                         'select(.status == "in_progress") | select(.event == "workflow_dispatch") | '
                         'select([.display_title] | length > 0)')
-    return min(ids) if ids else ""
+    unknown = []
+    for run_id in ids:
+        holder_engine = _run_engine(repo, gh, run_id)
+        if holder_engine == engine:
+            return run_id
+        if holder_engine == "":
+            unknown.append(run_id)
+    return min(unknown) if unknown else ""
 
 
 def _published(engine: str, variant: str, digest=None, registry: str = "") -> tuple[bool | None, str]:
@@ -923,7 +953,8 @@ def check(base: str, engine_filter: str = "", arch: str = "", dry: bool = False,
                         "by hand before treating this as a failure (issue #2059)")
             if outcome.get("stalled_behind"):
                 msg += (f" — STALLED behind engine-build-push group holder run "
-                        f"{outcome['stalled_behind']} (that holder must conclude or be owner-cancelled; "
+                        f"{outcome['stalled_behind']} (the run holding {e}'s publish queue, issue #6180; "
+                        f"that holder must conclude or be owner-cancelled; "
                         f"re-dispatch queues behind the same gate, issue #1860)")
             print(msg + note, file=sys.stderr)
             failures += 1
