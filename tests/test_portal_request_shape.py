@@ -7,12 +7,14 @@ scripts/portal_request_shape.py).
 """
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-
-from portal_request_shape import declared_tags, live_findings, main, structural_findings  # noqa: E402
+from scripts.portal_request_shape import (
+    declared_tags,
+    live_findings,
+    main,
+    structural_findings,
+)
 
 GOOD = """
 model:
@@ -120,7 +122,7 @@ def test_a_200_from_the_wire_is_no_finding():
 
 
 def test_a_shape_rejection_on_the_wire_is_a_finding():
-    import portal_request_shape
+    from scripts import portal_request_shape
 
     original = portal_request_shape.post_with_tags
     portal_request_shape.post_with_tags = lambda tags, model, key: (
