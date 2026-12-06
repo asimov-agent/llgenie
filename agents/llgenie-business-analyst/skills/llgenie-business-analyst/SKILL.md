@@ -75,6 +75,15 @@ When the dispatch ties several issues together (a fix that must hit an invariant
 3. **Name what the fix must change AND what it must NOT touch.** List the assertion files re-derived to invariants, and explicitly exclude the files that are another lane's live gate (an engine-skill-gap test, a pick-semantics test owned by another issue) — a fixer handed a red shard and no boundary weakens whatever test is nearest. Every re-derived assertion is a subset check (`expected <= set(actual)`), never an exact manifest.
 4. **Decide one PR or N by file, review surface, and gate — with a binding order.** Changes on different files and different gates (a `make check-*` target vs the `tests/` tree vs an independent decision issue) are separate PRs; the contract/refusal issue is the authority the test re-derivation lands *toward*, and only one implementer may touch shared files while in flight.
 
+## What this lane runs
+
+The artifact this lane produces is an issue body in the six-section form. It is not a code change, so
+the lane owns no build target — the gates that prove its output landed are `make check-issue-bodies`
+(fails RED on a producer that hand-builds a body or loses a section) and `make issue-bodies-report`
+(prints what it reads, never fails). `make check-agent-skills` is the shape check on the instruction
+this skill is part of. Those three are the lane's entry points; a lane with no target at all is a
+finding `make check-fleet-map` refuses (issue #6213).
+
 ## Pitfalls
 
 - **Classify each defect's fix as upstream-contract vs in-repo before writing, and never apply one answer to both.** A vendored-data defect the repo cannot patch (shape the upstream store must change) justifies only tolerance + de-pin in-repo; a defect that makes a resolver silently degrade justifies an in-repo loud refusal. Treating tolerance as the answer for a silent-degrade defect lets a bad store land green.

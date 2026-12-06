@@ -409,6 +409,7 @@ ends non-success instead of reporting a fix.
 | `make check-dispatch-forms` | CI: fail when a dispatchable workflow does not state the work it will do: name, documented dispatch inputs, header block, and the docs/BOTS.md table |
 | `make check-docs` | CI: fail when a user-facing (## help) make target is undocumented, a recorded exception is stale, an agent-wiki/ note references no issue or has no index row in docs/changes.d/, or README.md carries change history (issues #257, #678, #934) |
 | `make check-engine-skill-gap` | CI: fail when a registry engine has no skill and no dated decision in data/unsupported-engines.json, or when data/engine-skill-gap.json is stale |
+| `make check-fleet-map` | CI: fail when a manifest lane owns no make target the Makefile defines, when a fleet document cites a `make` target `make -qp` does not define, or when a workflow dispatches a profile absent from agents/manifest.json (issue #6213) |
 | `make check-fleet-roster` | CI: fail when a profile in agents/manifest.json is absent from docs/ARCHITECTURE.md's `## Host lane fleet` roster (SUBSET check, no live profiles in CI — issue #3106) |
 | `make check-fleet-sop` | CI: fail when docs/FLEET-SOP.md is missing a section in pipeline order, a manifest lane has no row, the SOP cites a make target the Makefile does not define, a doc link resolves to no file, or docs/ARCHITECTURE.md and README.md stop linking it (issue #6212) |
 | `make check-holds` | CI: fail when an open PR carries `do-not-merge` with no resolving issue named anywhere (issue #948) |
@@ -451,6 +452,8 @@ ends non-success instead of reporting a fix.
 | `make fleet-architecture-brief` | Read docs/ARCHITECTURE.md, agents/manifest.json and every lane SOUL.md into ONE brief (FLEET_BRIEF=; deterministic, no model, #3106) |
 | `make fleet-architecture-publish` | File ONE deduped refined issue from the suggestions file, nothing when empty or an open issue already exists (REPO=; FLEET_SUGGEST=; STAMP=; DRY=1 previews; never merges — #3106) |
 | `make fleet-architecture-suggest` | Hermes inside the agent image: read the brief and write ONLY the suggestions file (FLEET_BRIEF=/FLEET_SUGGEST=; never edits code — #3106) |
+| `make fleet-map-report` | CI: print the fleet ownership map derived from the tree — per lane its make entry points, the gates it owns, the scripts it produces, the CI legs naming it and the lanes it hands work to — without failing (issue #6213) |
+| `make fleet-map-table` | regenerate the SOP lane table's Entry point column from the derived fleet map, the repair step when make check-fleet-map names entry-point-drift (issue #6213) |
 | `make fleet-sop-report` | CI: print the fleet SOP census — sections, lane rows, cited make targets and findings — without failing, so a report never blocks a merge (issue #6212) |
 | `make generate-engine-params` | Regenerate containers/engines/params/*.json + binaries.json (binary file + documented flags per image) from the current engine skills (per engine x arch; ENGINE=<id> writes only that engine) |
 | `make hermes-smoke` | Prove the alias the bots use can CALL A TOOL, inside the agent image: a terminal call that prints a per-run nonce, asserted from the session transcript (die in seconds, not after 20 min); the transcript is REDACTED before it prints (issues #359, #407) |
@@ -668,6 +671,15 @@ follow — pipeline, lane table, handoffs, escalation, pacing — is
 [`docs/FLEET-SOP.md`](FLEET-SOP.md) (issue #6212), kept honest by
 `make fleet-sop-report` (prints, never fails) and `make check-fleet-sop` (fails RED).
 This file stays the target catalog.
+
+The map of **who owns what** is derived, not asserted (issue #6213): `make fleet-map-report` prints,
+per lane, the make targets its instructions name, the `## CI:` gates among them, the scripts it
+produces, the workflows that name it, the workflows that dispatch it, and the lanes it hands work to;
+`make check-fleet-map` fails RED when a manifest lane has no entry point, when a fleet document cites
+a `make` target `make -qp` does not define, or when a workflow dispatches a profile that
+`agents/manifest.json` does not list. `make fleet-map-table` regenerates the Entry point column of
+`docs/FLEET-SOP.md`'s lane table from that derived map — the table the reviewer reads is then the map
+the gate computed — and the check names the drift when the column has fallen behind.
 
 The fleet's **host** agents are not CI legs. They are Hermes profiles on the owner's machine, and
 **all 13 of them** are tree-versioned under `agents/` — one directory per profile, mirroring the
