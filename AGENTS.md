@@ -1600,3 +1600,12 @@ don't over-engineer. Every entry **references the issue and the PR it implements
 (`#<issue>`, `#<PR>`) — `make check-docs` fails an entry that names neither — and it is
 updated in the SAME commit as the change it records, never in a later follow-up
 ("Documentation is part of the change", above).
+
+The wiki is a **compiled corpus with a contract** (issue #6193): `agent-wiki/SCHEMA.md` defines the
+three page types (record, entity under `entities/`, superseded record under `_archive/` with
+`status: superseded`), and `make check-wiki-schema` fails RED on any page that breaks it — the debt
+that predates the contract is grandfathered in `data/wiki-schema-baseline.json`, so the number only
+falls. Never hand-maintain the corpus: `make wiki-maintain` runs the stages (schema, index
+coherence, link density, duplicate stems, archive, staleness) and prints one verdict per stage;
+`make wiki-schema-report` prints the census. The documentation-maintainer profile owns that lane,
+and its SOUL and skill name those targets (issue #797's wiring rule applies to wiki maintenance too).

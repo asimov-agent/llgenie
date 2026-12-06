@@ -77,6 +77,7 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make check-engine-skill-flags") + 1, "make check-base-pins")  # issue #4984 base pins
     expected.insert(expected.index("make check-file-hygiene") + 1, "make check-conflict-markers")  # issue #5040 stray conflict markers
     expected.insert(expected.index("make check-engine-skill-gap") + 1, "make check-context-policy")  # issue #244 context policy
+    expected.insert(expected.index("make check-docs") + 1, "make check-wiki-schema")  # issue #6193 the agent-wiki page contract
     assert list(ci_unit.MAKE_SEQUENCE) == expected
 
 
@@ -84,11 +85,12 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
     # When the target names are derived from the sequence
     targets = ci_unit.sequence_targets()
     # Then they are the 51 base gates in execution order plus the #2701, #515, #2923, #3444,
-    # #5040, #4984, #242 and #244 additions, gate-classification-usable
-    assert len(targets) == 59
+    # #5040, #4984, #242, #244 and #6193 additions, gate-classification-usable
+    assert len(targets) == 60
     assert targets[0] == "test-unit"
     for gate in ("check-wiring", "check-ci-discipline", "check-gh-json-fields",
                  "check-engine-capabilities", "check-engine-docs", "check-docs",
+                 "check-wiki-schema",
                  "issue-bot-gates", "issue-bot-gates-check", "check-agent-access",
                  "check-engine-skill-flags"):
         assert gate in targets
@@ -121,10 +123,10 @@ def test_dry_run_prints_all_planned_commands_and_executes_nothing(monkeypatch, c
     # When --dry-run is requested
     rc = ci_unit.main(["--dry-run"])
     out = capsys.readouterr().out.splitlines()
-    # Then all 59 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
-    # #242 and #244 gates) are printed, none executed
+    # Then all 60 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
+    # #242, #244 and #6193 gates) are printed, none executed
     assert rc == 0
-    assert len(out) == 59
+    assert len(out) == 60
     assert out[0].endswith("test-unit")
 
 

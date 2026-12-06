@@ -98,6 +98,23 @@ check-fleet-roster: ## CI: fail when a profile in agents/manifest.json is absent
 
 .PHONY: check-fleet-roster
 
+wiki-schema-report: ## Show the agent-wiki page census: pages by type, findings per rule, grandfathered debt (issue #6193)
+	python3 scripts/wiki_schema.py report
+
+check-wiki-schema: ## CI: fail when an agent-wiki page breaks agent-wiki/SCHEMA.md — no title, no issue reference, a thin entity page, an archive page without `status: superseded`, or a record with no index fragment; the corpus that predates the contract is grandfathered in data/wiki-schema-baseline.json, so the debt can only shrink (issue #6193)
+	python3 scripts/wiki_schema.py check
+
+wiki-schema-baseline: ## Re-record the grandfathered agent-wiki debt from the current census (issue #6193)
+	python3 scripts/wiki_schema.py baseline
+
+wiki-maintain: ## Run the wiki maintenance stages in order — schema, index coherence, link density, duplicate stems, archive, staleness — one verdict line each, failing closed when a gated stage is red (issue #6193, the owner's Makefile-contract rule)
+	python3 scripts/wiki_schema.py maintain
+
+.PHONY: wiki-schema-report
+.PHONY: check-wiki-schema
+.PHONY: wiki-schema-baseline
+.PHONY: wiki-maintain
+
 check-empty-files: ## CI: fail when a tracked or diff-added path is a zero-byte non-sentinel file (issue #1509) — a `.wt-probe.txt`-class empty diagnostic must never ride a squash to main again; `.gitkeep`-style sentinels are the only allowed empty case. Uses the added-paths gate against `origin/main` when the base resolves (the PR and main-push case — scope.yml fetches it), else the present-empties scan (a bare local checkout)
 	@if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then \
 	    python3 scripts/check_empty_files.py check --base origin/main; \

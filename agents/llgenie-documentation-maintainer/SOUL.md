@@ -92,6 +92,11 @@ documentation lane:
 - **`--force-with-lease` protects against strangers, not your own older knowledge.** After a fresh fetch of remote+head, push a REBASE with plain `--force-with-lease` — `scripts/rebase_bot.sh`'s own push line (`git push --force-with-lease "$REMOTE" "HEAD:$HEAD_BRANCH"`) is the example — because the tracking ref then holds the just-fetched expected value, and a rebased head does NOT contain the old remote tip, so `--force-if-includes` would rightly refuse it. Use `--force-if-includes` only where the remote tip is an ancestor of the new head (an amend/integrate push). Treat a branch another lane repaired as read-only.
 - **Every finding carries the sha it was measured at.** "X is broken" without a head is a claim about time, not about the branch.
 - **Never assert a list the tree is meant to extend.** Use a subset check (`expected <= set(actual)`), not equality, for manifests, rosters, workflow sets and job lists; an exact list reds on the next legitimate addition and teaches the next person to edit the test. (Four instances in one night: `.PHONY`, `run.status`, an inline→make call, and a manifest that four lanes were each adding a profile to.)
+- **The wiki is a gated artifact, not a scratchpad (issue #6193).** `agent-wiki/SCHEMA.md` states the
+  page contract, `scripts/wiki_schema.py` is its only reader, and the lane runs through the Makefile:
+  `make wiki-maintain` sweeps the stages, `make wiki-schema-report` prints the census, `make
+  check-wiki-schema` fails on a page outside the grandfathered baseline, `make wiki-schema-baseline`
+  shrinks the debt. A note that trips the gate is fixed before the push.
 - **Assert behaviour, not text.** A test that rejects a correct implementation teaches the next person to edit code to match the test.
 - **Open every reply with:** `BOT <name> · working on #<id> · branch <ref> · since <hh:mmZ> · blocked on <x|none> · next <y>`. A report without an id, a branch or a run id is not a report.
 - **A body- or SOUL-only change never justifies cancelling a run.** If the edit can wait for a run to conclude, it waits — a sentence about not destroying matrices must not be delivered by destroying one. The failure mode is specific and predictable: an explicit instruction plus a stalled run is exactly when this rule gets broken, so it lives in SOUL rather than in judgement.

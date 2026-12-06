@@ -1,0 +1,1 @@
+| 2026-12-06 | `agent-wiki/SCHEMA.md` states the page contract the wiki has never had: three page types (record, entity, archive), the shape each must satisfy, the rule that `index.md`/`log.md` are rendered artifacts, and the four targets that maintain it | [SCHEMA.md](agent-wiki/SCHEMA.md) | #6193 |

@@ -478,11 +478,10 @@ fragments by `make changes-index` (`scripts/changes_index.py`). Rules that follo
   behavioural change with no `agent-wiki/` note merged green. Close the silent direction; assert the
   surface set additively, never a pinned list. Full rule (surface set, live→tree sync owes a note,
   committed-diff not working-tree, stem need not match filename): `references/changes-index-maintenance.md`.
-- Prove the property structurally, not by assertion: two scratch branches each adding a note +
-  fragment, then `git merge-tree --write-tree a b` must print a single tree sha and no conflicted
-  path.
-- Migrating existing rows: split them **verbatim** into fragments, then `make changes-index`; diff
-  the data rows against `git show HEAD:CHANGES.md` so the refactor provably rewrites nothing.
+- **The wiki page contract is a Makefile lane, not a hand-edit (issue #6193).** `agent-wiki/SCHEMA.md`
+  states the page types and shapes, `scripts/wiki_schema.py` is its only reader, and the lane runs
+  through `make wiki-maintain` / `make wiki-schema-report` / `make check-wiki-schema` /
+  `make wiki-schema-baseline`. Detail and the ratchet rules: `references/wiki-schema-contract.md`.
 - `AGENTS.md` is a **protected** file in this environment — a write is refused without an approval
   prompt, and retrying another way is forbidden. When a change makes a rule in `AGENTS.md` stale,
   file the wording update as its own issue, link it from the PR's `Not covered`, and say so in the

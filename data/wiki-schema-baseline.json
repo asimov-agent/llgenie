@@ -1,0 +1,69 @@
+{
+  "violations": [
+    {
+      "path": "2026-09-27-server-variant-matrix.md",
+      "rule": "no-ref"
+    },
+    {
+      "path": "2026-11-01-agents-planner-fold-byte-identity-1452.md",
+      "rule": "no-title"
+    },
+    {
+      "path": "2026-11-01-agents-planner-fold-settled-run-void-1452.md",
+      "rule": "no-title"
+    },
+    {
+      "path": "2026-11-01-agents-planner-skill-slim-1452.md",
+      "rule": "no-title"
+    },
+    {
+      "path": "2026-11-02-agents-docslane-live-fold-1393.md",
+      "rule": "no-title"
+    },
+    {
+      "path": "2026-11-02-agents-planner-domain-ownership-dispatch-1528.md",
+      "rule": "no-title"
+    },
+    {
+      "path": "2026-11-02-agents-planner-per-tick-sweep-1529.md",
+      "rule": "no-title"
+    },
+    {
+      "path": "2026-11-02-tester-live-round11.md",
+      "rule": "no-title"
+    },
+    {
+      "path": "2026-11-02-tester-live-round12.md",
+      "rule": "no-title"
+    },
+    {
+      "path": "2026-11-05-check-pr-sync-line-merge-base.md",
+      "rule": "no-title"
+    },
+    {
+      "path": "2026-11-05-engine-serve-vs-flags-capability.md",
+      "rule": "no-title"
+    },
+    {
+      "path": "2026-11-07-ci-check-pr-base-stale-clean-attribution.md",
+      "rule": "no-title"
+    },
+    {
+      "path": "2026-11-08-bots-host-lane-precedence-2122.md",
+      "rule": "no-title"
+    },
+    {
+      "path": "2026-11-10-planner-skill-fold-2365.md",
+      "rule": "no-title"
+    },
+    {
+      "path": "2026-11-17-agent-fold-issse-bulk-2877.md",
+      "rule": "no-title"
+    }
+  ],
+  "counts": {
+    "no-ref": 1,
+    "no-title": 14
+  },
+  "pages": 1224
+}
