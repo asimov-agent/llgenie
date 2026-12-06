@@ -139,6 +139,14 @@ agents-budget-baseline: ## after a lane shrinks an instruction file, re-record t
 
 .PHONY: agents-budget-report check-agents-budget agents-budget-baseline
 
+strata-stamp-report: ## Show what each strata variant does with its engine build stamp: the install steps, whether it writes engine/BUILD.json and checks it, and the binary the cell advertises (issue #6230)
+	python3 scripts/strata_build_stamp.py report
+
+check-strata-build-stamp: ## CI: fail when a strata variant compiles the engine without writing engine/BUILD.json, without verifying it in the same cell, verifies before the compile that writes it, stamps a path other than the advertised binary's directory, or has a Dockerfile that never runs the install steps (issue #6230)
+	python3 scripts/strata_build_stamp.py check
+
+.PHONY: strata-stamp-report check-strata-build-stamp
+
 check-empty-files: ## CI: fail when a tracked or diff-added path is a zero-byte non-sentinel file (issue #1509) — a `.wt-probe.txt`-class empty diagnostic must never ride a squash to main again; `.gitkeep`-style sentinels are the only allowed empty case. Uses the added-paths gate against `origin/main` when the base resolves (the PR and main-push case — scope.yml fetches it), else the present-empties scan (a bare local checkout)
 	@if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then \
 	    python3 scripts/check_empty_files.py check --base origin/main; \

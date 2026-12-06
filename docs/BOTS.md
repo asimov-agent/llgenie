@@ -428,6 +428,7 @@ ends non-success instead of reporting a fix.
 | `make check-pr-sync-line` | CI: fail when a profile-editing bot PR (a diff under agents/<profile>/) does not report its live re-sync in a `SYNC:` line — the owner's profile-propagation rule (issue #1724); the guard jobs call it with the LIVE PR body, never from a hermetic chain |
 | `make check-report-header` | CI: fail when a reporting leg emits a status header missing one of the six fields (`BOT <name>` · `working on #<id>` · `branch <ref>` · `since <hh:mmZ>` · `blocked on <x\|none>` · `next <y>`) — a report without an id, a branch or a run id is not a report (issue #1615) |
 | `make check-report-hygiene` | CI: fail when a reporting leg blames ownership (another lane, someone else, this lane) without a @<sha> evidence anchor — evidence-or-silence (issue #1292) |
+| `make check-strata-build-stamp` | CI: fail when a strata variant compiles the engine without writing engine/BUILD.json, without verifying it in the same cell, verifies before the compile that writes it, stamps a path other than the advertised binary's directory, or has a Dockerfile that never runs the install steps (issue #6230) |
 | `make check-strata-models-live` | Explicit upstream audit (not a CI job): clone Strata's pinned commit and compare the LIVE setup.py to the committed map |
 | `make check-wiki-index` | Fail RED when agent-wiki/index.md is missing, stale against the pages on disk, links a page that is gone, or when agent-wiki/log.md carries no dated entry (issue #6194) |
 | `make check-wiki-schema` | CI: fail when an agent-wiki page breaks agent-wiki/SCHEMA.md — no title, no issue reference, a thin entity page, an archive page without `status: superseded`, or a record with no index fragment; the corpus that predates the contract is grandfathered in data/wiki-schema-baseline.json, so the debt can only shrink (issue #6193) |
@@ -497,6 +498,7 @@ ends non-success instead of reporting a fix.
 | `make secret-output-report` | Show which files name a secret-shaped variable, and whether any prints it |
 | `make secret-scan` | CI: fail when a credential VALUE is committed in the working tree (gitleaks, its own pinned image; a finding means remove it and rotate the key — never allowlist it) |
 | `make skills-validate` | Validate every engine skill against the trending-local-llms registry (ALLOW_NEW_ENGINES=1: carry a new unshipped engine, for the registry-sync job only) |
+| `make strata-stamp-report` | Show what each strata variant does with its engine build stamp: the install steps, whether it writes engine/BUILD.json and checks it, and the binary the cell advertises (issue #6230) |
 | `make sweep-concurrency-report` | Report every scheduled workflow whose runs stack instead of superseding, with the measurement and the decision each one needs (issue #917) |
 | `make sync-agent-profile` | Copy agents/<PROFILE>/ into that profile's Hermes home (PROFILE=<profile>; CHECK=1 compares instead of writing and names the first differing path; FORCE=1 bypasses the refusal for a live file edited after the commit — read the refusal before forcing, it exists for a reason — HERMES_PROFILE_HOME= overrides the destination — issue #791) |
 | `make sync-change-issue` | Open ONE issue stating what a changed vendored registry changed — updates it in place for the same store (the sync job runs this; DRY=1 previews, REPO= picks the repo) |
@@ -3791,4 +3793,23 @@ The renderer is `scripts/wiki_index.py` (stdlib only, no subprocess), and `make 
 runs inside `ci-unit` right after `make check-docs`, so a note added without a re-render reddens the
 battery. `llgenie-documentation-maintainer` owns the lane; `llgenie-status-keeper` reads the log in
 its status round.
+
+## A strata cell must stamp the engine it compiles (issue #6230)
+
+Strata's `setup.py` reuses a compiled engine only when `engine/BUILD.json` sits beside it. A cell
+that compiles the engine and never writes that stamp recompiles Strata on every container start, and
+its verify stage can only report an empty probe — the shape of run 47591450839, where the probe's
+stdout was empty. Both strata variants now end their install list with a step that asserts the stamp
+and the binary exist and prints the stamp, so the build fails instead of shipping a cell that has to
+recompile.
+
+| Target | What it does |
+|---|---|
+| `make strata-stamp-report` | Prints, per strata variant, the install steps, whether the stamp is written and verified, and the binary the cell advertises; a report never blocks a merge |
+| `make check-strata-build-stamp` | Fails RED on a variant that compiles without writing the stamp, never checks it, checks it before the compile that writes it, stamps a path other than the advertised binary's directory, or has a Dockerfile that does not run the install steps |
+
+`scripts/strata_build_stamp.py` is the only reader of the contract, `make check-strata-build-stamp`
+runs in `ci-unit` after `make check-fleet-sop`, and `llgenie-engine-improver` owns the lane: any edit
+to `skills/engines/strata/SKILL.md` or `containers/engines/params/strata.json` has to keep the stamp
+write and its check in the same variant.
 

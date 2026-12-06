@@ -5,9 +5,10 @@
 
 1234 active page(s) in 13 topic(s); 0 entity page(s), 0 archived page(s).
 
-## Engines and inference servers (199 page(s))
+## Engines and inference servers (200 page(s))
 
 - [2026-12-06 — the strata verify probe fails loudly on a missing build stamp (issue #6231)](2026-12-06-strata-probe-loud-failure.md) — 2026-12-06 — #6230, #6231
+- [2026-12-06 — a strata cell that never stamped its engine now fails the build (issue #6230)](2026-12-06-strata-build-stamp.md) — 2026-12-06 — #6230
 - [The stall holder is scoped to the engine it actually holds (issue #6180)](2026-12-06-stall-holder-scoped-to-engine.md) — 2026-12-06 — #5044, #5045, #6179, #6180, #6181, #6182
 - [2026-12-06 — a bump wave is bounded by its engine chain (#6178)](2026-12-06-engine-build-wave-chain-bound.md) — 2026-12-06 — #3066, #6152, #6178, #6179
 - [2026-12-06 — engine-build publish runs serialise per engine (issue #6179)](2026-12-06-engine-build-push-group-per-engine.md) — 2026-12-06 — #2294, #6152, #6178, #6179, #6180, #621, #917

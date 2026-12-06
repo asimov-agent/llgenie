@@ -430,6 +430,11 @@ binary; the published image's serve/"hi" must be its own leg), plus the make-sea
 (drop `##` to be internal, add to `.PHONY`, pin with a workflow-structure test) — lives in
 `references/engine-install-leg.md`.
 
+**A strata cell must stamp the engine it compiles (issue #6230):** each strata variant's install list
+ends with `test -f engine/BUILD.json && test -x engine/strata && cat engine/BUILD.json`, and
+`make strata-stamp-report` / `make check-strata-build-stamp` keep that honest in the unit battery —
+procedure in `references/strata-engine-build-stamp.md`.
+
 **A red `make build-engine` cell is a closed loop with five mandatory steps — the lane is OWED the
 rebuild-and-republish follow-through, and a report must not stop at "classified + tracked".** When the
 engine-build matrix lands a red cell, resolve it end-to-end before it counts as done, as ONE sequence:

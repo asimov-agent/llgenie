@@ -41,6 +41,8 @@ REPO = Path(__file__).resolve().parents[1]
 #: `make check-architecture-census`.
 #: `make agents-budget-report` and `make check-agents-budget` (issue #6205), after
 #: `make check-agent-profiles-ratchet`.
+#: `make strata-stamp-report` and `make check-strata-build-stamp` (issue #6230), after
+#: `make check-fleet-sop`.
 MAKE_SEQUENCE: tuple[str, ...] = (
     "make test-unit",
     "make skills-validate",
@@ -74,6 +76,8 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-architecture-census",
     "make fleet-sop-report",  # added by issue #6212 (the fleet SOP census; prints, never fails)
     "make check-fleet-sop",  # added by issue #6212 (the fleet SOP gate)
+    "make strata-stamp-report",  # added by issue #6230 (the strata stamp census; prints, never fails)
+    "make check-strata-build-stamp",  # added by issue #6230 (a strata cell must stamp and verify its engine)
     "make check-dispatch-forms",
     "make check-pr-hygiene",
     "make check-report-hygiene",

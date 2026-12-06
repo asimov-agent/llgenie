@@ -120,6 +120,7 @@
       "secret_scan",
       "secret_scan_self_test",
       "skill_parity",
+      "strata_build_stamp",
       "targets_coverage",
       "unit_tests",
       "verdict_roster",

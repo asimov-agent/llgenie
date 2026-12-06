@@ -66,6 +66,8 @@ FAST_GATES: tuple[str, ...] = (
 #: `ci-unit` that appears in NEITHER this mapping nor `FAST_GATES` is a finding (issue #475): a new
 #: gate has to be classified, so it cannot be silently skipped here.
 DEFERRED: dict[str, str] = {
+    "strata-stamp-report": "prints the strata stamp census against the committed engine params and the strata Dockerfiles (issue #6230): only an engine-params or engine-skill edit moves it, which ci-unit re-reads on the bot's own PR, and FAST_GATES is the fixed #475 list (widening it is that issue's follow-up, not this one)",
+    "check-strata-build-stamp": "reads the strata variants' install steps and Dockerfiles for the engine stamp write and its check (issue #6230): a params or skill edit moves it, not the issue-bot's own PR, and FAST_GATES is the fixed #475 list (widening it is that issue's follow-up, not this one)",
     "fleet-sop-report": "prints the fleet SOP census against the manifest, the Makefile and the docs (issue #6212): it can only move when a document or a target is added, which ci-unit re-reads on the bot's own PR, and FAST_GATES is the fixed #475 list (widening it is that issue's follow-up, not this one)",
     "check-fleet-sop": "reads docs/FLEET-SOP.md against agents/manifest.json and the make roster (issue #6212): a doc or target edit moves it, not the issue-bot's own PR, and FAST_GATES is the fixed #475 list (widening it is that issue's follow-up, not this one)",
     "check-wiki-index": "renders the agent-wiki index against the corpus on disk (issue #6194); the issue bot's own PR adds a note, and ci-unit re-renders it — FAST_GATES is the fixed #475 list (widening it is that issue's follow-up, not this one)",
