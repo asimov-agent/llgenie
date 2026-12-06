@@ -113,3 +113,29 @@ def test_a_tree_with_neither_setup_path_names_both_candidates(tmp_path):
         SM.setup_path(empty)
     msg = str(exc.value)
     assert "setup.py" in msg and "terminal/setup.py" in msg
+
+
+def test_a_sibling_in_tools_is_vendored_not_borrowed_from_the_checkout(tmp_path, monkeypatch):
+    # Given a pinned setup.py whose import surface sits in terminal/tools/ - v0.2.28's
+    # `import download_source  # noqa: E402  tools/download_source.py`, the ModuleNotFoundError
+    # that reddened `make check-strata-models` on the strata bump (issue #3543) - the file
+    # puts its own tools/ on sys.path exactly as upstream does.
+    src = _terminal_tree(tmp_path, monkeypatch)
+    (src / "terminal" / "tools").mkdir()
+    (src / "terminal" / "tools" / "download_source.py").write_text('SOURCE = "vendor"\n')
+    (src / "terminal" / "setup.py").write_text(
+        SETUP_PY + "\nimport sys\nfrom pathlib import Path\n"
+        'sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))\n'
+        "import download_source  # noqa: E402\n"
+    )
+    _no_fetch(monkeypatch)
+    out = tmp_path / "data" / "strata_models.json"
+    vendor = tmp_path / "data" / "vendor" / "strata"
+    # When sync vendors the tree, Then the sibling is copied into the vendor and recorded,
+    # instead of being satisfied by the checkout still sitting on sys.path.
+    assert SM.main(["sync", "--src", str(src), "--out", str(out), "--vendor", str(vendor)]) == 0
+    assert (vendor / "download_source.py").read_text() == 'SOURCE = "vendor"\n'
+    man = json.loads((vendor / "manifest.json").read_text())
+    assert "download_source.py" in man["files"]
+    # And the hermetic check re-derives the map from the vendor ALONE, in a fresh interpreter.
+    assert SM.main(["check", "--out", str(out), "--vendor", str(vendor)]) == 0

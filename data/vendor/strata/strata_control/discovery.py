@@ -4,7 +4,9 @@ and `strata launch` all ask.
 Three kinds of place hold a model's run config (`strata-<tag>.json`), looked at in this order, the first that has any is the main one:
 
 * explicit   STRATA_INSTALL_DIR or an --install-dir argument (it is the only place looked at);
-* here       the Terminal's own folder, when it has run configs (a source checkout that ran setup);
+* here       the Terminal's own folder, when it has run configs (a source checkout that ran setup); a running control
+             component counts with its own store's install folder, the ``<components>/../install`` beside it (#6732: an
+             older dev checkout remembered in the settings file must not outrank the install whose command is running);
 * remembered the folders earlier Strata installs wrote into the user's settings file (``installs``);
 * app        the desktop app's install folder, which the Terminal shares: ``<components>/../install`` (Windows
              ``%LOCALAPPDATA%\\Strata\\install``, Linux and Mac ``$XDG_DATA_HOME/strata/install``, default ``~/.local/share/strata/install``).
@@ -158,6 +160,17 @@ class Place:
     configs: int = 0
 
 
+def component_store_install(here: Path) -> Path | None:
+    """The install folder of the control component that is running: components sit at ``<store>/components/control/<version>``
+    and that store's run configs live in ``<store>/install``, beside the components folder. None for anything else (a source
+    checkout, an old Terminal folder). #6732: without it `strata launch --model` read the model's settings from an older dev
+    checkout remembered in the settings file and started that build's older engine quietly, though the caller's own components
+    were current."""
+    if here.parent.name.lower() == "control" and len(here.parents) > 1:
+        return here.parents[1].parent / "install"
+    return None
+
+
 def places(*, here: Path | None = None, explicit: str | os.PathLike | None = None, environ=None, windows: bool | None = None,
            home: Path | None = None) -> list[Place]:
     """Every folder that holds run configs, in the order described above. An explicit folder is the only one."""
@@ -172,6 +185,9 @@ def places(*, here: Path | None = None, explicit: str | os.PathLike | None = Non
         cands.append((Path(data_root).expanduser() / "install", "datadir"))
     if here is not None:
         cands.append((Path(here), "here"))
+        own_store = component_store_install(Path(here))
+        if own_store is not None:
+            cands.append((own_store, "here"))      # the running component's own install folder, not "an earlier install" (#6732)
     own = own_settings_file(environ, windows=windows, home=home)
     cands += [(p, "remembered") for p in _installs_in(_read_json(own))]
     cands += [(app_install_dir(environ, windows=windows, home=home), "app")]
@@ -353,6 +369,11 @@ def footprint(cfg: dict, config: Path | None = None) -> Footprint:
         v = _flag_value(args, flag)
         if v and v.lower().endswith(".gguf") and Path(v) not in fp.weights and flag != "--ple-gguf":
             fp.weights.append(Path(v))
+    if not fp.weights and str(cfg.get("arch") or "").lower() in ("hy4flash", "inkling2_loop"):
+        for flag in ("--native", "--engram"):
+            v = _flag_value(args, flag)
+            if v and v.lower().endswith(".strata") and Path(v) not in fp.weights:
+                fp.weights.append(Path(v))
     if not fp.weights:
         fp.weights = [Path(a) for a in args if a.lower().endswith(".gguf")][:1]
     pack = _flag_value(args, "--pack")
@@ -364,21 +385,47 @@ def footprint(cfg: dict, config: Path | None = None) -> Footprint:
         fp.mmproj = Path(str(vision["mmproj"]))
         fp.pictures_wanted = True
     elif "--vision" in args:
+        v = _flag_value(args, "--vision")
+        if v and not v.startswith("--") and v.lower().endswith(".strata"):
+            fp.mmproj = Path(v)
         fp.pictures_wanted = True
     fp.data_dir = data_dir_of(fp)
     return fp
 
 
+def _models_chain(first: Path) -> tuple[Path, list[Path]]:
+    """#3528: the data folder for a model under the ``models`` dir ``first``, and the ``models`` dirs from ``first`` up to that data folder.
+    One ``models`` level is the plain layout: its parent is the data folder.  Several in a row (``Strata-data/models/models/...``, a nest an
+    earlier Terminal left, one level per install) are one: the innermost level whose parent shows the data folder's own layout (a ``packs`` or
+    ``mtp`` folder) is it, so a data folder that is itself called ``models`` keeps working; with no such sign, the outermost."""
+    chain = [first]
+    while chain[-1].parent != chain[-1] and chain[-1].parent.name.lower() == "models" and len(chain) < 512:
+        chain.append(chain[-1].parent)
+    if len(chain) == 1:
+        return first.parent, chain
+    for i, models in enumerate(chain):
+        data = models.parent
+        if (data / "packs").is_dir() or (data / "mtp").is_dir():
+            return data, chain[:i + 1]
+    return chain[-1].parent, chain
+
+
 def data_dir_of(fp: Footprint) -> Path | None:
-    """The data folder an installed model lives in: the parent of its ``packs`` folder, else the one holding ``models``."""
+    """The data folder an installed model lives in: the parent of its ``packs`` folder, else the one holding ``models`` (a nest of
+    ``models`` dirs counts as one, ``_models_chain``).  A ready-made pack downloaded into ``models/<owner>--<repo>/pack`` sits under
+    ``models``, so its data folder is the one holding ``models``."""
     if fp.pack is not None:
+        if fp.pack.parent.name.lower() != "packs":
+            for parent in fp.pack.parents:
+                if parent.name.lower() == "models":
+                    return _models_chain(parent)[0]
         return fp.pack.parent.parent
     if fp.mtp is not None and fp.mtp.name.lower() == "rt":
         return fp.mtp.parent.parent
     for w in fp.weights:
         for parent in w.parents:
             if parent.name.lower() == "models":
-                return parent.parent
+                return _models_chain(parent)[0]
     return None
 
 
@@ -462,14 +509,15 @@ def prepared_beside(gguf: Path, data_dirs: Iterable[str | os.PathLike[str] | Non
     out: dict = {"data_dir": None, "pack": None, "mtp": None, "mmproj": None}
     for parent in folder.parents:
         if parent.name.lower() == "models":
-            data = parent.parent
+            data, levels = _models_chain(parent)                # #3528: a nest of models dirs is one
             out["data_dir"] = data
-            tag = folder.name.lower() if folder != parent else ""
+            tag = folder.name.lower() if folder not in levels else ""
             if tag and (data / "packs" / tag).is_dir():
                 out["pack"] = data / "packs" / tag
             if (data / "mtp" / "rt" / "experts.bin").is_file():
                 out["mtp"] = data / "mtp" / "rt"
-            for cand in sorted(parent.glob("mmproj*.gguf")) + sorted(folder.glob("mmproj*.gguf")):
+            # the picture reader in any models level of the nest (innermost first, as before), then beside the model
+            for cand in [c for level in levels for c in sorted(level.glob("mmproj*.gguf"))] + sorted(folder.glob("mmproj*.gguf")):
                 out["mmproj"] = cand
                 break
             break
