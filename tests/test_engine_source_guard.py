@@ -28,7 +28,7 @@ def test_a_cmake_cell_passes():
     # Given a cell that clones a pinned sha and compiles
     row = _cell("llama.cpp", "cpu", [
         "git clone --depth 1 https://github.com/ggml-org/llama.cpp /src",
-        "git -C /src checkout -q 779b413a0",
+        "git -C /src checkout -q 7f6ead100",
         "cmake -B /src/build -DLLAMA_CUDA=OFF -DCMAKE_BUILD_TYPE=Release",
         "cmake --build /src/build --target llama-server",
     ])
@@ -87,7 +87,7 @@ def test_a_tracked_exception_passes_the_gate_but_is_reported():
     """A cell tracked by its issue is printed and does not fail the run; a new one does."""
 
     # Given a tracked cell and an untracked one
-    tracked = _cell("litert", "cpu", ["uv pip install litert-lm==0.20.0"])
+    tracked = _cell("litert", "cpu", ["uv pip install litert-lm==0.20.1"])
     untracked = _cell("brandnew", "cuda", ["uv pip install brandnew==1.0"])
 
     # When  the check runs on each alone

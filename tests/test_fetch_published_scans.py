@@ -45,7 +45,7 @@ class FakeGh:
         (dest / f"{name}.meta.json").write_text(
             json.dumps({"engine": engine, "variant": variant, "ref": REF}), encoding="utf-8")
         # two artifacts of one run can carry the SAME filename: that is the collision under test
-        (dest / "image-ollama-8ae8acb8-vulkan.cdx.json").write_text("{}\n", encoding="utf-8")
+        (dest / "image-ollama-e0e73013-vulkan.cdx.json").write_text("{}\n", encoding="utf-8")
         return True
 
 

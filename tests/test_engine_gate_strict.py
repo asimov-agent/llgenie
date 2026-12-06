@@ -38,7 +38,7 @@ def test_a_version_must_look_like_a_version():
         # union: vllm bumped to 0.34.0 by this PR (#1520); llama.cpp commit from
         # the merged #1522 bump (sibling engine, main is authoritative)
         "vllm/cpu: installed 0.34.0+cpu": "0.34.0",
-        "llama.cpp/cpu: installed version: 0.7.0-dev (build 11870, commit 779b413a0)": "0.7.0",
+        "llama.cpp/cpu: installed version: 0.7.0-dev (build 11870, commit 7f6ead100)": "0.7.0",
         "installed pin 3c75be02f450": "pin 3c75be02f450",
         "tensorfold-native 1.2.5": "1.2.5",
         # measured on the published laurentzuijdwijk/cpu image: a log line, THEN the real version
@@ -191,13 +191,13 @@ def test_sglang_reports_the_pinned_version_when_its_own_metadata_is_a_placeholde
     This is the regression the CI run after my first attempt caught (`FAIL sglang/rocm: entrypoint detect
     proves no version (… installed sglang 0.0.0)`) — the earlier test only checked that the detect mentioned
     `importlib.metadata`, which was not enough to keep a placeholder out of the gate. The fallback was then
-    `pin <sha>`, which `make test-built-engine` rejects in turn (`installed sglang pin 7df5dd099305`), so the
+    `pin <sha>`, which `make test-built-engine` rejects in turn (`installed sglang pin c77035919305`), so the
     fallback is now the skill's `version:`.
     """
 
     # Given sglang's committed params for both backends
     sglang = json.loads((REPO / "containers" / "engines" / "params" / "sglang.json").read_text())
-    version = sglang["ref"].lstrip("v")   # v0.5.23 -> 0.5.23: the tag the image is built at
+    version = sglang["ref"].lstrip("v")   # v1.0.0 -> 1.0.0: the tag the image is built at
 
     # When  each detect command is read
     # Then  it falls back to the pinned version, not to the sha, and keeps the placeholder guarded

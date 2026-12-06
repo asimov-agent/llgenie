@@ -22,7 +22,7 @@ from conftest import makefiles_text  # noqa: E402  (the include-resolving Makefi
 
 
 def _spec() -> dict:
-    return {"id": "llama.cpp", "tag": "llgenie/llama-cpp:779b413a-3932631f-cpu", "variant": "cpu",
+    return {"id": "llama.cpp", "tag": "llgenie/llama-cpp:7f6ead10-3932631f-cpu", "variant": "cpu",
             "backend": "cpu", "dockerfile": "containers/engines/dockerfiles/llama.cpp/Dockerfile.cpu",
             "params_file": "containers/engines/params/llama.cpp.json"}
 
@@ -988,18 +988,18 @@ def test_a_published_image_carries_its_hash_arch_and_latest_tags(monkeypatch):
     monkeypatch.setattr(ei, "REGISTRY", "ghcr.io/asimov-agent")
 
     # When  the refs of the cpu variant and of a cuda variant are read
-    cpu = {"id": "llama.cpp", "tag": "llgenie/llama-cpp:779b413a-3932631f-cpu", "variant": "cpu",
+    cpu = {"id": "llama.cpp", "tag": "llgenie/llama-cpp:7f6ead10-3932631f-cpu", "variant": "cpu",
            "params_file": "containers/engines/params/llama.cpp.json"}
-    cuda = {**cpu, "tag": "llgenie/llama-cpp:779b413a-b93d412f-cuda", "variant": "cuda"}
+    cuda = {**cpu, "tag": "llgenie/llama-cpp:7f6ead10-b93d412f-cuda", "variant": "cuda"}
 
     # Then  the hash tag and :<arch> are always there, and :latest only on the canonical variant
     assert ei.publish_refs(cpu) == [
-        "ghcr.io/asimov-agent/llgenie/llama-cpp:779b413a-3932631f-cpu",
+        "ghcr.io/asimov-agent/llgenie/llama-cpp:7f6ead10-3932631f-cpu",
         "ghcr.io/asimov-agent/llgenie/llama-cpp:cpu",
         "ghcr.io/asimov-agent/llgenie/llama-cpp:latest",
     ]
     assert ei.publish_refs(cuda) == [
-        "ghcr.io/asimov-agent/llgenie/llama-cpp:779b413a-b93d412f-cuda",
+        "ghcr.io/asimov-agent/llgenie/llama-cpp:7f6ead10-b93d412f-cuda",
         "ghcr.io/asimov-agent/llgenie/llama-cpp:cuda",
     ]
 
@@ -1049,11 +1049,11 @@ def test_a_not_yet_published_latest_does_not_fail_the_pull_but_a_drifted_one_doe
 
     _patch_shell(monkeypatch, sh)
     monkeypatch.setattr(ei, "publish_refs", lambda spec: [
-        "ghcr.io/asimov-agent/llgenie/llama-cpp:779b413a-3932631f-cpu",
+        "ghcr.io/asimov-agent/llgenie/llama-cpp:7f6ead10-3932631f-cpu",
         "ghcr.io/asimov-agent/llgenie/llama-cpp:cpu",
         "ghcr.io/asimov-agent/llgenie/llama-cpp:latest",
     ])
-    digests = {"779b413a-3932631f-cpu": "sha256:aa", "llama-cpp:cpu": "sha256:aa",
+    digests = {"7f6ead10-3932631f-cpu": "sha256:aa", "llama-cpp:cpu": "sha256:aa",
                "llama-cpp:latest": ""}
     monkeypatch.setattr(ei, "_digest", lambda ref: digests[next(k for k in digests if k in ref)])
     spec = _spec()
@@ -1086,7 +1086,7 @@ def test_a_forced_local_build_never_needs_the_container_driver(monkeypatch, tmp_
     monkeypatch.setattr(ei, "CACHE_WRITE", True)
 
     # When  it builds
-    ei._buildx("llgenie/ft-rocm:94938a6a-a724f1d8-rocm", str(tmp_path), False,
+    ei._buildx("llgenie/ft-rocm:8e670eee-a724f1d8-rocm", str(tmp_path), False,
                "ghcr.io/asimov-agent/llgenie/ft-rocm:buildcache", force=True)
 
     # Then  it runs on the docker driver and carries no cache flags at all
@@ -1111,7 +1111,7 @@ def test_a_cell_that_cannot_afford_the_export_builds_on_the_docker_driver(monkey
     monkeypatch.setattr(ei, "CACHE_WRITE", True)
 
     # When  it builds
-    ei._buildx("llgenie/ft-rocm:94938a6a-a724f1d8-rocm", str(tmp_path), False,
+    ei._buildx("llgenie/ft-rocm:8e670eee-a724f1d8-rocm", str(tmp_path), False,
                "ghcr.io/asimov-agent/llgenie/ft-rocm:buildcache", no_cache_export=True)
 
     # Then  the docker driver is chosen and neither cache side is touched
@@ -1129,7 +1129,7 @@ def test_a_cell_not_in_the_map_still_exports_its_cache(monkeypatch, tmp_path):
     monkeypatch.setattr(ei, "CACHE_WRITE", True)
 
     # When  it builds
-    ei._buildx("llgenie/llama-cpp:779b413a-3932631f-cpu", str(tmp_path), False,
+    ei._buildx("llgenie/llama-cpp:7f6ead10-3932631f-cpu", str(tmp_path), False,
                "ghcr.io/asimov-agent/llgenie/llama-cpp:buildcache-cpu", no_cache_export=False)
 
     # Then  it stays on the container builder and both cache sides are present

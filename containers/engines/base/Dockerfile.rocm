@@ -3,12 +3,12 @@
 # internal buildx stage by scripts/engine_image.py::_combine_base_stage (#2891).
 # llgenie/base-rocm:<hash> names that stage - it is not a registry artifact:
 # no CI lane publishes it; `make build-engine-base BACKEND=rocm PUSH=1` does (#5022).
-FROM rocm/dev-ubuntu-24.04:7.0-complete@sha256:ffd8ac00ca6c8e2dbfd0c364c7cc27542f90148f3f358d74efd028f67c33607b
+FROM rocm/dev-ubuntu-24.04:7.2.4-complete@sha256:92f309c51b52cef8762867848f1529dee821624f23cd5df38455e819538f762f
 ENV DEBIAN_FRONTEND=noninteractive PATH=/opt/llgenie/bin:/usr/local/cuda/bin:${PATH}
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
         ca-certificates curl git build-essential cmake ninja-build zstd python3 tar \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.9.5 /uv /uvx /opt/llgenie/bin/
-LABEL llgenie.base="rocm" llgenie.from="rocm/dev-ubuntu-24.04:7.0-complete"
+LABEL llgenie.base="rocm" llgenie.from="rocm/dev-ubuntu-24.04:7.2.4-complete"
 RUN set -eux; getent group 1000 >/dev/null || groupadd -g 1000 llgenie; getent passwd 1000 >/dev/null || useradd -u 1000 -g 1000 -m -d /var/lib/llgenie -s /usr/sbin/nologin llgenie; mkdir -p /var/lib/llgenie && chown 1000:1000 /var/lib/llgenie
 USER 1000:1000

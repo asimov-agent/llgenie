@@ -1,0 +1,1 @@
+| 2026-12-05 | engine bump: litert re-pinned `95df4c2a` -> `12e5b654` (`v0.20.1`) — frozen per-arch Dockerfiles, params, SKILL.md and affected tests re-derived at the new pin (CI builds/tests only litert's images) | [2026-12-05-litert-bump.md](agent-wiki/2026-12-05-litert-bump.md) | #107 |
