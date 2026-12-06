@@ -53,23 +53,26 @@ Thirteen Hermes lanes, read from the measured tree copy of `agents/manifest.json
 `a5cf9d606ba1e11093f1419504363fc6a897cbce` (CI reads only the tree copy, issue
 https://github.com/asimov-agent/llgenie/issues/928). `make check-fleet-roster` checks that every
 manifest profile still has a row in `docs/ARCHITECTURE.md`; `make check-fleet-sop` checks this table
-against the manifest and the Makefile.
+against the manifest and the Makefile. The **Entry point** column is generated: `make fleet-map-table`
+rewrites it from the map `make fleet-map-report` derives (issue
+https://github.com/asimov-agent/llgenie/issues/6213), and `make check-fleet-map` fails when the column
+no longer matches the lanes' own instructions.
 
 | Lane | Entry point | Artifact it lands | Never does | Reports to |
 |---|---|---|---|---|
-| `llgenie-planner` | `make fleet-sync-tick`, `make issue-bot-triage`, `make issue-refiner-pick`, `make issue-dedup-pick` | refined issues, routed work, dispatches | implement, approve or merge | the owner's inbox; every lane's result returns here |
-| `llgenie-issse-implementer` | `make openspec-new`, `make openspec-validate`, `make lane-preflight`, `make loop` | one ready-for-review PR closing one issue | merge, arm, or take a second lane at once | `llgenie-planner` |
-| `llgenie-architect` | `make fleet-architecture-brief`, `make fleet-architecture-suggest`, `make fleet-architecture-publish` | refactor and design issues | implement or merge | `llgenie-planner` |
-| `llgenie-security` | `make security-scan`, `make security-issues`, `make security-verdict` | tagged finding issues | implement fixes or weaken a scan gate | `llgenie-planner` |
-| `llgenie-documentation-maintainer` | `make check-docs`, `make changes-index`, `make docs-report` | doc edits, index rows, wiki pages | change scripts, tests or workflows | `llgenie-planner` |
-| `llgenie-ci-pipelines-maintainer` | `make ci-verdict`, `make check-workflows`, `make check-ci-discipline`, `make check-holds` | red-finding comments, pipeline fix PRs | merge, rebase another lane's branch, or weaken a gate | `llgenie-planner` |
-| `llgenie-pr-reviever` | `make bot-verdict`, `make verdict-roster`, `make code-review-file` | review comments with evidence | implement, approve or merge | `llgenie-planner` |
-| `llgenie-tester` | `make test-unit`, `make check-pr-acceptance` | test-evidence comments | take another lane's fix, or merge | `llgenie-planner` |
-| `llgenie-engine-improver` | `make sync-registry`, `make engine-params-review`, `make check-engine-params`, `make spawn-engine-skill-issues` | verification reports, param PRs | merge | `llgenie-planner` |
-| `llgenie-pr-merge-conflict` | `make rebase-bot-sweep`, `make check-orphan-commits` | rebased PR heads | review product scope, or merge | `llgenie-planner` |
-| `llgenie-business-analyst` | the board inbox (`make fleet-sync-tick`) | framed requirements issues | implement, prioritize or merge | `llgenie-planner` |
-| `llgenie-product-manager` | the board inbox (`make fleet-sync-tick`) | prioritized issues with acceptance criteria | implement or merge | `llgenie-planner` |
-| `llgenie-status-keeper` | the board inbox (`make fleet-sync-tick`) | board-status comments | dispatch, or merge | `llgenie-planner` |
+| `llgenie-planner` | `make auto-merge`, `make auto-merge-recheck`, `make auto-merge-resolve`, `make bot-preflight` (+49 more) | refined issues, routed work, dispatches | implement, approve or merge | the owner's inbox; every lane's result returns here |
+| `llgenie-issse-implementer` | `make agent-access-report`, `make changes-index`, `make check-agent-access`, `make check-docs` (+11 more) | one ready-for-review PR closing one issue | merge, arm, or take a second lane at once | `llgenie-planner` |
+| `llgenie-architect` | `make check-agent-profiles`, `make check-dispatch-forms`, `make check-docs`, `make ci-unit` (+3 more) | refactor and design issues | implement or merge | `llgenie-planner` |
+| `llgenie-security` | `make bot-preflight`, `make check-agent-profiles`, `make check-docs`, `make check-security-scan` (+8 more) | tagged finding issues | implement fixes or weaken a scan gate | `llgenie-planner` |
+| `llgenie-documentation-maintainer` | `make agent-profiles-report`, `make agents-budget-report`, `make chain-probe-report`, `make changes-index` (+21 more) | doc edits, index rows, wiki pages | change scripts, tests or workflows | `llgenie-planner` |
+| `llgenie-ci-pipelines-maintainer` | `make changes-index`, `make check-docs`, `make check-holds`, `make check-security-scan` (+9 more) | red-finding comments, pipeline fix PRs | merge, rebase another lane's branch, or weaken a gate | `llgenie-planner` |
+| `llgenie-pr-reviever` | `make changes-index`, `make check-docs`, `make check-pr-acceptance`, `make ci-unit` (+2 more) | review comments with evidence | implement, approve or merge | `llgenie-planner` |
+| `llgenie-tester` | `make check-docs`, `make check-pr-acceptance`, `make check-report-hygiene`, `make ci-openspec` (+3 more) | test-evidence comments | take another lane's fix, or merge | `llgenie-planner` |
+| `llgenie-engine-improver` | `make build-engine`, `make check-agent-skills`, `make check-engine-capabilities`, `make check-engine-skill-gap` (+10 more) | verification reports, param PRs | merge | `llgenie-planner` |
+| `llgenie-pr-merge-conflict` | `make changes-index`, `make check-docs`, `make check-import-roots`, `make check-registry` (+4 more) | rebased PR heads | review product scope, or merge | `llgenie-planner` |
+| `llgenie-business-analyst` | `make check-agent-skills`, `make check-fleet-map`, `make check-issue-bodies`, `make issue-bodies-report` | framed requirements issues | implement, prioritize or merge | `llgenie-planner` |
+| `llgenie-product-manager` | `make check-issue-bodies` | prioritized issues with acceptance criteria | implement or merge | `llgenie-planner` |
+| `llgenie-status-keeper` | `make check-docs`, `make lint` | board-status comments | dispatch, or merge | `llgenie-planner` |
 
 `make check-agent-profiles` is the gate on the profiles themselves: a lane whose SOUL does not state
 the canonical fleet block from `agents/standing-rules.md` verbatim, or whose live profile has drifted

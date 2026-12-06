@@ -139,6 +139,18 @@ agents-budget-baseline: ## after a lane shrinks an instruction file, re-record t
 
 .PHONY: agents-budget-report check-agents-budget agents-budget-baseline
 
+fleet-map-report: ## CI: print the fleet ownership map derived from the tree — per lane its make entry points, the gates it owns, the scripts it produces, the CI legs naming it and the lanes it hands work to — without failing (issue #6213)
+	python3 scripts/fleet_map.py report
+
+check-fleet-map: ## CI: fail when a manifest lane owns no make target the Makefile defines, when a fleet document cites a `make` target `make -qp` does not define, or when a workflow dispatches a profile absent from agents/manifest.json (issue #6213)
+	python3 scripts/fleet_map.py check
+
+fleet-map-table: ## regenerate the SOP lane table's Entry point column from the derived fleet map, the repair step when make check-fleet-map names entry-point-drift (issue #6213)
+	python3 scripts/fleet_map.py sync-table
+
+.PHONY: fleet-map-report check-fleet-map fleet-map-table
+
+
 check-empty-files: ## CI: fail when a tracked or diff-added path is a zero-byte non-sentinel file (issue #1509) — a `.wt-probe.txt`-class empty diagnostic must never ride a squash to main again; `.gitkeep`-style sentinels are the only allowed empty case. Uses the added-paths gate against `origin/main` when the base resolves (the PR and main-push case — scope.yml fetches it), else the present-empties scan (a bare local checkout)
 	@if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then \
 	    python3 scripts/check_empty_files.py check --base origin/main; \
