@@ -1,0 +1,1 @@
+| 2026-12-06 | both strata variants now verify `engine/BUILD.json` in the cell that compiles the engine, and `make check-strata-build-stamp` gates it in the unit battery via `scripts/strata_build_stamp.py` (issue #6230) | [2026-12-06-strata-build-stamp.md](agent-wiki/2026-12-06-strata-build-stamp.md) | #6230 |
