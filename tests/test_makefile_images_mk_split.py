@@ -15,8 +15,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 
-#: The 9 targets issue #2678 moves (its 8 named targets + `agent-image-ref`, whose recipe is a
-#: `scripts/ci_images.py` call — image-shaped by the issue's own membership rule).
+#: The targets issue #2678 moves (its 8 named targets + `agent-image-ref`, whose recipe is a
+#: `scripts/ci_images.py` call — image-shaped by the issue's own membership rule). The roster is
+#: the whole image domain: a new target of that domain joins it here, so `agent-image-installer-sha`
+#: (issue #6225, the agent image's installer-pin measure) is part of it.
 MOVED = [
     "test-image",
     "test-image-pull",
@@ -27,6 +29,7 @@ MOVED = [
     "agent-image",
     "agent-image-pull",
     "agent-image-ref",
+    "agent-image-installer-sha",
 ]
 
 #: `name:` at line start — a target declaration, never a `name:=` assignment.

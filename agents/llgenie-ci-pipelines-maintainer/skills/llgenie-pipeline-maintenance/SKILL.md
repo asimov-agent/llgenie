@@ -58,6 +58,7 @@ doc and the gate disagree, a workflow's failure reaches nobody, or a claim needs
 behind it. It ends in a measured finding routed to its owner, or a pipeline-file PR — never in a guess.
 
 > Hygiene: `references/repo-artifact-conventions.md`
+> The agent image's installer pin and how to re-measure it: `references/agent-image-installer-pin.md` (#6225)
 >
 > Live-only skill lessons folded from the private profile under #2062 — 30+ named rules (body-only reruns, docker-driver cache export, acceptance rewriteback, check-post 422, force-push lag, workflow_run consumer freeze, …) that survived the reload and are now versioned: `references/live-only-skill-lessons.md`
 

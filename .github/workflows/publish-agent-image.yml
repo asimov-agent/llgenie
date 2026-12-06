@@ -43,7 +43,10 @@ name: publish-agent-image — builds + pushes the Hermes agent image when its ha
 # Flow: guard (owner / collaborator with write/maintain/admin, BEFORE any secret is read) ->
 #       make agent-image-push-check (asks GHCR for a push-scoped token and initiates an empty blob
 #       upload, so a credential that may not publish fails in seconds instead of after the build;
-#       issue #335) -> make publish-ci-images (the base the agent image is built FROM, published
+#       issue #335) -> make agent-image-installer-sha (the sha256 pinned for the fetched Hermes
+#       installer must still match the bytes its URL serves, so a stale pin fails in seconds instead
+#       of killing the build at the verify step; issue #6225) -> make publish-ci-images (the base
+#       the agent image is built FROM, published
 #       first and idempotently: a merge triggers this lane and the ci.yml run in parallel, and the
 #       agent build pins the exact test-image hash, so the base must exist before it starts;
 #       issue #5915) -> make publish-agent-image (scripts/ci_images.py publish agent --force when the
@@ -200,6 +203,8 @@ jobs:
       # (issue #5915). publish-ci-images is idempotent, so this is a no-op when ci-images got there first.
       - name: make publish-ci-images (publish the base the agent image is built FROM, idempotently)
         run: make publish-ci-images
+      - name: make agent-image-installer-sha (the sha256 pinned for the fetched Hermes installer must still match the bytes its URL serves, issue #6225)
+        run: make agent-image-installer-sha
       - name: make publish-agent-image (build + push the Hermes image when its hash is not on GHCR yet; the dispatch force input rebuilds even a published hash, issue #990)
         # nosemgrep: yaml.github-actions.security.run-shell-injection.run-shell-injection — authorized actor, quoted, make-routed (issue #1595)
         run: make publish-agent-image ${{ inputs.force == 'true' && 'FORCE=--force' || '' }}

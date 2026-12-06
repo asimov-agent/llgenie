@@ -6,6 +6,7 @@ upgrade, the apt upgrade of inherited debs, and the Hermes install args that
 keep the unused browser/computer-use toolchains out of the published image.
 """
 
+import hashlib
 import os
 import re
 import subprocess
@@ -103,6 +104,57 @@ def test_installer_content_is_pinned_and_verified():
     assert fetch != -1 and verify != -1 and run != -1, "fetch/verify/run statements missing"
     assert fetch < verify < run, "verify must happen BEFORE the fetched script runs"
     assert "exit 1" in script[verify:run], "a content mismatch must fail the install step"
+
+
+def test_the_pinned_installer_sha_matches_the_bytes_the_url_serves():
+    """issue #6225: main run 47613313178 died in the Dockerfile build because the installer the
+    URL serves is no longer the bytes the Dockerfile pinned. The lane must measure the pin
+    against the live installer, on the real URL, and pass."""
+    # Given the pin and the URL in containers/agent/Dockerfile
+    import scripts.ci_images as ci_images  # noqa: PLC0415  (the real seam)
+
+    text = AGENT_DOCKERFILE.read_text(encoding="utf-8")
+    pin, url = ci_images.installer_pin(text), ci_images.installer_url(text)
+    assert pin and url, "the image must pin both the installer URL and its sha256"
+
+    # When  the same bytes the build fetches are measured
+    # Then  they are exactly the pinned ones
+    assert ci_images.installer_sha() == 0, (
+        f"{url} serves bytes the Dockerfile no longer pins (pin {pin}); re-measure with "
+        f"`curl -fsSL {url} | sha256sum` and bump ARG HERMES_INSTALL_SCRIPT_SHA"
+    )
+
+
+def test_a_stale_pin_is_reported_and_a_current_one_is_not(tmp_path):
+    """issue #6225: the drift verdict is a computed finding, not a build-time surprise. A pin
+    that differs from the served bytes reddens the target; the matching pin clears it."""
+    import scripts.ci_images as ci_images  # noqa: PLC0415  (the real seam)
+
+    body = b"#!/usr/bin/env bash\n# hermes installer under test\n"
+    current = hashlib.sha256(body).hexdigest()
+    docker = AGENT_DOCKERFILE.read_text(encoding="utf-8")
+    root = tmp_path / "repo"
+    (root / "containers" / "agent").mkdir(parents=True)
+
+    # Given the real Dockerfile with its pin replaced by a stale one
+    stale = docker.replace(ci_images.installer_pin(docker), "0" * 64, 1)
+    (root / "containers" / "agent" / "Dockerfile").write_text(stale, encoding="utf-8")
+
+    # When  the served bytes are measured against it
+    # Then  the target reports the drift and exits 1; with the current pin it exits 0
+    assert ci_images.installer_sha(root=root, body=body) == 1, "a stale pin must redden the target"
+    (root / "containers" / "agent" / "Dockerfile").write_text(
+        stale.replace("0" * 64, current, 1), encoding="utf-8")
+    assert ci_images.installer_sha(root=root, body=body) == 0, "the matching pin must clear the target"
+
+
+def test_the_publish_lane_measures_the_installer_pin_before_it_builds():
+    """issue #6225: the check must run in the lane that builds the image, and BEFORE the build —
+    a stale pin found after 60 minutes of building is a red run with no artifact."""
+    workflow = (REPO / ".github/workflows/publish-agent-image.yml").read_text(encoding="utf-8")
+    measure = workflow.index("make agent-image-installer-sha")
+    build = workflow.index("run: make publish-agent-image")
+    assert measure < build, "the installer pin must be measured before the image is built"
 
 
 def test_agent_image_stages_profile_import_chain():

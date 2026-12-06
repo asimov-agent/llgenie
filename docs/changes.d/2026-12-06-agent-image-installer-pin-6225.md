@@ -1,0 +1,1 @@
+| 2026-12-06 | the agent image measures the Hermes installer's sha256 against its Dockerfile pin before it builds (`make agent-image-installer-sha`), and the pin is re-measured to the 2026-12-06 installer (#6225) | [note](agent-wiki/2026-12-06-agent-image-installer-pin-6225.md) | #6225 |
