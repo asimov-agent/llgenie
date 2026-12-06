@@ -122,6 +122,17 @@ check-fleet-sop: ## CI: fail when docs/FLEET-SOP.md is missing a section in pipe
 
 .PHONY: fleet-sop-report check-fleet-sop
 
+agents-budget-report: ## CI: print the instruction-corpus census — AGENTS.md bytes, every SOUL.md line count, every SKILL.md char count, and which files sit over their ceiling with a grandfathered baseline (issue #6205)
+	python3 scripts/agents_budget.py report
+
+check-agents-budget: ## CI: fail when an instruction file crosses its budget for the first time, or grows past the grandfathered row in data/agents-budget-baseline.json — the ratchet allows shrinkage only (issue #6205)
+	python3 scripts/agents_budget.py check
+
+agents-budget-baseline: ## after a lane shrinks an instruction file, re-record the debt so the ratchet's floor moves down with it (issue #6205)
+	python3 scripts/agents_budget.py record
+
+.PHONY: agents-budget-report check-agents-budget agents-budget-baseline
+
 check-empty-files: ## CI: fail when a tracked or diff-added path is a zero-byte non-sentinel file (issue #1509) — a `.wt-probe.txt`-class empty diagnostic must never ride a squash to main again; `.gitkeep`-style sentinels are the only allowed empty case. Uses the added-paths gate against `origin/main` when the base resolves (the PR and main-push case — scope.yml fetches it), else the present-empties scan (a bare local checkout)
 	@if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then \
 	    python3 scripts/check_empty_files.py check --base origin/main; \

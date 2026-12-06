@@ -1,0 +1,19 @@
+{
+  "measured_by": "scripts/agents_budget.py",
+  "entries": {
+    "AGENTS.md": 110346,
+    "agents/llgenie-architect/SOUL.md": 92,
+    "agents/llgenie-business-analyst/SOUL.md": 62,
+    "agents/llgenie-ci-pipelines-maintainer/SOUL.md": 113,
+    "agents/llgenie-documentation-maintainer/SOUL.md": 180,
+    "agents/llgenie-engine-improver/SOUL.md": 113,
+    "agents/llgenie-issse-implementer/SOUL.md": 69,
+    "agents/llgenie-planner/SOUL.md": 209,
+    "agents/llgenie-pr-merge-conflict/SOUL.md": 111,
+    "agents/llgenie-pr-reviever/SOUL.md": 109,
+    "agents/llgenie-product-manager/SOUL.md": 58,
+    "agents/llgenie-security/SOUL.md": 128,
+    "agents/llgenie-status-keeper/SOUL.md": 54,
+    "agents/llgenie-tester/SOUL.md": 92
+  }
+}
