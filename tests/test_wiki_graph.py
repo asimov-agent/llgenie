@@ -51,8 +51,22 @@ def test_a_note_resolves_by_stem_and_by_title(corpus: Path) -> None:
 def test_a_link_to_a_note_that_does_not_exist_is_a_finding(corpus: Path) -> None:
     write_note(corpus, "2026-12-04-dangler", "# Dangler\n\nSee [[2026-12-31-nonexistent]].\n")
     problems = wg.findings(corpus)
-    assert any("2026-12-04-dangler.md: [[2026-12-31-nonexistent]] resolves to no note" in p
-              for p in problems), problems
+    assert any("2026-12-04-dangler.md: link to '2026-12-31-nonexistent' resolves to nothing "
+               "in the repo tree" in p for p in problems), problems
+
+
+def test_the_committed_artifact_mirrors_stems_not_dated_titles(corpus: Path) -> None:
+    #: Given a note whose dated title is prose a stem cannot carry
+    write_note(corpus, "2026-12-06-naming",
+               "# 2026-12-06 - the launchers were renamed across the whole tree\n\n"
+               "Built on [[Lane A|the first lane]].\n")
+    #: When the graph is written to its committed path
+    wg.cmd_write(corpus)
+    text = (corpus / "data" / "wiki-graph.json").read_text(encoding="utf-8")
+    #: Then the artifact records the note by stem and carries none of its title prose
+    assert "2026-12-06-naming" in text
+    assert "renamed across the whole tree" not in text
+    assert all("title" not in node for node in json.loads(text)["graph"])
 
 
 def test_a_shell_bracket_class_is_not_read_as_a_link(corpus: Path) -> None:
@@ -155,3 +169,95 @@ def test_the_real_repo_corpus_is_measurable_not_fabricated() -> None:
     assert graph["nodes"] == len(notes)
     assert graph["linked_nodes"] + graph["orphans"] == graph["nodes"]
     assert graph["components"] <= graph["linked_nodes"]
+
+
+def test_a_markdown_link_to_a_real_repo_file_is_resolved_not_dangling(tmp_path: Path) -> None:
+    """Obsidian sees a link to a workflow as unresolved in the vault; the gate uses the tree.
+
+    Given: a note that links to a workflow file that exists in the repo
+    When:  the graph is built
+    Then:  the link is recorded as a file reference, not a dangling link (issue #6344)
+    """
+    root = tmp_path
+    (root / "agent-wiki").mkdir()
+    (root / "data").mkdir()
+    (root / ".github" / "workflows").mkdir(parents=True)
+    (root / ".github" / "workflows" / "registry-sync.yml").write_text("name: registry-sync\n", encoding="utf-8")
+    write_note(root, "2026-11-07-label-refusal",
+              "# Label refusal\n\nThe [registry-sync](.github/workflows/registry-sync.yml) step died.\n")
+    write_note(root, "2026-11-08-follow-up", "# Follow-up\n\nFollows [[2026-11-07-label-refusal]].\n")
+
+    graph = wg.build(root)
+    assert graph["dangling"] == []
+    assert {"note": "2026-11-07-label-refusal", "target": ".github/workflows/registry-sync.yml"} in graph["references"]
+    assert wg.cmd_write(root) == 0
+    assert wg.cmd_check(root) == 0
+
+
+def test_a_markdown_link_to_a_target_that_exists_nowhere_is_a_finding(tmp_path: Path) -> None:
+    """Given: a note linking to a file that is nowhere in the tree
+    When:  the gate runs
+    Then:  it exits 1 and names the unresolved target (issue #6344)"""
+    root = tmp_path
+    (root / "agent-wiki").mkdir()
+    (root / "data").mkdir()
+    write_note(root, "2026-12-06-fleet-map", "# Fleet map\n\nSee [the contract](2026-12-06-wiki-schema-contract.md).\n")
+    graph = wg.build(root)
+    assert graph["dangling"] == [{"note": "2026-12-06-fleet-map", "target": "2026-12-06-wiki-schema-contract.md"}]
+    assert wg.cmd_check(root) == 1
+    problems = wg.findings(root)
+    assert any("resolves to nothing" in p for p in problems)
+
+
+def test_a_vault_relative_link_to_a_note_still_resolves(tmp_path: Path) -> None:
+    """A note written as `agent-wiki/<note>.md` inside the agent-wiki vault is the same note."""
+    root = tmp_path
+    (root / "agent-wiki").mkdir()
+    (root / "data").mkdir()
+    write_note(root, "2026-11-07-self-row", "# Self row\n\nSee [agent-wiki/2026-11-07-other.md](agent-wiki/2026-11-07-other.md).\n")
+    write_note(root, "2026-11-07-other", "# Other\n\nNothing else.\n")
+    graph = wg.build(root)
+    assert graph["dangling"] == []
+    assert {"from": "2026-11-07-self-row", "to": "2026-11-07-other"} in graph["edge_list"]
+
+
+def test_the_committed_corpus_has_no_unresolved_link() -> None:
+    """The gate and the reader must agree on the real tree: nothing links to nothing."""
+    root = Path(wg.REPO)
+    if not (root / "agent-wiki").is_dir():
+        pytest.skip("the repo wiki is not in this checkout")
+    graph = wg.build(root)
+    assert graph["dangling"] == []
+    assert any(ref["target"].startswith(".github/workflows/") for ref in graph["references"])
+
+
+def _typed_corpus(tmp_path: Path, frontmatter: str) -> Path:
+    (tmp_path / "agent-wiki").mkdir()
+    (tmp_path / "data").mkdir()
+    write_note(tmp_path, "2026-12-07-lane-a", frontmatter + "\n# Lane A\n\nLinks to [[2026-12-07-lane-b]].\n")
+    write_note(tmp_path, "2026-12-07-lane-b", "# Lane B\n\nBuilt on [[2026-12-07-lane-a]].\n")
+    wg.cmd_write(tmp_path)
+    return tmp_path
+
+
+def test_a_contract_record_is_accepted_by_the_graph_gate(tmp_path: Path) -> None:
+    """agent-wiki/SCHEMA.md defines `record` as a page type; the graph gate used to reject it,
+    which reddened every lane that followed the contract (issue #6358)."""
+    root = _typed_corpus(tmp_path, "---\ntype: record\ndate: 2026-12-07\nissue: 6358\nstatus: reviewed\n---")
+    problems = [p for p in wg.findings(root) if "2026-12-07-lane-a" in p]
+    assert problems == []
+    assert wg.cmd_check(root) == 0
+
+
+def test_a_status_the_contract_does_not_define_is_still_a_finding(tmp_path: Path) -> None:
+    root = _typed_corpus(tmp_path, "---\ntype: record\ndate: 2026-12-07\nstatus: open\n---")
+    problems = wg.findings(root)
+    assert any("status 'open' is not one of" in p for p in problems)
+    assert wg.cmd_check(root) == 1
+
+
+def test_a_declared_type_that_contradicts_the_page_path_is_a_finding(tmp_path: Path) -> None:
+    root = _typed_corpus(tmp_path, "---\ntype: entity\ndate: 2026-12-07\nstatus: reviewed\n---")
+    problems = wg.findings(root)
+    assert any("declares type 'entity' but its path makes it a record page" in p for p in problems)
+    assert wg.cmd_check(root) == 1

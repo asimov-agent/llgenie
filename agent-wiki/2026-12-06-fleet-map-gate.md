@@ -45,4 +45,4 @@ leaving the prose columns alone.
   check-issue-bodies`, `make issue-bodies-report`, `make check-agent-skills`) — recorded in its skill,
   not assumed.
 
-Related: [the fleet SOP gate](2026-12-06-fleet-sop-6212.md), [the wiki page contract](2026-12-06-wiki-schema-contract.md).
+Related: [the fleet SOP gate](2026-12-06-fleet-sop-6212.md), [the wiki page contract](2026-12-06-wiki-schema-contract-6193.md).
