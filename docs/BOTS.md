@@ -1,6 +1,6 @@
 # Bots, CI and verification
 
-Measured 2026-12-07 against `origin/main` `c800cc4586aa9fc923369b7848c7d637fcbdfa6b`.
+Measured 2026-12-07 against `origin/main` `fa43755503822cabc21ff7697e2defe845071ee4`.
 <!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=0 make-targets=503 -->
 
 
