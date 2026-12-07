@@ -1,7 +1,6 @@
 # Maintenance log
 
 <!-- Written only by `make wiki-log-append EVENT=<text>` (issue #6194). One dated line per maintenance action, oldest first. -->
-
 - 2026-12-06T05:43:37Z wiki-index-build: rendered index.md from 1225 page(s)
 - 2026-12-06T05:44:19Z wiki-index-build: rendered index.md from 1226 page(s)
 - 2026-12-06T08:33:34Z wiki index re-rendered after #6193, #6212 and #6183 landed on main
@@ -29,3 +28,4 @@
 - 2026-12-07T02:00:59Z wiki-index-build: rendered index.md from 1238 page(s)
 - 2026-12-07T03:49:18Z wiki-index-build: rendered index.md from 1239 page(s)
 - 2026-12-07T03:49:19Z the committed wiki graph mirrors note stems only, keeping the retired-name gate green on a regenerated artifact (#6344)
+- 2026-12-07T01:19:32Z wiki-index-build: rendered index.md from 1238 page(s)- 2026-12-07T02:09:31Z wiki-index-build: rendered index.md from 1239 page(s)

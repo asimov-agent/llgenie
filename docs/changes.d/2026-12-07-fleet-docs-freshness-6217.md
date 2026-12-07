@@ -1,0 +1,1 @@
+| 2026-12-07 | fleet documents carry a `Measured <date> against <sha>` stamp and a `fleet-measure` count block, re-derived from the manifest, workflows, docs tree and `make -qp` roster by `make fleet-docs-freshness-report` / `make check-fleet-docs-freshness` (issue #6217) | [2026-12-07-fleet-docs-freshness-6217.md](agent-wiki/2026-12-07-fleet-docs-freshness-6217.md) | #6217 |

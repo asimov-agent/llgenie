@@ -110,6 +110,7 @@
       "engine_coverage",
       "engine_gate_report",
       "engine_source_guard",
+      "fleet_docs_freshness",
       "fleet_map",
       "fleet_sop",
       "git_identity",

@@ -332,8 +332,9 @@
 - [2026-09-08 — issue #61: `--download-top-tier --family <keyword>`](2026-09-08-issue61-top-tier-family-keyword.md) — 2026-09-08 — #61
 - [2026-09-05 top-tier-trending-download](2026-09-05-top-tier-trending-download.md) — 2026-09-05 — #49, #50
 
-## Agent instructions and profiles (136 page(s))
+## Agent instructions and profiles (137 page(s))
 
+- [Fleet documents carry their measurement, and a gate re-derives it](2026-12-07-fleet-docs-freshness-6217.md) — 2026-12-07 — #6217
 - [The fleet SOP becomes a document the gates can read (issue #6212)](2026-12-06-fleet-sop-6212.md) — 2026-12-06 — #3106, #6212
 - [The fleet ownership map is derived from the tree (issue #6213)](2026-12-06-fleet-map-gate.md) — 2026-12-06 — #6213
 - [The instruction corpus gets a budget, and the budget ratchets (issue #6205)](2026-12-06-agents-budget-6205.md) — 2026-12-06 — #475, #6193, #6203, #6204, #6205, #6206, #6208

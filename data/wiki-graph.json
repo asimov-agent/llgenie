@@ -1,7 +1,7 @@
 {
-  "nodes": 1242,
-  "edges": 1251,
-  "linked_nodes": 1240,
+  "nodes": 1243,
+  "edges": 1252,
+  "linked_nodes": 1241,
   "orphans": 2,
   "orphan_notes": [
     "SCHEMA",
@@ -27,7 +27,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2200,
+  "issues": 2202,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -8727,6 +8727,13 @@
       ]
     },
     {
+      "note": "2026-12-07-fleet-docs-freshness-6217",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-07-wiki-graph-stem-only-6344",
       "out": [],
       "in": [
@@ -9974,6 +9981,7 @@
         "2026-12-06-wiki-graph-nodes-and-gate",
         "2026-12-06-wiki-index-render",
         "2026-12-06-wiki-schema-contract-6193",
+        "2026-12-07-fleet-docs-freshness-6217",
         "2026-12-07-wiki-graph-stem-only-6344"
       ],
       "in": []
