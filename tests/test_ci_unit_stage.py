@@ -82,6 +82,8 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make check-docs") + 1, "make check-wiki-index")  # issue #6194 wiki index freshness
     expected.insert(expected.index("make check-ci-discipline") + 1, "make check-gh-json-fields")  # issue #515 gh --json field guard
     expected.insert(expected.index("make check-engine-capabilities") + 1, "make check-engine-docs")  # issue #3444 docs coverage
+    expected.insert(expected.index("make check-engine-docs") + 1, "make engine-headroom-report")  # issue #6341 the derived cell disk floor
+    expected.insert(expected.index("make engine-headroom-report") + 1, "make check-engine-headroom")  # issue #6341 a cell with no base image
     expected.insert(expected.index("make check-issue-bodies") + 1, "make check-agent-access")
     expected.insert(expected.index("make check-engine-params") + 1, "make check-engine-skill-flags")  # issue #242 documented launch flags
     expected.insert(expected.index("make check-engine-skill-flags") + 1, "make check-base-pins")  # issue #4984 base pins
@@ -113,7 +115,7 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
     # gate-classification-usable
     # #5040, #4984, #242, #244, #6193, #6212, #6194, #6205, #6213, #6240, #6186 and #6217
     # additions, gate-classification-usable
-    assert len(targets) == 75
+    assert len(targets) == 77
     assert targets[0] == "test-unit"
     for gate in ("check-wiring", "check-ci-discipline", "check-gh-json-fields",
                  "check-engine-capabilities", "check-engine-docs", "check-docs",
@@ -124,7 +126,7 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
                  "agents-budget-report", "check-agents-budget",
                  "check-wiki-entities", "check-fleet-entity-pages",
                  "issue-bot-gates", "issue-bot-gates-check", "check-agent-access",
-                 "check-engine-skill-flags"):
+                 "check-engine-skill-flags", "engine-headroom-report", "check-engine-headroom"):
         assert gate in targets
 
 
@@ -155,11 +157,11 @@ def test_dry_run_prints_all_planned_commands_and_executes_nothing(monkeypatch, c
     # When --dry-run is requested
     rc = ci_unit.main(["--dry-run"])
     out = capsys.readouterr().out.splitlines()
-    # Then all 75 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
+    # Then all 77 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
     # #242, #244, #6193, #6212, #6194, #6205, #6213, #6240, #6215, #6186, #6217 and the
     # #4984 distro-refresh gate) are printed, none executed
     assert rc == 0
-    assert len(out) == 75
+    assert len(out) == 77
     # And the distro-refresh check sits directly after the base pins it supplements
     assert out.index("make check-engine-distro-refresh") == out.index("make check-base-pins") + 1
     assert out[0].endswith("test-unit")

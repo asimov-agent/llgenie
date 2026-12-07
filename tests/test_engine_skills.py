@@ -2174,7 +2174,12 @@ def test_published_install_step_runs_gpu_images_on_cpu():
     job = eb["jobs"]["build"]
     runs = [st.get("run", "") for st in job["steps"]]
     assert "make test-engine-install ENGINE=${{ matrix.engine }} ARCH=${{ matrix.variant }}" in runs
-    assert "ubuntu" in str(job["runs-on"])
+    #: the label is now derived per cell (issue #6341), and every derived label is an ubuntu
+    #: runner, so the gpu-less install leg still runs where it always did
+    assert "matrix.runner" in str(job["runs-on"])
+    import scripts.engine_image as ei
+    runners = {row["runner"] for row in ei.matrix(ci=True)}
+    assert runners and all(r.startswith("ubuntu") for r in runners), runners
     mk = makefiles_text(REPO)
     recipe = mk.split("\ntest-engine-install:", 1)[1].split("\n\n", 1)[0]
     assert "ci-install-uninstall" in recipe and "ci-install-dry" not in recipe

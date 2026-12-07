@@ -1,7 +1,7 @@
 {
-  "nodes": 1274,
-  "edges": 1467,
-  "linked_nodes": 1272,
+  "nodes": 1275,
+  "edges": 1471,
+  "linked_nodes": 1273,
   "orphans": 2,
   "orphan_notes": [
     "SCHEMA",
@@ -27,7 +27,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2224,
+  "issues": 2226,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -582,6 +582,7 @@
       "note": "2026-10-17-card-aware-engine-rank",
       "out": [],
       "in": [
+        "2026-12-07-engine-cell-headroom-6341",
         "index"
       ]
     },
@@ -4373,6 +4374,7 @@
       "note": "2026-11-07-engine-build-disk-headroom",
       "out": [],
       "in": [
+        "2026-12-07-engine-cell-headroom-6341",
         "index"
       ]
     },
@@ -8860,6 +8862,7 @@
       "in": [
         "2026-12-06-agents-budget-6205",
         "2026-12-06-fleet-map-gate",
+        "2026-12-07-engine-cell-headroom-6341",
         "index",
         "llgenie-engine-improver",
         "llgenie-pr-reviever"
@@ -8964,6 +8967,17 @@
     {
       "note": "2026-12-07-chain-primary-hop-6380",
       "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-07-engine-cell-headroom-6341",
+      "out": [
+        "2026-10-17-card-aware-engine-rank",
+        "2026-11-07-engine-build-disk-headroom",
+        "2026-12-06-fleet-sop-6212"
+      ],
       "in": [
         "index"
       ]
@@ -10241,6 +10255,7 @@
         "2026-12-07-agent-model-chain-collapse",
         "2026-12-07-auto-merge-record-cap-6355",
         "2026-12-07-chain-primary-hop-6380",
+        "2026-12-07-engine-cell-headroom-6341",
         "2026-12-07-fleet-docs-freshness-6217",
         "2026-12-07-wiki-graph-stem-only-6344",
         "llgenie-architect",

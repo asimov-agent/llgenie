@@ -42,6 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import engine_skills as es  # noqa: E402
+from engine_cell_headroom import disk_floor, local_build, runner_label  # noqa: E402  # issue #6341: per-cell headroom
 import pack_contract  # noqa: E402  # the pack model contract (issue #2909)
 import hf_auth  # noqa: E402
 from proc import run_ok, run_live  # noqa: E402  the subprocess policy seam (issue #797)
@@ -544,7 +545,14 @@ def build(spec: dict, force: bool = False, push: bool = False) -> int:
         # hosted runner (issue #1915): its LOCAL build runs on the docker driver instead. A
         # publish build streams straight to the registry and never pays that cost, so it stays
         # on the cache-capable driver.
-        no_cache_export = (not push) and (spec["id"], spec["variant"]) in NO_CACHE_EXPORT
+        # Two ways a local build loses the container driver's export+load: a cell hand-listed with its
+        # measured footprint (#1915), or a cell whose base image is an oversized prebuilt one - a base
+        # that ships a multi-GB baked tree cannot afford the ~3x local copy on a hosted runner, so the
+        # docker driver is chosen from the derived class instead of waiting for a runner the org would
+        # have to pay for (issue #6341).
+        base = variant.get("base", "")
+        no_cache_export = (not push) and ((spec["id"], spec["variant"]) in NO_CACHE_EXPORT
+                                         or local_build(base) == "docker")
         # Same rule as the base (issue #2891): the cell cache namespace carries the full
         # tag suffix `<pin8>-<content-hash>-<variant>`, so any base or cell content change
         # (which changes the tag) starts a new namespace; an unchanged replay stays warm.
@@ -1467,6 +1475,10 @@ def _current_tag(params: dict, variant: str, root=None) -> str:
     return f"llgenie/{params['id'].replace('.', '-')}:{str(params['pinned'])[:8]}-{digest}-{variant}"
 
 
+#: Runner labels the lane has PROVEN available (issue #6341). The dispatched workflow writes the
+#: org's runner list into this env var before building the matrix; an unproven label is never used.
+RUNNER_LABELS = [x for x in os.environ.get("LLGENIE_RUNNER_LABELS", "").split(",") if x]
+
 def matrix(ci: bool = False, changed: str = "", params_dir=None,
            engine: str = "", arch: str = "") -> list[dict]:
     out = []
@@ -1499,9 +1511,14 @@ def matrix(ci: bool = False, changed: str = "", params_dir=None,
             if changed and _tag_at(changed, params["id"], key, root) == _current_tag(params, key, root):
                 continue  # the published tag already is this image
             serve = key == "cpu" and params["id"] not in SMOKE_SKIP
+            # Issue #6341: the cell's disk floor and the runner it lands on come from the base image
+            # it pulls, not from a single flat number shared by every cell.
+            headroom = {"floor_gb": disk_floor(v.get("base", "")),
+                        "runner": runner_label(v.get("base", ""), RUNNER_LABELS)}
             out.append({"engine": params["id"], "backend": v["backend"], "variant": key,
                         "smoke": serve, "test": "serve" if serve else "detect",
-                        "chat": "yes" if chat_testable(params["id"], key) else ""})
+                        "chat": "yes" if chat_testable(params["id"], key) else "",
+                        "floor_gb": headroom["floor_gb"], "runner": headroom["runner"]})
     if not out:
         if engine or arch:
             # Issue #2561: an EXPLICIT selection that resolves to nothing is a name error,

@@ -478,6 +478,14 @@ list-engine-images: ## List every engine x arch variant (CI=1: only CI variants,
 engine-build-matrix: ## The JSON matrix the dispatched engine-build workflow builds: every engine x variant at its committed pin (ENGINE=<id>, ARCH=<backend> narrow it; CI variants only)
 	@python3 scripts/engine_image.py matrix --json --ci $(if $(ENGINE),--engine "$(ENGINE)",) $(if $(ARCH),--arch "$(ARCH)",)
 
+engine-headroom-report: ## CI: print each producer cell's disk floor and runner label, derived from the base image the cell pulls (issue #6341)
+	python3 scripts/engine_cell_headroom.py report
+
+check-engine-headroom: ## CI: fail when a producer cell declares no base image, so its headroom cannot be derived (issue #6341)
+	python3 scripts/engine_cell_headroom.py check
+
+.PHONY: engine-headroom-report check-engine-headroom
+
 test-engine-image: ## GPU images on GPU-less CI: run tests/test_engine_version.py (entrypoint `version`; needs a GPU to serve)
 	@test -n "$(ENGINE)" || { echo "Usage: make test-engine-image ENGINE=<id> ARCH=cuda|rocm|vulkan"; exit 1; }
 	python3 scripts/engine_image.py test-image "$(ENGINE)" $(ARCH_ARGS)

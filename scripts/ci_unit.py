@@ -62,6 +62,8 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-engine-source",
     "make check-engine-capabilities",
     "make check-engine-docs",  # added by issue #3444 (docs table must name every mapper engine)
+    "make engine-headroom-report",  # added by issue #6341 (the derived disk floor of every producer cell)
+    "make check-engine-headroom",  # added by issue #6341 (a cell with no base image cannot derive a floor)
     "make check-engine-launchers",
     "make check-engine-pins-published",
     "make check-model-links",
