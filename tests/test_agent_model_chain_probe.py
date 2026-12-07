@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts.agent_model_chain_probe import (HERMES_TAGS, load_chain, member_status, probe_payload,
-                                            render, verdict)
+from scripts.agent_model_chain_probe import (HERMES_TAGS, load_chain, main, member_status,
+                                            primary_member, probe_payload, render, verdict)
 
 CHAIN = """
 model:
@@ -197,7 +197,8 @@ def test_the_report_names_every_member_and_ends_with_the_verdict(tmp_path: Path,
     out = capsys.readouterr().out
     assert "3 chain member(s)" in out
     assert "the catalog lists 2 model(s)" in out
-    assert "1 finding(s), but 2 hop(s) answer as Hermes asks" in out
+    assert "1 finding(s), but the primary hop answers as Hermes asks" in out
+    assert "the fleet boots on live/primary:free" in out
     for model in ("live/primary:free", "dead/primary:free", "live/paid"):
         assert model in out
 
@@ -247,3 +248,81 @@ def test_a_listed_hop_that_could_not_be_probed_is_not_called_refused(tmp_path: P
     findings, live = verdict(members, CATALOG_IDS, {})
     assert findings == []
     assert live == [m["model"] for m in members]
+
+
+#: issue #6380: the fleet boots on `model.default`. This chain's primary is gone and only the
+#: fallback still answers - the exact state that let run 47750766316 pass the gate and then die
+#: three steps later in `make hermes-smoke`.
+PRIMARY_DEAD_CHAIN = """
+model:
+  default: dead/primary:free
+  provider: custom
+  base_url: https://inference-api.nousresearch.com/v1
+  key_env: NOUS_API_KEY
+  context_window: 1048576
+fallback_providers:
+  - model: live/paid
+    provider: custom
+    base_url: https://inference-api.nousresearch.com/v1
+    key_env: NOUS_API_KEY
+    context_window: 1048576
+"""
+
+PRIMARY_DEAD_CATALOG = {"data": [{"id": "live/paid", "context_length": 1048576}]}
+
+
+def _run_probe(tmp_path: Path, chain: str, catalog: dict, probes: dict, extra: tuple[str, ...] = ()) -> int:
+    """Run the real entrypoint with the network replaced by fixtures (issue #1688: hermetic in the
+    unit battery, live in the lane)."""
+    config = _config(tmp_path, chain)
+    catalog_path = tmp_path / "catalog.json"
+    catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+    probes_path = tmp_path / "probes.json"
+    probes_path.write_text(json.dumps(probes), encoding="utf-8")
+    return main(["--config", str(config), "--catalog", str(catalog_path),
+                "--probe-results", str(probes_path), *extra])
+
+
+def test_primary_member_is_the_model_default_declaration(tmp_path: Path) -> None:
+    members = _members(_config(tmp_path))
+    assert primary_member(members)["model"] == "live/primary:free"
+    assert "model.default" in primary_member(members)["sources"]
+
+
+def test_primary_member_falls_back_to_the_first_declaration(tmp_path: Path) -> None:
+    chain = "model:\n  provider: custom\n  context_window: 1048576\n" + \
+            "fallback_providers:\n  - model: a/first\n  - model: b/second\n"
+    members = _members(_config(tmp_path, chain=chain))
+    assert primary_member(members)["model"] == "a/first"
+
+
+def test_the_gate_refuses_a_chain_whose_primary_hop_is_dead(tmp_path: Path, capsys) -> None:
+    probes = {"dead/primary:free": NOT_FOUND, "live/paid": ANSWER}
+    rc = _run_probe(tmp_path, PRIMARY_DEAD_CHAIN, PRIMARY_DEAD_CATALOG, probes)
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "the PRIMARY hop dead/primary:free does not" in out
+    assert "the fleet boots on it" in out
+    assert "#6380" in out
+
+
+def test_a_dead_fallback_beside_a_live_primary_is_not_fatal(tmp_path: Path) -> None:
+    probes = {"live/primary:free": ANSWER, "dead/primary:free": NOT_FOUND, "live/paid": ANSWER}
+    assert _run_probe(tmp_path, CHAIN, CATALOG, probes) == 0
+
+
+def test_a_dead_primary_that_answers_only_with_a_user_tag_still_refuses_the_gate(tmp_path: Path) -> None:
+    """#6240 shape: Hermes sends no `user=` tag, so the primary is unusable even though it answers the control."""
+    probes = {"dead/primary:free": SHAPE_REJECT, "live/paid": ANSWER}
+    catalog = {"data": [{"id": "dead/primary:free", "context_length": 1048576},
+                        {"id": "live/paid", "context_length": 1048576}]}
+    assert _run_probe(tmp_path, PRIMARY_DEAD_CHAIN, catalog, probes) == 1
+    assert _run_probe(tmp_path, PRIMARY_DEAD_CHAIN, catalog, probes, ("--report",)) == 0
+
+
+def test_the_report_of_a_dead_primary_prints_and_exits_zero(tmp_path: Path, capsys) -> None:
+    probes = {"dead/primary:free": NOT_FOUND, "live/paid": ANSWER}
+    rc = _run_probe(tmp_path, PRIMARY_DEAD_CHAIN, PRIMARY_DEAD_CATALOG, probes, ("--report",))
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "FINDING: dead/primary:free (model.default): dead hop" in out

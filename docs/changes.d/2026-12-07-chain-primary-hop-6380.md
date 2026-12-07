@@ -1,0 +1,1 @@
+| 2026-12-07 | the chain gate now refuses the hop the fleet boots on: `primary_member()` names the `model.default` declaration, the gate exits 1 when that hop does not answer, and a dead fallback beside a live primary stays a finding | [note](agent-wiki/2026-12-07-chain-primary-hop-6380.md) | #6380 |
