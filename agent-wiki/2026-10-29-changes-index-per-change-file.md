@@ -1,5 +1,7 @@
 # 2026-10-29 — issue #934: the change index is one row per file, not one shared table
 
+Graph neighbours: [[2026-12-06-wiki-graph-nodes-and-gate]] (#6186).
+
 ## What was wrong
 
 `CHANGES.md` was a single flat table and every PR prepended a row to it. That is a single append

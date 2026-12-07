@@ -1,5 +1,7 @@
 # 2026-11-20 — Orphan-commit guard names commits stranded on merged PR branches (issue #442)
 
+Graph neighbours: [[2026-12-06-wiki-graph-nodes-and-gate]] (#6186).
+
 ## What was verified against the spec
 
 - New gate `make check-orphan-commits` (`scripts/check_orphan_commits.py`), wired into the CI guard job in `ci.yml` after `make check-pr-closing`; `package-layers.json` carries the membership + the `check_orphan_commits -> bot_close_reasons` edge (the guard reads merged PRs through `merged_pulls`, so guard and closure report share one merged-PR read).

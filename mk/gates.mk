@@ -254,6 +254,18 @@ check-orphan-commits: ## CI: fail when a same-repo remote branch is the source o
 	python3 scripts/check_orphan_commits.py
 .PHONY: check-orphan-commits
 
+wiki-graph: ## Rebuild the wiki graph: every agent-wiki/ note is a node, every [[wikilink]] an edge; writes data/wiki-graph.json and the orphan baseline (issue #6186)
+	python3 scripts/wiki_graph.py write
+.PHONY: wiki-graph
+
+wiki-graph-report: ## Print the wiki graph census: nodes, edges, linked notes, orphans, components, dangling links
+	python3 scripts/wiki_graph.py report
+.PHONY: wiki-graph-report
+
+check-wiki-graph: ## CI: fail when a [[wikilink]] resolves to no note, a frontmatter key/type/status/date is off-schema, the committed data/wiki-graph.json no longer matches the tree, or the orphan count grows past the recorded baseline (shrink-only ratchet, issue #6186)
+	python3 scripts/wiki_graph.py check
+.PHONY: check-wiki-graph
+
 check-pr-closing: ## CI: fail when a claimed issue lacks an adjacent closes/fixes/resolves #N in the joined commit messages and, when the body is supplied, in the PR body, or when an agent/* body names an issue with no adjacent keyword (issues #1329, #1417)
 	python3 scripts/check_pr_closing.py check $(if $(PR_BODY),--body-file "$(PR_BODY)",) $(if $(PR_BRANCH),--head "$(PR_BRANCH)",) --base "$(PR_BASE)" --rev HEAD
 

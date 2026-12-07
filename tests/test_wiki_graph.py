@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""The wiki graph builder and its gate (issue #6186).
+
+Every rule the gate enforces is exercised against a real corpus on disk - a fixture tree, not a
+mocked one - so a note that is written wrong reddens the gate and a note that is written right
+passes it. Stdlib + the repo's own module only.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts import wiki_graph as wg
+
+
+def write_note(root: Path, stem: str, body: str) -> None:
+    (root / "agent-wiki" / f"{stem}.md").write_text(body, encoding="utf-8")
+
+
+@pytest.fixture()
+def corpus(tmp_path: Path) -> Path:
+    root = tmp_path
+    (root / "agent-wiki").mkdir()
+    (root / "data").mkdir()
+    write_note(root, "2026-12-01-lane-a", "# Lane A\n\nSee [[2026-12-02-lane-b]] for the follow-up.\n")
+    write_note(root, "2026-12-02-lane-b", "# Lane B\n\nBuilt on [[Lane A|the first lane]].\n")
+    write_note(root, "2026-12-03-island", "# Island\n\nNo links here.\n")
+    return root
+
+
+def test_every_wikilink_is_an_edge_and_a_note_without_one_is_an_orphan(corpus: Path) -> None:
+    graph = wg.build(corpus)
+    assert graph["nodes"] == 3
+    assert graph["edges"] == 2
+    assert graph["orphans"] == 1
+    assert graph["orphan_notes"] == ["2026-12-03-island"]
+    assert graph["components"] == 1
+
+
+def test_a_note_resolves_by_stem_and_by_title(corpus: Path) -> None:
+    graph = wg.build(corpus)
+    edges = {(edge["from"], edge["to"]) for edge in graph["edge_list"]}
+    assert ("2026-12-01-lane-a", "2026-12-02-lane-b") in edges
+    #: [[Lane A|the first lane]] resolves through the H1 title, not the filename
+    assert ("2026-12-02-lane-b", "2026-12-01-lane-a") in edges
+    assert graph["dangling"] == []
+
+
+def test_a_link_to_a_note_that_does_not_exist_is_a_finding(corpus: Path) -> None:
+    write_note(corpus, "2026-12-04-dangler", "# Dangler\n\nSee [[2026-12-31-nonexistent]].\n")
+    problems = wg.findings(corpus)
+    assert any("2026-12-04-dangler.md: [[2026-12-31-nonexistent]] resolves to no note" in p
+              for p in problems), problems
+
+
+def test_a_shell_bracket_class_is_not_read_as_a_link(corpus: Path) -> None:
+    write_note(corpus, "2026-12-05-shell", "# Shell\n\nSplit on `[[:space:]]`.\n")
+    graph = wg.build(corpus)
+    assert graph["dangling"] == []
+    assert "2026-12-05-shell" in graph["orphan_notes"]
+
+
+def test_frontmatter_related_entries_are_edges_too(corpus: Path) -> None:
+    write_note(corpus, "2026-12-06-front",
+              "---\ntype: decision\nstatus: reviewed\nlast-reviewed: 2026-12-06\n"
+              'related: ["[[2026-12-01-lane-a]]"]\n---\n\n# Front\n\nNothing else.\n')
+    graph = wg.build(corpus)
+    edges = {(edge["from"], edge["to"]) for edge in graph["edge_list"]}
+    assert ("2026-12-06-front", "2026-12-01-lane-a") in edges
+    wg.cmd_write(corpus)
+    assert wg.findings(corpus) == []
+
+
+def test_removing_a_link_is_a_finding(corpus: Path) -> None:
+    wg.cmd_write(corpus)
+    #: the edge between lane-a and lane-b is deleted, and nothing replaces it
+    write_note(corpus, "2026-12-02-lane-b", "# Lane B\n\nStand-alone now.\n")
+    problems = wg.findings(corpus)
+    assert any("the graph lost edges" in p for p in problems), problems
+    assert any("data/wiki-graph.json is stale" in p for p in problems), problems
+
+
+def test_off_schema_frontmatter_is_a_finding(corpus: Path) -> None:
+    write_note(corpus, "2026-12-07-bad",
+              "---\ntype: widget\nstatus: maybe\nlast-reviewed: 06/12/2026\nmystery: yes\n---\n\n# Bad\n\n")
+    problems = wg.findings(corpus)
+    assert any("type 'widget' is not one of" in p for p in problems), problems
+    assert any("status 'maybe' is not one of" in p for p in problems), problems
+    assert any("last-reviewed '06/12/2026' is not YYYY-MM-DD" in p for p in problems), problems
+    assert any("frontmatter key 'mystery' is not part of the schema" in p for p in problems), problems
+
+
+def test_a_link_inside_code_is_an_example_not_an_edge(corpus: Path) -> None:
+    write_note(corpus, "2026-12-10-example",
+              "# Example\n\nWrite links like `[[some-note]]`:\n\n```\n[[another-note]]\n```\n")
+    graph = wg.build(corpus)
+    assert graph["dangling"] == []
+    assert "2026-12-10-example" in graph["orphan_notes"]
+
+
+def test_a_note_that_links_to_itself_is_a_finding(corpus: Path) -> None:
+    write_note(corpus, "2026-12-08-self", "# Self\n\nSee [[2026-12-08-self]].\n")
+    assert any("links to itself" in p for p in wg.findings(corpus))
+
+
+def test_the_orphan_ratchet_is_shrink_only(corpus: Path) -> None:
+    wg.cmd_write(corpus)
+    baseline = json.loads((corpus / "data/wiki-graph-baseline.json").read_text())
+    assert baseline["orphans"] == 1
+    #: one more island: the recorded baseline is exceeded
+    write_note(corpus, "2026-12-09-another-island", "# Another island\n\nNothing links it.\n")
+    problems = wg.findings(corpus)
+    assert any("orphan count grew from the recorded 1 to 2" in p for p in problems), problems
+    #: retiring an orphan (linking it in) is allowed and lowers the number
+    write_note(corpus, "2026-12-09-another-island",
+              "# Another island\n\nNow connected to [[2026-12-01-lane-a]].\n")
+    assert not any("orphan count grew" in p for p in wg.findings(corpus))
+
+
+def test_a_stale_committed_graph_is_a_finding(corpus: Path) -> None:
+    wg.cmd_write(corpus)
+    assert wg.cmd_check(corpus) == 0
+    payload = json.loads((corpus / "data/wiki-graph.json").read_text())
+    payload["nodes"] = 999
+    (corpus / "data/wiki-graph.json").write_text(json.dumps(payload), encoding="utf-8")
+    problems = wg.findings(corpus)
+    assert any("data/wiki-graph.json is stale" in p for p in problems), problems
+    assert wg.cmd_check(corpus) == 1
+
+
+def test_the_report_numbers_are_the_numbers_the_tree_has(corpus: Path) -> None:
+    graph = wg.build(corpus)
+    problems = wg.findings(corpus)
+    #: with no dangling links and no artifact yet, the ONLY findings are the two missing files
+    assert len(problems) == 2, problems
+    assert graph["issues"] == 0
+    assert graph["linked_nodes"] == 2
+
+
+def test_write_leaves_an_artifact_the_gate_accepts(corpus: Path) -> None:
+    assert wg.cmd_write(corpus) == 0
+    payload = json.loads((corpus / "data/wiki-graph.json").read_text(encoding="utf-8"))
+    assert payload["nodes"] == 3 and payload["edges"] == 2 and payload["orphans"] == 1
+    assert wg.cmd_check(corpus) == 0
+
+
+def test_the_real_repo_corpus_is_measurable_not_fabricated() -> None:
+    root = Path(wg.REPO)
+    if not (root / "agent-wiki").is_dir():
+        pytest.skip("the repo wiki is not in this checkout")
+    graph = wg.build(root)
+    notes = list((root / "agent-wiki").glob("*.md"))
+    assert graph["nodes"] == len(notes)
+    assert graph["linked_nodes"] + graph["orphans"] == graph["nodes"]
+    assert graph["components"] <= graph["linked_nodes"]

@@ -795,6 +795,12 @@ make check-docs             # CI gate: an undocumented target, a stale decision,
                             # to this README fails it
 make changes-index           # re-render CHANGES.md from docs/changes.d/ (the rows are one file each)
 make changes-index-report    # the fragment census, and how many rows CHANGES.md is behind
+make wiki-graph-report       # the agent-wiki graph census: notes, edges, linked notes, orphans,
+                             # components, dangling links (issue #6186)
+make wiki-graph              # rebuild data/wiki-graph.json and data/wiki-graph-baseline.json from
+                             # the notes and their [[wikilinks]] (issue #6186)
+make check-wiki-graph        # CI gate: a [[link]] that resolves to no note, off-schema frontmatter,
+                             # a stale committed graph, or an orphan/edge count that got worse
 ```
 
 A change's history is a dated note in `agent-wiki/YYYY-MM-DD-<kebab>.md`, indexed by a row in

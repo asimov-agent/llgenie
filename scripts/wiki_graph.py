@@ -1,0 +1,336 @@
+#!/usr/bin/env python3
+"""The wiki is a graph, not a list: every note is a node, every [[link]] an edge (issue #6186).
+
+`agent-wiki/` is the repo's memory - one dated note per landed change. Measured on `main` at
+`e8e194fd3`: 1191 notes, **0** of them carrying a `[[wikilink]]` and **0** opening with a YAML
+frontmatter block (the tree's only `[[...]]` hit is `[[:space:]]` inside a shell snippet). What
+`make check-docs` proves is that a note references an issue and has an index row; it proves
+nothing about whether the note connects to anything, so the graph a reader wants - which decision
+led to which - is rebuildable only by grepping issue numbers, and every note is an island.
+
+This module turns the corpus into an explicit graph with the same shape a vault-style wiki uses:
+a node per note, an edge per `[[link]]` (body or frontmatter `related:`), frontmatter that makes
+the node queryable, and a census that names what is disconnected.
+
+    wiki_graph.py report   print the census: nodes, edges, orphans, dangling links, components
+    wiki_graph.py check    exit 1 on a dangling link, a self-edge, a malformed frontmatter, a
+                           stale committed graph, or an orphan count above the recorded baseline
+    wiki_graph.py write    write the committed graph (data/wiki-graph.json) and the orphan
+                           baseline (data/wiki-graph-baseline.json) from the tree
+
+Why a ratchet instead of a hard rule: the corpus predates the convention, so a gate that
+demanded connectivity would fail on 1191 legacy notes and be ignored. A SHRINK-ONLY ratchet (the
+same shape as the import-root ratchet, issue #1101) makes every new orphan a finding while the
+legacy set is retired one edge at a time. A dangling link, by contrast, is a defect the moment it
+is written: a link to a note that does not exist is a claim with no referent.
+
+Stdlib only.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+WIKI_DIR = "agent-wiki"
+GRAPH_RELPATH = "data/wiki-graph.json"
+BASELINE_RELPATH = "data/wiki-graph-baseline.json"
+
+#: The node kinds a wiki page may declare. `decision`/`incident`/`tooling` are the shapes the
+#: repo's notes actually take; entity/concept/source/synthesis are the vault-style kinds a
+#: maintainer adds when the graph grows past dated change records.
+NODE_TYPES = {"entity", "concept", "source", "synthesis", "decision", "incident", "tooling"}
+NODE_STATUSES = {"draft", "reviewed", "stale"}
+
+LINK_RE = re.compile(r"\[\[([^\]\n]+)\]\]")
+FRONT_RE = re.compile(r"^---\n(.*?)\n---\n", re.S)
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ISSUE_RE = re.compile(r"#(\d+)")
+KNOWN_KEYS = {"type", "status", "aliases", "related", "last-reviewed", "sources", "confidence",
+              "date", "issue", "title", "openspec", "pr"}
+
+
+def _notes(root: Path) -> list[Path]:
+    return sorted((root / WIKI_DIR).glob("*.md"))
+
+
+def _parse_frontmatter(text: str) -> tuple[dict, str]:
+    """Split a leading `--- ... ---` block into a flat dict; anything else is body."""
+    m = FRONT_RE.match(text)
+    if not m:
+        return {}, text
+    fields: dict[str, object] = {}
+    for line in m.group(1).splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, _, value = line.partition(":")
+        key, value = key.strip(), value.strip()
+        if not key:
+            continue
+        if value.startswith("[") and value.endswith("]"):
+            items = [item.strip().strip('"').strip("'") for item in value[1:-1].split(",")]
+            fields[key] = [item for item in items if item]
+        else:
+            fields[key] = value.strip('"').strip("'")
+    return fields, text[m.end():]
+
+
+def _title(text: str, stem: str) -> str:
+    for line in text.splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return stem
+
+
+def _link_targets(body: str, fields: dict) -> list[str]:
+    #: A wikilink written inside a code span or a fenced block is an EXAMPLE, not an edge. The
+    # corpus is full of notes quoting shell snippets, and `[[:space:]]` is a POSIX bracket class,
+    # not a note name. Only prose links connect nodes.
+    prose = re.sub(r"```.*?```", "", body, flags=re.S)
+    prose = re.sub(r"`[^`]*`", "", prose)
+    targets = [m.group(1) for m in LINK_RE.finditer(prose) if not m.group(1).startswith(":")]
+    related = fields.get("related")
+    if isinstance(related, list):
+        targets.extend(related)
+    elif isinstance(related, str):
+        targets.append(related)
+    return [_strip_brackets(target) for target in targets]
+
+
+def _strip_brackets(target: str) -> str:
+    """A frontmatter `related: ["[[note]]"]` entry carries the brackets the body link already has."""
+    target = target.strip()
+    if target.startswith("[[") and target.endswith("]]"):
+        return target[2:-2].strip()
+    return target
+
+
+def _resolve(target: str, index: dict[str, str]) -> str | None:
+    """Map a link target to a note stem: exact stem, title, or a case/space-insensitive match."""
+    name = target.split("|", 1)[0].strip()
+    if not name:
+        return None
+    stem = name.removesuffix(".md")
+    if stem in index:
+        return stem
+    return index.get(name.lower().replace(" ", "-"))
+
+
+def build(root: Path) -> dict:
+    notes = _notes(root)
+    index: dict[str, str] = {}
+    for path in notes:
+        index[path.stem] = path.stem
+    nodes: list[dict] = []
+    issue_ids: set[int] = set()
+    for path in notes:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        fields, body = _parse_frontmatter(text)
+        title = _title(text, path.stem)
+        index[title.lower().replace(" ", "-")] = path.stem
+        issue_ids.update(int(number) for number in ISSUE_RE.findall(text))
+        nodes.append({"note": path.stem, "title": title, "fields": fields})
+    nodes.sort(key=lambda n: n["note"])
+
+    edges: list[dict] = []
+    dangling: list[dict] = []
+    for path in notes:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        fields, body = _parse_frontmatter(text)
+        for target in _link_targets(body, fields):
+            resolved = _resolve(target, index)
+            if resolved is None:
+                dangling.append({"note": path.stem, "target": target.split("|", 1)[0].strip()})
+            elif resolved != path.stem:
+                edges.append({"from": path.stem, "to": resolved})
+
+    out: dict[str, set] = {}
+    inn: dict[str, set] = {}
+    for edge in edges:
+        out.setdefault(edge["from"], set()).add(edge["to"])
+        inn.setdefault(edge["to"], set()).add(edge["from"])
+
+    degree = {node["note"]: len(out.get(node["note"], set())) + len(inn.get(node["note"], set()))
+              for node in nodes}
+    orphans = sorted(stem for stem, deg in degree.items() if deg == 0)
+
+    #: connected components over the undirected edge set, restricted to linked nodes
+    seen: set[str] = set()
+    components = 0
+    adjacency: dict[str, set] = {}
+    for edge in edges:
+        adjacency.setdefault(edge["from"], set()).add(edge["to"])
+        adjacency.setdefault(edge["to"], set()).add(edge["from"])
+    for stem in adjacency:
+        if stem in seen:
+            continue
+        components += 1
+        stack = [stem]
+        while stack:
+            current = stack.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            stack.extend(adjacency[current])
+
+    return {
+        "nodes": len(nodes),
+        "edges": len(edges),
+        "edge_list": edges,
+        "linked_nodes": len(seen),
+        "orphans": len(orphans),
+        "orphan_notes": orphans,
+        "components": components,
+        "dangling": dangling,
+        "issues": len(issue_ids),
+        "graph": [{"note": node["note"], "title": node["title"],
+                   "out": sorted(out.get(node["note"], set())),
+                   "in": sorted(inn.get(node["note"], set()))}
+                  for node in nodes if degree[node["note"]]],
+    }
+
+
+def load_json(path: Path) -> dict | None:
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+
+
+def findings(root: Path) -> list[str]:
+    graph = build(root)
+    problems: list[str] = []
+
+    for edge in graph["dangling"]:
+        problems.append(f"{WIKI_DIR}/{edge['note']}.md: [[{edge['target']}]] resolves to no note")
+
+    for node in build_nodes_for_validation(root):
+        fields = node["fields"]
+        for key in sorted(fields):
+            if key not in KNOWN_KEYS:
+                problems.append(f"{WIKI_DIR}/{node['note']}.md: frontmatter key {key!r} is not part of the schema")
+        kind = fields.get("type")
+        if kind and kind not in NODE_TYPES:
+            problems.append(f"{WIKI_DIR}/{node['note']}.md: type {kind!r} is not one of {sorted(NODE_TYPES)}")
+        status = fields.get("status")
+        if status and status not in NODE_STATUSES:
+            problems.append(f"{WIKI_DIR}/{node['note']}.md: status {status!r} is not one of {sorted(NODE_STATUSES)}")
+        reviewed = fields.get("last-reviewed")
+        if reviewed and not DATE_RE.match(reviewed):
+            problems.append(f"{WIKI_DIR}/{node['note']}.md: last-reviewed {reviewed!r} is not YYYY-MM-DD")
+        if node["note"] in (out := node.get("out", set())):
+            problems.append(f"{WIKI_DIR}/{node['note']}.md: links to itself")
+
+    committed = load_json(root / GRAPH_RELPATH)
+    if committed is None:
+        problems.append(f"{GRAPH_RELPATH} is missing - run `make wiki-graph` to build the graph")
+    elif committed.get("nodes") != graph["nodes"] or committed.get("edges") != graph["edges"]:
+        problems.append(
+            f"{GRAPH_RELPATH} is stale: it records {committed.get('nodes')} nodes / "
+            f"{committed.get('edges')} edges, the tree has {graph['nodes']} nodes / {graph['edges']} edges "
+            "- run `make wiki-graph`")
+
+    baseline = load_json(root / BASELINE_RELPATH)
+    if baseline is None:
+        problems.append(f"{BASELINE_RELPATH} is missing - run `make wiki-graph` to record the orphan baseline")
+    else:
+        if graph["orphans"] > baseline.get("orphans", 0):
+            problems.append(
+                f"orphan count grew from the recorded {baseline.get('orphans')} to {graph['orphans']}: "
+                f"{', '.join(graph['orphan_notes'][:5])} - every note must link to at least one other "
+                "(shrink-only ratchet, issue #6186)")
+        if graph["edges"] < baseline.get("edges", 0):
+            problems.append(
+                f"the graph lost edges: {baseline.get('edges')} recorded, {graph['edges']} in the tree - "
+                "a wikilink was removed without replacing the connection (issue #6186)")
+
+    return problems
+
+
+def build_nodes_for_validation(root: Path) -> list[dict]:
+    """The per-node view check() needs: frontmatter plus its own outgoing edge set."""
+    notes = _notes(root)
+    index: dict[str, str] = {}
+    parsed = []
+    for path in notes:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        fields, body = _parse_frontmatter(text)
+        index[path.stem] = path.stem
+        parsed.append((path, text, fields, body))
+    for path, text, fields, body in parsed:
+        for line in text.splitlines():
+            if line.startswith("# "):
+                index[line[2:].strip().lower().replace(" ", "-")] = path.stem
+    nodes = []
+    for path, text, fields, body in parsed:
+        out = set()
+        for target in _link_targets(body, fields):
+            resolved = _resolve(target, index)
+            if resolved:
+                out.add(resolved)
+        nodes.append({"note": path.stem, "fields": fields, "out": out})
+    return nodes
+
+
+def cmd_report(root: Path) -> int:
+    graph = build(root)
+    print(f"[wiki-graph] {graph['nodes']} note(s) in {WIKI_DIR}/, {graph['edges']} edge(s), "
+          f"{graph['linked_nodes']} linked, {graph['orphans']} orphan(s), "
+          f"{graph['components']} connected component(s), {len(graph['dangling'])} dangling link(s), "
+          f"{graph['issues']} distinct issue reference(s)")
+    for edge in graph["dangling"]:
+        print(f"  DANGLING {WIKI_DIR}/{edge['note']}.md -> [[{edge['target']}]]")
+    if graph["orphans"]:
+        print(f"  {graph['orphans']} orphan note(s); first 10: {', '.join(graph['orphan_notes'][:10])}")
+    return 0
+
+
+def cmd_check(root: Path) -> int:
+    problems = findings(root)
+    graph = build(root)
+    if not problems:
+        print(f"[wiki-graph] OK: {graph['nodes']} nodes, {graph['edges']} edges, "
+              f"{graph['orphans']} orphan(s) at or below the recorded baseline (issue #6186)")
+        return 0
+    print(f"[wiki-graph] {len(problems)} finding(s):")
+    for problem in problems[:40]:
+        print(f"  {problem}")
+    if len(problems) > 40:
+        print(f"  ... and {len(problems) - 40} more")
+    return 1
+
+
+def cmd_write(root: Path) -> int:
+    graph = build(root)
+    payload = {key: value for key, value in graph.items() if key != "edge_list"}
+    (root / GRAPH_RELPATH).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    (root / BASELINE_RELPATH).write_text(
+        json.dumps({"orphans": graph["orphans"], "edges": graph["edges"], "notes": graph["nodes"],
+                    "rule": "shrink-only: a new orphan or a removed edge is a finding, "
+                            "retiring one lowers this number",
+                    "issue": 6186}, indent=2) + "\n", encoding="utf-8")
+    print(f"[wiki-graph] wrote {GRAPH_RELPATH} ({graph['nodes']} nodes, {graph['edges']} edges) "
+          f"and {BASELINE_RELPATH} ({graph['orphans']} orphan(s))")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("command", choices=("report", "check", "write"))
+    parser.add_argument("--root", default=str(REPO))
+    args = parser.parse_args(argv)
+    root = Path(args.root).resolve()
+    if not (root / WIKI_DIR).is_dir():
+        print(f"[wiki-graph] ERROR: {root / WIKI_DIR} is not a directory", file=sys.stderr)
+        return 2
+    return {"report": cmd_report, "check": cmd_check, "write": cmd_write}[args.command](root)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
