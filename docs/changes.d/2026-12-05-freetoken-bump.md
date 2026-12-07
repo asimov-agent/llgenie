@@ -1,0 +1,1 @@
+| 2026-12-05 | engine bump: freetoken re-pinned `94938a6a` -> `8e670eee` (`v0.2.4`) — frozen per-arch Dockerfiles, params, SKILL.md and affected tests re-derived at the new pin (CI builds/tests only freetoken's images) | [2026-12-05-freetoken-bump.md](agent-wiki/2026-12-05-freetoken-bump.md) | #107 |

@@ -4,11 +4,11 @@ description: "Use when installing Google LiteRT-LM (the LiteRT LLM runtime, via 
 engine: "LiteRT"
 id: litert
 repo: https://github.com/google-ai-edge/LiteRT-LM
-ref: v0.20.0
+ref: v0.20.1
 ref_kind: tag
-version: v0.20.0
-pinned: 95df4c2a932b4917ace66fcfef6c154e8d2a6699
-verified: "2026-11-30"
+version: v0.20.1
+pinned: 12e5b6543934ee7a8707dbf8b8093dd232ce52d9
+verified: "2026-12-05"
 license: Apache-2.0
 servable: true
 context_policy: engine-decides  # LiteRT-LM picks the window from the imported model

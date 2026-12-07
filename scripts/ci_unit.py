@@ -57,6 +57,7 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-engine-params",
     "make check-engine-skill-flags",  # issue #242: a documented launch flag the params never emit
     "make check-base-pins",  # added by issue #4984 (base-image digest pins)
+    "make check-engine-distro-refresh",  # issue #4984: an inherited base must refresh its distro
     "make check-engine-coverage",
     "make check-engine-source",
     "make check-engine-capabilities",

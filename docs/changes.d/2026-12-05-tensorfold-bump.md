@@ -1,0 +1,1 @@
+| 2026-12-05 | engine bump: tensorfold re-pinned `7ad9c145` -> `8702fea0` (`v1.3.10`) — frozen per-arch Dockerfiles, params, SKILL.md and affected tests re-derived at the new pin (CI builds/tests only tensorfold's images) | [2026-12-05-tensorfold-bump.md](agent-wiki/2026-12-05-tensorfold-bump.md) | #107 |

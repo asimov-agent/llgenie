@@ -12,7 +12,7 @@
       "engine": "Strata",
       "backend": "cuda",
       "arch": "75;80;86;89;90;120",
-      "base": "nvidia/cuda:13.0.2-devel-ubuntu24.04",
+      "base": "nvidia/cuda:13.5.0-devel-ubuntu24.04",
       "prebuilt": false,
       "runtime_base": "",
       "runtime_copy": [],
@@ -27,7 +27,7 @@
       "build_args": {
         "CUDA_ARCH": "75;80;86;89;90;120",
         "GPU_TARGETS": "",
-        "TORCH_BACKEND": "cu130"
+        "TORCH_BACKEND": "cu135"
       },
       "install": [
         "test -d /opt/llgenie/engines/strata/src/.git || git clone -b v0.2.23 --depth 1 https://github.com/Niko1221/Strata.git /opt/llgenie/engines/strata/src",

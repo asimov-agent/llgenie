@@ -1,7 +1,7 @@
 {
-  "nodes": 1263,
-  "edges": 1453,
-  "linked_nodes": 1261,
+  "nodes": 1273,
+  "edges": 1463,
+  "linked_nodes": 1271,
   "orphans": 2,
   "orphan_notes": [
     "SCHEMA",
@@ -27,7 +27,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2215,
+  "issues": 2220,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -8572,6 +8572,13 @@
       ]
     },
     {
+      "note": "2026-12-05-edge0-bump",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-05-engine-build-dispatch-retry-6155",
       "out": [],
       "in": [
@@ -8593,6 +8600,20 @@
       ]
     },
     {
+      "note": "2026-12-05-fleet-base-engine-bump",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-05-freetoken-bump",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-05-guard-permission-retry-6156",
       "out": [],
       "in": [
@@ -8607,7 +8628,35 @@
       ]
     },
     {
+      "note": "2026-12-05-litert-bump",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-05-llama.cpp-bump",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-05-llama.cpp-prism-bump",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-05-memory-denominators-5924",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-05-ollama-bump",
       "out": [],
       "in": [
         "index"
@@ -8656,6 +8705,13 @@
       ]
     },
     {
+      "note": "2026-12-05-sglang-bump",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-05-sole-vehicle-body-live-runs-3476",
       "out": [],
       "in": [
@@ -8692,6 +8748,20 @@
     },
     {
       "note": "2026-12-05-strata-terminal-layout-3543",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-05-surogate-bump",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-05-tensorfold-bump",
       "out": [],
       "in": [
         "index"
@@ -10105,24 +10175,34 @@
         "2026-12-05-agent-image-post-merge-publish-5915",
         "2026-12-05-audit-ticks-proof-scope-3425",
         "2026-12-05-census-pointer-survives-squash-5934",
+        "2026-12-05-edge0-bump",
         "2026-12-05-engine-build-dispatch-retry-6155",
         "2026-12-05-engine-context-policy-244",
         "2026-12-05-engine-skill-flag-coverage-242",
+        "2026-12-05-fleet-base-engine-bump",
+        "2026-12-05-freetoken-bump",
         "2026-12-05-guard-permission-retry-6156",
         "2026-12-05-jinja-template-gate-5922",
+        "2026-12-05-litert-bump",
+        "2026-12-05-llama.cpp-bump",
+        "2026-12-05-llama.cpp-prism-bump",
         "2026-12-05-memory-denominators-5924",
+        "2026-12-05-ollama-bump",
         "2026-12-05-parallel-slot-derivation-5921",
         "2026-12-05-pin-age-clock-forwarding-5904",
         "2026-12-05-reasoning-effort-derivation-5923",
         "2026-12-05-retro-tick-vehicle-5911",
         "2026-12-05-serve-memory-reserve-5925",
         "2026-12-05-serve-reserve-argv-pin-5940",
+        "2026-12-05-sglang-bump",
         "2026-12-05-sole-vehicle-body-live-runs-3476",
         "2026-12-05-soul-skill-authority-3488",
         "2026-12-05-strata-context-window-243",
         "2026-12-05-strata-launch-params-245",
         "2026-12-05-strata-residency-5931",
         "2026-12-05-strata-terminal-layout-3543",
+        "2026-12-05-surogate-bump",
+        "2026-12-05-tensorfold-bump",
         "2026-12-05-trend-matrix-repin-5936",
         "2026-12-05-vehicle-cache-durable-5918",
         "2026-12-05-vehicle-cache-notes-post-5919",
