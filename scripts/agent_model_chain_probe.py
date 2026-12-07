@@ -11,9 +11,12 @@ WHICH hop is dead, why, or that the image itself is fine.
 The probe runs BEFORE the image is built: one line per declared member of the chain - the id, where it is
 declared, whether the catalog lists it, its published budget, and what the endpoint returned to the request
 Hermes actually sends - then a verdict. `make chain-probe-report` prints and always exits 0;
-`make check-agent-model-chain` exits 1 when NO declared hop answers the Hermes-shaped request, so the
-publish lane fails on the chain, named, instead of on a bare exit code after a 40-minute build. A dead hop
-beside a live one is printed as a finding but is not fatal: the chain still runs.
+`make check-agent-model-chain` exits 1 when the hop the fleet boots on - the member declared at
+`model.default` - does not answer the Hermes-shaped request (issue #6380), and also when NO declared hop
+answers. A dead hop in the middle or at the end of the chain is printed as a finding but is not fatal: the
+chain can still run on its fallbacks. Measured before this rule existed (run 47750766316, job
+146402852668): the gate reported "4 finding(s), but 1 hop(s) answer ... the chain runs" and went green,
+and three steps later `make hermes-smoke` died with "custom didn't answer after 3 attempts".
 
 Two authorities, measured:
   * membership and budget: `GET /v1/models` needs no auth header (issue #2930, measured 2026-11-19).
@@ -25,8 +28,9 @@ Two authorities, measured:
     control request cannot be sent and reachability is inconclusive.
 
 Exit codes:
-  0  at least one declared hop answers the request Hermes sends (findings may still be printed)
-  1  no declared hop answers it: the chain is dead, not the image
+  0  the PRIMARY hop answers the request Hermes sends (findings may still be printed)
+  1  the primary hop does not answer, or no declared hop answers: the chain the fleet boots on is
+     dead, not the image
   2  the chain declares no ids: the probe would pass vacuously, so it refuses to
 
 Stdlib only. `--catalog` and `--probe-results` inject saved payloads so the verdicts are testable
@@ -108,6 +112,18 @@ def load_chain(config_path: Path = CONFIG_PATH) -> tuple[list[dict], str]:
     if not members:
         raise SystemExit(f"[chain-probe] {config_path} declares no model ids - refusing to pass vacuously")
     return members, str(model.get("probe_user_tag") or "")
+
+
+def primary_member(members: list[dict]) -> dict:
+    """The hop the fleet boots on: the member declared at `model.default` (issue #6380).
+
+    A config that names no `model.default` still declares a chain, so the first declared member is the
+    primary by position - never a silent pass.
+    """
+    for member in members:
+        if "model.default" in member["sources"]:
+            return member
+    return members[0]
 
 
 def request(url: str, key: str | None = None, payload: dict | None = None) -> dict:
@@ -239,9 +255,11 @@ def verdict(members: list[dict], catalog: dict[str, int],
 
 
 def render(members: list[dict], catalog: dict[str, int], probes: dict[str, dict],
-           findings: list[str], live: list[str]) -> None:
+           findings: list[str], live: list[str], primary: dict | None = None) -> None:
+    primary = primary or primary_member(members)
     print(f"[chain-probe] {len(members)} chain member(s) declared in agents/hermes-base-config.yaml; "
-          f"the catalog lists {len(catalog)} model(s)")
+          f"the catalog lists {len(catalog)} model(s); the fleet boots on {primary['model']} "
+          f"(declared at {', '.join(primary['sources'])})")
     for member in members:
         model = member["model"]
         probe = probes.get(model) or {}
@@ -263,9 +281,13 @@ def render(members: list[dict], catalog: dict[str, int], probes: dict[str, dict]
     if not live:
         print(f"[chain-probe] {len(findings)} finding(s) and no hop that answers the request Hermes "
              "sends: the chain is dead, not the image")
+    elif primary["model"] not in live:
+        print(f"[chain-probe] {len(live)} hop(s) answer as Hermes asks, but the PRIMARY hop "
+             f"{primary['model']} does not: the fleet boots on it, so the gate refuses the chain "
+             "(issue #6380)")
     elif findings:
-        print(f"[chain-probe] {len(findings)} finding(s), but {len(live)} hop(s) answer as Hermes asks: "
-             "the chain runs, its dead members are not fatal")
+        print(f"[chain-probe] {len(findings)} finding(s), but the primary hop answers as Hermes asks: "
+             "the chain boots, its dead fallbacks are not fatal")
     else:
         print("[chain-probe] every chain member is listed, budget-matched and answered: the chain is live")
 
@@ -306,8 +328,11 @@ def main(argv: list[str] | None = None) -> int:
         probes = {m["model"]: probe_member(m["model"], key, user_tag, args.chat_url) for m in members}
 
     findings, live = verdict(members, catalog, probes)
-    render(members, catalog, probes, findings, live)
-    return 0 if args.report or live else 1
+    primary = primary_member(members)
+    render(members, catalog, probes, findings, live, primary)
+    if args.report:
+        return 0
+    return 0 if primary["model"] in live else 1
 
 
 if __name__ == "__main__":

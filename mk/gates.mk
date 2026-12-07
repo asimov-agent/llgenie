@@ -30,7 +30,7 @@ model-pin-report: ## Print the model chain, its ONE home, the Hermes pin, and ev
 
 chain-probe-report: ## Print every id the fleet's chain declares, whether the Nous catalog still lists it, and what the endpoint answered for it (RUN lane: publish-agent-image, before the build — issue #6238)
 	$(PY) scripts/agent_model_chain_probe.py --report $(if $(PROBE_USER),--user-tag "$(PROBE_USER)",)
-check-agent-model-chain: ## CI (publish-agent-image, pre-build): fail RED when a member of the model chain is absent from the live catalog, refused by the endpoint, or budget-mismatched — a dead chain is named before the image is built instead of surfacing as `hermes exited 2` in the smoke (issue #6238)
+check-agent-model-chain: ## CI (publish-agent-image, pre-build): fail RED when the hop the fleet boots on (`model.default`) is absent from the live catalog or refused by the endpoint — the primary hop is named before the image is built instead of surfacing as `hermes exited 2` in the smoke (issues #6238, #6380)
 	$(PY) scripts/agent_model_chain_probe.py $(if $(PROBE_USER),--user-tag "$(PROBE_USER)",)
 portal-tags-report: ## Print the identity tag set every chain hop sends and the live reply when a key is present (issue #6240)
 	$(PY) scripts/portal_request_shape.py report
