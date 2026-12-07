@@ -94,9 +94,9 @@ ARG HERMES_INSTALL_ARGS="--skip-browser --skip-computer-use --commit ${HERMES_IN
 # running it and fails the build on mismatch. When the upstream installer legitimately
 # changes, re-measure with `curl -fsSL <url> | sha256sum` and bump this ARG in the same
 # commit — the Dockerfile is a hash input, so the image tag moves with the pin. Measured
-# 2026-12-06 against https://hermes-agent.nousresearch.com/install.sh (issue #6225); the
+# 2026-12-07 against https://hermes-agent.nousresearch.com/install.sh (issues #6225, #6392); the
 # lane measures it before it builds with `make agent-image-installer-sha`.
-ARG HERMES_INSTALL_SCRIPT_SHA="8d965a522cc93defb2690c3928591fb0a2a8b85e8ed727efe385cf868a89068a"
+ARG HERMES_INSTALL_SCRIPT_SHA="834210f073bf44b46d7831cb909287a5582de9dcad322c76e8fd7a70339faa39"
 # The Nerve plugin pin and the provider it supervises through (see the header, issue #238).
 ARG HERMES_NERVE_PLUGIN="keeltrace/hermes-nerve"
 ARG HERMES_NERVE_REF="3de7d94982b7a2cb87c829e4b2366ced927d8fed"   # keeltrace/hermes-nerve v0.3.1
