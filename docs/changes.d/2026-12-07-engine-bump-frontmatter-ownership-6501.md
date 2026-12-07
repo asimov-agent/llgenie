@@ -1,0 +1,1 @@
+| 2026-12-07 | `scripts/engine_bump.py` creates a frontmatter key the bump owns (`version`, `verified`, `ref`, `pinned`) instead of aborting on a missing one, so one thin skill no longer reddens the shared lane run and every bump PR that cites it (issue #6501) | [engine-bump frontmatter ownership](agent-wiki/2026-12-07-engine-bump-frontmatter-ownership-6501.md) | #6501 |

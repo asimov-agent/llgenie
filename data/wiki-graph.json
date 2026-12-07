@@ -1,7 +1,7 @@
 {
-  "nodes": 1275,
-  "edges": 1471,
-  "linked_nodes": 1273,
+  "nodes": 1276,
+  "edges": 1472,
+  "linked_nodes": 1274,
   "orphans": 2,
   "orphan_notes": [
     "SCHEMA",
@@ -27,7 +27,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2226,
+  "issues": 2231,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -8972,6 +8972,13 @@
       ]
     },
     {
+      "note": "2026-12-07-engine-bump-frontmatter-ownership-6501",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-07-engine-cell-headroom-6341",
       "out": [
         "2026-10-17-card-aware-engine-rank",
@@ -10255,6 +10262,7 @@
         "2026-12-07-agent-model-chain-collapse",
         "2026-12-07-auto-merge-record-cap-6355",
         "2026-12-07-chain-primary-hop-6380",
+        "2026-12-07-engine-bump-frontmatter-ownership-6501",
         "2026-12-07-engine-cell-headroom-6341",
         "2026-12-07-fleet-docs-freshness-6217",
         "2026-12-07-wiki-graph-stem-only-6344",

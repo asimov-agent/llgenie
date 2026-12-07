@@ -172,18 +172,61 @@ def plan(engine: str | None = None) -> list[dict]:
     return out
 
 
-def _edit_frontmatter(path: Path, changes: dict) -> str:
-    """Replace the given frontmatter keys in place. Returns the new file text.
-    Only the named keys change; every other byte is preserved."""
-    text = path.read_text()
+#: The frontmatter keys the bump is responsible for (issue #6501). A key the lane owns and the skill
+#: does not yet carry is CREATED, not a reason to abort: `make engine-bump ENGINE=dflash2` died on
+#: `no frontmatter key 'version'` (run 47909468085, `mk/engines.mk:459`), which reddened the shared
+#: lane run and, through every bump PR's `run=<lane run id>` proof, the whole wave.
+OWNED_KEYS: frozenset[str] = frozenset({"pinned", "verified", "ref", "version"})
+#: Where a created key belongs: next to the key it describes.
+ANCHOR_AFTER: dict[str, str] = {"version": "ref", "verified": "pinned", "ref": "ref_kind"}
+
+
+def _frontmatter_block(lines: list[str]) -> int:
+    """The index of the closing `---` of the frontmatter block (1-based fence at 0).
+
+    Raises loudly if the file has no block: a skill the lane cannot read is a real defect, while a
+    key the lane could have written itself is not (issue #6501).
+    """
+    if not lines or lines[0].strip() != "---":
+        raise SystemExit("[engine-bump] no frontmatter block to edit")
+    for i, line in enumerate(lines[1:], 1):
+        if line.strip() == "---":
+            return i
+    raise SystemExit("[engine-bump] unterminated frontmatter block")
+
+
+def _key_at(lines: list[str], end: int, key: str) -> int | None:
+    """The line index of a frontmatter key, or None when the block does not carry it."""
+    for i in range(1, end):
+        if lines[i].split(":", 1)[0].strip() == key:
+            return i
+    return None
+
+
+def _edit_frontmatter(path: Path, changes: dict) -> tuple[str, list[str]]:
+    """Set the given frontmatter keys in place. Returns (new text, keys created).
+
+    Only the named keys change; every other byte is preserved. A key that exists is rewritten in
+    place; a key the bump owns and the skill lacks is inserted beside its anchor (issue #6501), so a
+    thin skill never cancels a bump.
+    """
+    lines = path.read_text().splitlines(keepends=True)
+    end = _frontmatter_block(lines)
+    created: list[str] = []
     for key, value in changes.items():
         if value is None:
             continue
-        pat = re.compile(rf"^{re.escape(key)}:.*$", re.MULTILINE)
-        if not pat.search(text):
+        idx = _key_at(lines, end, key)
+        if idx is not None:
+            lines[idx] = f"{key}: {value}\n"
+            continue
+        if key not in OWNED_KEYS:
             raise SystemExit(f"[engine-bump] {path.name}: no frontmatter key {key!r}")
-        text = pat.sub(f"{key}: {value}", text, count=1)
-    return text
+        created.append(key)
+        anchor = _key_at(lines, end, ANCHOR_AFTER.get(key, ""))
+        lines.insert(anchor + 1 if anchor is not None else 1, f"{key}: {value}\n")
+        end += 1
+    return "".join(lines), created
 
 
 def pin(skill_id: str, new_ref: str, new_sha: str, dry: bool = False) -> str:
@@ -194,7 +237,9 @@ def pin(skill_id: str, new_ref: str, new_sha: str, dry: bool = False) -> str:
     if s.get("ref_kind") == "tag":
         changes["ref"] = new_ref
         changes["version"] = new_ref
-    new_text = _edit_frontmatter(path, changes)
+    new_text, created = _edit_frontmatter(path, changes)
+    if created:
+        print(f"[engine-bump] {skill_id}: created frontmatter key(s): {', '.join(created)}")
     if not dry:
         path.write_text(new_text)
     return new_text
