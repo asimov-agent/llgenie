@@ -31,6 +31,12 @@ BASELINE_PATH = REPO / "data" / "wiki-schema-baseline.json"
 #: pages that hold the contract itself, or are rendered artifacts of the corpus
 NON_PAGE_NAMES = {"SCHEMA.md", "index.md", "log.md", "README.md", "AGENTS.md"}
 
+#: The vocabulary the contract in agent-wiki/SCHEMA.md defines. The graph gate reads these
+#: rather than carrying its own list, so the two gates can never disagree about one field
+#: (issue #6358).
+PAGE_TYPES = {"record", "entity", "archive"}
+PAGE_STATUSES = {"draft", "reviewed", "stale", "superseded"}
+
 #: rule id -> the shape a page must have, as a reader sees it in the report
 RULES: dict[str, str] = {
     "no-title": "the first line after frontmatter is not an `# ` heading",

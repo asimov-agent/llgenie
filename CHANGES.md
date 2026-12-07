@@ -16,6 +16,7 @@ a note that does not exist, or when a row is malformed.
 
 | Date | Change | Record | Issue / PR |
 |---|---|---|---|
+| 2026-12-07 | the committed wiki graph records note stems only, so a regenerated artifact never carries dated-title prose a live-file gate refuses | [2026-12-07-wiki-graph-stem-only-6344.md](agent-wiki/2026-12-07-wiki-graph-stem-only-6344.md) | #6344 |
 | 2026-12-07 | fleet documents carry a `Measured <date> against <sha>` stamp and a `fleet-measure` count block, re-derived from the manifest, workflows, docs tree and `make -qp` roster by `make fleet-docs-freshness-report` / `make check-fleet-docs-freshness` (issue #6217) | [2026-12-07-fleet-docs-freshness-6217.md](agent-wiki/2026-12-07-fleet-docs-freshness-6217.md) | #6217 |
 | 2026-12-07 | the auto-merge sweep rotates its record to a tracker with comment headroom (files a successor when every tracker is at GitHub's 2500-comment cap) and a refused record post is a `WARN` in the log, never a red lane | [2026-12-07-auto-merge-record-cap-6355.md](agent-wiki/2026-12-07-auto-merge-record-cap-6355.md) | #6355 |
 | 2026-12-06 | the wiki maintenance log, one dated line per action, appended only by `make wiki-log-append EVENT=<text>` (issue #6194) | [log.md](agent-wiki/log.md) | #6194 |

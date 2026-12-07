@@ -45,10 +45,6 @@
       "rule": "no-title"
     },
     {
-      "path": "2026-11-07-ci-check-pr-base-stale-clean-attribution.md",
-      "rule": "no-title"
-    },
-    {
       "path": "2026-11-08-bots-host-lane-precedence-2122.md",
       "rule": "no-title"
     },
@@ -63,7 +59,7 @@
   ],
   "counts": {
     "no-ref": 1,
-    "no-title": 14
+    "no-title": 13
   },
-  "pages": 1224
+  "pages": 1238
 }

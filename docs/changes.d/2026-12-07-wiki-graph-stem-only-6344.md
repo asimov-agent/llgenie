@@ -1,0 +1,1 @@
+| 2026-12-07 | the committed wiki graph records note stems only, so a regenerated artifact never carries dated-title prose a live-file gate refuses | [note](agent-wiki/2026-12-07-wiki-graph-stem-only-6344.md) | #6344 |
