@@ -275,6 +275,79 @@ def test_pin_edit_is_surgical(tmp_path):
     assert "name: engine-testengine" in new_text
 
 
+#: The dflash2 frontmatter that killed the lane (issue #6501): a `tag` ref, a `ref`, and no `version`.
+THIN_FRONTMATTER = (
+    "---\n"
+    "name: engine-testengine\n"
+    "id: testengine\n"
+    "ref: v0.1.0\n"
+    "ref_kind: tag\n"
+    f"pinned: {'0' * 40}\n"
+    'verified: "2026-10-05"\n'
+    "license: MIT\n"
+    "---\n"
+    "# body\n"
+)
+
+
+def _pin_with(tmp_path, text: str, new_ref: str, new_sha: str, dry: bool = True) -> str:
+    sid = "testengine"
+    d = tmp_path / "skills" / "engines" / sid
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "SKILL.md").write_text(text)
+    orig = es.SKILLS_DIR
+    es.SKILLS_DIR = tmp_path / "skills" / "engines"
+    try:
+        return eb.pin(sid, new_ref, new_sha, dry=dry)
+    finally:
+        es.SKILLS_DIR = orig
+
+
+def test_a_skill_without_a_version_key_still_bumps(tmp_path):
+    """Issue #6501: the key the bump owns is created, not a reason to abort the lane."""
+    new_text = _pin_with(tmp_path, THIN_FRONTMATTER, "v0.1.1", "1" * 40)
+    assert "version: v0.1.1" in new_text
+    assert "ref: v0.1.1" in new_text
+    assert f"pinned: {'1' * 40}" in new_text
+    fm = new_text.split("---", 2)[1]
+    assert fm.count("\nversion:") == 1
+
+
+def test_a_created_key_lands_beside_the_key_it_describes(tmp_path):
+    """The new key sits after `ref`, before `ref_kind`; nothing else moves."""
+    new_text = _pin_with(tmp_path, THIN_FRONTMATTER, "v0.1.1", "1" * 40)
+    keys = [ln.split(":", 1)[0] for ln in new_text.split("---", 2)[1].splitlines() if ln.strip()]
+    assert keys == ["name", "id", "ref", "version", "ref_kind", "pinned", "verified", "license"]
+    assert new_text.split("---", 2)[2] == THIN_FRONTMATTER.split("---", 2)[2]
+    assert "license: MIT" in new_text
+
+
+def test_the_bump_reports_the_key_it_created(tmp_path, capsys):
+    """A frontmatter that grows is visible in the lane log, not silent (issue #6501)."""
+    _pin_with(tmp_path, THIN_FRONTMATTER, "v0.1.1", "1" * 40)
+    out = capsys.readouterr().out
+    assert "created frontmatter key(s): version" in out
+    assert "testengine" in out
+
+
+def test_an_existing_key_is_edited_not_duplicated(tmp_path, capsys):
+    new_text = _pin_with(tmp_path, THIN_FRONTMATTER.replace("ref: v0.1.0", "ref: v0.1.0\nversion: v0.1.0"),
+                        "v0.1.1", "1" * 40)
+    fm = new_text.split("---", 2)[1]
+    assert fm.count("\nversion:") == 1
+    assert "version: v0.1.1" in fm
+    assert "created frontmatter key(s)" not in capsys.readouterr().out
+
+
+def test_a_key_the_bump_does_not_own_still_fails_loudly(tmp_path):
+    """Only the keys the lane maintains may be conjured; a typo is still a defect."""
+    path = tmp_path / "SKILL.md"
+    path.write_text(THIN_FRONTMATTER)
+    with pytest.raises(SystemExit) as exc:
+        eb._edit_frontmatter(path, {"not_a_real_key": "x"})
+    assert "no frontmatter key" in str(exc.value)
+
+
 # ---------------------------------------------------------------------------
 # Derive
 # ---------------------------------------------------------------------------
