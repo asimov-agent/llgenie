@@ -1,8 +1,8 @@
 {
-  "nodes": 1240,
+  "nodes": 1241,
   "edges": 10,
   "linked_nodes": 8,
-  "orphans": 1232,
+  "orphans": 1233,
   "orphan_notes": [
     "2026-08-26-issue46-repair-spawn-reuse-worktree",
     "2026-09-05-top-tier-trending-download",
@@ -1218,6 +1218,7 @@
     "2026-12-05-strata-context-window-243",
     "2026-12-05-strata-launch-params-245",
     "2026-12-05-strata-residency-5931",
+    "2026-12-05-strata-terminal-layout-3543",
     "2026-12-05-trend-matrix-repin-5936",
     "2026-12-05-vehicle-cache-durable-5918",
     "2026-12-05-vehicle-cache-notes-post-5919",
@@ -1239,7 +1240,7 @@
   ],
   "components": 2,
   "dangling": [],
-  "issues": 2192,
+  "issues": 2198,
   "graph": [
     {
       "note": "2026-10-13-weekly-registry-sync",
