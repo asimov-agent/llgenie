@@ -348,7 +348,7 @@ def test_a_passing_smoke_names_the_model_that_served_the_session(tmp_path):
 
     # Given  a hermes whose session row records the chain's primary model
     db = tmp_path / "home" / "state.db"
-    stub = _hermes_stub(tmp_path, writes_store=True, model="meituan/longcat-2.5:free")
+    stub = _hermes_stub(tmp_path, writes_store=True, model="upstage/solar-mini-4-5:free")
 
     # When   the smoke runs against that store
     proc = subprocess.run(
@@ -360,7 +360,7 @@ def test_a_passing_smoke_names_the_model_that_served_the_session(tmp_path):
     # Then   it passes AND names the serving model on stdout
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "OK: session sess-fresh" in proc.stdout, proc.stdout
-    assert "model-route: meituan/longcat-2.5:free" in proc.stdout, proc.stdout
+    assert "model-route: upstage/solar-mini-4-5:free" in proc.stdout, proc.stdout
 
 
 def test_a_model_less_passing_session_is_a_note_not_a_fabricated_route(tmp_path):

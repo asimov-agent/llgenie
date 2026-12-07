@@ -124,7 +124,7 @@ def live_findings(root: Path = REPO) -> list[str]:
     tags = declared_tags(root)
     if not tags:
         return []  # already reported by the structural rules
-    model = (load_base(root)["model"] or {}).get("default") or "upstage/solar-mini4:free"
+    model = (load_base(root)["model"] or {}).get("default") or "upstage/solar-mini-4-5:free"
     status, detail = post_with_tags(tags, model, key)
     lowered = detail.lower()
     if status == 200:

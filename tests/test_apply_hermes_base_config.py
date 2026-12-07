@@ -45,7 +45,7 @@ def _base():
 def test_load_base_reads_the_owned_structure(tmp_path):
     root = _root(tmp_path)
     base = seam.load_base(root)
-    assert base["model"]["default"] == "meituan/longcat-2.5:free"
+    assert base["model"]["default"] == "upstage/solar-mini-4-5:free"
     assert "nous-deepseek" in base["model"]["aliases"]
     assert base["fallback_providers"][-1]["model"] == "deepseek/deepseek-v4-flash-0731"
 
@@ -56,7 +56,7 @@ def test_a_base_without_model_aliases_fails_loudly(tmp_path):
     agents = tmp_path / "agents"
     agents.mkdir(parents=True)
     (agents / "hermes-base-config.yaml").write_text(
-        "model:\n  default: nous-longcat\n  provider: custom\n"
+        "model:\n  default: nous-solar\n  provider: custom\n"
         "  base_url: https://inference-api.nousresearch.com/v1\n"
         "  key_env: NOUS_API_KEY\n  max_tokens: 16000\n  context_window: 1048576\n"
         "fallback_providers:\n  - provider: custom\n    model: x\n"
@@ -84,7 +84,7 @@ def test_apply_writes_the_owned_keys_into_an_empty_home(tmp_path):
     home = tmp_path / "home"
     seam.apply(home, _base())
     data = yaml.safe_load((home / "config.yaml").read_text())
-    assert data["model"]["default"] == "meituan/longcat-2.5:free"
+    assert data["model"]["default"] == "upstage/solar-mini-4-5:free"
     assert set(data["model"]["aliases"]) >= set(_base()["model"]["aliases"])
     assert data["fallback_providers"] == _base()["fallback_providers"]
     assert data["auxiliary"]["goal_judge"] == _base()["auxiliary"]["goal_judge"]
@@ -103,10 +103,10 @@ def test_apply_keeps_foreign_config_and_foreign_aliases(tmp_path):
     }))
     seam.apply(home, _base())
     data = yaml.safe_load((home / "config.yaml").read_text())
-    assert data["model"]["default"] == "meituan/longcat-2.5:free", "default is REPLACED"
+    assert data["model"]["default"] == "upstage/solar-mini-4-5:free", "default is REPLACED"
     assert data["fallback_providers"] == _base()["fallback_providers"], "the chain order is REPLACED"
     assert data["model"]["aliases"]["openai-gpt"]["model"] == "gpt-4o", "foreign aliases SURVIVE"
-    assert data["model"]["aliases"]["nous-longcat"]["max_tokens"] == 16000
+    assert data["model"]["aliases"]["nous-solar"]["max_tokens"] == 16000
     assert data["terminal"]["backend"] == "local", "unrelated config survives untouched"
     assert data["auxiliary"]["other_task"]["model"] == "keep-me", "foreign auxiliary tasks survive"
     assert data["auxiliary"]["goal_judge"]["model"] == "qwen3.8-flash-next-iq3_xxs"
@@ -130,7 +130,7 @@ def test_drift_is_empty_after_apply_and_names_every_absence(tmp_path):
     (home / "config.yaml").write_text(yaml.safe_dump({"model": {"aliases": {}}}))
     findings = seam.drift(home, base)
     assert any("model.default" in f for f in findings), findings
-    assert any("nous-longcat" in f for f in findings), findings
+    assert any("nous-solar" in f for f in findings), findings
     assert any("fallback_providers" in f for f in findings), findings
     assert any("goal_judge" in f for f in findings), findings
 
@@ -172,7 +172,7 @@ def test_cli_apply_all_lands_global_and_every_lane_and_check_is_green(tmp_path):
     assert (home / "config.yaml").is_file()
     for name in ("llgenie-planner", "llgenie-security"):
         data = yaml.safe_load((profiles / name / "config.yaml").read_text())
-        assert data["model"]["default"] == "meituan/longcat-2.5:free"
+        assert data["model"]["default"] == "upstage/solar-mini-4-5:free"
         assert data["fallback_providers"][-1]["model"] == "deepseek/deepseek-v4-flash-0731"
 
     rc = seam.main(["--check", "--home", str(home), "--profiles-parent", str(profiles),
@@ -203,23 +203,26 @@ def test_lanes_scope_touches_profiles_not_the_global_home(tmp_path):
                     "--root", str(root)])
     assert rc == 0
     data = yaml.safe_load((profiles / "llgenie-planner" / "config.yaml").read_text())
-    assert data["model"]["default"] == "meituan/longcat-2.5:free"
+    assert data["model"]["default"] == "upstage/solar-mini-4-5:free"
     untouched = yaml.safe_load((home / "config.yaml").read_text())
     assert untouched == {"model": {"default": "human-interactive-model"}}, \
         "--lanes must NOT rewrite the interactive default home"
 
 
 def test_the_base_config_is_the_committed_chain(tmp_path):
-    """The ONE home as committed: free models first (LongCat primary), the paid snapshot LAST."""
+    """The ONE home as committed: the free primary first, the paid snapshot LAST (#2929, #6359)."""
     base = yaml.safe_load(BASE_TEXT)
     aliases = base["model"]["aliases"]
-    assert base["model"]["default"] == "meituan/longcat-2.5:free"
-    assert aliases["nous-longcat"]["model"] == "meituan/longcat-2.5:free"
+    assert base["model"]["default"] == "upstage/solar-mini-4-5:free"
+    assert aliases["nous-solar"]["model"] == "upstage/solar-mini-4-5:free"
     order = [e["model"] for e in base["fallback_providers"]]
     assert order[-1] == "deepseek/deepseek-v4-flash-0731"
     assert all(m.endswith(":free") for m in order[:-1]), order
     judge = base["auxiliary"]["goal_judge"]
     assert judge["model"] == "qwen3.8-flash-next-iq3_xxs"
     assert judge["base_url"] == "http://127.0.0.1:8080/v1"
-    assert judge["fallback_chain"] == base["fallback_providers"]
+    # the judge repeats the whole Nous chain, free hop first, paid hop last
+    assert [e["model"] for e in judge["fallback_chain"]] == [
+        base["model"]["default"], *[e["model"] for e in base["fallback_providers"]]]
+    assert judge["fallback_chain"][-1]["model"] == "deepseek/deepseek-v4-flash-0731"
     assert "key_env" not in judge
