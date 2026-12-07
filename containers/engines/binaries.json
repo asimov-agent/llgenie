@@ -217,7 +217,7 @@
     },
     "strata": {
       "cuda": {
-        "binary": "/opt/llgenie/engines/strata/src/engine/strata",
+        "binary": "/opt/llgenie/engines/strata/src/terminal/engine/strata",
         "flags": [
           "--version",
           "--help"
@@ -225,7 +225,7 @@
         "probe": "flags"
       },
       "rocm": {
-        "binary": "/opt/llgenie/engines/strata/src/engine/strata",
+        "binary": "/opt/llgenie/engines/strata/src/terminal/engine/strata",
         "flags": [
           "--version",
           "--help"
