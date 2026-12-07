@@ -93,7 +93,9 @@ def test_every_row_is_built_and_then_verified():
     # Nothing is published by the build: the push is its own step, AFTER the test
     assert "PUSH=$PUBLISH" not in text, "the build must not publish before the test"
     # The header comments name the same commands, so anchor on the `run:` lines of the steps
-    build_i = text.index("run: make build-engine")
+    # The build step pipes through tee so a capacity failure is nameable after the fact (#6341),
+    # so the anchor is the command itself, not the bare `run:` line.
+    build_i = text.index("- name: make build-engine ENGINE=${{ matrix.engine }}")
     test_i = text.index("run: make test-engine-stage")
     push_i = text.index("run: make push-engine")
     assert build_i < test_i < push_i, "order must be build -> verify -> publish"
@@ -308,6 +310,6 @@ def test_the_dispatch_can_force_a_rebuild():
     assert inputs.count('default: "false"') >= 2, "push and force both default to false"
 
     # Then  the build step carries FORCE and neither the verification nor the publish step does
-    build_step = text.split("run: make build-engine", 1)[0].rsplit("- name:", 1)[1]
+    build_step = text.split("- name: make build-engine ENGINE=${{ matrix.engine }}", 1)[1].split("- name:", 1)[0]
     assert "FORCE: ${{ inputs.force == 'true' && '1' || '' }}" in build_step
     assert "FORCE" not in text.split("run: make push-engine", 1)[1]

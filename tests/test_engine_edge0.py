@@ -98,5 +98,8 @@ def test_edge0_is_in_the_ci_build_matrix():
     # When  the edge0 cell is resolved
     # Then  it is the single cuda cell; a pack has no tiny smoke model, so it is detect-
     #       tested (the image's own version), not chat-tested on a GPU-less runner
+    #: the row also carries the headroom derived from its base image (issue #6341): a
+    #: container base under the oversized threshold gets the 30 GiB floor and the stock runner
     assert rows == [{"engine": "edge0", "backend": "cuda", "variant": "cuda",
-                     "smoke": False, "test": "detect", "chat": ""}]
+                     "smoke": False, "test": "detect", "chat": "",
+                     "floor_gb": 30, "runner": "ubuntu-latest"}]

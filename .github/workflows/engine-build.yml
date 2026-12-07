@@ -203,10 +203,19 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.11"   # the repo's pinned Python (issue #120)
+      - name: Which runner labels does this org actually have (issue #6341: a cell may only be placed on a label the lane has proven exists)
+        id: runners
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          labels=$(gh api "orgs/${{ github.repository_owner }}/actions/runners" --jq '.runners[].name' 2>/dev/null | paste -sd, - || true)
+          echo "labels=${labels}" >> "$GITHUB_OUTPUT"
+          echo "runner_labels=${labels}"
       - id: m
         env:
           ENGINE: ${{ inputs.engine }}
           ARCH: ${{ inputs.arch }}
+          LLGENIE_RUNNER_LABELS: ${{ steps.runners.outputs.labels }}
         # The list comes from the committed params, never from a hand-written roster: an engine that
         # ships a new variant is in the sweep the moment its params are committed.
         run: |
@@ -218,7 +227,10 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
-    runs-on: ubuntu-latest
+    # Issue #6341: the matrix carries the runner each cell derived from its base image. An oversized
+    # prebuilt cell lands on a larger runner only when the org provisioned one; otherwise the label is
+    # `ubuntu-latest`, so no cell is ever dispatched to a runner that does not exist.
+    runs-on: ${{ matrix.runner }}
     # Per-cell budget (issue #1818, owner ruling 2026-11-02, measured band):
     # the vllm/rocm cell was cancelled on the flat 240m wall 5 times
     # (runs killed at exactly 241m) while its completed-success band is
@@ -251,7 +263,7 @@ jobs:
           # instead of spending the build writing layers and hitting `no space left on device`
           # mid-export. Tunable; the measured failure had 104G free and still exhausted the disk
           # (sglang-cuda prebuilt base), so the floor is a durable headroom policy, not a retry.
-          LLGENIE_DISK_FLOOR_GB: "30"
+          LLGENIE_DISK_FLOOR_GB: "${{ matrix.floor_gb || '30' }}"
         run: |
           set -euo pipefail
           # Free every reclaimable byte first: the docker/buildx layer cache (a previous cell's
@@ -280,7 +292,21 @@ jobs:
         if: ${{ matrix.engine != 'none' }}
         env:
           FORCE: ${{ inputs.force == 'true' && '1' || '' }}
-        run: make build-engine ENGINE=${{ matrix.engine }} ARCH=${{ matrix.variant }}
+        # The build is tee'd to a log so a runner-side ENOSPC can be named after the fact (issue #6341):
+        # the measured tensorrt-llm/cuda failures left no readable log at all (`BlobNotFound`).
+        run: |
+          set -o pipefail
+          make build-engine ENGINE=${{ matrix.engine }} ARCH=${{ matrix.variant }} 2>&1 | tee build.log
+      - name: Capacity finding — name a runner-side ENOSPC instead of leaving an empty failed log (issue #6341)
+        if: ${{ failure() && matrix.engine != 'none' }}
+        run: |
+          if grep -qi 'no space left on device' build.log 2>/dev/null; then
+            read -r avail _ < <(df -B1 --output=avail / | tail -1)
+            free_gb=$((avail / 1024 / 1024 / 1024))
+            echo "free_gb=${free_gb} floor_gb=${{ matrix.floor_gb }} runner=${{ matrix.runner }}"
+            echo "::error::capacity finding: engine=${{ matrix.engine }}/${{ matrix.variant }} exhausted the runner's disk (free_gb=${free_gb}, cell floor_gb=${{ matrix.floor_gb}}, runner=${{ matrix.runner}}) — a capacity verdict, not a build failure (issue #6341)"
+            exit 1
+          fi
       - name: Pull the test image (GHCR, published by ci-images; the post-build pytest stage runs in llgenie/test)
         if: ${{ matrix.engine != 'none' }}
         run: make test-image-pull

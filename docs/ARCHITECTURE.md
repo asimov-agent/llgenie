@@ -8,8 +8,8 @@ registry measures for that model on this hardware, then launches it through the 
 image. The one exception is Apple Silicon: Metal cannot be reached from a container, so the
 engines whose skill declares a native `metal` install run on the host.
 
-Measured 2026-12-07 against `origin/main` `32454ea2b479f95620832f6473d581481252764d`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=509 -->
+Measured 2026-12-07 against `origin/main` `28254c2a74f96340c6f4a9ec1c78fad8a63c74d8`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=511 -->
 
 
 This document is the map of the shipped path and the machinery around it. The user guide is

@@ -1,7 +1,7 @@
 # Bots, CI and verification
 
-Measured 2026-12-07 against `origin/main` `32454ea2b479f95620832f6473d581481252764d`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=509 -->
+Measured 2026-12-07 against `origin/main` `28254c2a74f96340c6f4a9ec1c78fad8a63c74d8`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=511 -->
 
 
 How llgenie's automation works: which bot does what, how a leg runs (Hermes project skills),
@@ -413,6 +413,7 @@ ends non-success instead of reporting a fix.
 | `make check-claim-reader` | CI: fail when a LIVE file re-opens the run-liveness read outside scripts/bot_claims.py (the claim protocol is ONE reader; issues #799) |
 | `make check-dispatch-forms` | CI: fail when a dispatchable workflow does not state the work it will do: name, documented dispatch inputs, header block, and the docs/BOTS.md table |
 | `make check-docs` | CI: fail when a user-facing (## help) make target is undocumented, a recorded exception is stale, an agent-wiki/ note references no issue or has no index row in docs/changes.d/, or README.md carries change history (issues #257, #678, #934) |
+| `make check-engine-headroom` | CI: fail when a producer cell declares no base image, so its headroom cannot be derived (issue #6341) |
 | `make check-engine-skill-gap` | CI: fail when a registry engine has no skill and no dated decision in data/unsupported-engines.json, or when data/engine-skill-gap.json is stale |
 | `make check-fleet-docs-freshness` | CI: fail when a fleet document carries no measurement line, or when a count it asserts no longer matches the tree (issue #6217) |
 | `make check-fleet-map` | CI: fail when a manifest lane owns no make target the Makefile defines, when a fleet document cites a `make` target `make -qp` does not define, or when a workflow dispatches a profile absent from agents/manifest.json (issue #6213) |
@@ -453,6 +454,7 @@ ends non-success instead of reporting a fix.
 | `make engine-bump` | Issue #107: pin ENGINE to its latest upstream commit + derive + apply + regen (no push) |
 | `make engine-bump-commit-restamp` | Issue #3076: restamp a bump lane's COMMIT acceptance block from the measured run proof BEFORE push, using the same composer that renders the PR body (stub tokens are refused); subject and non-acceptance paragraphs are byte-preserved [ENGINE=<id> RUN=<run id> COMMIT_FILE=<path> COMMIT_OUT=<path> IMAGE_RUNS="<id> ..."] |
 | `make engine-bump-restamp` | Issue #3054: re-render every OPEN `chore/engine-bump-*` PR body through the #3050 composer, stamp it with make bot-stamp-body and write it through the guarded make bot-body-write seam — never a raw `gh pr edit`; classifies each bump against the pin main actually carries (pending/landed/superseded) and closes an overtaken bump with that pin as the evidence instead of re-stamping it. DRY unless APPLY=1; closes nothing unless CLOSE_SUPERSEDED=1 [REPO=<owner/name> APPLY=1 CLOSE_SUPERSEDED=1 OUT_DIR= DEFERRED="<engine>=<issue> ..."] |
+| `make engine-headroom-report` | CI: print each producer cell's disk floor and runner label, derived from the base image the cell pulls (issue #6341) |
 | `make engine-skill-gap` | Show the unskilled-engine gap: shipped / known-unsupported / new-and-unresolved, the models that can never be offered, and the per-engine list |
 | `make fix-loop-image` | Run the fix-bot loop inside the agent image (the same image the workflow uses); AGENT_IMAGE overrides the resolved ref, LOG=path also receives the REDACTED log (issue #359) |
 | `make fleet-architecture-brief` | Read docs/ARCHITECTURE.md, agents/manifest.json and every lane SOUL.md into ONE brief (FLEET_BRIEF=; deterministic, no model, #3106) |
@@ -2249,6 +2251,14 @@ show every queued `pull_request` CI run reaching `in_progress` within L minutes 
 ordered re-enable list — the cheap common bots (`fix-bot`, `security-bot`, `registry-sync`,
 `engine-bump`, `issue-dedupe`) first so the board wakes early, the heaviest (`security-scan`,
 `engine-build`) last so they do not re-saturate a just-drained queue.
+
+Every engine producer cell now carries a disk floor derived from the base image it pulls:
+`make engine-headroom-report` prints each cell's derived floor and runner label from
+`mk/engines.mk` and the registry, and `make check-engine-headroom` fails RED when a producer cell
+declares no base image, so its headroom cannot be derived (issue #6341). The point is that an
+oversized cell is measured against the image it actually builds on rather than a hardcoded guess,
+which is what lets `make ci-free-disk` and the engine lane plan the bump without exhausting the
+runner disk.
 
 ### Which workflows may be paused — and which never
 
