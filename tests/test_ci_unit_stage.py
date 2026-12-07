@@ -85,6 +85,7 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make check-issue-bodies") + 1, "make check-agent-access")
     expected.insert(expected.index("make check-engine-params") + 1, "make check-engine-skill-flags")  # issue #242 documented launch flags
     expected.insert(expected.index("make check-engine-skill-flags") + 1, "make check-base-pins")  # issue #4984 base pins
+    expected.insert(expected.index("make check-base-pins") + 1, "make check-engine-distro-refresh")  # issue #4984 an inherited base must refresh its distro
     expected.insert(expected.index("make check-file-hygiene") + 1, "make check-conflict-markers")  # issue #5040 stray conflict markers
     expected.insert(expected.index("make check-engine-skill-gap") + 1, "make check-context-policy")  # issue #244 context policy
     expected.insert(expected.index("make check-docs") + 1, "make check-wiki-schema")  # issue #6193 the agent-wiki page contract
@@ -112,7 +113,7 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
     # gate-classification-usable
     # #5040, #4984, #242, #244, #6193, #6212, #6194, #6205, #6213, #6240, #6186 and #6217
     # additions, gate-classification-usable
-    assert len(targets) == 74
+    assert len(targets) == 75
     assert targets[0] == "test-unit"
     for gate in ("check-wiring", "check-ci-discipline", "check-gh-json-fields",
                  "check-engine-capabilities", "check-engine-docs", "check-docs",
@@ -154,17 +155,13 @@ def test_dry_run_prints_all_planned_commands_and_executes_nothing(monkeypatch, c
     # When --dry-run is requested
     rc = ci_unit.main(["--dry-run"])
     out = capsys.readouterr().out.splitlines()
-    # Then all 71 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
-    # #242, #244, #6193, #6212, #6194, #6205, #6213, #6240 and #6215 gates) are printed, none executed
+    # Then all 75 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
+    # #242, #244, #6193, #6212, #6194, #6205, #6213, #6240, #6215, #6186, #6217 and the
+    # #4984 distro-refresh gate) are printed, none executed
     assert rc == 0
-    assert len(out) == 74
-    # Then all 70 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
-    # #242, #244, #6193, #6212, #6194, #6205, #6213, #6240 and #6186 gates) are printed, none executed
-    # Then all 72 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
-    # #242, #244, #6193, #6212, #6194, #6205, #6213, #6240, #6186 and #6217 gates) are printed,
-    # none executed
-    assert rc == 0
-    assert len(out) == 74
+    assert len(out) == 75
+    # And the distro-refresh check sits directly after the base pins it supplements
+    assert out.index("make check-engine-distro-refresh") == out.index("make check-base-pins") + 1
     assert out[0].endswith("test-unit")
 
 

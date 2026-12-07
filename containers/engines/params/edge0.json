@@ -4,7 +4,7 @@
   "id": "edge0",
   "repo": "https://github.com/Edge0-AI/Edge0",
   "ref": "main",
-  "pinned": "31cd70cf741bb6d041ab6e19400525f894297154",
+  "pinned": "4d83fa7af351ca6bad4510b4612b2b7610202b54",
   "native": {},
   "variants": {
     "cuda": {
@@ -12,7 +12,7 @@
       "engine": "edge0",
       "backend": "cuda",
       "arch": "75;80;86;89;90;120",
-      "base": "nvidia/cuda:13.0.2-devel-ubuntu24.04",
+      "base": "nvidia/cuda:13.5.0-devel-ubuntu24.04",
       "prebuilt": false,
       "runtime_base": "",
       "runtime_copy": [],
@@ -27,12 +27,12 @@
       "build_args": {
         "CUDA_ARCH": "75;80;86;89;90;120",
         "GPU_TARGETS": "",
-        "TORCH_BACKEND": "cu130"
+        "TORCH_BACKEND": "cu135"
       },
       "install": [
         "test -d /opt/llgenie/engines/edge0/src/.git || git clone -b main https://github.com/Edge0-AI/Edge0.git /opt/llgenie/engines/edge0/src",
         "git -C /opt/llgenie/engines/edge0/src fetch origin main",
-        "git -C /opt/llgenie/engines/edge0/src checkout -B main 31cd70cf741bb6d041ab6e19400525f894297154",
+        "git -C /opt/llgenie/engines/edge0/src checkout -B main 4d83fa7af351ca6bad4510b4612b2b7610202b54",
         "test -d /opt/llgenie/engines/edge0/src/edge0-strata/third_party/llama.cpp/.git || git clone https://github.com/ggml-org/llama.cpp /opt/llgenie/engines/edge0/src/edge0-strata/third_party/llama.cpp",
         "git -C /opt/llgenie/engines/edge0/src/edge0-strata/third_party/llama.cpp checkout 3cf03257f219afbe7334045ff7c6a06ac68c627d",
         "python3 -m venv /opt/llgenie/engines/edge0/src/edge0-strata/.venv && /opt/llgenie/engines/edge0/src/edge0-strata/.venv/bin/pip install --no-cache-dir -r /opt/llgenie/engines/edge0/src/edge0-strata/requirements.txt",

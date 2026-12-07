@@ -4,11 +4,11 @@ description: "Use when installing TensorFold (MLX on Apple Silicon, or CUDA sm_8
 engine: "TensorFold"
 id: tensorfold
 repo: https://github.com/ashhart/TensorFold
-ref: v1.3.7
+ref: v1.3.10
 ref_kind: tag
-version: v1.3.7
-pinned: 7ad9c1456bec75fa340b44d6e6c27fcea43f538c
-verified: "2026-11-30"
+version: v1.3.10
+pinned: 8702fea0c3ecd06fc8940b17f6855f09c5b3d6a4
+verified: "2026-12-05"
 license: Apache-2.0
 servable: true
 context_policy: derived  # Metal requests the window through {context_flag} (issue #244)

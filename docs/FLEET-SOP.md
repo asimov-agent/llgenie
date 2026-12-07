@@ -1,7 +1,7 @@
 # The llgenie fleet: standard operating procedure
 
 Measured 2026-12-07 against `origin/main` `32454ea2b479f95620832f6473d581481252764d`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=507 -->
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=509 -->
 
 `make check-fleet-sop` re-reads this document against the tree: a lane in `agents/manifest.json` with no row here, a
 `make <target>` the Makefile does not define, a link to a file that is not there, or a reference

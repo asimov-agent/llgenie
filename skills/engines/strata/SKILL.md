@@ -84,6 +84,13 @@ list, the `engine/BUILD.json` stamp). For AMD, the pinned `engine/cmake/hip_back
 `CMAKE_HIP_ARCHITECTURES` and never reads `GPU_TARGETS`, and it `FATAL_ERROR`s on any gfx outside its
 validated/community/unvalidated sets - `gfx942` is not one of them (issue #3543).
 
+**Pin hold.** The daily bump would move this skill to `v0.2.28`, but every release from
+`v0.2.24` prints its usage with a malformed format string and SIGSEGVs on `--help`/`-h`
+(measured in the cuda and rocm image tests, runs 47518022959 and 47518057860; filed as
+issue #5944). An image whose binary cannot answer its flags fails `make check-engine-skill-flags`
+and the build lane's image test, so the pin stays at `v0.2.15` — the newest release that
+answers them. `tests/test_engine_pins_hold.py` locks the hold.
+
 ## Hardware parameters
 
 - **cuda:** NVIDIA RTX 20-50 with >= 12 GB, driver r580+ / CUDA 13. The image compiles

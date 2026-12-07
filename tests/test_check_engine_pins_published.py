@@ -1134,8 +1134,8 @@ def test_the_committed_sweep_never_defers_even_in_a_pr_lane(monkeypatch, capsys)
 # ---------------------------------------------------------------------------
 # Issue #5014: a registry that never answered is not a publish gap.
 # Measured on main run 46931005969 (job 143639300768), 2026-12-02T17:09Z:
-#   [pins] NOT PUBLISHED ghcr.io/asimov-agent/llgenie/ollama:8ae8acb8-ed2893f5-vulkan (Remote end closed connection without response)
-#   [pins] NOT PUBLISHED ghcr.io/asimov-agent/llgenie/sglang:7df5dd09-7da30d41-cuda (Remote end closed connection without response)
+#   [pins] NOT PUBLISHED ghcr.io/asimov-agent/llgenie/ollama:e0e73013-ed2893f5-vulkan (Remote end closed connection without response)
+#   [pins] NOT PUBLISHED ghcr.io/asimov-agent/llgenie/sglang:c7703591-73e01ebe-cuda (Remote end closed connection without response)
 # fleet_rc=2 — both tags resolve a manifest on a repeat probe, so the fleet lane redded on a
 # transport reset and dispatched engine-build sweeps for cells that were already published.
 # Hermetic: every probe here is stubbed; nothing touches the network.
@@ -1165,7 +1165,7 @@ def test_an_unreachable_probe_retries_three_times_and_a_404_once(monkeypatch):
     """AC2: the retry belongs to the unreachable case only."""
     monkeypatch.setenv("ENGINE_PROBE_ATTEMPTS", "3")
     monkeypatch.setenv("ENGINE_PROBE_BACKOFF", "0")
-    ref = "ghcr.io/asimov-agent/llgenie/ollama:8ae8acb8-ed2893f5-vulkan"
+    ref = "ghcr.io/asimov-agent/llgenie/ollama:e0e73013-ed2893f5-vulkan"
 
     seen = {"n": 0}
 
@@ -1338,7 +1338,7 @@ def test_each_distinct_commit_is_probed_once():
 
 def test_an_annotated_tag_pin_resolves_through_its_ref():
     """The commits endpoint 422s a tag OBJECT sha; the ref must be checked before
-    calling the pin dangling (issue #3529, measured on sgl-project/sglang v0.5.23)."""
+    calling the pin dangling (issue #3529, measured on sgl-project/sglang v1.0.0)."""
     sha = "ab" * 40
 
     def fake_api(path):
@@ -1348,7 +1348,7 @@ def test_an_annotated_tag_pin_resolves_through_its_ref():
 
     real, cpp._github_api = cpp._github_api, fake_api
     try:
-        ok, why = cpp.github_commit_exists("sgl-project/sglang", "v0.5.23", sha)
+        ok, why = cpp.github_commit_exists("sgl-project/sglang", "v1.0.0", sha)
     finally:
         cpp._github_api = real
     assert ok is True, "a still-published tag ref is a resolving pin, not a dangling one"
@@ -1373,12 +1373,12 @@ def test_git_ref_pins_reads_params_and_skips_sourceless_cells(tmp_path):
     params.mkdir(parents=True)
     (params / "edge0.json").write_text(json.dumps(
         {"id": "edge0", "repo": "https://github.com/Edge0-AI/Edge0", "ref": "main",
-         "pinned": "31cd70cf741bb6d041ab6e19400525f894297154", "variants": {"cpu": {}}}))
+         "pinned": "4d83fa7af351ca6bad4510b4612b2b7610202b54", "variants": {"cpu": {}}}))
     (params / "mlx.json").write_text(json.dumps(
         {"id": "mlx", "wheel": "mlx-lm==0.32.2", "variants": {"cpu": {}}}))
     pins = cpp.git_ref_pins(root=tmp_path)
     assert [p["engine"] for p in pins] == ["edge0"]
-    assert pins[0]["pinned"] == "31cd70cf741bb6d041ab6e19400525f894297154"
+    assert pins[0]["pinned"] == "4d83fa7af351ca6bad4510b4612b2b7610202b54"
 
 
 def test_check_sources_is_wired_into_the_pins_gate_targets():
@@ -1517,13 +1517,13 @@ def test_the_package_of_a_registry_ref_is_read_whole():
     """The versions endpoint addresses `llgenie/ollama` as ONE percent-encoded package.
     Splitting on the first slash after the host names `ghcr.io` as the owner and 404s
     every cell — the census then reports nothing at all (issue #5873)."""
-    assert cpp._ref_package("ghcr.io/asimov-agent/llgenie/ollama:8ae8acb8-d4d8a223-cpu") == \
-        ("asimov-agent", "llgenie/ollama", "8ae8acb8-d4d8a223-cpu")
-    assert cpp._ref_package("https://ghcr.io/asimov-agent/llgenie/llama.cpp:779b413a-cpu") == \
-        ("asimov-agent", "llgenie/llama.cpp", "779b413a-cpu")
+    assert cpp._ref_package("ghcr.io/asimov-agent/llgenie/ollama:e0e73013-d4d8a223-cpu") == \
+        ("asimov-agent", "llgenie/ollama", "e0e73013-d4d8a223-cpu")
+    assert cpp._ref_package("https://ghcr.io/asimov-agent/llgenie/llama.cpp:7f6ead10-cpu") == \
+        ("asimov-agent", "llgenie/llama.cpp", "7f6ead10-cpu")
     owner, package, tag = cpp._ref_package(
-        "ghcr.io/asimov-agent/llgenie/llama-cpp:779b413a-810aa922-rocm")
-    assert "llama-cpp" in package and tag == "779b413a-810aa922-rocm"
+        "ghcr.io/asimov-agent/llgenie/llama-cpp:7f6ead10-810aa922-rocm")
+    assert "llama-cpp" in package and tag == "7f6ead10-810aa922-rocm"
     assert urllib.parse.quote(package, safe="") == "llgenie%2Fllama-cpp"
 
 

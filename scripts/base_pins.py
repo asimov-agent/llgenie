@@ -109,6 +109,12 @@ def resolve_digest(ref: str, timeout: int = 20) -> str:
 
 def refresh(resolve=resolve_digest) -> int:
     pins = load_pins()
+    live = set(base_pins())
+    #: A pin for a ref no base Dockerfile builds on any more is not a pin: it names an image
+    #: the fleet never pulls, and leaving it in the file makes a base bump look incomplete.
+    for ref in sorted(set(pins) - live):
+        print(f"[base-pins] dropping {ref}: no base Dockerfile builds on it (issue #4984)")
+        del pins[ref]
     moved = 0
     for ref in base_pins():
         digest = resolve(ref)

@@ -1,0 +1,1 @@
+| 2026-12-05 | engine bump: sglang re-pinned `7df5dd09` -> `c7703591` (`v1.0.0`) — frozen per-arch Dockerfiles, params, SKILL.md and affected tests re-derived at the new pin (CI builds/tests only sglang's images) | [2026-12-05-sglang-bump.md](agent-wiki/2026-12-05-sglang-bump.md) | #107 |
