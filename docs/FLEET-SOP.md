@@ -1,9 +1,9 @@
 # The llgenie fleet: standard operating procedure
 
-Measured 2026-12-07 against `origin/main` `37652dd1c56e1f75c9a604c95428e3cd1a58dc5b`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=0 make-targets=500 -->
- `make check-fleet-sop`
-re-reads this document against the tree: a lane in `agents/manifest.json` with no row here, a
+Measured 2026-12-07 against `origin/main` `c800cc4586aa9fc923369b7848c7d637fcbdfa6b`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=0 make-targets=503 -->
+
+`make check-fleet-sop` re-reads this document against the tree: a lane in `agents/manifest.json` with no row here, a
 `make <target>` the Makefile does not define, a link to a file that is not there, or a reference
 document that stops pointing at this page is a finding that fails the gate. Issue
 https://github.com/asimov-agent/llgenie/issues/6212 (umbrella

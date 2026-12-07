@@ -10,7 +10,13 @@ Every fleet document in `docs/` that asserts a count SHALL carry a `Measured <YY
 - **When** `make check-fleet-docs-freshness` reads it
 - **Then** the document contains a `Measured <date> against <sha>` line and the gate reports no `missing-measurement` finding for it
 
-#### Scenario: A fleet document without a measurement line reddens the gate
+#### Scenario: The stamp may name the branch before the sha
+
+- **Given** a fleet document that reads `Measured 2026-12-07 against `origin/main` `c800cc4586aa9fc923369b7848c7d637fcbdfa6b``
+- **When** the fleet SOP gate looks for the measured reference
+- **Then** it reads the sha out of the line and reports no `measured` finding
+
+#### Scenario: A fleet document with no measurement line is a finding
 
 - **Given** a fleet document whose `Measured` line has been deleted
 - **When** `make check-fleet-docs-freshness` runs

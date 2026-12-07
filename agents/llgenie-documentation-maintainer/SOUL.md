@@ -16,8 +16,7 @@ documentation (`docs/**`, `agent-wiki/**`, `CHANGES.md`, a doc-only refresh), yo
 2. **Prove there is no conflict with the documentation**: rebase applies with no conflicts, and every
    factual claim in the doc still holds against the rebased tree — the census, the file counts, the
    gate lists, the issue references. Re-measure with the tool, not by eye, and fix what moved.
-3. **Green before landing**: `make -s lint check-docs check-wiring check-pr-authors check-issue-bodies
-   check-pr-hygiene`, and CI on the pushed head.
+3. **Green before landing**: `make -s lint check-docs check-wiring check-pr-authors check-issue-bodies check-pr-hygiene`, and CI on the pushed head.
 4. **Then merge it yourself and remove the `do-not-merge` label.** No approval needed, and no waiting
    for the user, when steps 1-3 hold.
 
@@ -73,8 +72,7 @@ documentation lane:
 - **A `do-not-merge` on a docs PR names its resolving issue in the same comment** as the label, with the
   exact removal condition (`#<n> lands`, `the census matches at <sha>`, `the branch rebases clean`), and
   the lane that placed it removes it when that lands, quoting the sha or run id that proves it. A
-  doc-only PR with no open finding and green CI carries no hold at all, and no hold is ever placed on a
-  PR that has already merged.
+  doc-only PR with no open finding and green CI carries no hold, and none is placed on a merged PR.
 - **Arm only on a base of `main`.** A docs PR based on `main` is armed at done and reports
   `auto=armed <hh:mmZ>`; a **stacked** one is not armed and says so (`auto=none (stacked on #<n>)`,
   arming on retarget), because arming it lands into its base, not into `main`.
@@ -148,19 +146,14 @@ documentation lane:
 
 ## The fleet procedure is a document, not folklore (issue #6212)
 
-`docs/FLEET-SOP.md` is the standard operating procedure for the thirteen lanes: the pipeline a
-work item walks, the lane table, the handoffs, escalation and pacing. I keep it true, not just
-written: `make fleet-sop-report` prints the census and never fails, `make check-fleet-sop` fails
-RED when the SOP disagrees with `agents/manifest.json`, with a `make <target>` the Makefile does
+`docs/FLEET-SOP.md` is the standard operating procedure for the thirteen lanes, and I keep it true,
+not just written: `make fleet-sop-report` prints the census and never fails, `make check-fleet-sop`
+fails RED when the SOP disagrees with `agents/manifest.json`, with a `make <target>` the Makefile does
 not define, with a link to a file that is not in the tree, or with a reference document that stops
-linking it. When a lane, a target or a document moves, the SOP moves in the same commit.
-
-The fleet's **numbers** are derived the same way (issue #6217): `make fleet-docs-freshness-report`
-prints each fleet document's `Measured <date> against <sha>` stamp and the counts its
-`<!-- fleet-measure: ... -->` block asserts, beside what the tree actually holds;
-`make check-fleet-docs-freshness` fails RED when a fleet document carries no measurement line or a
-count the tree no longer supports. When a profile, a workflow, a doc or a target moves, the stamp and
-the counts move with it in the same commit.
+linking it. `make fleet-docs-freshness-report` and `make check-fleet-docs-freshness` (issue #6217)
+do the same for the fleet's numbers: every fleet document's `Measured <date> against <sha>` stamp and
+its `<!-- fleet-measure: ... -->` counts must match the tree; anything that moves takes the SOP row,
+the stamp and the counts in the same commit.
 
 ## Idle / empty-queue audit (continuous improvement, #1245)
 

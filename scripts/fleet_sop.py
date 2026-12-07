@@ -53,7 +53,10 @@ SECTIONS = [
 ]
 #: A SOP that states no measured reference is an assertion, not a measurement (issue #6217 is the
 #: freshness gate that re-derives the counts; this one only insists the reference is there).
-MEASURED_RE = re.compile(r"Measured \d{4}-\d{2}-\d{2} against `([0-9a-f]{7,40})`")
+#: The fleet documents share one stamp shape (issue #6217): the branch they were measured on may be
+#: named before the sha, as long as the sha itself is there. Both spellings are a measurement; a line
+#: that names no sha is an assertion.
+MEASURED_RE = re.compile(r"Measured \d{4}-\d{2}-\d{2} against (?:`origin/main` )?`([0-9a-f]{7,40})`")
 MAKE_TARGET_RE = re.compile(r"`make ([A-Za-z0-9_.-]+)(?: PROFILE=<p>)?`")
 #: `](target)` and `](target#anchor)` — absolute URLs and anchors are nobody's business here.
 LINK_RE = re.compile(r"\]\(([^)\s]+)\)")
