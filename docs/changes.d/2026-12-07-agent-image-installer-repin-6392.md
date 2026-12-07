@@ -1,0 +1,1 @@
+| 2026-12-07 | `containers/agent/Dockerfile` re-pins `ARG HERMES_INSTALL_SCRIPT_SHA` to the sha256 the installer URL actually serves, measured in the same lane | [2026-12-07-agent-image-installer-repin-6392.md](agent-wiki/2026-12-07-agent-image-installer-repin-6392.md) | #6392 |

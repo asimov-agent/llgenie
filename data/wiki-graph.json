@@ -1,7 +1,7 @@
 {
-  "nodes": 1273,
-  "edges": 1463,
-  "linked_nodes": 1271,
+  "nodes": 1274,
+  "edges": 1467,
+  "linked_nodes": 1272,
   "orphans": 2,
   "orphan_notes": [
     "SCHEMA",
@@ -27,7 +27,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2220,
+  "issues": 2224,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -5753,6 +5753,7 @@
       "note": "2026-11-13-agent-image-base-pinned-2617",
       "out": [],
       "in": [
+        "2026-12-07-agent-image-installer-repin-6392",
         "index"
       ]
     },
@@ -6537,6 +6538,7 @@
       "note": "2026-11-20-agent-image-install-sha-2958",
       "out": [],
       "in": [
+        "2026-12-07-agent-image-installer-repin-6392",
         "index"
       ]
     },
@@ -8806,6 +8808,7 @@
       "note": "2026-12-06-agent-image-installer-pin-6225",
       "out": [],
       "in": [
+        "2026-12-07-agent-image-installer-repin-6392",
         "index"
       ]
     },
@@ -8926,6 +8929,17 @@
       "in": [
         "2026-12-06-agents-budget-6205",
         "2026-12-06-fleet-map-gate",
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-07-agent-image-installer-repin-6392",
+      "out": [
+        "2026-11-13-agent-image-base-pinned-2617",
+        "2026-11-20-agent-image-install-sha-2958",
+        "2026-12-06-agent-image-installer-pin-6225"
+      ],
+      "in": [
         "index"
       ]
     },
@@ -10223,6 +10237,7 @@
         "2026-12-06-wiki-graph-nodes-and-gate",
         "2026-12-06-wiki-index-render",
         "2026-12-06-wiki-schema-contract-6193",
+        "2026-12-07-agent-image-installer-repin-6392",
         "2026-12-07-agent-model-chain-collapse",
         "2026-12-07-auto-merge-record-cap-6355",
         "2026-12-07-chain-primary-hop-6380",
