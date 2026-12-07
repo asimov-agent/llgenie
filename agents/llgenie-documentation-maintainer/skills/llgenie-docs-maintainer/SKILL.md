@@ -63,7 +63,7 @@ check-runs API (`status` + `conclusion` per run) and `--json mergeStateStatus` b
 sentence; if you already posted a wrong verdict, post a correction on the same thread naming the
 accurate state. **A merged PR is not a green merged result** — the merge triggers a separate push
 run that finishes minutes later; verify it job-level (the specific failing leg, not just the run
-verdict) before calling the merged result accepted. Mechanics, field names, worktree-cwd and lint-scope traps:
+verdict) before calling the merged result accepted. Mechanics and traps:
 `references/pr-merge-state-verification.md`.
 
 A doc gap is this lane's pull request, not an issue for `llgenie-issse-implementer`. Paths are `docs/**`, `agent-wiki/**`, `CHANGES.md`, and a doc-only refresh. Do not edit scripts, tests, or workflows. When the PR is up, `message_agent` to `llgenie-planner` with the PR number, the head sha, and what changed.
@@ -73,7 +73,7 @@ byte-identically, follow `references/live-fold-race.md` — it covers the author
 lane may be authoring that file as you fold, and a stale fold or a live truncation are both worse
 than filing nothing), the **corrective fold** for a file that merged stale, re-cutting the fold
 branch from a fresh `origin/main` instead of rebasing an old base, verifying each acceptance ref
-file-by-file against the tree, and folding to the *measured* current live md5 rather than a quoted one.
+file-by-file against the tree, and folding to the measured live md5, not a quoted one.
 
 ## When to Use
 
@@ -493,6 +493,9 @@ fragments by `make changes-index` (`scripts/changes_index.py`). Rules that follo
   prompt, and retrying another way is forbidden. When a change makes a rule in `AGENTS.md` stale,
   file the wording update as its own issue, link it from the PR's `Not covered`, and say so in the
   body rather than shipping a rulebook that contradicts the gate.
+- **Lane wiki records are generated:** `make wiki-entity-build` renders them,
+  `make check-wiki-entities` gates them, and a lane that changes its SOUL or targets rebuilds the
+  page in the same commit (#6215).
 - OpenSpec's CLI runs as root: `make openspec-new` leaves the change dir root-owned, so `write_file`
   fails. Fix without sudo:
   `docker run --rm -v "$PWD":/repo alpine chown -R "$(id -u):$(id -g)" /repo/openspec/changes/<name>`.
@@ -823,10 +826,9 @@ fragments by `make changes-index` (`scripts/changes_index.py`). Rules that follo
   the live registry, so CI can answer `fixture is stale` while the same head passes locally. When a
   job fails on a gate that reads `data/` or the network and your diff touches only `docs/**`,
   `agent-wiki/**`, `docs/changes.d/**` or `CHANGES.md`, run that one gate locally at the same head
-  (`make -s check-trend-list-matrix`), quote both outputs in a PR comment, and recover with
-  `gh run rerun <id> --failed` — same head, no new commit, no cancelled matrix. Two reds on the same
-  live-data gate means the fix is upstream, not a rerun loop: say so on the tracking issue and keep
-  your PR open rather than landing behind a flaky green.
+  (`make -s check-trend-list-matrix`) and quote both outputs in a PR comment. Two reds on the same
+  live-data gate mean the fix is upstream, not a rerun loop: file it and keep the PR open rather than
+  landing behind a flaky green.
 - **`make -s check-docs` rc 0 does NOT mean the docs surface is green — `make ci-lint` is a separate gate, and a committed JSON *fixture* can red it alone.** The `tests/fixtures/*.json` files (notably `docs-exceptions.json`) must end in a newline; a merge that strips it reds `lint`/`ci-lint` on the trailing-newline rule while `check-docs` stays rc 0 and every doc still contains its rows. So when a dispatch names "undocumented targets" as the red, measure the two gates separately (`make -s check-docs`; `make -s ci-lint`) before cutting work — the premise can name the wrong defect (targets already documented, fixture newline missing), and the fix that clears `ci-lint` is a one-byte newline append (`printf '\n' >> <file>`, byte count rising by exactly one, `tail -c1 <file> | xxd` = `0a`), not a doc edit. `check-docs` reading green is not evidence the lane is green.
   **The trailing-newline rule bites a newly ADDED `.md`, not only a stripped fixture** — a reference
   file folded byte-for-byte from a live source that itself lacked a final newline reds `linux / lint`

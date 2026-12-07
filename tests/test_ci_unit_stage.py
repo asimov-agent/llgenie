@@ -71,6 +71,9 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     # `make check-architecture-census`; and `make check-wiki-index` (issue #6194),
     # inserted directly after `make check-docs`; and `make fleet-map-report` +
     # `make check-fleet-map` (issue #6213), inserted directly after
+    # `make check-fleet-sop`; and `make check-wiki-entities` +
+    # `make check-fleet-entity-pages` (issue #6215), inserted directly after
+    # `make check-fleet-map`.
     # `make check-fleet-sop`; and `make check-wiki-graph` (issue #6186), inserted directly
     # after `make check-wiki-schema`.
     assert base[0] == "make test-unit" and len(base) == 51
@@ -96,6 +99,8 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make check-wiki-schema") + 1, "make check-wiki-graph")  # issue #6186 the wiki graph artifact
     expected.insert(expected.index("make check-fleet-map") + 1, "make fleet-docs-freshness-report")  # issue #6217 the fleet-doc census
     expected.insert(expected.index("make fleet-docs-freshness-report") + 1, "make check-fleet-docs-freshness")  # issue #6217 the fleet-doc freshness gate
+    expected.insert(expected.index("make check-fleet-map") + 1, "make check-wiki-entities")  # issue #6215 entity layer
+    expected.insert(expected.index("make check-wiki-entities") + 1, "make check-fleet-entity-pages")  # issue #6215 roster pointer
     assert list(ci_unit.MAKE_SEQUENCE) == expected
 
 
@@ -103,9 +108,11 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
     # When the target names are derived from the sequence
     targets = ci_unit.sequence_targets()
     # Then they are the 51 base gates in execution order plus the #2701, #515, #2923, #3444,
+    # #5040, #4984, #242, #244, #6193, #6212, #6194, #6205, #6213, #6240 and #6215 additions,
+    # gate-classification-usable
     # #5040, #4984, #242, #244, #6193, #6212, #6194, #6205, #6213, #6240, #6186 and #6217
     # additions, gate-classification-usable
-    assert len(targets) == 72
+    assert len(targets) == 74
     assert targets[0] == "test-unit"
     for gate in ("check-wiring", "check-ci-discipline", "check-gh-json-fields",
                  "check-engine-capabilities", "check-engine-docs", "check-docs",
@@ -114,6 +121,7 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
                  "fleet-map-report", "check-fleet-map",
                  "fleet-docs-freshness-report", "check-fleet-docs-freshness",
                  "agents-budget-report", "check-agents-budget",
+                 "check-wiki-entities", "check-fleet-entity-pages",
                  "issue-bot-gates", "issue-bot-gates-check", "check-agent-access",
                  "check-engine-skill-flags"):
         assert gate in targets
@@ -146,11 +154,17 @@ def test_dry_run_prints_all_planned_commands_and_executes_nothing(monkeypatch, c
     # When --dry-run is requested
     rc = ci_unit.main(["--dry-run"])
     out = capsys.readouterr().out.splitlines()
+    # Then all 71 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
+    # #242, #244, #6193, #6212, #6194, #6205, #6213, #6240 and #6215 gates) are printed, none executed
+    assert rc == 0
+    assert len(out) == 74
+    # Then all 70 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
+    # #242, #244, #6193, #6212, #6194, #6205, #6213, #6240 and #6186 gates) are printed, none executed
     # Then all 72 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
     # #242, #244, #6193, #6212, #6194, #6205, #6213, #6240, #6186 and #6217 gates) are printed,
     # none executed
     assert rc == 0
-    assert len(out) == 72
+    assert len(out) == 74
     assert out[0].endswith("test-unit")
 
 

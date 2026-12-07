@@ -8,8 +8,8 @@ registry measures for that model on this hardware, then launches it through the 
 image. The one exception is Apple Silicon: Metal cannot be reached from a container, so the
 engines whose skill declares a native `metal` install run on the host.
 
-Measured 2026-12-07 against `origin/main` `1f09faa0277fd1b60910bfc7b3dda4b89f2fb724`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=0 make-targets=503 -->
+Measured 2026-12-07 against `origin/main` `32454ea2b479f95620832f6473d581481252764d`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=507 -->
 
 
 This document is the map of the shipped path and the machinery around it. The user guide is
@@ -1259,6 +1259,27 @@ manifest profile appears as a standalone token in this subsection; the check is 
 | `llgenie-business-analyst` | Frames owner-intent issues into requirements | Framed requirements issues | Does not implement, prioritize or merge | `llgenie-planner` |
 | `llgenie-product-manager` | Sets priority, scope and acceptance on framed issues | Prioritized issues with acceptance criteria | Does not implement or merge | `llgenie-planner` |
 | `llgenie-status-keeper` | Records lane claims, TTLs and idle-capable lanes as a GitHub comment | Board-status comments | Does not dispatch or merge | `llgenie-planner` |
+
+Measured 2026-12-07 against `origin/main` `32454ea2b479f95620832f6473d581481252764d`.
+**Each lane has a compiled record in the wiki.** `agent-wiki/entities/<profile>.md` is rendered by
+`make wiki-entity-build` from `agents/manifest.json`, that lane's own SOUL and skills, and the
+`agent-wiki/` records that mention it; `make check-wiki-entities` reddens a page that no longer
+matches the render, and `make check-fleet-entity-pages` reddens this roster if it names a lane
+without pointing at its page (issue #6215):
+
+- [llgenie-planner](../agent-wiki/entities/llgenie-planner.md)
+- [llgenie-issse-implementer](../agent-wiki/entities/llgenie-issse-implementer.md)
+- [llgenie-architect](../agent-wiki/entities/llgenie-architect.md)
+- [llgenie-security](../agent-wiki/entities/llgenie-security.md)
+- [llgenie-documentation-maintainer](../agent-wiki/entities/llgenie-documentation-maintainer.md)
+- [llgenie-ci-pipelines-maintainer](../agent-wiki/entities/llgenie-ci-pipelines-maintainer.md)
+- [llgenie-pr-reviever](../agent-wiki/entities/llgenie-pr-reviever.md)
+- [llgenie-tester](../agent-wiki/entities/llgenie-tester.md)
+- [llgenie-engine-improver](../agent-wiki/entities/llgenie-engine-improver.md)
+- [llgenie-pr-merge-conflict](../agent-wiki/entities/llgenie-pr-merge-conflict.md)
+- [llgenie-business-analyst](../agent-wiki/entities/llgenie-business-analyst.md)
+- [llgenie-product-manager](../agent-wiki/entities/llgenie-product-manager.md)
+- [llgenie-status-keeper](../agent-wiki/entities/llgenie-status-keeper.md)
 
 **Sync direction (provisioning vs repair):** `agents/<profile>/` in the tree is the canonical,
 reviewable copy; `make sync-agent-profile` / `scripts/provision_agent_profiles.py --resolve`

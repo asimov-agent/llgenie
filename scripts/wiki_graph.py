@@ -62,7 +62,13 @@ KNOWN_KEYS = {"type", "status", "aliases", "related", "last-reviewed", "sources"
 
 
 def _notes(root: Path) -> list[Path]:
-    return sorted((root / WIKI_DIR).glob("*.md"))
+    #: The vault is the whole `agent-wiki/` tree, not just its top level. Entity pages and archived
+    #: records are pages a note can link to, so a graph that only reads the top level reads every
+    #: link to them as dangling (issue #6223).
+    pages = list((root / WIKI_DIR).glob("*.md"))
+    for sub in ("entities", "_archive"):
+        pages.extend((root / WIKI_DIR / sub).glob("*.md"))
+    return sorted(pages)
 
 
 def _parse_frontmatter(text: str) -> tuple[dict, str]:
@@ -165,6 +171,10 @@ def _resolve(target: str, index: dict[str, str], files: set[str]) -> tuple[str, 
     if name in files or stem in files:
         return ("file", name)
     tail = stem.split("/")[-1]
+    #: A vault-relative link (`../note.md`) names the note by its basename, which is exactly how
+    #: Obsidian resolves it; entity pages write their source links that way (issue #6223).
+    if tail in index:
+        return ("note", index[tail])
     return ("file", tail) if tail in files else None
 
 

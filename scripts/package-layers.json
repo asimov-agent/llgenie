@@ -129,6 +129,7 @@
       "verify_lane_contract",
       "wiki_schema",
       "wiki_index",
+      "wiki_entities",
       "worktree_base",
       "worktree_prune_guard",
       "worktree_report"
