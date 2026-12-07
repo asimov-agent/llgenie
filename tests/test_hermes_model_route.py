@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "hermes_model_route.py"
 
-PRIMARY = "meituan/longcat-2.5:free"
+PRIMARY = "upstage/solar-mini-4-5:free"
 LAST_RESORT = "deepseek/deepseek-v4-flash-0731"
 
 

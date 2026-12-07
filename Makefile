@@ -194,8 +194,8 @@ REGISTRY_REVIEW_OUT ?= registry-review.md
 
 # ---- the model chain the bots run (issue #405, chain home issue #2929) ------
 # The bots no longer name a model. `agents/hermes-base-config.yaml` declares the chain ONCE
-# (Nous free models first — `nous-longcat` primary — the other free models as the ordered
-# fallbacks, `deepseek/deepseek-v4-flash-0731` LAST), `scripts/apply_hermes_base_config.py`
+# (the one live :free id `upstage/solar-mini-4-5:free` primary, the paid
+# `deepseek/deepseek-v4-flash-0731` LAST — issue #6359), `scripts/apply_hermes_base_config.py`
 # merges its owned keys into the agent image's global Hermes home AND every llgenie lane
 # profile's config.yaml, and each bot call runs as its lane profile (`hermes -p llgenie-<lane>`)
 # which loads the chain from its own config. `scripts/agent_model_pin.py` referees the chain,

@@ -1,7 +1,7 @@
 {
-  "nodes": 1262,
-  "edges": 1449,
-  "linked_nodes": 1260,
+  "nodes": 1263,
+  "edges": 1453,
+  "linked_nodes": 1261,
   "orphans": 2,
   "orphan_notes": [
     "SCHEMA",
@@ -27,7 +27,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2213,
+  "issues": 2215,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -6493,6 +6493,7 @@
       "note": "2026-11-19-hermes-model-chain-2929",
       "out": [],
       "in": [
+        "2026-12-07-agent-model-chain-collapse",
         "index",
         "llgenie-issse-implementer"
       ]
@@ -7116,6 +7117,7 @@
       "note": "2026-11-28-agent-model-catalog-verification-3087",
       "out": [],
       "in": [
+        "2026-12-07-agent-model-chain-collapse",
         "index"
       ]
     },
@@ -8741,6 +8743,7 @@
       "note": "2026-12-06-agent-model-chain-probe",
       "out": [],
       "in": [
+        "2026-12-07-agent-model-chain-collapse",
         "index"
       ]
     },
@@ -8853,6 +8856,17 @@
       "in": [
         "2026-12-06-agents-budget-6205",
         "2026-12-06-fleet-map-gate",
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-07-agent-model-chain-collapse",
+      "out": [
+        "2026-11-19-hermes-model-chain-2929",
+        "2026-11-28-agent-model-catalog-verification-3087",
+        "2026-12-06-agent-model-chain-probe"
+      ],
+      "in": [
         "index"
       ]
     },
@@ -10129,6 +10143,7 @@
         "2026-12-06-wiki-graph-nodes-and-gate",
         "2026-12-06-wiki-index-render",
         "2026-12-06-wiki-schema-contract-6193",
+        "2026-12-07-agent-model-chain-collapse",
         "2026-12-07-auto-merge-record-cap-6355",
         "2026-12-07-chain-primary-hop-6380",
         "2026-12-07-fleet-docs-freshness-6217",

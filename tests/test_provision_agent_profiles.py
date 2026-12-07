@@ -109,8 +109,8 @@ def test_every_lane_home_carries_the_base_model_chain(tmp_path):
         cfg = dest / name / "config.yaml"
         assert cfg.is_file(), f"{name} has no config.yaml — the chain did not land"
         data = yaml.safe_load(cfg.read_text())
-        assert data["model"]["default"] == "meituan/longcat-2.5:free"
-        assert data["model"]["aliases"]["nous-longcat"]["model"] == "meituan/longcat-2.5:free"
+        assert data["model"]["default"] == "upstage/solar-mini-4-5:free"
+        assert data["model"]["aliases"]["nous-solar"]["model"] == "upstage/solar-mini-4-5:free"
         order = [e["model"] for e in data["fallback_providers"]]
         assert order[-1] == "deepseek/deepseek-v4-flash-0731", f"{name}: {order}"
     assert "carry the base chain" in r.stdout, r.stdout
@@ -126,7 +126,7 @@ def test_a_lane_chain_mutation_reddens_the_check_and_reprovision_greens(tmp_path
     name = json.loads((REPO / "agents" / "manifest.json").read_text())["profiles"][0]["name"]
     cfg = dest / name / "config.yaml"
     data = yaml.safe_load(cfg.read_text())
-    data["model"]["aliases"]["nous-longcat"]["model"] = "meituan/longcat-2.4:free"
+    data["model"]["aliases"]["nous-solar"]["model"] = "upstage/solar-mini-4-4:free"
     cfg.write_text(yaml.safe_dump(data))
 
     r = _run(dest, "--check")
@@ -135,8 +135,8 @@ def test_a_lane_chain_mutation_reddens_the_check_and_reprovision_greens(tmp_path
     assert name in r.stderr, r.stderr
 
     assert _run(dest).returncode == 0, "re-provision must restore the chain"
-    restored = yaml.safe_load(cfg.read_text())["model"]["aliases"]["nous-longcat"]["model"]
-    assert restored == "meituan/longcat-2.5:free"
+    restored = yaml.safe_load(cfg.read_text())["model"]["aliases"]["nous-solar"]["model"]
+    assert restored == "upstage/solar-mini-4-5:free"
 
 
 def test_gate_reds_on_mutation_and_greens_after_reprovision(tmp_path):

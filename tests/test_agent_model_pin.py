@@ -74,21 +74,23 @@ def test_the_committed_chain_is_green_and_declared_once():
 
     # Then  nothing drifts, and the declared policy is the owner's chain
     assert bad == [], bad
-    assert _PIN.PRIMARY_ALIAS == "nous-longcat"
-    assert _PIN.PRIMARY_MODEL == "meituan/longcat-2.5:free"
+    assert _PIN.PRIMARY_ALIAS == "nous-solar"
+    assert _PIN.PRIMARY_MODEL == "upstage/solar-mini-4-5:free"
     assert _PIN.LAST_MODEL == "deepseek/deepseek-v4-flash-0731"
     base = _PIN.load_base(REPO)
     assert base["model"]["default"] == _PIN.PRIMARY_MODEL
 
 
-def test_an_undocumented_repeat_stays_a_finding(tmp_path):
-    """#3026: the repeat allowance is keyed to the deciding issue, not to the id alone."""
-    # Given the decided chain with its documented-duplicate declaration removed
-    text = _chain_text().replace("documented_duplicate_issue: 3026",
-                                 "documented_duplicate_issue: 0")
+def test_a_repeated_fallback_is_a_finding(tmp_path):
+    """The #3026 documented-duplicate allowance is gone with the retired hops (#6359): a
+    fallback that names the same model twice is the silent-retry bug again."""
+    # Given the collapsed chain with the paid hop duplicated ahead of the last slot
+    hop = "  - provider: nous-portal\n    model: deepseek/deepseek-v4-flash-0731\n"
+    text = _chain_text().replace(hop, hop + hop)
+    assert text.count(hop) == 2
     root = _tree(tmp_path, **{"agents/hermes-base-config.yaml": text})
 
-    # Then  the same repeat becomes the silent-retry finding again
+    # Then  the repeat is named
     bad = _PIN.chain_findings(root)
     assert any("repeats a model" in f for f in bad), bad
 
@@ -114,11 +116,16 @@ def test_the_paid_fallback_stays_last(tmp_path):
 
 def test_a_paid_model_before_the_last_slot_is_a_finding(tmp_path):
     """Only the LAST entry may be paid: the paid snapshot promoted early is caught."""
-    # Given the paid model repeated at the fourth position
+    # Given the paid hop moved to the front of the fallback list and a free hop appended
     chain = _chain_text().replace(
-        "  - provider: nous-portal\n    model: upstage/solar-mini4:free",
-        "  - provider: nous-portal\n    model: deepseek/deepseek-v4-flash-0731",
+        "fallback_providers:\n  - provider: nous-portal\n    model: deepseek/deepseek-v4-flash-0731\n"
+        "    base_url: https://inference-api.nousresearch.com/v1\n    key_env: NOUS_API_KEY\n",
+        "fallback_providers:\n  - provider: nous-portal\n    model: deepseek/deepseek-v4-flash-0731\n"
+        "    base_url: https://inference-api.nousresearch.com/v1\n    key_env: NOUS_API_KEY\n"
+        "  - provider: nous-portal\n    model: upstage/solar-mini-4-5:free\n"
+        "    base_url: https://inference-api.nousresearch.com/v1\n    key_env: NOUS_API_KEY\n",
     )
+    assert chain.count("deepseek/deepseek-v4-flash-0731") > 2
     root = _tree(tmp_path, **{"agents/hermes-base-config.yaml": chain})
 
     # When  the referee runs
@@ -126,7 +133,7 @@ def test_a_paid_model_before_the_last_slot_is_a_finding(tmp_path):
 
     # Then  the early paid entry is named outright
     assert any("before the last position" in f for f in bad), bad
-    assert any("repeats a model" in f for f in bad), bad
+    assert any("expected" in f and _PIN.LAST_MODEL in f for f in bad), bad
 
 
 def test_a_missing_base_config_is_a_finding_not_a_skip(tmp_path):
@@ -173,9 +180,9 @@ def test_an_alias_in_the_default_slot_is_a_finding(tmp_path):
     """Hermes profile routing sends model.default straight to the endpoint; an alias there 404s
     (measured against Hermes 0.23.2), so putting the ALIAS back is drift the referee names."""
     chain = _chain_text().replace(
-        "  default: meituan/longcat-2.5:free", "  default: nous-longcat",
+        "  default: upstage/solar-mini-4-5:free", "  default: nous-solar",
     )
-    assert "default: nous-longcat" in chain
+    assert "default: nous-solar" in chain
     root = _tree(tmp_path, **{"agents/hermes-base-config.yaml": chain})
     bad = _PIN.chain_findings(root)
     assert any("model.default" in f and "404" in f for f in bad), bad
@@ -185,9 +192,9 @@ def test_the_default_route_must_carry_base_url(tmp_path):
     """A profile run resolves its config as its WHOLE route: dropping the endpoint from the
     chain home is drift, because the installed profiles inherit it."""
     chain = _chain_text().replace(
-        "  default: meituan/longcat-2.5:free\n  provider: nous-portal\n"
+        "  default: upstage/solar-mini-4-5:free\n  provider: nous-portal\n"
         "  base_url: https://inference-api.nousresearch.com/v1\n",
-        "  default: meituan/longcat-2.5:free\n  provider: nous-portal\n",
+        "  default: upstage/solar-mini-4-5:free\n  provider: nous-portal\n",
     )
     root = _tree(tmp_path, **{"agents/hermes-base-config.yaml": chain})
     bad = _PIN.chain_findings(root)
@@ -204,8 +211,8 @@ def test_a_fallback_entry_without_its_custom_route_is_a_finding(tmp_path):
     )
     root = _tree(tmp_path, **{"agents/hermes-base-config.yaml": chain})
     bad = _PIN.chain_findings(root)
-    assert any("fallback_providers[4]" in f and "provider" in f for f in bad), bad
-    assert any("fallback_providers[4].base_url" in f for f in bad), bad
+    assert any("fallback_providers[0]" in f and "provider" in f for f in bad), bad
+    assert any("fallback_providers[0].base_url" in f for f in bad), bad
 
 
 def test_the_profile_env_seed_seam_is_wired(tmp_path):
@@ -224,7 +231,7 @@ def test_a_model_flag_on_a_bot_call_is_a_finding(tmp_path):
     root = _tree(
         tmp_path,
         **{"mk/bots.mk": (REPO / "mk" / "bots.mk").read_text()
-           + "\n\t$(HERMES_BIN) -z 'x' -m nous-longcat -p llgenie-issue-triage\n"},
+           + "\n\t$(HERMES_BIN) -z 'x' -m nous-solar -p llgenie-issue-triage\n"},
     )
     bad = _PIN.chain_findings(root)
     assert any("mk/bots.mk" in f and "names a model" in f for f in bad), bad
@@ -236,23 +243,23 @@ def test_every_alias_carries_the_written_budget():
     for name, entry in base["model"]["aliases"].items():
         assert entry["max_tokens"] == _PIN.MAX_TOKENS, name
         assert 0 < entry["max_tokens"] < entry["context_window"], name
-    assert base["model"]["aliases"][_PIN.PRIMARY_ALIAS]["context_window"] == 1048576
+    assert base["model"]["aliases"][_PIN.PRIMARY_ALIAS]["context_window"] == 524288
 
 
 def test_an_alias_without_its_budget_is_a_finding(tmp_path):
     """A chain entry that lost its budget is drift, named per alias."""
     chain = _chain_text().replace(
-        "    nous-hy4:\n      model: tencent/hy4-flash:free\n      provider: nous-portal\n"
+        "    nous-deepseek:\n      model: deepseek/deepseek-v4-flash-0731\n      provider: nous-portal\n"
         "      base_url: https://inference-api.nousresearch.com/v1\n"
         "      key_env: NOUS_API_KEY\n      max_tokens: 16000",
-        "    nous-hy4:\n      model: tencent/hy4-flash:free\n      provider: nous-portal\n"
+        "    nous-deepseek:\n      model: deepseek/deepseek-v4-flash-0731\n      provider: nous-portal\n"
         "      base_url: https://inference-api.nousresearch.com/v1\n"
         "      key_env: NOUS_API_KEY\n      max_tokens: 128",
     )
     assert "max_tokens: 128" in chain
     root = _tree(tmp_path, **{"agents/hermes-base-config.yaml": chain})
     bad = _PIN.chain_findings(root)
-    assert any("nous-hy4.max_tokens" in f and "16000" in f for f in bad), bad
+    assert any("nous-deepseek.max_tokens" in f and "16000" in f for f in bad), bad
 
 
 def test_ci_unit_runs_the_check_and_the_targets_are_phony():

@@ -33,7 +33,7 @@ def _provision(home: Path, lanes: list[str]) -> None:
     for lane in lanes:
         p = home / "profiles" / lane
         p.mkdir(parents=True)
-        (p / "config.yaml").write_text("model:\n  default: nous-longcat\n")
+        (p / "config.yaml").write_text("model:\n  default: nous-solar\n")
 
 
 def test_manifest_lanes_are_read_from_the_manifest(tmp_path: Path) -> None:

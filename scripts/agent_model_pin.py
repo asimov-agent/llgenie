@@ -39,8 +39,8 @@ from apply_hermes_base_config import BASE_CONFIG, PORTAL_PROVIDER, load_base  # 
 REPO = Path(__file__).resolve().parent.parent
 
 # ---- the chain policy (the referee's expectation, issue #2929) ---------------------------
-PRIMARY_ALIAS = "nous-longcat"                    # the first alias in the map
-PRIMARY_MODEL = "meituan/longcat-2.5:free"        # model.default carries the REAL id:
+PRIMARY_ALIAS = "nous-solar"                      # the first alias in the map
+PRIMARY_MODEL = "upstage/solar-mini-4-5:free"     # model.default carries the REAL id:
 #   Hermes profile routing sends model.default straight to the endpoint; a bare alias there
 #   404s (measured against Hermes 0.23.2). Aliases resolve only for an explicit -m switch.
 LAST_MODEL = "deepseek/deepseek-v4-flash-0731"  # the ONLY paid model, and it is LAST
@@ -140,13 +140,10 @@ def chain_findings(root: Path = REPO) -> list[str]:
         out.append(f"{BASE_CONFIG}: {LAST_MODEL} appears before the last position — the paid "
                    "fallback is LAST or nowhere")
     repeated = sorted({str(m) for m in order if order.count(m) > 1})
-    # Issue #3026: the retired qwen hop and nous-hy4 deliberately share one live id.
-    # The repeat is allowed ONLY when the config names the deciding issue AND the
-    # repeat is that exact pair — an undocumented repeat is still a silent-retry bug.
-    documented_repeat = (repeated == ["tencent/hy4-flash:free"]
-                         and order.count("tencent/hy4-flash:free") == 2
-                         and model.get("documented_duplicate_issue") == 3026)
-    if repeated and not documented_repeat:
+    # Issue #3026 grandfathered one documented repeat (the retired qwen hop sharing
+    # nous-hy4's live id). Issue #6359 removed every retired hop, so the chain has no
+    # duplicate to document: a repeat is now always the silent-retry bug it used to be.
+    if repeated:
         out.append(f"{BASE_CONFIG}: fallback_providers repeats a model (order: {order})")
     chain_models = {str(m) for m in order}
     declared = {m for m in alias_models if m}
