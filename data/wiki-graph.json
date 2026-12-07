@@ -1,7 +1,7 @@
 {
-  "nodes": 1243,
-  "edges": 1252,
-  "linked_nodes": 1241,
+  "nodes": 1247,
+  "edges": 1256,
+  "linked_nodes": 1245,
   "orphans": 2,
   "orphan_notes": [
     "SCHEMA",
@@ -27,7 +27,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2202,
+  "issues": 2210,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -7252,6 +7252,27 @@
       ]
     },
     {
+      "note": "2026-11-29-ci-monitor-pr3180-dirty-dispatch",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
+      "note": "2026-11-29-ci-monitor-triage-3161",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
+      "note": "2026-11-29-ci-monitor-triage-gql504",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-11-29-claim-repo-exemption-scope-3313",
       "out": [],
       "in": [
@@ -8727,6 +8748,13 @@
       ]
     },
     {
+      "note": "2026-12-07-auto-merge-record-cap-6355",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-07-fleet-docs-freshness-6217",
       "out": [],
       "in": [
@@ -9773,6 +9801,9 @@
         "2026-11-29-bot-claims-run-token-3358",
         "2026-11-29-change-path-readme-seam-3275",
         "2026-11-29-ci-base-agents-prefix-identity-3350",
+        "2026-11-29-ci-monitor-pr3180-dirty-dispatch",
+        "2026-11-29-ci-monitor-triage-3161",
+        "2026-11-29-ci-monitor-triage-gql504",
         "2026-11-29-claim-repo-exemption-scope-3313",
         "2026-11-29-derived-write-scope-roster-3165",
         "2026-11-29-doc-exemption-count-gate-3168",
@@ -9981,6 +10012,7 @@
         "2026-12-06-wiki-graph-nodes-and-gate",
         "2026-12-06-wiki-index-render",
         "2026-12-06-wiki-schema-contract-6193",
+        "2026-12-07-auto-merge-record-cap-6355",
         "2026-12-07-fleet-docs-freshness-6217",
         "2026-12-07-wiki-graph-stem-only-6344"
       ],

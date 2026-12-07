@@ -73,6 +73,7 @@ import sys
 import time
 
 import verify_closure
+import issue_body  # noqa: E402  (the one issue renderer, for a freshly filed rolling-record tracker)
 
 #: A bot's review verdict is a comment marker owned by `scripts/bot_verdict.py` — never an approval
 #: (issue #852). `decide()` reads it, and accepts it only at the PR's CURRENT head.
@@ -1118,6 +1119,97 @@ def run(gh: str, repo: str, pr: int, head_sha: str, dry: bool = False,
                   closure_step=closure_step)
 
 
+#: GitHub refuses further comments on an issue past this many. Measured on the rolling tracker
+#: #2652 (2500 comments, main run 47732804135): addComment answers `Commenting is disabled on
+#: issues with more than 2500 comments`, and `_gh` turns that into a SystemExit — a full diary
+#: reddened a lane whose whole job is landing green PRs.
+COMMENT_CAP = 2500
+#: Every rolling-record tracker carries this title (issue #2652), so a rotation can find its siblings.
+TRACKER_TITLE = "sweepers: rolling record tracker (auto-merge + auto-approve)"
+TRACKER_TITLE_RE = re.compile(r"sweepers: rolling record tracker", re.I)
+#: The dedupe marker a tracker keeps, so a re-run never files a second one.
+RECORD_MARKER = "<!-- rolling-record-tracker -->"
+
+
+def _issue_json(gh: str, repo: str, args: list[str]) -> list | dict:
+    try:
+        return json.loads(_gh(gh, args) or "[]")
+    except SystemExit:
+        return []
+
+
+def tracker_comment_count(gh: str, repo: str, issue: int) -> int:
+    """How many comments GitHub reports on `issue`; the cap if the issue is closed or unreadable."""
+    info = _issue_json(gh, repo, ["issue", "view", str(issue), "--repo", repo,
+                                  "--json", "number,comments,state"])
+    if isinstance(info, list):
+        info = info[0] if info else {}
+    if str(info.get("state", "OPEN")).upper() != "OPEN":
+        return COMMENT_CAP
+    return int(info.get("comments", 0) or 0)
+
+
+def tracker_body(seed: int) -> str:
+    """The body of a freshly filed rolling-record tracker, through the one issue renderer (#745)."""
+    return issue_body.render(
+        marker=RECORD_MARKER,
+        problem="The rolling record tracker has reached GitHub's comment cap, so the sweep that "
+               "writes its own verdicts onto it can no longer write them.",
+        why="Without a written record a sweep's deferrals are invisible between runs: nobody can see "
+           "which PRs the merger is holding, or why. The auto-merge lane also dies on the refused "
+           "comment, which stops every PR the lane would otherwise land.",
+        how=["This issue is the new tracker: every sweep posts one `[sweep <stamp>]` comment here.",
+             "The merger rotates to the next open tracker with headroom when one fills up."],
+        benefit="Sweep decisions stay on the record, and a full tracker stops reddening the lane.",
+        acceptance=["Sweeps post their record on this issue (proven by a green auto-merge run on main)",
+                    "The tracker never fills past GitHub's comment cap without a successor filed"],
+        technical=[f"Filed by `scripts/auto_merge.py` when every open tracker carrying the title "
+                   f"`{TRACKER_TITLE}` is at the {COMMENT_CAP}-comment cap.",
+                   f"Seed tracker it replaces: #{seed}."],
+    )
+
+
+def new_tracker(gh: str, repo: str, seed: int) -> "int | None":
+    """File a fresh rolling-record tracker; return its number, or None if filing failed."""
+    siblings = [int(i["number"]) for i in _issue_json(
+        gh, repo, ["issue", "list", "--repo", repo, "--state", "open", "--limit", "200",
+                   "--json", "number,title,comments"])
+        if TRACKER_TITLE_RE.search(str(i.get("title", "")))]
+    try:
+        out = _gh(gh, ["issue", "create", "--repo", repo, "--title",
+                       f"{TRACKER_TITLE} (record {len(siblings) + 1})",
+                       "--body", tracker_body(seed)])
+    except SystemExit as exc:
+        print(f"[auto-merge] WARN: the tracker could not be filed ({exc})")
+        return None
+    m = re.search(r"/issues/(\d+)", out or "")
+    return int(m.group(1)) if m else None
+
+
+def record_tracker(gh: str, repo: str, seed: int) -> "int | None":
+    """Which issue the sweep record can still be written to (issue #2652, #6355).
+
+    The seed is used while it has headroom. At the cap the sweep looks for an open tracker of the
+    same title with headroom, and files one when none exists. `None` means no tracker is reachable,
+    which the caller turns into a WARN — never a red lane.
+    """
+    if tracker_comment_count(gh, repo, seed) < COMMENT_CAP:
+        return seed
+    cands = [i for i in _issue_json(gh, repo, ["issue", "list", "--repo", repo, "--state", "open",
+                                               "--limit", "200", "--json", "number,title,comments"])
+             if TRACKER_TITLE_RE.search(str(i.get("title", "")))
+             and int(i.get("comments", 0) or 0) < COMMENT_CAP]
+    if cands:
+        chosen = min(cands, key=lambda i: int(i.get("comments", 0) or 0))
+        print(f"[auto-merge] #{seed} is at the {COMMENT_CAP}-comment cap; the record goes to "
+              f"#{chosen['number']}")
+        return int(chosen["number"])
+    fresh = new_tracker(gh, repo, seed)
+    if fresh:
+        print(f"[auto-merge] every rolling-record tracker is full; filed #{fresh} as the new one")
+    return fresh
+
+
 def deferred_for_head(gh: str, repo: str, pr: int, head_sha: str) -> bool:
     """Whether this PR carries a deferral marker for exactly this head (issue #545)."""
     if not head_sha:
@@ -1246,9 +1338,23 @@ def recheck(gh: str, repo: str, max_prs: int = MAX_RECHECK_PRS, dry: bool = Fals
             # doctrine, now applied to issue comments). Unset (host runs) keeps the ambient
             # token: byte-identical to the pre-#2953 behaviour.
             rec_token = (os.environ.get("RECORD_TOKEN") or "").strip()
-            _gh(gh, ["issue", "comment", str(record), "--repo", repo,
-                     "--body", "\n".join([first, *lines])], token=rec_token)
-            print(f"[recheck] sweep record posted on #{record}: {first}")
+            tracker = record_tracker(gh, repo, record)
+            body = "\n".join([first, *lines])
+            if tracker is None:
+                print(f"[recheck] WARN: no tracker with comment headroom is reachable for #{record}; "
+                      f"the record is printed here instead")
+                print(body)
+            else:
+                try:
+                    _gh(gh, ["issue", "comment", str(tracker), "--repo", repo, "--body", body],
+                        token=rec_token)
+                    print(f"[recheck] sweep record posted on #{tracker}: {first}")
+                except SystemExit as exc:
+                    # A record is a record. It is never a gate: the sweep's decisions were already
+                    # made and reported above, so a refused post must not redden the lane (#6355).
+                    print(f"[recheck] WARN: the record could not be posted on #{tracker} ({exc}); "
+                          f"printing it to the log instead")
+                    print(body)
     if seen == 0:
         print("[recheck] no deferred PR needs a retry")
     return 0

@@ -1,0 +1,1 @@
+| 2026-12-07 | the auto-merge sweep rotates its record to a tracker with comment headroom (files a successor when every tracker is at GitHub's 2500-comment cap) and a refused record post is a `WARN` in the log, never a red lane | [note](agent-wiki/2026-12-07-auto-merge-record-cap-6355.md) | #6355 |
