@@ -1,7 +1,7 @@
 {
-  "nodes": 1248,
-  "edges": 1257,
-  "linked_nodes": 1246,
+  "nodes": 1262,
+  "edges": 1449,
+  "linked_nodes": 1260,
   "orphans": 2,
   "orphan_notes": [
     "SCHEMA",
@@ -27,7 +27,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2212,
+  "issues": 2213,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -2055,7 +2055,8 @@
       "note": "2026-10-31-advisory-solicitation-1195",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-architect"
       ]
     },
     {
@@ -2538,7 +2539,8 @@
       "note": "2026-11-01-architect-live-sync-1259",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-architect"
       ]
     },
     {
@@ -2930,7 +2932,10 @@
       "note": "2026-11-02-agents-role-profiles-fold-1341",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-business-analyst",
+        "llgenie-product-manager",
+        "llgenie-status-keeper"
       ]
     },
     {
@@ -2944,7 +2949,8 @@
       "note": "2026-11-02-architect-idle-audit-1245",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-architect"
       ]
     },
     {
@@ -3210,7 +3216,8 @@
       "note": "2026-11-02-pr-rebase-host-skill",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-architect"
       ]
     },
     {
@@ -3448,7 +3455,8 @@
       "note": "2026-11-02-tester-live-round16",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-tester"
       ]
     },
     {
@@ -3749,7 +3757,8 @@
       "note": "2026-11-04-security-idle-audit-1773",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-security"
       ]
     },
     {
@@ -4025,7 +4034,8 @@
       "note": "2026-11-05-status-keeper-acceptance-form-contract-1812",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-status-keeper"
       ]
     },
     {
@@ -4193,7 +4203,8 @@
       "note": "2026-11-06-security-idle-audit-sync-1784",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-security"
       ]
     },
     {
@@ -4207,7 +4218,8 @@
       "note": "2026-11-06-security-read-the-failing-job-log-pointer-1849",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-security"
       ]
     },
     {
@@ -4522,7 +4534,8 @@
       "note": "2026-11-07-tester-acceptance-criteria-audit-1857",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-tester"
       ]
     },
     {
@@ -4634,7 +4647,9 @@
       "note": "2026-11-08-bots-host-lane-precedence-2122",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-documentation-maintainer",
+        "llgenie-tester"
       ]
     },
     {
@@ -4732,7 +4747,8 @@
       "note": "2026-11-08-docs-lane-fold-live-drift-2132",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-documentation-maintainer"
       ]
     },
     {
@@ -4844,7 +4860,8 @@
       "note": "2026-11-08-orchestration-skill-size-2084",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-engine-improver"
       ]
     },
     {
@@ -4879,7 +4896,8 @@
       "note": "2026-11-08-reactor-route-b-lane-2076",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-engine-improver"
       ]
     },
     {
@@ -4900,7 +4918,9 @@
       "note": "2026-11-08-refuse-unrunnable-task-shape-2123",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-documentation-maintainer",
+        "llgenie-issse-implementer"
       ]
     },
     {
@@ -4956,7 +4976,8 @@
       "note": "2026-11-08-tester-home-portability",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-tester"
       ]
     },
     {
@@ -5033,21 +5054,24 @@
       "note": "2026-11-09-agent-profile-fold-2169",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-business-analyst"
       ]
     },
     {
       "note": "2026-11-09-agent-profile-fold-2172",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-engine-improver"
       ]
     },
     {
       "note": "2026-11-09-agent-profile-fold-2173",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-issse-implementer"
       ]
     },
     {
@@ -5061,7 +5085,8 @@
       "note": "2026-11-09-agent-profile-fold-2177",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-product-manager"
       ]
     },
     {
@@ -5082,14 +5107,16 @@
       "note": "2026-11-09-architect-fold-live-tree-sync-2168",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-architect"
       ]
     },
     {
       "note": "2026-11-09-architect-soul-never-implement-drop",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-architect"
       ]
     },
     {
@@ -5124,7 +5151,8 @@
       "note": "2026-11-09-ci-scope-engines-units-battery",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-security"
       ]
     },
     {
@@ -5152,7 +5180,8 @@
       "note": "2026-11-09-docs-maintainer-2171-remaining-drift-fold",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-documentation-maintainer"
       ]
     },
     {
@@ -5194,7 +5223,8 @@
       "note": "2026-11-09-force-push-rule-1960",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-architect"
       ]
     },
     {
@@ -5243,7 +5273,8 @@
       "note": "2026-11-09-llgenie-security-profile-fold-2178",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-security"
       ]
     },
     {
@@ -5362,14 +5393,16 @@
       "note": "2026-11-09-status-keeper-fold-live-2179",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-status-keeper"
       ]
     },
     {
       "note": "2026-11-09-tester-fold-live-2180",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-tester"
       ]
     },
     {
@@ -5467,7 +5500,8 @@
       "note": "2026-11-10-tester-fold-live-profile-2475",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-tester"
       ]
     },
     {
@@ -5964,7 +5998,8 @@
       "note": "2026-11-14-supply-vs-starvation-verdict-2655",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-documentation-maintainer"
       ]
     },
     {
@@ -6104,7 +6139,9 @@
       "note": "2026-11-16-agent-profiles-rule-scope-2330",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-issse-implementer",
+        "llgenie-tester"
       ]
     },
     {
@@ -6216,14 +6253,18 @@
       "note": "2026-11-17-agent-fold-drift-2090",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-documentation-maintainer",
+        "llgenie-engine-improver",
+        "llgenie-issse-implementer"
       ]
     },
     {
       "note": "2026-11-17-agent-fold-issse-bulk-2877",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-issse-implementer"
       ]
     },
     {
@@ -6237,7 +6278,8 @@
       "note": "2026-11-17-agent-test-controls-2883",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-pr-merge-conflict"
       ]
     },
     {
@@ -6251,7 +6293,8 @@
       "note": "2026-11-17-docs-audit-tracker-1645",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-documentation-maintainer"
       ]
     },
     {
@@ -6384,14 +6427,16 @@
       "note": "2026-11-19-agent-access-policy-2923",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-issse-implementer"
       ]
     },
     {
       "note": "2026-11-19-agent-image-ci-verify-2934",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-status-keeper"
       ]
     },
     {
@@ -6433,7 +6478,8 @@
       "note": "2026-11-19-engine-gap-ownership-routing-2270",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-engine-improver"
       ]
     },
     {
@@ -6447,7 +6493,8 @@
       "note": "2026-11-19-hermes-model-chain-2929",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-issse-implementer"
       ]
     },
     {
@@ -6496,7 +6543,8 @@
       "note": "2026-11-20-agent-image-source-stamp-2968",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-status-keeper"
       ]
     },
     {
@@ -6730,7 +6778,8 @@
       "note": "2026-11-23-agent-image-runtime-proof-3015",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-status-keeper"
       ]
     },
     {
@@ -6758,7 +6807,8 @@
       "note": "2026-11-23-ci-monitor-triage-3019",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-ci-pipelines-maintainer"
       ]
     },
     {
@@ -6940,14 +6990,16 @@
       "note": "2026-11-27-agent-image-source-stale-2935",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-status-keeper"
       ]
     },
     {
       "note": "2026-11-27-architect-skill-live-ahead-versioning-3111",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-architect"
       ]
     },
     {
@@ -6968,7 +7020,8 @@
       "note": "2026-11-27-architecture-cron-table-3091",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-documentation-maintainer"
       ]
     },
     {
@@ -6989,7 +7042,8 @@
       "note": "2026-11-27-fleet-roster-gate-3106",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-tester"
       ]
     },
     {
@@ -7024,14 +7078,16 @@
       "note": "2026-11-27-planner-waiting-is-not-an-outcome-3109",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-planner"
       ]
     },
     {
       "note": "2026-11-27-product-manager-verbatim-acceptance-3111",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-product-manager"
       ]
     },
     {
@@ -7052,7 +7108,8 @@
       "note": "2026-11-28-agent-image-checkout-skills-3132",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-planner"
       ]
     },
     {
@@ -7115,7 +7172,8 @@
       "note": "2026-11-28-merged-branch-push-guard-3146",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-issse-implementer"
       ]
     },
     {
@@ -7136,7 +7194,10 @@
       "note": "2026-11-28-three-lane-skill-fold-3148",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-engine-improver",
+        "llgenie-pr-merge-conflict",
+        "llgenie-tester"
       ]
     },
     {
@@ -7164,7 +7225,8 @@
       "note": "2026-11-29-acceptance-measured-head-3359",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-ci-pipelines-maintainer"
       ]
     },
     {
@@ -7185,7 +7247,8 @@
       "note": "2026-11-29-agent-image-pip-pm-digest-3161",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-pr-merge-conflict"
       ]
     },
     {
@@ -7213,7 +7276,8 @@
       "note": "2026-11-29-arch-sync-direction-fold-3280",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-documentation-maintainer"
       ]
     },
     {
@@ -7255,21 +7319,29 @@
       "note": "2026-11-29-ci-monitor-pr3180-dirty-dispatch",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-ci-pipelines-maintainer",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict"
       ]
     },
     {
       "note": "2026-11-29-ci-monitor-triage-3161",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-ci-pipelines-maintainer",
+        "llgenie-planner"
       ]
     },
     {
       "note": "2026-11-29-ci-monitor-triage-gql504",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-ci-pipelines-maintainer",
+        "llgenie-planner"
       ]
     },
     {
@@ -7381,7 +7453,8 @@
       "note": "2026-11-29-forced-dispatch-live-vehicle-3303",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-security"
       ]
     },
     {
@@ -7416,7 +7489,8 @@
       "note": "2026-11-29-host-launcher-serving-drift-3172",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-engine-improver"
       ]
     },
     {
@@ -7437,7 +7511,8 @@
       "note": "2026-11-29-planner-rebase-references-3380",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-planner"
       ]
     },
     {
@@ -7451,7 +7526,8 @@
       "note": "2026-11-29-prose-run-id-tick-citation-3253",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-security"
       ]
     },
     {
@@ -7493,28 +7569,33 @@
       "note": "2026-11-29-rebase-skill-live-lines-3320",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-pr-merge-conflict",
+        "llgenie-pr-reviever"
       ]
     },
     {
       "note": "2026-11-29-rebase-sweep-inflight-deferred-3257",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-pr-merge-conflict"
       ]
     },
     {
       "note": "2026-11-29-rebase-sweep-verdict-claim-3271",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-pr-reviever"
       ]
     },
     {
       "note": "2026-11-29-rebase-when-behind",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-pr-merge-conflict"
       ]
     },
     {
@@ -7626,14 +7707,16 @@
       "note": "2026-11-29-soul-claim-version-3282",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-pr-reviever"
       ]
     },
     {
       "note": "2026-11-29-stale-behind-readout-3316",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-ci-pipelines-maintainer"
       ]
     },
     {
@@ -7689,7 +7772,8 @@
       "note": "2026-11-30-acceptance-run-proof-measured-head-3357",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-ci-pipelines-maintainer"
       ]
     },
     {
@@ -7710,7 +7794,8 @@
       "note": "2026-11-30-architecture-registry-sync-refuse-contract-3483",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-ci-pipelines-maintainer"
       ]
     },
     {
@@ -7745,7 +7830,9 @@
       "note": "2026-11-30-doc-exemption-count-contract-3490",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-architect",
+        "llgenie-pr-reviever"
       ]
     },
     {
@@ -7766,7 +7853,8 @@
       "note": "2026-11-30-engine-arm-rule-3484",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-engine-improver"
       ]
     },
     {
@@ -7885,7 +7973,8 @@
       "note": "2026-11-30-pipeline-card-stays-on-lane",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-planner"
       ]
     },
     {
@@ -7899,7 +7988,8 @@
       "note": "2026-11-30-rebase-sweep-stale-behind-docs-3487",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-ci-pipelines-maintainer"
       ]
     },
     {
@@ -7941,7 +8031,8 @@
       "note": "2026-11-30-security-handoff-step-presence-3418",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-security"
       ]
     },
     {
@@ -7955,7 +8046,8 @@
       "note": "2026-11-30-security-trigger-fail-closed-3441",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-security"
       ]
     },
     {
@@ -7983,7 +8075,8 @@
       "note": "2026-11-30-sweep-measurement-pitfalls-3500",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-pr-merge-conflict"
       ]
     },
     {
@@ -7997,7 +8090,8 @@
       "note": "2026-11-30-tick-board-delegated-db-fallback-3421",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-planner"
       ]
     },
     {
@@ -8137,14 +8231,16 @@
       "note": "2026-12-03-bot-verdict-claim-targets",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-pr-reviever"
       ]
     },
     {
       "note": "2026-12-03-bot-verdict-run-token",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-pr-reviever"
       ]
     },
     {
@@ -8214,7 +8310,8 @@
       "note": "2026-12-03-rebase-verdict-claim-token-3469",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-pr-reviever"
       ]
     },
     {
@@ -8270,7 +8367,10 @@
       "note": "2026-12-04-agent-profile-tree-fold-3537",
       "out": [],
       "in": [
-        "index"
+        "index",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict",
+        "llgenie-pr-reviever"
       ]
     },
     {
@@ -8684,7 +8784,9 @@
       "in": [
         "2026-12-06-agents-budget-6205",
         "2026-12-06-fleet-map-gate",
-        "index"
+        "index",
+        "llgenie-engine-improver",
+        "llgenie-pr-reviever"
       ]
     },
     {
@@ -8710,6 +8812,13 @@
     },
     {
       "note": "2026-12-06-top-tier-fit-floor-6191",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-06-wiki-entity-pages-6215",
       "out": [],
       "in": [
         "index"
@@ -10016,15 +10125,388 @@
         "2026-12-06-stall-holder-scoped-to-engine",
         "2026-12-06-strata-probe-loud-failure",
         "2026-12-06-top-tier-fit-floor-6191",
+        "2026-12-06-wiki-entity-pages-6215",
         "2026-12-06-wiki-graph-nodes-and-gate",
         "2026-12-06-wiki-index-render",
         "2026-12-06-wiki-schema-contract-6193",
         "2026-12-07-auto-merge-record-cap-6355",
         "2026-12-07-chain-primary-hop-6380",
         "2026-12-07-fleet-docs-freshness-6217",
-        "2026-12-07-wiki-graph-stem-only-6344"
+        "2026-12-07-wiki-graph-stem-only-6344",
+        "llgenie-architect",
+        "llgenie-business-analyst",
+        "llgenie-ci-pipelines-maintainer",
+        "llgenie-documentation-maintainer",
+        "llgenie-engine-improver",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict",
+        "llgenie-pr-reviever",
+        "llgenie-product-manager",
+        "llgenie-security",
+        "llgenie-status-keeper",
+        "llgenie-tester"
       ],
-      "in": []
+      "in": [
+        "llgenie-architect",
+        "llgenie-business-analyst",
+        "llgenie-ci-pipelines-maintainer",
+        "llgenie-documentation-maintainer",
+        "llgenie-engine-improver",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict",
+        "llgenie-pr-reviever",
+        "llgenie-product-manager",
+        "llgenie-security",
+        "llgenie-status-keeper",
+        "llgenie-tester"
+      ]
+    },
+    {
+      "note": "llgenie-architect",
+      "out": [
+        "2026-10-31-advisory-solicitation-1195",
+        "2026-11-01-architect-live-sync-1259",
+        "2026-11-02-architect-idle-audit-1245",
+        "2026-11-02-pr-rebase-host-skill",
+        "2026-11-09-architect-fold-live-tree-sync-2168",
+        "2026-11-09-architect-soul-never-implement-drop",
+        "2026-11-09-force-push-rule-1960",
+        "2026-11-27-architect-skill-live-ahead-versioning-3111",
+        "2026-11-30-doc-exemption-count-contract-3490",
+        "index",
+        "llgenie-documentation-maintainer",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict",
+        "llgenie-pr-reviever",
+        "llgenie-security"
+      ],
+      "in": [
+        "index",
+        "llgenie-issse-implementer",
+        "llgenie-planner"
+      ]
+    },
+    {
+      "note": "llgenie-business-analyst",
+      "out": [
+        "2026-11-02-agents-role-profiles-fold-1341",
+        "2026-11-09-agent-profile-fold-2169",
+        "index",
+        "llgenie-planner",
+        "llgenie-product-manager"
+      ],
+      "in": [
+        "index",
+        "llgenie-planner",
+        "llgenie-product-manager",
+        "llgenie-status-keeper"
+      ]
+    },
+    {
+      "note": "llgenie-ci-pipelines-maintainer",
+      "out": [
+        "2026-11-23-ci-monitor-triage-3019",
+        "2026-11-29-acceptance-measured-head-3359",
+        "2026-11-29-ci-monitor-pr3180-dirty-dispatch",
+        "2026-11-29-ci-monitor-triage-3161",
+        "2026-11-29-ci-monitor-triage-gql504",
+        "2026-11-29-stale-behind-readout-3316",
+        "2026-11-30-acceptance-run-proof-measured-head-3357",
+        "2026-11-30-architecture-registry-sync-refuse-contract-3483",
+        "2026-11-30-rebase-sweep-stale-behind-docs-3487",
+        "index",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict"
+      ],
+      "in": [
+        "index",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict",
+        "llgenie-pr-reviever"
+      ]
+    },
+    {
+      "note": "llgenie-documentation-maintainer",
+      "out": [
+        "2026-11-08-bots-host-lane-precedence-2122",
+        "2026-11-08-docs-lane-fold-live-drift-2132",
+        "2026-11-08-refuse-unrunnable-task-shape-2123",
+        "2026-11-09-docs-maintainer-2171-remaining-drift-fold",
+        "2026-11-14-supply-vs-starvation-verdict-2655",
+        "2026-11-17-agent-fold-drift-2090",
+        "2026-11-17-docs-audit-tracker-1645",
+        "2026-11-27-architecture-cron-table-3091",
+        "2026-11-29-arch-sync-direction-fold-3280",
+        "index",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict",
+        "llgenie-pr-reviever"
+      ],
+      "in": [
+        "index",
+        "llgenie-architect",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict",
+        "llgenie-pr-reviever"
+      ]
+    },
+    {
+      "note": "llgenie-engine-improver",
+      "out": [
+        "2026-11-08-orchestration-skill-size-2084",
+        "2026-11-08-reactor-route-b-lane-2076",
+        "2026-11-09-agent-profile-fold-2172",
+        "2026-11-17-agent-fold-drift-2090",
+        "2026-11-19-engine-gap-ownership-routing-2270",
+        "2026-11-28-three-lane-skill-fold-3148",
+        "2026-11-29-host-launcher-serving-drift-3172",
+        "2026-11-30-engine-arm-rule-3484",
+        "2026-12-06-fleet-sop-6212",
+        "index",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-reviever"
+      ],
+      "in": [
+        "index",
+        "llgenie-issse-implementer",
+        "llgenie-planner"
+      ]
+    },
+    {
+      "note": "llgenie-issse-implementer",
+      "out": [
+        "2026-11-08-refuse-unrunnable-task-shape-2123",
+        "2026-11-09-agent-profile-fold-2173",
+        "2026-11-16-agent-profiles-rule-scope-2330",
+        "2026-11-17-agent-fold-drift-2090",
+        "2026-11-17-agent-fold-issse-bulk-2877",
+        "2026-11-19-agent-access-policy-2923",
+        "2026-11-19-hermes-model-chain-2929",
+        "2026-11-28-merged-branch-push-guard-3146",
+        "2026-11-29-ci-monitor-pr3180-dirty-dispatch",
+        "index",
+        "llgenie-architect",
+        "llgenie-ci-pipelines-maintainer",
+        "llgenie-documentation-maintainer",
+        "llgenie-engine-improver",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict",
+        "llgenie-pr-reviever",
+        "llgenie-security"
+      ],
+      "in": [
+        "index",
+        "llgenie-ci-pipelines-maintainer",
+        "llgenie-documentation-maintainer",
+        "llgenie-engine-improver",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict",
+        "llgenie-pr-reviever",
+        "llgenie-security",
+        "llgenie-status-keeper"
+      ]
+    },
+    {
+      "note": "llgenie-planner",
+      "out": [
+        "2026-11-27-planner-waiting-is-not-an-outcome-3109",
+        "2026-11-28-agent-image-checkout-skills-3132",
+        "2026-11-29-ci-monitor-pr3180-dirty-dispatch",
+        "2026-11-29-ci-monitor-triage-3161",
+        "2026-11-29-ci-monitor-triage-gql504",
+        "2026-11-29-planner-rebase-references-3380",
+        "2026-11-30-pipeline-card-stays-on-lane",
+        "2026-11-30-tick-board-delegated-db-fallback-3421",
+        "2026-12-04-agent-profile-tree-fold-3537",
+        "index",
+        "llgenie-architect",
+        "llgenie-business-analyst",
+        "llgenie-ci-pipelines-maintainer",
+        "llgenie-documentation-maintainer",
+        "llgenie-engine-improver",
+        "llgenie-issse-implementer",
+        "llgenie-pr-merge-conflict",
+        "llgenie-pr-reviever",
+        "llgenie-product-manager",
+        "llgenie-security",
+        "llgenie-status-keeper",
+        "llgenie-tester"
+      ],
+      "in": [
+        "index",
+        "llgenie-architect",
+        "llgenie-business-analyst",
+        "llgenie-ci-pipelines-maintainer",
+        "llgenie-documentation-maintainer",
+        "llgenie-engine-improver",
+        "llgenie-issse-implementer",
+        "llgenie-pr-merge-conflict",
+        "llgenie-pr-reviever",
+        "llgenie-product-manager",
+        "llgenie-security",
+        "llgenie-status-keeper",
+        "llgenie-tester"
+      ]
+    },
+    {
+      "note": "llgenie-pr-merge-conflict",
+      "out": [
+        "2026-11-17-agent-test-controls-2883",
+        "2026-11-28-three-lane-skill-fold-3148",
+        "2026-11-29-agent-image-pip-pm-digest-3161",
+        "2026-11-29-ci-monitor-pr3180-dirty-dispatch",
+        "2026-11-29-rebase-skill-live-lines-3320",
+        "2026-11-29-rebase-sweep-inflight-deferred-3257",
+        "2026-11-29-rebase-when-behind",
+        "2026-11-30-sweep-measurement-pitfalls-3500",
+        "2026-12-04-agent-profile-tree-fold-3537",
+        "index",
+        "llgenie-ci-pipelines-maintainer",
+        "llgenie-documentation-maintainer",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-reviever",
+        "llgenie-security",
+        "llgenie-tester"
+      ],
+      "in": [
+        "index",
+        "llgenie-architect",
+        "llgenie-ci-pipelines-maintainer",
+        "llgenie-documentation-maintainer",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-reviever"
+      ]
+    },
+    {
+      "note": "llgenie-pr-reviever",
+      "out": [
+        "2026-11-29-rebase-skill-live-lines-3320",
+        "2026-11-29-rebase-sweep-verdict-claim-3271",
+        "2026-11-29-soul-claim-version-3282",
+        "2026-11-30-doc-exemption-count-contract-3490",
+        "2026-12-03-bot-verdict-claim-targets",
+        "2026-12-03-bot-verdict-run-token",
+        "2026-12-03-rebase-verdict-claim-token-3469",
+        "2026-12-04-agent-profile-tree-fold-3537",
+        "2026-12-06-fleet-sop-6212",
+        "index",
+        "llgenie-ci-pipelines-maintainer",
+        "llgenie-documentation-maintainer",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict",
+        "llgenie-status-keeper"
+      ],
+      "in": [
+        "index",
+        "llgenie-architect",
+        "llgenie-documentation-maintainer",
+        "llgenie-engine-improver",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict",
+        "llgenie-security",
+        "llgenie-status-keeper",
+        "llgenie-tester"
+      ]
+    },
+    {
+      "note": "llgenie-product-manager",
+      "out": [
+        "2026-11-02-agents-role-profiles-fold-1341",
+        "2026-11-09-agent-profile-fold-2177",
+        "2026-11-27-product-manager-verbatim-acceptance-3111",
+        "index",
+        "llgenie-business-analyst",
+        "llgenie-planner",
+        "llgenie-tester"
+      ],
+      "in": [
+        "index",
+        "llgenie-business-analyst",
+        "llgenie-planner",
+        "llgenie-status-keeper"
+      ]
+    },
+    {
+      "note": "llgenie-security",
+      "out": [
+        "2026-11-04-security-idle-audit-1773",
+        "2026-11-06-security-idle-audit-sync-1784",
+        "2026-11-06-security-read-the-failing-job-log-pointer-1849",
+        "2026-11-09-ci-scope-engines-units-battery",
+        "2026-11-09-llgenie-security-profile-fold-2178",
+        "2026-11-29-forced-dispatch-live-vehicle-3303",
+        "2026-11-29-prose-run-id-tick-citation-3253",
+        "2026-11-30-security-handoff-step-presence-3418",
+        "2026-11-30-security-trigger-fail-closed-3441",
+        "index",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-reviever"
+      ],
+      "in": [
+        "index",
+        "llgenie-architect",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict"
+      ]
+    },
+    {
+      "note": "llgenie-status-keeper",
+      "out": [
+        "2026-11-02-agents-role-profiles-fold-1341",
+        "2026-11-05-status-keeper-acceptance-form-contract-1812",
+        "2026-11-09-status-keeper-fold-live-2179",
+        "2026-11-19-agent-image-ci-verify-2934",
+        "2026-11-20-agent-image-source-stamp-2968",
+        "2026-11-23-agent-image-runtime-proof-3015",
+        "2026-11-27-agent-image-source-stale-2935",
+        "index",
+        "llgenie-business-analyst",
+        "llgenie-issse-implementer",
+        "llgenie-planner",
+        "llgenie-pr-reviever",
+        "llgenie-product-manager"
+      ],
+      "in": [
+        "index",
+        "llgenie-planner",
+        "llgenie-pr-reviever"
+      ]
+    },
+    {
+      "note": "llgenie-tester",
+      "out": [
+        "2026-11-02-tester-live-round16",
+        "2026-11-07-tester-acceptance-criteria-audit-1857",
+        "2026-11-08-bots-host-lane-precedence-2122",
+        "2026-11-08-tester-home-portability",
+        "2026-11-09-tester-fold-live-2180",
+        "2026-11-10-tester-fold-live-profile-2475",
+        "2026-11-16-agent-profiles-rule-scope-2330",
+        "2026-11-27-fleet-roster-gate-3106",
+        "2026-11-28-three-lane-skill-fold-3148",
+        "index",
+        "llgenie-planner",
+        "llgenie-pr-reviever"
+      ],
+      "in": [
+        "index",
+        "llgenie-planner",
+        "llgenie-pr-merge-conflict",
+        "llgenie-product-manager"
+      ]
     }
   ]
 }

@@ -165,7 +165,7 @@ def test_the_real_repo_corpus_is_measurable_not_fabricated() -> None:
     if not (root / "agent-wiki").is_dir():
         pytest.skip("the repo wiki is not in this checkout")
     graph = wg.build(root)
-    notes = list((root / "agent-wiki").glob("*.md"))
+    notes = wg._notes(root)
     assert graph["nodes"] == len(notes)
     assert graph["linked_nodes"] + graph["orphans"] == graph["nodes"]
     assert graph["components"] <= graph["linked_nodes"]
@@ -219,6 +219,26 @@ def test_a_vault_relative_link_to_a_note_still_resolves(tmp_path: Path) -> None:
     graph = wg.build(root)
     assert graph["dangling"] == []
     assert {"from": "2026-11-07-self-row", "to": "2026-11-07-other"} in graph["edge_list"]
+
+
+def test_an_entity_page_is_a_node_and_its_relative_source_links_resolve(tmp_path: Path) -> None:
+    """Entity pages live in `agent-wiki/entities/`; the graph must see them and their `../` links (issue #6223)."""
+    root = tmp_path
+    (root / "agent-wiki").mkdir()
+    (root / "agent-wiki" / "entities").mkdir()
+    (root / "data").mkdir()
+    write_note(root, "index", "# Wiki index\n\n- [llgenie-planner](entities/llgenie-planner.md)\n")
+    (root / "agent-wiki" / "2026-12-06-entity-pages.md").write_text("# Entity pages\n\nNothing else.\n", encoding="utf-8")
+    (root / "agent-wiki" / "entities" / "llgenie-planner.md").write_text(
+        "---\ntype: entity\nstatus: active\n---\n\n# llgenie-planner\n\n"
+        "Recorded in [../2026-12-06-entity-pages.md](../2026-12-06-entity-pages.md).\n",
+        encoding="utf-8",
+    )
+    graph = wg.build(root)
+    assert graph["dangling"] == []
+    assert graph["nodes"] == 3
+    assert {"from": "index", "to": "llgenie-planner"} in graph["edge_list"]
+    assert {"from": "llgenie-planner", "to": "2026-12-06-entity-pages"} in graph["edge_list"]
 
 
 def test_the_committed_corpus_has_no_unresolved_link() -> None:

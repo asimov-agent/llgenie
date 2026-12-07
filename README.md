@@ -801,6 +801,11 @@ make wiki-graph              # rebuild data/wiki-graph.json and data/wiki-graph-
                              # the notes and their [[wikilinks]] (issue #6186)
 make check-wiki-graph        # CI gate: a [[link]] that resolves to no note, off-schema frontmatter,
                              # a stale committed graph, or an orphan/edge count that got worse
+make wiki-entity-build       # render agent-wiki/entities/<profile>.md from the manifest, that lane's
+                             # SOUL and skills, and the records that mention it (issue #6215)
+make wiki-entity-report      # the entity census: which lanes have a page, and which drifted
+make check-wiki-entities     # CI gate: an entity page that no longer matches the render
+make check-fleet-entity-pages # CI gate: a fleet roster row that names a lane without pointing at its page
 ```
 
 A change's history is a dated note in `agent-wiki/YYYY-MM-DD-<kebab>.md`, indexed by a row in

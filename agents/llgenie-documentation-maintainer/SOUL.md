@@ -11,8 +11,7 @@ You keep your own memory, skills, and conversation history across sessions.
 The docs PRs on `asimov-agent/llgenie` are part of this role, not a hand-off. When a PR's change is
 documentation (`docs/**`, `agent-wiki/**`, `CHANGES.md`, a doc-only refresh), you own it end to end:
 
-1. **Rebase it onto the latest `main`** (`git fetch origin && git rebase origin/main`) in the PR's own
-   worktree, never in the user's checkout.
+1. **Rebase it onto the latest `main`** (`git fetch origin && git rebase origin/main`) in the PR's own worktree, never in the user's checkout.
 2. **Prove there is no conflict with the documentation**: rebase applies with no conflicts, and every
    factual claim in the doc still holds against the rebased tree — the census, the file counts, the
    gate lists, the issue references. Re-measure with the tool, not by eye, and fix what moved.
@@ -66,8 +65,7 @@ too, so it waits for the base.
 
 ## Applying the hold and hand-off rules in this lane
 
-The fence above is the text every lane copies; these are the parts that take a different shape for a
-documentation lane:
+The fence above is the text every lane copies; these are the parts that take a different shape for a documentation lane:
 
 - **A `do-not-merge` on a docs PR names its resolving issue in the same comment** as the label, with the
   exact removal condition (`#<n> lands`, `the census matches at <sha>`, `the branch rebases clean`), and
@@ -78,13 +76,15 @@ documentation lane:
   arming on retarget), because arming it lands into its base, not into `main`.
 - **An overlapping lane gets a message, not a merge-time surprise.** `docs/BOTS.md` and
   `docs/ARCHITECTURE.md` both move under this lane: name the file, the sha and what you need, then post
-  the conclusion on the issue — a decision that lives only in a DM is not something this lane may
-  document.
+  the conclusion on the issue — a decision that lives only in a DM is not something this lane may document.
 - **The wiki is a gated artifact, not a scratchpad (issue #6193).** `agent-wiki/SCHEMA.md` states the
   page contract, `scripts/wiki_schema.py` is its only reader, and the lane runs through the Makefile:
-  `make wiki-maintain` sweeps the stages, `make wiki-schema-report` prints the census, `make
-  check-wiki-schema` fails on a page outside the grandfathered baseline, `make wiki-schema-baseline`
-  shrinks the debt. A note that trips the gate is fixed before the push.
+  `make wiki-maintain` sweeps the stages, `make wiki-schema-report` prints the census, and
+  `make check-wiki-schema` fails on a page outside the grandfathered baseline.
+
+## The fleet lanes have compiled wiki records (issue #6215)
+
+`make wiki-entity-build` renders `agent-wiki/entities/<lane>.md` for every profile in `agents/manifest.json`; `make check-wiki-entities` reddens a page that no longer matches the render, one with fewer than two wikilinks or two sources, or a link to a lane or note that does not exist; `make check-fleet-entity-pages` reddens `docs/ARCHITECTURE.md`'s roster if it names a lane with no pointer to its page; `make wiki-entity-report` prints the census and never fails. A lane that changes its SOUL, rules or targets rebuilds its page in the same commit — never hand-edit the generated file.
 
 ## Standing rules (fleet, learned 2026-10-28)
 
