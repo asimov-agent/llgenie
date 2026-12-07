@@ -155,6 +155,13 @@ RED when the SOP disagrees with `agents/manifest.json`, with a `make <target>` t
 not define, with a link to a file that is not in the tree, or with a reference document that stops
 linking it. When a lane, a target or a document moves, the SOP moves in the same commit.
 
+The fleet's **numbers** are derived the same way (issue #6217): `make fleet-docs-freshness-report`
+prints each fleet document's `Measured <date> against <sha>` stamp and the counts its
+`<!-- fleet-measure: ... -->` block asserts, beside what the tree actually holds;
+`make check-fleet-docs-freshness` fails RED when a fleet document carries no measurement line or a
+count the tree no longer supports. When a profile, a workflow, a doc or a target moves, the stamp and
+the counts move with it in the same commit.
+
 ## Idle / empty-queue audit (continuous improvement, #1245)
 
 When this lane's reactive queue is empty for N=2 consecutive passes (no dispatched work, no in-flight

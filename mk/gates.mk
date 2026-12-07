@@ -153,6 +153,14 @@ fleet-map-table: ## regenerate the SOP lane table's Entry point column from the 
 
 .PHONY: fleet-map-report check-fleet-map fleet-map-table
 
+fleet-docs-freshness-report: ## CI: print the fleet-document census — each of the four fleet docs' `Measured <date> against <sha>` line and its asserted counts, re-derived from the manifest, the workflows, the docs tree and the entity pages — without failing (issue #6217)
+	python3 scripts/fleet_docs_freshness.py report
+
+check-fleet-docs-freshness: ## CI: fail when a fleet document carries no measurement line, or when a count it asserts no longer matches the tree (issue #6217)
+	python3 scripts/fleet_docs_freshness.py check
+
+.PHONY: fleet-docs-freshness-report check-fleet-docs-freshness
+
 
 check-empty-files: ## CI: fail when a tracked or diff-added path is a zero-byte non-sentinel file (issue #1509) — a `.wt-probe.txt`-class empty diagnostic must never ride a squash to main again; `.gitkeep`-style sentinels are the only allowed empty case. Uses the added-paths gate against `origin/main` when the base resolves (the PR and main-push case — scope.yml fetches it), else the present-empties scan (a bare local checkout)
 	@if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then \

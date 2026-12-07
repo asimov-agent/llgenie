@@ -8,6 +8,10 @@ registry measures for that model on this hardware, then launches it through the 
 image. The one exception is Apple Silicon: Metal cannot be reached from a container, so the
 engines whose skill declares a native `metal` install run on the host.
 
+Measured 2026-12-07 against `origin/main` `37652dd1c56e1f75c9a604c95428e3cd1a58dc5b`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=0 make-targets=500 -->
+
+
 This document is the map of the shipped path and the machinery around it. The user guide is
 `README.md`; the per-engine build/serve detail is `docs/ENGINES.md`, the automation is
 `docs/BOTS.md`, the scan pipeline is `docs/SCANS.md`, the scanner images are
