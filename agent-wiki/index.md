@@ -744,7 +744,7 @@
 - [2026-11-07 — rebase-bot robust to transient fork-head fetch and push-time read faults (issue #1952)](2026-11-07-rebase-bot-fork-head-robustness-1952.md) — 2026-11-07 — #1602, #1603, #1733, #1901, #1926, #1952
 - [pick VRAM-band offer-or-skip invariant (issue #2047) — 2026-11-07](2026-11-07-pick-vram-band-offer-or-skip.md) — 2026-11-07 — #1000, #1969, #2047, #2048, #227, #438, #669
 - [2026-11-07 — orchestrator-tick dispatch reads claim liveness from run status, not the marker TTL (issue #1959)](2026-11-07-orchestrator-tick-claim-liveness-1959.md) — 2026-11-07 — #1901, #1926, #1959, #799
-- [2026-11-07-ci-check-pr-base-stale-clean-attribution](2026-11-07-ci-check-pr-base-stale-clean-attribution.md) — 2026-11-07 — #1933, #1969, #1976, #2016, #845
+- [2026-11-07 check-pr-base attributes a stale-but-clean PR to its stale base (issue #2016)](2026-11-07-ci-check-pr-base-stale-clean-attribution.md) — 2026-11-07 — #1933, #1969, #1976, #2016, #845
 - [ci.yml gates `check-pr-base` to pull_request (#1867)](2026-11-07-ci-check-pr-base-pull-request-1867.md) — 2026-11-07 — #1867, #845
 - [`check-pr-base` exempts an ancestor-of-live-main head (push-to-main race) (#1867, #1906..#1909)](2026-11-07-ci-check-pr-base-ancestor-push-exempt.md) — 2026-11-07 — #1804, #1867, #1874, #1896, #1906, #1909, #845
 - [bot-verdict run= slot is gated to a concluded-green run (issue #2035)](2026-11-07-bot-verdict-green-run-2035.md) — 2026-11-07 — #1551, #2035

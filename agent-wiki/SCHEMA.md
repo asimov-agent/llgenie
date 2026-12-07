@@ -35,3 +35,16 @@ by targets, never by hand.
 
 The debt that exists at landing is grandfathered in the baseline so 1,224 notes need not be
 rewritten at once; a page added after the contract lands has to comply on the day it is added.
+
+## Links
+
+A link inside a note - `[[target]]` or `[text](target)` - is resolved against the **whole repo tree**,
+not just the vault. A target that is a note becomes an edge between notes; a target that exists as any
+other file (a workflow, a data json) is recorded as a file reference; a target that exists nowhere is a
+finding. A link written as `agent-wiki/<note>.md` is the same note as `<note>`, because the vault Obsidian
+opens is `agent-wiki/` while the gate reads the tree (issue #6344).
+
+| target | behaviour |
+|---|---|
+| `make wiki-graph-report` | prints nodes, edges, orphans, components, the unresolved links and the file references, exits 0 |
+| `make check-wiki-graph` | exits 1 naming any unresolved link, a self-link, a malformed frontmatter, a stale committed graph, or an orphan count above the recorded baseline |

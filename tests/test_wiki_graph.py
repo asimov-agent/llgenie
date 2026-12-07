@@ -51,8 +51,8 @@ def test_a_note_resolves_by_stem_and_by_title(corpus: Path) -> None:
 def test_a_link_to_a_note_that_does_not_exist_is_a_finding(corpus: Path) -> None:
     write_note(corpus, "2026-12-04-dangler", "# Dangler\n\nSee [[2026-12-31-nonexistent]].\n")
     problems = wg.findings(corpus)
-    assert any("2026-12-04-dangler.md: [[2026-12-31-nonexistent]] resolves to no note" in p
-              for p in problems), problems
+    assert any("2026-12-04-dangler.md: link to '2026-12-31-nonexistent' resolves to nothing "
+               "in the repo tree" in p for p in problems), problems
 
 
 def test_a_shell_bracket_class_is_not_read_as_a_link(corpus: Path) -> None:
@@ -155,3 +155,63 @@ def test_the_real_repo_corpus_is_measurable_not_fabricated() -> None:
     assert graph["nodes"] == len(notes)
     assert graph["linked_nodes"] + graph["orphans"] == graph["nodes"]
     assert graph["components"] <= graph["linked_nodes"]
+
+
+def test_a_markdown_link_to_a_real_repo_file_is_resolved_not_dangling(tmp_path: Path) -> None:
+    """Obsidian sees a link to a workflow as unresolved in the vault; the gate uses the tree.
+
+    Given: a note that links to a workflow file that exists in the repo
+    When:  the graph is built
+    Then:  the link is recorded as a file reference, not a dangling link (issue #6344)
+    """
+    root = tmp_path
+    (root / "agent-wiki").mkdir()
+    (root / "data").mkdir()
+    (root / ".github" / "workflows").mkdir(parents=True)
+    (root / ".github" / "workflows" / "registry-sync.yml").write_text("name: registry-sync\n", encoding="utf-8")
+    write_note(root, "2026-11-07-label-refusal",
+              "# Label refusal\n\nThe [registry-sync](.github/workflows/registry-sync.yml) step died.\n")
+    write_note(root, "2026-11-08-follow-up", "# Follow-up\n\nFollows [[2026-11-07-label-refusal]].\n")
+
+    graph = wg.build(root)
+    assert graph["dangling"] == []
+    assert {"note": "2026-11-07-label-refusal", "target": ".github/workflows/registry-sync.yml"} in graph["references"]
+    assert wg.cmd_write(root) == 0
+    assert wg.cmd_check(root) == 0
+
+
+def test_a_markdown_link_to_a_target_that_exists_nowhere_is_a_finding(tmp_path: Path) -> None:
+    """Given: a note linking to a file that is nowhere in the tree
+    When:  the gate runs
+    Then:  it exits 1 and names the unresolved target (issue #6344)"""
+    root = tmp_path
+    (root / "agent-wiki").mkdir()
+    (root / "data").mkdir()
+    write_note(root, "2026-12-06-fleet-map", "# Fleet map\n\nSee [the contract](2026-12-06-wiki-schema-contract.md).\n")
+    graph = wg.build(root)
+    assert graph["dangling"] == [{"note": "2026-12-06-fleet-map", "target": "2026-12-06-wiki-schema-contract.md"}]
+    assert wg.cmd_check(root) == 1
+    problems = wg.findings(root)
+    assert any("resolves to nothing" in p for p in problems)
+
+
+def test_a_vault_relative_link_to_a_note_still_resolves(tmp_path: Path) -> None:
+    """A note written as `agent-wiki/<note>.md` inside the agent-wiki vault is the same note."""
+    root = tmp_path
+    (root / "agent-wiki").mkdir()
+    (root / "data").mkdir()
+    write_note(root, "2026-11-07-self-row", "# Self row\n\nSee [agent-wiki/2026-11-07-other.md](agent-wiki/2026-11-07-other.md).\n")
+    write_note(root, "2026-11-07-other", "# Other\n\nNothing else.\n")
+    graph = wg.build(root)
+    assert graph["dangling"] == []
+    assert {"from": "2026-11-07-self-row", "to": "2026-11-07-other"} in graph["edge_list"]
+
+
+def test_the_committed_corpus_has_no_unresolved_link() -> None:
+    """The gate and the reader must agree on the real tree: nothing links to nothing."""
+    root = Path(wg.REPO)
+    if not (root / "agent-wiki").is_dir():
+        pytest.skip("the repo wiki is not in this checkout")
+    graph = wg.build(root)
+    assert graph["dangling"] == []
+    assert any(ref["target"].startswith(".github/workflows/") for ref in graph["references"])

@@ -1,0 +1,39 @@
+## ADDED Requirements
+
+### Requirement: A note's link is resolved against the whole repo tree
+
+The wiki graph SHALL treat every link inside a note - a `[[target]]` wikilink or a markdown `[text](target)` - as a link, and SHALL resolve its target against the whole repository tree rather than only the `agent-wiki/` notes. A target that is a note becomes an edge between notes; a target that exists as any other file becomes a recorded file reference; a target that exists nowhere is a finding that reddens `make check-wiki-graph`. A target written vault-relatively is the same note.
+
+#### Scenario: A link to a workflow file is a reference, not a dangling link
+
+- **Given** a note containing `[registry-sync](.github/workflows/registry-sync.yml)` and that workflow file exists in the tree
+- **When** `make wiki-graph-report` builds the graph
+- **Then** the link appears as a file reference and `dangling` stays empty, and `make check-wiki-graph` exits 0
+
+#### Scenario: A link to a page that does not exist reddens the gate
+
+- **Given** a note containing `[the contract](2026-12-06-wiki-schema-contract.md)` and no such file anywhere in the tree
+- **When** `make check-wiki-graph` runs
+- **Then** it exits 1 naming the note and the unresolved target
+
+#### Scenario: A vault-relative path resolves to the same note
+
+- **Given** a note linking `[other](agent-wiki/2026-11-07-other.md)` and the note `agent-wiki/2026-11-07-other.md` exists
+- **When** the graph is built
+- **Then** the link is an edge to `2026-11-07-other`, not a file reference and not a dangling link
+
+#### Scenario: An off-site URL is not part of the graph
+
+- **Given** a note containing `[GitHub](https://github.com/asimov-agent/llgenie)`
+- **When** the graph is built
+- **Then** the URL produces neither an edge, nor a file reference, nor a finding
+
+### Requirement: The committed corpus has no unresolved link
+
+Every link in `agent-wiki/` SHALL resolve against the tree. A link the reader follows must not land on nothing, so the gate and Obsidian report the same set.
+
+#### Scenario: The fleet-map note's contract link points at a real page
+
+- **Given** `agent-wiki/2026-12-06-fleet-map-gate.md`
+- **When** its links are resolved
+- **Then** every target exists in the tree, including the wiki-page-contract link, which points at `2026-12-06-wiki-schema-contract-6193.md`

@@ -46,6 +46,10 @@ NODE_TYPES = {"entity", "concept", "source", "synthesis", "decision", "incident"
 NODE_STATUSES = {"draft", "reviewed", "stale"}
 
 LINK_RE = re.compile(r"\[\[([^\]\n]+)\]\]")
+#: A plain markdown link inside a note is a link too - Obsidian reads it as a vault link,
+#: so the gate has to resolve it as well (issue #6344).
+MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
+SKIP_DIRS = {".git", "build", "node_modules", ".venv", "__pycache__", ".hermes"}
 FRONT_RE = re.compile(r"^---\n(.*?)\n---\n", re.S)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ISSUE_RE = re.compile(r"#(\d+)")
@@ -93,6 +97,14 @@ def _link_targets(body: str, fields: dict) -> list[str]:
     prose = re.sub(r"```.*?```", "", body, flags=re.S)
     prose = re.sub(r"`[^`]*`", "", prose)
     targets = [m.group(1) for m in LINK_RE.finditer(prose) if not m.group(1).startswith(":")]
+    #: A plain markdown link is a link as well: Obsidian reads it as a vault link, and the gate
+    # must not disagree with the reader about what is connected (issue #6344). Off-site URLs are
+    # not part of the graph.
+    for match in MD_LINK_RE.finditer(prose):
+        href = match.group(2).strip()
+        if href.startswith(("http://", "https://", "mailto:", "#")):
+            continue
+        targets.append(href)
     related = fields.get("related")
     if isinstance(related, list):
         targets.extend(related)
@@ -109,15 +121,47 @@ def _strip_brackets(target: str) -> str:
     return target
 
 
-def _resolve(target: str, index: dict[str, str]) -> str | None:
-    """Map a link target to a note stem: exact stem, title, or a case/space-insensitive match."""
+def _repo_files(root: Path) -> set[str]:
+    """Every file in the tree a link could point at, repo-relative.
+
+    Obsidian's vault is `agent-wiki/`, so a note that links to `.github/workflows/registry-sync.yml`
+    is unresolved in the vault even though the file is in the repo (issue #6344). The gate must use
+    the same denominator the reader does: the whole tree.
+    """
+    files: set[str] = set()
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root)
+        parts = rel.parts
+        if not parts or parts[0] in SKIP_DIRS:
+            continue
+        files.add(str(rel))
+        files.add(str(rel).removesuffix(".md"))
+    return files
+
+
+def _resolve(target: str, index: dict[str, str], files: set[str]) -> tuple[str, str] | None:
+    """Map a link target to `("note", stem)` or `("file", path)`; None means it exists nowhere.
+
+    The vault Obsidian opens is `agent-wiki/`, so a note that writes `agent-wiki/x.md` or points at
+    `.github/workflows/y.yml` is unresolved inside the vault while both files sit in the repo. The
+    gate uses the reader's denominator: the whole tree (issue #6344).
+    """
     name = target.split("|", 1)[0].strip()
     if not name:
         return None
+    name = name.removeprefix(WIKI_DIR + "/")
     stem = name.removesuffix(".md")
     if stem in index:
-        return stem
-    return index.get(name.lower().replace(" ", "-"))
+        return ("note", stem)
+    note = index.get(name.lower().replace(" ", "-"))
+    if note:
+        return ("note", note)
+    if name in files or stem in files:
+        return ("file", name)
+    tail = stem.split("/")[-1]
+    return ("file", tail) if tail in files else None
 
 
 def build(root: Path) -> dict:
@@ -136,17 +180,25 @@ def build(root: Path) -> dict:
         nodes.append({"note": path.stem, "title": title, "fields": fields})
     nodes.sort(key=lambda n: n["note"])
 
+    files = _repo_files(root)
     edges: list[dict] = []
     dangling: list[dict] = []
+    references: list[dict] = []
     for path in notes:
         text = path.read_text(encoding="utf-8", errors="replace")
         fields, body = _parse_frontmatter(text)
         for target in _link_targets(body, fields):
-            resolved = _resolve(target, index)
+            resolved = _resolve(target, index, files)
+            name = target.split("|", 1)[0].strip()
             if resolved is None:
-                dangling.append({"note": path.stem, "target": target.split("|", 1)[0].strip()})
-            elif resolved != path.stem:
-                edges.append({"from": path.stem, "to": resolved})
+                dangling.append({"note": path.stem, "target": name})
+            elif resolved[0] == "file":
+                #: the link points at a real file that is not a note - a workflow, a data json.
+                #: Resolved, recorded, and not an edge between notes (issue #6344).
+                if resolved[1] != path.name:
+                    references.append({"note": path.stem, "target": resolved[1]})
+            elif resolved[1] != path.stem:
+                edges.append({"from": path.stem, "to": resolved[1]})
 
     out: dict[str, set] = {}
     inn: dict[str, set] = {}
@@ -186,6 +238,7 @@ def build(root: Path) -> dict:
         "orphan_notes": orphans,
         "components": components,
         "dangling": dangling,
+        "references": references,
         "issues": len(issue_ids),
         "graph": [{"note": node["note"], "title": node["title"],
                    "out": sorted(out.get(node["note"], set())),
@@ -208,7 +261,8 @@ def findings(root: Path) -> list[str]:
     problems: list[str] = []
 
     for edge in graph["dangling"]:
-        problems.append(f"{WIKI_DIR}/{edge['note']}.md: [[{edge['target']}]] resolves to no note")
+        problems.append(f"{WIKI_DIR}/{edge['note']}.md: link to {edge['target']!r} resolves to nothing "
+                        "in the repo tree (issue #6344)")
 
     for node in build_nodes_for_validation(root):
         fields = node["fields"]
@@ -267,13 +321,14 @@ def build_nodes_for_validation(root: Path) -> list[dict]:
         for line in text.splitlines():
             if line.startswith("# "):
                 index[line[2:].strip().lower().replace(" ", "-")] = path.stem
+    files = _repo_files(root)
     nodes = []
     for path, text, fields, body in parsed:
         out = set()
         for target in _link_targets(body, fields):
-            resolved = _resolve(target, index)
-            if resolved:
-                out.add(resolved)
+            resolved = _resolve(target, index, files)
+            if resolved and resolved[0] == "note":
+                out.add(resolved[1])
         nodes.append({"note": path.stem, "fields": fields, "out": out})
     return nodes
 
@@ -282,10 +337,14 @@ def cmd_report(root: Path) -> int:
     graph = build(root)
     print(f"[wiki-graph] {graph['nodes']} note(s) in {WIKI_DIR}/, {graph['edges']} edge(s), "
           f"{graph['linked_nodes']} linked, {graph['orphans']} orphan(s), "
-          f"{graph['components']} connected component(s), {len(graph['dangling'])} dangling link(s), "
-          f"{graph['issues']} distinct issue reference(s)")
+          f"{graph['components']} connected component(s), {len(graph['dangling'])} unresolved link(s), "
+          f"{len(graph['references'])} link(s) to a repo file, {graph['issues']} distinct issue reference(s)")
     for edge in graph["dangling"]:
-        print(f"  DANGLING {WIKI_DIR}/{edge['note']}.md -> [[{edge['target']}]]")
+        print(f"  UNRESOLVED {WIKI_DIR}/{edge['note']}.md -> {edge['target']}")
+    for reference in graph["references"][:10]:
+        print(f"  FILE-REF {WIKI_DIR}/{reference['note']}.md -> {reference['target']}")
+    if len(graph["references"]) > 10:
+        print(f"  ... and {len(graph['references']) - 10} more file references")
     if graph["orphans"]:
         print(f"  {graph['orphans']} orphan note(s); first 10: {', '.join(graph['orphan_notes'][:10])}")
     return 0
