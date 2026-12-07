@@ -1,5 +1,8 @@
 # 2026-10-13 weekly registry sync (issue #179)
 
+Graph neighbours: [[2026-12-06-wiki-graph-nodes-and-gate]] (#6186).
+
+
 The startup list is the vendored `data/models.json` (2026-10-05, 14 models).
 Upstream on 2026-10-12 has 22 models. `registry-sync` downloaded that file and
 then `skills-validate` exited 1 on seven engines with no skill, so
