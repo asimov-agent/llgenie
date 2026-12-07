@@ -54,6 +54,8 @@ from proc import run_ok  # the subprocess policy seam (issue #797)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOC_DEFAULT = "docs/ARCHITECTURE.md"
+#: The fleet documents the freshness gate (issue #6217) measures alongside this one.
+FLEET_DOCS_NAMES = ("docs/FLEET-SOP.md", "docs/BOT-FLEET.md", "docs/BOTS.md")
 #: The acceptance heading this bot mirrors into its PR body (issue #2632). The NAME lives here and
 #: is interpolated into `## …` at use: issue #745 spells `##` section headings only in
 #: scripts/issue_body.py, and `test_check_issue_body` reddens a producer that spells one itself.
@@ -340,6 +342,13 @@ def brief(root: Path = REPO_ROOT, doc: str = DOC_DEFAULT) -> str:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     out = [f"# Architecture brief — {now}", "", f"Document: `{doc}`", ""]
+    fleet_docs = ", ".join(f"`{name}`" for name in FLEET_DOCS_NAMES)
+    out.append(
+        f"The fleet documents {fleet_docs} carry a `Measured <date> against <sha>` line and a "
+        "`<!-- fleet-measure: ... -->` block that `make check-fleet-docs-freshness` re-derives "
+        "from the tree (issue #6217); keep the counts this document states consistent with them."
+    )
+    out.append("")
     if not d["doc_sha"]:
         out.append("The doc has **no committed history**: treat this as a full rebuild and "
                    "create it from the surface below.")

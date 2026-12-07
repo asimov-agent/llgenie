@@ -817,6 +817,7 @@ fragments by `make changes-index` (`scripts/changes_index.py`). Rules that follo
   produce local evidence instead. The commands, and the rule that a partial local run is reported as
   partial and never rounded up to "suite green", are in `references/ci-triage-for-docs-prs.md`.
 - **Lane ownership is derived, never asserted: `make fleet-map-report` prints it, `make fleet-map-table` regenerates the SOP lane table from it, `make check-fleet-map` reddens on a gap (issue #6213); rules in `references/fleet-map-gate.md`.**
+- **The fleet's numbers are re-derived too: `make fleet-docs-freshness-report` prints each fleet doc's `Measured <date> against <sha>` stamp and its asserted counts against the tree, and `make check-fleet-docs-freshness` reddens when a fleet doc has no measurement line or a count the tree no longer supports (issue #6217).**
 - **A docs-only PR that reds a *data* gate is misattributed by default — prove it before fixing.**
   `check-trend-list-matrix` (and its siblings) compare a committed fixture against a list derived from
   the live registry, so CI can answer `fixture is stale` while the same head passes locally. When a

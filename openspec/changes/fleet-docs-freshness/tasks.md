@@ -1,0 +1,8 @@
+- [x] `scripts/fleet_docs_freshness.py` derives the fleet census from the tree (profiles, workflow files, docs files, entity pages) and reports/checks the counts the fleet docs assert
+- [x] `mk/gates.mk` declares `fleet-docs-freshness-report` and `check-fleet-docs-freshness` as `.PHONY` targets, and `scripts/ci_unit.py` + `scripts/issue_bot_gates.py` wire both into the battery and the gate roster
+- [x] `docs/ARCHITECTURE.md`, `docs/BOT-FLEET.md`, `docs/FLEET-SOP.md` and `docs/BOTS.md` carry a `Measured <date> against <sha>` line with their asserted counts
+- [x] `scripts/architecture_bot.py` names the fleet docs the freshness gate measures in its brief
+- [x] `scripts/fleet_sop.py` reads the fleet stamp convention (`against `origin/main` `<sha>`) so a stamped SOP is not read as unmeasured, and `tests/test_fleet_sop.py` proves both spellings and the no-sha case
+- [x] the documentation-maintainer profile's SOUL and skill name both new targets
+- [x] `tests/test_fleet_docs_freshness.py` proves the match, the mismatch and the missing-measurement cases
+- [x] pre-push proofs on this tree: `make -s check-fleet-docs-freshness` rc=0, `make -s fleet-docs-freshness-report` rc=0, `pytest tests/test_fleet_docs_freshness.py -q` rc=0, `make -s check-workflows` rc=0, `make -s check-wiring` rc=0, `make -s openspec-validate NAME=fleet-docs-freshness` rc=0

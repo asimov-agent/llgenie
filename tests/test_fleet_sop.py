@@ -138,6 +138,16 @@ def test_the_report_prints_and_never_fails(tmp_path):
     assert fleet_sop.main(["report"]) == 0
 
 
+def test_a_stamp_that_names_the_branch_is_still_a_measurement():
+    # Given the fleet-document stamp convention (issue #6217), which names the branch
+    # before the sha it was measured on
+    # When the SOP gate looks for the measured reference
+    #: Then the sha is read out of it, and a line naming no sha still is an assertion
+    assert fleet_sop.MEASURED_RE.search(
+        "Measured 2026-12-07 against `origin/main` `c800cc4586aa9fc923369b7848c7d637fcbdfa6b`.")
+    assert not fleet_sop.MEASURED_RE.search("Measured 2026-12-07 against `origin/main`.")
+
+
 def test_the_shipped_sop_matches_the_shipped_tree():
     assert fleet_sop.check() == 0
 
