@@ -16,6 +16,7 @@ a note that does not exist, or when a row is malformed.
 
 | Date | Change | Record | Issue / PR |
 |---|---|---|---|
+| 2026-12-07 | the committed wiki graph records note stems only, so a regenerated artifact never carries dated-title prose a live-file gate refuses | [2026-12-07-wiki-graph-stem-only-6344.md](agent-wiki/2026-12-07-wiki-graph-stem-only-6344.md) | #6344 |
 | 2026-12-06 | the wiki maintenance log, one dated line per action, appended only by `make wiki-log-append EVENT=<text>` (issue #6194) | [log.md](agent-wiki/log.md) | #6194 |
 | 2026-12-06 | the topical index of `agent-wiki/` — 1,225 notes in 13 topic sections, one line per page with its date and issue references — rendered by `make wiki-index-build`, never hand-edited (issue #6194) | [index.md](agent-wiki/index.md) | #6194 |
 | 2026-12-06 | `agent-wiki/SCHEMA.md` states the page contract the wiki has never had: three page types (record, entity, archive), the shape each must satisfy, the rule that `index.md`/`log.md` are rendered artifacts, and the four targets that maintain it | [SCHEMA.md](agent-wiki/SCHEMA.md) | #6193 |

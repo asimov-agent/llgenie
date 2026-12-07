@@ -240,7 +240,11 @@ def build(root: Path) -> dict:
         "dangling": dangling,
         "references": references,
         "issues": len(issue_ids),
-        "graph": [{"note": node["note"], "title": node["title"],
+        #: Stems only. A node title is dated-history prose copied out of the note, and the
+        #: committed artifact is a live file: `make check-module-names` refuses a retired
+        #: module name anywhere outside the dated corpus, so mirroring titles here would
+        #: redden the gate on a graph that only reflects what the notes already say (#6344).
+        "graph": [{"note": node["note"],
                    "out": sorted(out.get(node["note"], set())),
                    "in": sorted(inn.get(node["note"], set()))}
                   for node in nodes if degree[node["note"]]],

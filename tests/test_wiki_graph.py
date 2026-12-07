@@ -55,6 +55,20 @@ def test_a_link_to_a_note_that_does_not_exist_is_a_finding(corpus: Path) -> None
                "in the repo tree" in p for p in problems), problems
 
 
+def test_the_committed_artifact_mirrors_stems_not_dated_titles(corpus: Path) -> None:
+    #: Given a note whose dated title is prose a stem cannot carry
+    write_note(corpus, "2026-12-06-naming",
+               "# 2026-12-06 - the launchers were renamed across the whole tree\n\n"
+               "Built on [[Lane A|the first lane]].\n")
+    #: When the graph is written to its committed path
+    wg.cmd_write(corpus)
+    text = (corpus / "data" / "wiki-graph.json").read_text(encoding="utf-8")
+    #: Then the artifact records the note by stem and carries none of its title prose
+    assert "2026-12-06-naming" in text
+    assert "renamed across the whole tree" not in text
+    assert all("title" not in node for node in json.loads(text)["graph"])
+
+
 def test_a_shell_bracket_class_is_not_read_as_a_link(corpus: Path) -> None:
     write_note(corpus, "2026-12-05-shell", "# Shell\n\nSplit on `[[:space:]]`.\n")
     graph = wg.build(corpus)

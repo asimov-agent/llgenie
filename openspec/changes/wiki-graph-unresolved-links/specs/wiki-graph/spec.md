@@ -37,3 +37,13 @@ Every link in `agent-wiki/` SHALL resolve against the tree. A link the reader fo
 - **Given** `agent-wiki/2026-12-06-fleet-map-gate.md`
 - **When** its links are resolved
 - **Then** every target exists in the tree, including the wiki-page-contract link, which points at `2026-12-06-wiki-schema-contract-6193.md`
+
+### Requirement: The committed graph carries stems, not dated titles
+
+The committed `data/wiki-graph.json` SHALL record each connected note as a stem only. A node title is prose copied out of a dated note, and the artifact is a live file the retired-name gate reads; mirroring titles there turns a corpus the dated-history exemption already allows into a finding the moment the graph is regenerated.
+
+#### Scenario: Regenerating the graph keeps the retired-name gate green
+
+- **Given** a dated note whose title carries prose that a live file may not hold
+- **When** `make -s wiki-graph` rewrites `data/wiki-graph.json` and `make check-module-names` runs
+- **Then** the gate exits 0 and the artifact names the note by its stem
