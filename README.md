@@ -370,6 +370,13 @@ make render-vram-scope-view    # rewrite tests/fixtures/vram-scope-view.json: th
                               # (8-48 GB) view of the vendored registry, from scope_models(registry)
 make check-vram-scope-view     # CI: fail if that committed default-range view differs from scope_models()
                               # on the vendored registry — pure function, hermetic (issue #227)
+make strata-stamp-report       # print what each Strata variant does with its engine build stamp: the
+                              # install steps, whether it writes `engine/BUILD.json`, whether the same
+                              # cell checks it, and the binary the cell advertises (issue #6230)
+make check-strata-build-stamp  # CI: fail when a Strata variant compiles the engine without writing
+                              # `engine/BUILD.json`, verifies it before the compile that writes it,
+                              # stamps a path other than the advertised binary's directory, or has a
+                              # Dockerfile whose install steps never run (issue #6230)
 make registry-change-report    # print what the working-tree store changed vs HEAD: added/removed/
                                # renamed models, new engines, contract keys, README rows, table counts
 make sync-change-issue         # open ONE issue stating that change (the weekly sync runs it; it

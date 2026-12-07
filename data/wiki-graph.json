@@ -1,7 +1,7 @@
 {
-  "nodes": 1276,
-  "edges": 1472,
-  "linked_nodes": 1274,
+  "nodes": 1277,
+  "edges": 1473,
+  "linked_nodes": 1275,
   "orphans": 2,
   "orphan_notes": [
     "SCHEMA",
@@ -8883,6 +8883,13 @@
       ]
     },
     {
+      "note": "2026-12-06-strata-build-stamp",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-06-strata-probe-loud-failure",
       "out": [],
       "in": [
@@ -10252,6 +10259,7 @@
         "2026-12-06-fleet-sop-6212",
         "2026-12-06-portal-user-tag-6240",
         "2026-12-06-stall-holder-scoped-to-engine",
+        "2026-12-06-strata-build-stamp",
         "2026-12-06-strata-probe-loud-failure",
         "2026-12-06-top-tier-fit-floor-6191",
         "2026-12-06-wiki-entity-pages-6215",

@@ -1,7 +1,7 @@
 # The llgenie fleet: standard operating procedure
 
-Measured 2026-12-07 against `origin/main` `28254c2a74f96340c6f4a9ec1c78fad8a63c74d8`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=511 -->
+Measured 2026-12-07 against `origin/main` `df72de66e39e3b5c44717503f70e4af5f30e402c`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=513 -->
 
 `make check-fleet-sop` re-reads this document against the tree: a lane in `agents/manifest.json` with no row here, a
 `make <target>` the Makefile does not define, a link to a file that is not there, or a reference
@@ -70,7 +70,7 @@ no longer matches the lanes' own instructions.
 | `llgenie-ci-pipelines-maintainer` | `make changes-index`, `make check-docs`, `make check-holds`, `make check-security-scan` (+9 more) | red-finding comments, pipeline fix PRs | merge, rebase another lane's branch, or weaken a gate | `llgenie-planner` |
 | `llgenie-pr-reviever` | `make changes-index`, `make check-docs`, `make check-pr-acceptance`, `make ci-unit` (+2 more) | review comments with evidence | implement, approve or merge | `llgenie-planner` |
 | `llgenie-tester` | `make check-docs`, `make check-pr-acceptance`, `make check-report-hygiene`, `make ci-openspec` (+3 more) | test-evidence comments | take another lane's fix, or merge | `llgenie-planner` |
-| `llgenie-engine-improver` | `make build-engine`, `make check-agent-skills`, `make check-engine-capabilities`, `make check-engine-skill-gap` (+10 more) | verification reports, param PRs | merge | `llgenie-planner` |
+| `llgenie-engine-improver` | `make build-engine`, `make check-agent-skills`, `make check-engine-capabilities`, `make check-engine-skill-gap` (+12 more) | verification reports, param PRs | merge | `llgenie-planner` |
 | `llgenie-pr-merge-conflict` | `make changes-index`, `make check-docs`, `make check-import-roots`, `make check-registry` (+4 more) | rebased PR heads | review product scope, or merge | `llgenie-planner` |
 | `llgenie-business-analyst` | `make check-agent-skills`, `make check-fleet-map`, `make check-issue-bodies`, `make issue-bodies-report` | framed requirements issues | implement, prioritize or merge | `llgenie-planner` |
 | `llgenie-product-manager` | `make check-issue-bodies` | prioritized issues with acceptance criteria | implement or merge | `llgenie-planner` |

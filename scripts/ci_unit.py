@@ -43,11 +43,15 @@ REPO = Path(__file__).resolve().parents[1]
 #: `make check-architecture-census`.
 #: `make agents-budget-report` and `make check-agents-budget` (issue #6205), after
 #: `make check-agent-profiles-ratchet`.
+#: `make strata-stamp-report` and `make check-strata-build-stamp` (issue #6230), after
+#: `make check-strata-models`.
 MAKE_SEQUENCE: tuple[str, ...] = (
     "make test-unit",
     "make skills-validate",
     "make check-registry",
     "make check-strata-models",
+    "make strata-stamp-report",  # added by issue #6230 (the strata build-stamp census)
+    "make check-strata-build-stamp",  # added by issue #6230 (the build-stamp gate)
     "make check-quant-catalog",
     "make check-trend-list-matrix",
     "make check-vram-scope-view",
