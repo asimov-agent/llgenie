@@ -283,6 +283,10 @@ jobs:
       fail-fast: false
       matrix:
         row: ${{ fromJSON(inputs.top_tier_rows) }}
+        # issue #6201: the fit gate is measured on more than one pinned card size, and each
+        # cell reports its own check name. The pins live here, not in a test body.
+        # issue #6242: the 48 GiB pin already exists in mk/tests.mk, so it gets its own cell.
+        card: [16, 8, 48]
     runs-on: ${{ inputs.runner }}
     continue-on-error: false
     timeout-minutes: 90
@@ -310,9 +314,9 @@ jobs:
       - name: make test-env (Python 3.11 - Linux pulls llgenie/test from GHCR, macOS builds the 3.11 venv)
         if: matrix.row != 'none'
         run: make test-env
-      - name: make ci-top-tier (same targets on both OSes; macOS Colima, not a Docker GitHub Action; #1714 surfaces the real exit-2 log tail in the annotation)
+      - name: make ci-top-tier (same targets on both OSes; macOS Colima, not a Docker GitHub Action; #1714 surfaces the real exit-2 log tail in the annotation; each card cell pins CARD_GIB, issue #6201)
         if: matrix.row != 'none'
-        run: bash scripts/surface_failure_tail.sh "$RUNNER_TEMP/top-tier.log" -- make ci-top-tier
+        run: bash scripts/surface_failure_tail.sh "$RUNNER_TEMP/top-tier.log" -- make ci-top-tier CARDS=${{ matrix.card }}
       - name: Prune orphaned test containers
         if: matrix.row != 'none' && always()
         run: make test-clean

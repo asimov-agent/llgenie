@@ -1,7 +1,7 @@
 {
-  "nodes": 1278,
-  "edges": 1474,
-  "linked_nodes": 1276,
+  "nodes": 1280,
+  "edges": 1477,
+  "linked_nodes": 1278,
   "orphans": 2,
   "orphan_notes": [
     "SCHEMA",
@@ -27,7 +27,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2243,
+  "issues": 2245,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -8897,6 +8897,14 @@
       ]
     },
     {
+      "note": "2026-12-06-top-tier-card-cells-6201",
+      "out": [],
+      "in": [
+        "2026-12-07-top-tier-48gib-cell-6242",
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-06-top-tier-fit-floor-6191",
       "out": [],
       "in": [
@@ -8999,6 +9007,15 @@
     {
       "note": "2026-12-07-fleet-docs-freshness-6217",
       "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-07-top-tier-48gib-cell-6242",
+      "out": [
+        "2026-12-06-top-tier-card-cells-6201"
+      ],
       "in": [
         "index"
       ]
@@ -10268,6 +10285,7 @@
         "2026-12-06-stall-holder-scoped-to-engine",
         "2026-12-06-strata-build-stamp",
         "2026-12-06-strata-probe-loud-failure",
+        "2026-12-06-top-tier-card-cells-6201",
         "2026-12-06-top-tier-fit-floor-6191",
         "2026-12-06-wiki-entity-pages-6215",
         "2026-12-06-wiki-graph-nodes-and-gate",
@@ -10280,6 +10298,7 @@
         "2026-12-07-engine-bump-frontmatter-ownership-6501",
         "2026-12-07-engine-cell-headroom-6341",
         "2026-12-07-fleet-docs-freshness-6217",
+        "2026-12-07-top-tier-48gib-cell-6242",
         "2026-12-07-wiki-graph-stem-only-6344",
         "2026-12-08-base-line-malformed-stamp-6508",
         "llgenie-architect",

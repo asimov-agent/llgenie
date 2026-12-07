@@ -898,13 +898,15 @@ def test_macos_ci_does_not_run_docker_github_actions():
     assert "macos-published" not in ci
 
     # And install, health and top-tier are the same targets on both OSes (no second Darwin install)
+    # issue #6201: top-tier now dispatches one card cell per pinned card size, so the shared
+    # target is the card battery `ci-top-tier-card`, not a bare `test-top-tier-ci` call.
     for target, same in (
         ("ci-install", "$(MAKE) test-env"),
         ("ci-install", "$(MAKE) ci-install-product"),  # product-only (issue #1027): no engine install in ci.yml
         ("ci-install", "$(MAKE) ci-install-dry"),
         ("ci-install", "$(MAKE) ci-install-uninstall"),
         ("ci-cpu-health", "$(MAKE) test-health"),
-        ("ci-top-tier", "$(MAKE) test-top-tier-ci "),
+        ("ci-top-tier", "$(MAKE) ci-top-tier-card"),
     ):
         recipe = mk.split("\n" + target + ":", 1)[1].split("\n\n", 1)[0]
         assert same in recipe and "Darwin" not in recipe, target

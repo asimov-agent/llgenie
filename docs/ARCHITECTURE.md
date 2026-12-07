@@ -8,8 +8,8 @@ registry measures for that model on this hardware, then launches it through the 
 image. The one exception is Apple Silicon: Metal cannot be reached from a container, so the
 engines whose skill declares a native `metal` install run on the host.
 
-Measured 2026-12-07 against `origin/main` `df72de66e39e3b5c44717503f70e4af5f30e402c`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=513 -->
+Measured 2026-12-08 against `origin/main` `fb488a0f3`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=515 -->
 
 
 This document is the map of the shipped path and the machinery around it. The user guide is
@@ -1701,6 +1701,12 @@ the timeout named — the `top-tier` job allows 90 minutes so the retry fits abo
 or a real regression is never retried into a green; a Hub that stays unreachable spends the
 bound and still exits non-zero with the CLI's named cause (issue #399, locked by
 `tests/test_top_tier_dry_run_retry.py`).
+
+The battery is split so every pinned card is measured, not just the primary one: `make ci-top-tier-card
+CARD_GIB=<8|16|48>` is the acceptance battery for ONE card size, and `make ci-top-tier-serve-legs`
+runs the heavy serve/cli legs once on the primary card. `make ci-top-tier` drives the primary card,
+then the serve legs, then one cell per remaining card in `CARDS` (`TOP_TIER_CARDS ?= 16 8 48`), so the
+48 GiB pin in the card mapping has a cell that actually measures it (issue #6242, issue #6201).
 
 `make check-docs`, `make check-pr-hygiene`, `make check-issue-bodies`,
 `make check-pr-authors`, `make check-workflows`, `make check-dispatch-forms`,
