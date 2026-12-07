@@ -229,3 +229,35 @@ def test_the_committed_corpus_has_no_unresolved_link() -> None:
     graph = wg.build(root)
     assert graph["dangling"] == []
     assert any(ref["target"].startswith(".github/workflows/") for ref in graph["references"])
+
+
+def _typed_corpus(tmp_path: Path, frontmatter: str) -> Path:
+    (tmp_path / "agent-wiki").mkdir()
+    (tmp_path / "data").mkdir()
+    write_note(tmp_path, "2026-12-07-lane-a", frontmatter + "\n# Lane A\n\nLinks to [[2026-12-07-lane-b]].\n")
+    write_note(tmp_path, "2026-12-07-lane-b", "# Lane B\n\nBuilt on [[2026-12-07-lane-a]].\n")
+    wg.cmd_write(tmp_path)
+    return tmp_path
+
+
+def test_a_contract_record_is_accepted_by_the_graph_gate(tmp_path: Path) -> None:
+    """agent-wiki/SCHEMA.md defines `record` as a page type; the graph gate used to reject it,
+    which reddened every lane that followed the contract (issue #6358)."""
+    root = _typed_corpus(tmp_path, "---\ntype: record\ndate: 2026-12-07\nissue: 6358\nstatus: reviewed\n---")
+    problems = [p for p in wg.findings(root) if "2026-12-07-lane-a" in p]
+    assert problems == []
+    assert wg.cmd_check(root) == 0
+
+
+def test_a_status_the_contract_does_not_define_is_still_a_finding(tmp_path: Path) -> None:
+    root = _typed_corpus(tmp_path, "---\ntype: record\ndate: 2026-12-07\nstatus: open\n---")
+    problems = wg.findings(root)
+    assert any("status 'open' is not one of" in p for p in problems)
+    assert wg.cmd_check(root) == 1
+
+
+def test_a_declared_type_that_contradicts_the_page_path_is_a_finding(tmp_path: Path) -> None:
+    root = _typed_corpus(tmp_path, "---\ntype: entity\ndate: 2026-12-07\nstatus: reviewed\n---")
+    problems = wg.findings(root)
+    assert any("declares type 'entity' but its path makes it a record page" in p for p in problems)
+    assert wg.cmd_check(root) == 1

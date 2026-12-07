@@ -11,8 +11,9 @@ Running the widened resolver against the committed tree immediately surfaced two
 - A target written vault-relatively (`agent-wiki/<note>.md` inside the `agent-wiki/` vault) resolves to that note.
 - `make wiki-graph-report` prints the unresolved set and the file references it accepted; `make check-wiki-graph` exits 1 on an unresolved link.
 - The two links the widened gate caught are fixed in the corpus, and the rule is written in `agent-wiki/SCHEMA.md`.
+- The graph gate's `type`/`status` vocabulary comes from `scripts/wiki_schema.py` (the contract's reader) instead of its own literals, and a declared type that contradicts the page's path is a finding (issue #6358).
 
 ## Impact
 
 - Affected specs: `wiki-graph` (new requirement `link-resolution-against-the-tree`).
-- Affected files: `scripts/wiki_graph.py`, `tests/test_wiki_graph.py`, `agent-wiki/SCHEMA.md`, `agent-wiki/2026-12-06-fleet-map-gate.md`, `agent-wiki/2026-11-07-ci-check-pr-base-stale-clean-attribution.md`, `data/wiki-graph.json`, `data/wiki-graph-baseline.json`.
+- Affected files: `scripts/wiki_graph.py`, `scripts/wiki_schema.py`, `tests/test_wiki_graph.py`, `agent-wiki/SCHEMA.md`, `agent-wiki/2026-12-06-fleet-map-gate.md`, `agent-wiki/2026-11-07-ci-check-pr-base-stale-clean-attribution.md`, `data/wiki-graph.json`, `data/wiki-graph-baseline.json`.

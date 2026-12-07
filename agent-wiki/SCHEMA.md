@@ -29,7 +29,7 @@ by targets, never by hand.
 | target | behaviour |
 |---|---|
 | `make wiki-schema-report` | prints the census (pages by type, findings per rule, grandfathered debt), exits 0 |
-| `make check-wiki-schema` | exits 1 naming the path and rule of any finding not recorded in `data/wiki-schema-baseline.json` |
+| `make check-wiki-graph` | exits 1 naming the path and rule of any finding not recorded in `data/wiki-graph-baseline.json`; it reads the same `type`/`status` vocabulary as this file (issue #6358) |
 | `make wiki-schema-baseline` | re-records the grandfathered set from the current census — the debt it stores can only shrink |
 | `make wiki-maintain` | runs the stages in order (schema, index coherence, link density, duplicate stems, archive, staleness), one verdict line each, exits non-zero when a gated stage is red |
 

@@ -47,3 +47,29 @@ The committed `data/wiki-graph.json` SHALL record each connected note as a stem 
 - **Given** a dated note whose title carries prose that a live file may not hold
 - **When** `make -s wiki-graph` rewrites `data/wiki-graph.json` and `make check-module-names` runs
 - **Then** the gate exits 0 and the artifact names the note by its stem
+
+### Requirement: The graph gate reads the schema contract's page vocabulary
+
+`make check-wiki-graph` SHALL validate a page's `type` and `status` against the sets
+`scripts/wiki_schema.py` derives from `agent-wiki/SCHEMA.md`, not against its own literals, and
+SHALL reject a declared type that contradicts the kind the page's path makes it. Two gates that
+carry separate lists drift, and the drift wedges every lane that writes a contract-conforming
+record (issue #6358).
+
+#### Scenario: A contract record passes the graph gate
+
+- **Given** a note `agent-wiki/2026-12-07-lane-a.md` with frontmatter `type: record` and `status: reviewed`
+- **When** `make check-wiki-graph` runs
+- **Then** it exits 0 and names no finding for that page
+
+#### Scenario: A status outside the contract is still a finding
+
+- **Given** a note whose frontmatter carries `status: open`
+- **When** `make check-wiki-graph` runs
+- **Then** it exits 1 naming the page and the rejected status
+
+#### Scenario: A declared type that contradicts its own path is a finding
+
+- **Given** a dated record note that declares `type: entity`
+- **When** `make check-wiki-graph` runs
+- **Then** it exits 1 naming the page and the contradiction between the declared type and the path-derived kind

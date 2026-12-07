@@ -35,15 +35,19 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+from scripts.wiki_schema import PAGE_TYPES, PAGE_STATUSES, page_kind  # noqa: E402  #6358
 WIKI_DIR = "agent-wiki"
 GRAPH_RELPATH = "data/wiki-graph.json"
 BASELINE_RELPATH = "data/wiki-graph-baseline.json"
 
-#: The node kinds a wiki page may declare. `decision`/`incident`/`tooling` are the shapes the
-#: repo's notes actually take; entity/concept/source/synthesis are the vault-style kinds a
-#: maintainer adds when the graph grows past dated change records.
-NODE_TYPES = {"entity", "concept", "source", "synthesis", "decision", "incident", "tooling"}
-NODE_STATUSES = {"draft", "reviewed", "stale"}
+#: The kinds a wiki page may declare. The contract's three page types come from
+#: `scripts/wiki_schema.py` so the schema gate and the graph gate read one vocabulary
+#: (issue #6358); the descriptive kinds are the shapes older notes already carry, kept so a
+#: regenerated graph does not redden on the corpus that predates the contract.
+NODE_TYPES = PAGE_TYPES | {"concept", "source", "synthesis", "decision", "incident", "tooling"}
+NODE_STATUSES = PAGE_STATUSES
 
 LINK_RE = re.compile(r"\[\[([^\]\n]+)\]\]")
 #: A plain markdown link inside a note is a link too - Obsidian reads it as a vault link,
@@ -276,6 +280,13 @@ def findings(root: Path) -> list[str]:
         kind = fields.get("type")
         if kind and kind not in NODE_TYPES:
             problems.append(f"{WIKI_DIR}/{node['note']}.md: type {kind!r} is not one of {sorted(NODE_TYPES)}")
+        #: A declared type that contradicts the page's own path is a finding: the contract
+        #: decides the kind from where the page lives, so a dated note that declares
+        #: `entity` is lying about itself (issue #6358).
+        if kind in PAGE_TYPES:
+            derived = page_kind(Path(node["path"]))
+            if derived != kind:
+                problems.append(f"{node['path']}: declares type {kind!r} but its path makes it a {derived} page")
         status = fields.get("status")
         if status and status not in NODE_STATUSES:
             problems.append(f"{WIKI_DIR}/{node['note']}.md: status {status!r} is not one of {sorted(NODE_STATUSES)}")
@@ -333,7 +344,8 @@ def build_nodes_for_validation(root: Path) -> list[dict]:
             resolved = _resolve(target, index, files)
             if resolved and resolved[0] == "note":
                 out.add(resolved[1])
-        nodes.append({"note": path.stem, "fields": fields, "out": out})
+        nodes.append({"note": path.stem, "fields": fields, "out": out,
+                      "path": str(path.relative_to(root))})
     return nodes
 
 
