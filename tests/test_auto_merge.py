@@ -21,6 +21,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 from scripts import auto_merge as am
+from scripts import issue_body
 from scripts import bot_verdict as bv
 from scripts import verify_closure as vc
 
@@ -66,7 +67,9 @@ def _fake_gh(tmp_path: Path, pr: dict, issues: dict | None = None, token_login: 
              merge_err: str | None = None, merged_after_merge_refusal: bool = False,
              commit_messages: list | None = None, wfs: dict | None = None,
              run_details: dict | None = None, issue_settle_after: dict | None = None,
-             pr_settle_after: int = 0, pr_settle_state: str = "MERGED"):
+             pr_settle_after: int = 0, pr_settle_state: str = "MERGED",
+             tracker_comments: dict | None = None, trackers: list | None = None,
+             created_issue: int = 0, refuse_comments: list | None = None):
     """A `gh` answering `pr view` / `pr review` / `pr merge` / `issue view` / `api user` / permission.
 
     It records every argv (the assertion surface) and flips the PR's state through marker files, so a test
@@ -121,6 +124,10 @@ RUNS_RC = {runs_rc!r}
 RUNS_AFTER = {json.dumps(runs_after) if runs_after is not None else "None"}
 RUNS_THEN = {runs_then!r}
 COMMIT_MSGS = json.loads({json.dumps(commit_messages or [])!r})
+TRACKER_COMMENTS = json.loads({json.dumps(tracker_comments or {})!r})
+TRACKERS = json.loads({json.dumps(trackers or [])!r})
+CREATED_ISSUE = {created_issue!r}
+REFUSE_COMMENT = json.loads({json.dumps(refuse_comments or [])!r})
 if os.path.exists({str(log)!r} + ".approved"):
     PR = dict(PR, reviewDecision="APPROVED", mergeStateStatus="CLEAN")
 if os.path.exists({str(log)!r} + ".merged"):
@@ -211,7 +218,20 @@ if args[:2] == ["issue", "view"]:
         cnti.write_text(str(n + 1))
         if n < k:
             print(json.dumps({{"state": "OPEN"}})); sys.exit(0)
+    if "comments" in " ".join(args):
+        # issue #6355: the merger reads a tracker's comment count to find one with headroom.
+        print(json.dumps({{"number": int(num), "comments": TRACKER_COMMENTS.get(num, 0),
+                           "state": ISSUES.get(num, "OPEN")}})); sys.exit(0)
     print(json.dumps({{"state": ISSUES.get(num, "OPEN")}})); sys.exit(0)
+if args[:2] == ["issue", "list"]:
+    # issue #6355: the open rolling-record trackers and their comment counts.
+    print(json.dumps(TRACKERS)); sys.exit(0)
+if args[:2] == ["issue", "create"]:
+    # issue #6355: filing the successor tracker; gh prints the new issue's URL.
+    if not CREATED_ISSUE:
+        print("gh: could not create the issue", file=sys.stderr); sys.exit(1)
+    open({str(log)!r} + ".created", "a").write(json.dumps(args) + "\\n")
+    print("https://github.com/o/r/issues/" + str(CREATED_ISSUE)); sys.exit(0)
 if args[:2] == ["pr", "merge"]:
     if MERGE_RC:
         print(MERGE_ERR, file=sys.stderr)
@@ -226,6 +246,12 @@ if args[:2] == ["pr", "merge"]:
 if args[:2] == ["pr", "comment"]:
     print("commented"); sys.exit(0)
 if args[:2] == ["issue", "comment"]:
+    # issue #6355: GitHub refuses a comment on an issue past 2500 comments — the shape a test
+    # uses to prove the sweep's record can never redden the lane.
+    if args[2] in REFUSE_COMMENT:
+        print("GraphQL: Commenting is disabled on issues with more than 2500 comments (addComment)",
+              file=sys.stderr)
+        sys.exit(1)
     # issue #2652: the sweep's own record comment; captured for assertion as [issue, body]
     open({str(log)!r} + ".record", "a").write(json.dumps([args[2], args[args.index("--body") + 1]]) + "\\n")
     # issue #2953: which TOKEN posted that issue comment (the record token override);
@@ -1827,6 +1853,87 @@ def test_record_counts_a_merge_the_sweep_landed(tmp_path):
     assert re.fullmatch(r"\[sweep \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\] merged=1 approved=0 deferred=0",
                         first), first
     assert rest == [], rec[0][1]
+
+
+def test_a_full_tracker_rotates_the_record_to_one_with_headroom(tmp_path):
+    """#6355: at GitHub's 2500-comment cap the sweep writes to a tracker that still accepts one.
+
+    Measured: tracker #2652 sits at 2500 comments and addComment answers `Commenting is disabled on
+    issues with more than 2500 comments` (main run 47732804135), which `_gh` turned into a SystemExit.
+    """
+
+    # Given a seed tracker at the cap and an open tracker of the same title with headroom
+    trust = {"nameWithOwner": "asimov-agent/llgenie"}
+    view = _deferred_view(_state(headRepository=trust), HEAD)
+    gh = _fake_gh(tmp_path, _state(headRepository=trust),
+                 prs=[{"number": 605, "headRefOid": HEAD}], views={"605": view},
+                 checks=[{"name": "linux", "status": "completed", "conclusion": "failure"}],
+                 tracker_comments={"2652": am.COMMENT_CAP},
+                 trackers=[{"number": 6355, "title": am.TRACKER_TITLE, "comments": 4}])
+
+    # When  the sweep runs with the full seed as its record target
+    rc = am.recheck(str(gh), "asimov-agent/llgenie", record=2652)
+
+    # Then  the record lands on the tracker with headroom, not on the full one
+    assert rc == 0, rc
+    rec = _record_comments(tmp_path)
+    assert len(rec) == 1, rec
+    assert rec[0][0] == "6355", rec
+
+
+def test_a_full_fleet_of_trackers_files_a_successor(tmp_path):
+    """#6355: when every open tracker is at the cap, the merger files the next one and posts there.
+
+    Given/When/Then: the tracker body is built by `scripts/issue_body.py::render`, so a successor
+    reads like every other issue in the repository instead of a bare title.
+    """
+
+    # Given a seed at the cap, no tracker with headroom, and a gh that can create one
+    trust = {"nameWithOwner": "asimov-agent/llgenie"}
+    view = _deferred_view(_state(headRepository=trust), HEAD)
+    gh = _fake_gh(tmp_path, _state(headRepository=trust),
+                 prs=[{"number": 606, "headRefOid": HEAD}], views={"606": view},
+                 checks=[{"name": "linux", "status": "completed", "conclusion": "failure"}],
+                 tracker_comments={"2652": am.COMMENT_CAP}, trackers=[], created_issue=6356)
+
+    # When  the sweep runs
+    rc = am.recheck(str(gh), "asimov-agent/llgenie", record=2652)
+
+    # Then  the successor is filed and the record lands on it
+    assert rc == 0, rc
+    created = json.loads((tmp_path / "gh.log.created").read_text().splitlines()[0])
+    assert created[:2] == ["issue", "create"], created
+    body = created[created.index("--body") + 1]
+    assert body.startswith(am.RECORD_MARKER), body[:60]
+    assert issue_body.headings(body) == list(issue_body.SECTIONS), issue_body.headings(body)
+    rec = _record_comments(tmp_path)
+    assert len(rec) == 1 and rec[0][0] == "6356", rec
+
+
+def test_a_refused_record_comment_never_reddens_the_lane(tmp_path, capsys):
+    """#6355: the record is evidence, not a gate — a refused post exits 0 and prints the record.
+
+    main run 47732804135 died with `make: *** [mk/bots.mk:379: auto-merge-recheck] Error 1` because a
+    comment GitHub would not accept raised a SystemExit. Every deferral that sweep decided was correct.
+    """
+
+    # Given a tracker GitHub refuses to accept a comment on
+    trust = {"nameWithOwner": "asimov-agent/llgenie"}
+    view = _deferred_view(_state(headRepository=trust), HEAD)
+    gh = _fake_gh(tmp_path, _state(headRepository=trust),
+                 prs=[{"number": 607, "headRefOid": HEAD}], views={"607": view},
+                 checks=[{"name": "linux", "status": "completed", "conclusion": "failure"}],
+                 trackers=[], refuse_comments=["2652"])
+
+    # When  the sweep runs with that tracker as its record target
+    rc = am.recheck(str(gh), "asimov-agent/llgenie", record=2652)
+
+    # Then  the sweep still exits 0, warns, and puts the record in the log
+    assert rc == 0, rc
+    out = capsys.readouterr().out
+    assert "WARN: the record could not be posted on #2652" in out, out
+    assert "[sweep " in out, out
+    assert not _record_comments(tmp_path)
 
 
 def test_record_counts_an_approval_and_a_refused_merge(tmp_path):

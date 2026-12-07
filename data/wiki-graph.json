@@ -1,8 +1,8 @@
 {
-  "nodes": 1242,
+  "nodes": 1243,
   "edges": 10,
   "linked_nodes": 8,
-  "orphans": 1234,
+  "orphans": 1235,
   "orphan_notes": [
     "2026-08-26-issue46-repair-spawn-reuse-worktree",
     "2026-09-05-top-tier-trending-download",
@@ -1234,6 +1234,7 @@
     "2026-12-06-strata-probe-loud-failure",
     "2026-12-06-top-tier-fit-floor-6191",
     "2026-12-06-wiki-index-render",
+    "2026-12-07-auto-merge-record-cap-6355",
     "2026-12-07-fleet-docs-freshness-6217",
     "SCHEMA",
     "index",
@@ -1241,7 +1242,7 @@
   ],
   "components": 2,
   "dangling": [],
-  "issues": 2199,
+  "issues": 2201,
   "graph": [
     {
       "note": "2026-10-13-weekly-registry-sync",

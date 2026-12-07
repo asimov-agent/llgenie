@@ -26,3 +26,7 @@
 - 2026-12-06T23:41:03Z wiki-index-build: rendered index.md from 1237 page(s)
 - 2026-12-07T00:50:28Z wiki-index-build: rendered index.md from 1238 page(s)
 - 2026-12-07T01:19:32Z wiki-index-build: rendered index.md from 1238 page(s)- 2026-12-07T02:09:31Z wiki-index-build: rendered index.md from 1239 page(s)
+- 2026-12-07T03:16:54Z wiki-index-build: rendered index.md from 1239 page(s)
+- 2026-12-07T03:17:24Z auto-merge sweep rotates its record tracker away from the 2500-comment cap (#6355)
+- 2026-12-07T03:29:53Z wiki-index-build: rendered index.md from 1239 page(s)
+- 2026-12-07T04:41:04Z wiki-index-build: rendered index.md from 1240 page(s)

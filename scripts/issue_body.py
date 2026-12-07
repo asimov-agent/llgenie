@@ -51,6 +51,7 @@ PRODUCERS: tuple[tuple[str, str], ...] = (
     ("scripts/jev_preflight_tracker.py", "issue_body"),
     ("scripts/trend_staleness_issue.py", "render_issue"),
     ("scripts/check_agent_model_catalog.py", "issue_text"),
+    ("scripts/auto_merge.py", "tracker_body"),
 )
 HEADING_RE = re.compile(r"^##\s+(.+?)\s*$", re.M)
 #: The tracker every issue in this repository lives in (issue #3055).
