@@ -176,6 +176,21 @@ check-lane-scope: ## fail when a branch commits agent scratch — a `.review-rec
 
 .PHONY: lane-scope-report check-lane-scope
 
+pr-proof-reseat: ## Re-measure every `(proven: <cmd> rc=<n> <sha>)` clause in a pull request against its live head, in that lane's own worktree, and re-cite the head only for a command that reproduces its recorded rc — usage: make pr-proof-reseat PR=<n> WORKTREE=<path> (issue #6552)
+	python3 scripts/reseat_proofs.py reseat --pr $(PR) --worktree $(WORKTREE)
+
+pr-proof-report: ## Host-side: print the proven clauses that cite a head other than the PR's live head, without failing — a rebase makes every proof stale, and a report names them before the gate does (issue #6552)
+	python3 scripts/reseat_proofs.py report --pr $(PR)
+
+check-pr-proofs: ## CI: fail when a `(proven: <cmd> rc=<n> <sha>)` clause cites a sha the branch no longer carries — a rebase rewrites the head, so a proof measured before it cites a sha that no longer exists; the repair is `make pr-proof-reseat` (issue #6552, #6556)
+	@if [ -n "$$PR_NUMBER" ]; then \
+	  python3 scripts/reseat_proofs.py check --pr $$PR_NUMBER --repo $$PR_REPO; \
+	else \
+	  echo "[proof-reseat] no PR number on this run (a push to main): nothing to re-seat"; \
+	fi
+
+.PHONY: pr-proof-reseat pr-proof-report check-pr-proofs
+
 
 check-empty-files: ## CI: fail when a tracked or diff-added path is a zero-byte non-sentinel file (issue #1509) — a `.wt-probe.txt`-class empty diagnostic must never ride a squash to main again; `.gitkeep`-style sentinels are the only allowed empty case. Uses the added-paths gate against `origin/main` when the base resolves (the PR and main-push case — scope.yml fetches it), else the present-empties scan (a bare local checkout)
 	@if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then \

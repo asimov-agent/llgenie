@@ -1,0 +1,1 @@
+| 2026-12-08 | `make pr-proof-reseat` re-measures every proven clause before re-citing the PR head, the repair for proofs a rebase leaves stale | [note](agent-wiki/2026-12-08-proof-re-seater-6552.md) | #6552 |

@@ -179,6 +179,15 @@ jobs:
           fi
           if [ -n "$PR_BODY" ]; then printf '%s\n' "$PR_BODY" > /tmp/pr-body.md; export PR_BODY=/tmp/pr-body.md; fi
           make check-pr-closing
+      - name: make check-pr-proofs (a rebase leaves proven clauses citing a sha the branch no longer carries - issue #6556)
+        env:
+          # Same live-body read as check-pr-closing (issue #1589): the head is read live from the PR
+          # record, so a body-only fix clears on the next run. A push to main has no PR number, and
+          # the step is a no-op there.
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          PR_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: make check-pr-proofs
       - name: make check-orphan-commits (a commit pushed onto a branch whose only PR already merged never reaches a PR — name the branch, the orphan sha and the merged PR, issue #442)
         env:
           GH_TOKEN: ${{ github.token }}
