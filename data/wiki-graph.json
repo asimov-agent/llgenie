@@ -1,7 +1,7 @@
 {
-  "nodes": 1287,
-  "edges": 1492,
-  "linked_nodes": 1286,
+  "nodes": 1288,
+  "edges": 1494,
+  "linked_nodes": 1287,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2256,
+  "issues": 2261,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -5917,6 +5917,7 @@
       "note": "2026-11-13-zero-job-zombie-retirement-2600",
       "out": [],
       "in": [
+        "2026-12-08-lane-scope-gate-6563",
         "index"
       ]
     },
@@ -9091,6 +9092,15 @@
       ]
     },
     {
+      "note": "2026-12-08-lane-scope-gate-6563",
+      "out": [
+        "2026-11-13-zero-job-zombie-retirement-2600"
+      ],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-09-lane-derived-artifacts-6589",
       "out": [
         "2026-12-06-wiki-graph-nodes-and-gate",
@@ -10380,6 +10390,7 @@
         "2026-12-08-base-line-malformed-stamp-6508",
         "2026-12-08-conflict-marker-indent-scan-6512",
         "2026-12-08-hub-replay-per-module-6514",
+        "2026-12-08-lane-scope-gate-6563",
         "2026-12-09-lane-derived-artifacts-6589",
         "llgenie-architect",
         "llgenie-business-analyst",

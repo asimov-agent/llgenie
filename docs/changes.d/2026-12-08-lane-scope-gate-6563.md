@@ -1,0 +1,1 @@
+| 2026-12-08 | `scripts/check_lane_scope.py` gates the scratch a sweep commits into its own lane — `.review-records/`, `cache/acceptwave/`, a root-level `.py` — after 71 such files landed on four lane heads | [note](agent-wiki/2026-12-08-lane-scope-gate-6563.md) | #6563 |

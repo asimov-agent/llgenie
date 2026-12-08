@@ -168,6 +168,14 @@ check-fleet-docs-freshness: ## CI: fail when a fleet document carries no measure
 
 .PHONY: fleet-docs-freshness-report check-fleet-docs-freshness
 
+lane-scope-report: ## CI: print the files a branch adds against its base and name the ones outside its scope (agent scratch: `.review-records/`, `cache/`, a root-level `.py`) without failing (issue #6563)
+	python3 scripts/check_lane_scope.py report
+
+check-lane-scope: ## CI: fail when a branch commits agent scratch — a `.review-records/` or `cache/` file, or a script at the repository root (issue #6563)
+	python3 scripts/check_lane_scope.py check
+
+.PHONY: lane-scope-report check-lane-scope
+
 
 check-empty-files: ## CI: fail when a tracked or diff-added path is a zero-byte non-sentinel file (issue #1509) — a `.wt-probe.txt`-class empty diagnostic must never ride a squash to main again; `.gitkeep`-style sentinels are the only allowed empty case. Uses the added-paths gate against `origin/main` when the base resolves (the PR and main-push case — scope.yml fetches it), else the present-empties scan (a bare local checkout)
 	@if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then \
