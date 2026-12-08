@@ -119,10 +119,18 @@ wiki-schema-baseline: ## Re-record the grandfathered agent-wiki debt from the cu
 wiki-maintain: ## Run the wiki maintenance stages in order — schema, index coherence, link density, duplicate stems, archive, staleness — one verdict line each, failing closed when a gated stage is red (issue #6193, the owner's Makefile-contract rule)
 	python3 scripts/wiki_schema.py maintain
 
+error-ledger-report: ## Print the error ledger — every recurring refactoring mistake, the gate that caught it, its root cause and the guard that now prevents it — and exit 0 (issue #6551)
+	python3 scripts/error_ledger.py report
+
+check-error-ledger: ## CI: fail when a ledger row is missing a field, carries a status outside {resolved, open}, names a guard that is not a make target, is open past the grace window, or is absent from agent-wiki/entities/error-ledger.md (issue #6551)
+	python3 scripts/error_ledger.py check
+
 .PHONY: wiki-schema-report
 .PHONY: check-wiki-schema
 .PHONY: wiki-schema-baseline
 .PHONY: wiki-maintain
+.PHONY: error-ledger-report
+.PHONY: check-error-ledger
 fleet-sop-report: ## CI: print the fleet SOP census — sections, lane rows, cited make targets and findings — without failing, so a report never blocks a merge (issue #6212)
 	python3 scripts/fleet_sop.py report
 

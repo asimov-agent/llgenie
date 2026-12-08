@@ -59,6 +59,7 @@ FAST_GATES: tuple[str, ...] = (
     "check-docs",
     "check-file-hygiene",
     "check-pr-hygiene",
+    "check-error-ledger",  # issue #6551: the recurring-mistake ledger must be complete and its guards real
     "openspec-tasks-check",
 )
 
@@ -66,6 +67,7 @@ FAST_GATES: tuple[str, ...] = (
 #: `ci-unit` that appears in NEITHER this mapping nor `FAST_GATES` is a finding (issue #475): a new
 #: gate has to be classified, so it cannot be silently skipped here.
 DEFERRED: dict[str, str] = {
+    "error-ledger-report": "prints the recurring-mistake ledger (issue #6551): it can only move when a row is added, and `check-error-ledger` - the gate that reads the same file - IS in FAST_GATES, so the bot still sees the ledger before pushing; FAST_GATES is the fixed #475 list (widening it is that issue's follow-up, not this one)",
     "engine-headroom-report": "prints each producer cell's disk floor and runner label derived from its committed base image (issue #6341): it moves when a base image or a params file changes, which ci-unit re-reads on the bot's own PR, and FAST_GATES is the fixed #475 list (widening it is that issue's follow-up, not this one)",
     "check-engine-headroom": "fails when a committed cell declares no base image, so its floor cannot be derived (issue #6341): a params edit moves it, not the issue bot's own PR, and FAST_GATES is the fixed #475 list (widening it is that issue's follow-up, not this one)",
     "strata-stamp-report": "prints the strata stamp census against the committed engine params and the strata Dockerfiles (issue #6230): only an engine-params or engine-skill edit moves it, which ci-unit re-reads on the bot's own PR, and FAST_GATES is the fixed #475 list (widening it is that issue's follow-up, not this one)",

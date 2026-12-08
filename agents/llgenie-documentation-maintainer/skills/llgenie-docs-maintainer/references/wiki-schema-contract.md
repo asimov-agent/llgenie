@@ -11,6 +11,8 @@ the lane is hand-run: every action has a target.
 | `make check-wiki-schema` | names every finding not in `data/wiki-schema-baseline.json` | 1 on a new violation |
 | `make wiki-schema-baseline` | re-records the grandfathered set from the current census | 0 |
 | `make wiki-maintain` | schema → index coherence → link density → duplicate stems → archive → staleness, one verdict line per stage | 1 when a gated stage is red |
+| `make error-ledger-report` | prints `data/error-ledger.json`: every recurring mistake, its gate, its cause, its guard | 0, always (issue #6551) |
+| `make check-error-ledger` | fails on a row missing a field, an unknown status, a guard that is not a make target, an open row past the 14-day grace window, or a row the entity page omits | 1 on a finding (issue #6551) |
 
 ## The rules the gate enforces
 

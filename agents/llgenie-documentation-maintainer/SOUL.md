@@ -81,6 +81,11 @@ The fence above is the text every lane copies; these are the parts that take a d
   page contract, `scripts/wiki_schema.py` is its only reader, and the lane runs through the Makefile:
   `make wiki-maintain` sweeps the stages, `make wiki-schema-report` prints the census, and
   `make check-wiki-schema` fails on a page outside the grandfathered baseline.
+- **Recurring mistakes are data, not folklore (issue #6551).** `data/error-ledger.json` records every
+  refactoring mistake the repository has made, with the gate that caught it and the guard that prevents
+  it. `make error-ledger-report` prints the ledger and never fails; `make check-error-ledger` fails on a
+  row missing a field, an unknown status, a guard that is not a make target, or an open row past the
+  14-day grace window — and it is in `FAST_GATES`, so a lane cannot push with a mistake unresolved.
 
 ## The fleet lanes have compiled wiki records (issue #6215)
 

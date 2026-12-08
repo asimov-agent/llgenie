@@ -1,0 +1,79 @@
+[
+  {
+    "id": "census-pointer-restamp",
+    "gate": "check-docs / check-architecture-census",
+    "symptom": "20 lanes rebase-reddened on 24 census claims: the doc said 7790 tracked files while the tree at the pointer sha said 8154",
+    "root_cause": "the sweep re-stamped `(measured at <sha>)` to the main tip without re-deriving the counts, so the pointer and the prose disagreed",
+    "guard": "check-architecture-census",
+    "status": "resolved",
+    "observed": "2026-12-08",
+    "fixed_by": "#6363",
+    "rule": "never re-stamp a measurement sha without re-deriving every count beside it"
+  },
+  {
+    "id": "fleet-stamp-no-renderer",
+    "gate": "check-fleet-docs-freshness",
+    "symptom": "every lane that adds a make target reddens: the four fleet docs assert make-targets=515 while `make -qp` on that tree reports 517",
+    "root_cause": "no target renders the fleet claim block, so each lane hand-edits four documents and gets the denominator wrong",
+    "guard": "check-fleet-docs-freshness",
+    "status": "open",
+    "observed": "2026-12-08",
+    "fixed_by": "#6548",
+    "rule": "until a renderer exists, re-derive all five denominators in the same commit that adds a target"
+  },
+  {
+    "id": "generated-table-hand-edit",
+    "gate": "check-docs",
+    "symptom": "rows hand-added to the docs/BOTS.md target table still fail the gate with 'regenerate it with make bots-targets-index'",
+    "root_cause": "bots_table() emits a row only for a target named in BOTS.md prose outside the generated block, so the hand-written rows are not the table the gate computes",
+    "guard": "bots-targets-index",
+    "status": "resolved",
+    "observed": "2026-12-08",
+    "fixed_by": "#6493",
+    "rule": "name the target in prose first, then run the generator - never write the table by hand (issue #681)"
+  },
+  {
+    "id": "conflict-union-filter-silence",
+    "gate": "check-conflict-markers",
+    "symptom": "agent-wiki/log.md came out of a rebase empty, and check-docs then reported it references no issue or PR",
+    "root_cause": "the union filter used an awk program mawk cannot parse (`!/^<<<<<<< / && ...`), which silently produced no output",
+    "guard": "check-conflict-markers",
+    "status": "resolved",
+    "observed": "2026-12-08",
+    "fixed_by": "#6513",
+    "rule": "resolve a generated-file conflict with `grep -vE '^<<<<<<< |^=======$|^>>>>>>> ' f | awk '!seen[$0]++'`, and never trust a filter that returns nothing"
+  },
+  {
+    "id": "proven-clause-sha-drift",
+    "gate": "check-pr-acceptance",
+    "symptom": "after a rebase every `(proven: <cmd> rc=<n> <sha>)` clause cites the pre-rebase head and the gate reports a stale-head tick (#2288)",
+    "root_cause": "proof shas are pinned to the live head and nothing re-seats them when the head moves; a sweep pushes a new head before the body is re-measured",
+    "guard": "check-pr-acceptance",
+    "status": "open",
+    "observed": "2026-12-08",
+    "fixed_by": "#6552",
+    "rule": "re-measure each proven clause at the head you push, and rewrite both the PR body and the closing issue body in the same batch"
+  },
+  {
+    "id": "ac-mirror-mismatch",
+    "gate": "check-pr-commit-checkboxes",
+    "symptom": "a merged PR's squash commit carried `checked=0 unchecked=3` acceptance boxes while the body declared them met",
+    "root_cause": "the tick is written in the PR body and never travels to the commit text GitHub lands on main",
+    "guard": "check-pr-commit-checkboxes",
+    "status": "resolved",
+    "observed": "2026-12-08",
+    "fixed_by": "#6550",
+    "rule": "the implementation commit ends with the same ticked Acceptance block as the PR body (issue #2509)"
+  },
+  {
+    "id": "dirty-tree-preflight",
+    "gate": "lane-preflight",
+    "symptom": "preflight FAILED with 'the working tree differs from HEAD on tracked file(s): openspec/changes/.../tasks.md'",
+    "root_cause": "ticking tasks.md after the gate run leaves the verdict describing a tree that would never be pushed",
+    "guard": "lane-preflight",
+    "status": "resolved",
+    "observed": "2026-12-08",
+    "fixed_by": "#6550",
+    "rule": "commit before preflight (issue #1058)"
+  }
+]
