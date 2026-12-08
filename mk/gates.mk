@@ -184,6 +184,11 @@ check-empty-files: ## CI: fail when a tracked or diff-added path is a zero-byte 
 	    python3 scripts/check_empty_files.py check --all; \
 	fi
 
+census-render: ## Host-side: rewrite every census number in docs/ARCHITECTURE.md from the tree at the pointer sha the document already names, so the prose and the gate are computed by the same code (issue #6554)
+	python3 scripts/check_architecture_census.py render
+
+.PHONY: census-render
+
 check-architecture-census: ## CI: fail when the docs/ARCHITECTURE.md census disagrees with the tree at the `measured at <sha>` commit it names (which must be an ancestor of HEAD and reachable from origin/main, so a squash cannot orphan it), naming both values and the sha measured (issues #896, #1053, #5934)
 	python3 scripts/check_architecture_census.py check
 

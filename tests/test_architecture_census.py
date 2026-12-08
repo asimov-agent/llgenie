@@ -464,3 +464,88 @@ def test_no_origin_main_ref_skips_the_reachability_rule(tmp_path):
     assert gate.main_remote_refs() == []
     assert gate.pointer_is_orphaned(base) is None
     assert gate.pointer_is_orphaned(head) is None
+
+
+def test_render_writes_the_prose_from_the_same_measure_the_gate_reads(tmp_path, capsys):
+    """The renderer repairs a hand-stamped sentence, and the gate then agrees with it (issue #6554)."""
+
+    # Given a doc whose tracked count names a number the tree at its pointer does not have
+    where, base, _ = scratch_repo(tmp_path)
+    real = len(ls_names(where, base))
+    write_doc(where, census_text(where, base).replace(f"The tree is {real} tracked files",
+                                                      f"The tree is {real + 100} tracked files"))
+    gate = load_gate(where)
+    assert gate.check() == 1
+
+    # When  the renderer runs
+    rc = gate.render()
+
+    # Then  it reports the claims it touched, the doc states the measured number, and the gate is green
+    out = capsys.readouterr().out
+    assert rc == 0, out
+    assert "census-render" in out
+    assert f"The tree is {real} tracked files" in (where / "docs" / "ARCHITECTURE.md").read_text()
+    assert gate.check() == 0
+
+
+def test_render_is_idempotent(tmp_path, capsys):
+    """A second run finds nothing to change: the renderer never churns the document."""
+
+    # Given a doc already rendered from its pointer
+    where, base, _ = scratch_repo(tmp_path)
+    gate = load_gate(where)
+    gate.render()
+    before = (where / "docs" / "ARCHITECTURE.md").read_text()
+
+    # When  it runs again
+    rc = gate.render()
+
+    # Then  the document is byte-identical and the second pass claims zero rewrites
+    out = capsys.readouterr().out
+    assert rc == 0, out
+    assert (where / "docs" / "ARCHITECTURE.md").read_text() == before
+    assert "rewrote 0 census claim" in out
+
+
+def test_render_refuses_a_pointer_that_is_not_a_commit(tmp_path, capsys):
+    """Nothing is written when the pointer names a ref the checkout does not contain (issue #6554)."""
+
+    # Given a doc whose pointer names a sha this repository has never seen
+    where, base, _ = scratch_repo(tmp_path)
+    bogus = "deadbeef" * 5
+    write_doc(where, census_text(where, base).replace(f"(measured at `{base}`)",
+                                                      f"(measured at `{bogus}`)"))
+    gate = load_gate(where)
+
+    # When  the renderer runs
+    rc = gate.render()
+
+    # Then  it exits 1 naming the bad pointer and leaves the document untouched
+    out = capsys.readouterr().out
+    assert rc == 1, out
+    assert "not a commit here" in out
+    assert f"(measured at `{bogus}`)" in (where / "docs" / "ARCHITECTURE.md").read_text()
+
+
+def test_render_recomputes_the_sum_and_the_remainder(tmp_path, capsys):
+    """The dir sum and the remainder are derived, so they cannot disagree with the cells beside them."""
+
+    # Given a census whose cells are right and whose derived arithmetic is wrong
+    where, base, _ = scratch_repo(tmp_path)
+    text = census_text(where, base).replace("(measured at", "named content dirs sum to 9999; "
+                                            "the remaining 1 tracked files are `.github/` (measured at")
+    write_doc(where, text)
+    gate = load_gate(where)
+
+    # When  the renderer runs
+    assert gate.render() == 0
+    out = capsys.readouterr().out
+    doc = (where / "docs" / "ARCHITECTURE.md").read_text()
+
+    # Then  both derived numbers come out of the measured census
+    m = gate.measure(base)
+    dirs = sum(m[k] for k in ("data", "skills", "containers", "tests", "scripts", "openspec",
+                             "agent-wiki", "docs"))
+    assert f"named content dirs sum to {dirs}" in doc
+    assert f"the remaining {m['tracked'] - dirs} tracked files" in doc
+    assert "census-render" in out
