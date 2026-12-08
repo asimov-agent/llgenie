@@ -140,12 +140,17 @@ def test_the_report_prints_and_never_fails(tmp_path):
 
 def test_a_stamp_that_names_the_branch_is_still_a_measurement():
     # Given the fleet-document stamp convention (issue #6217), which names the branch
-    # before the sha it was measured on
+    # before the sha it was measured on — `origin/main`, `HEAD`, or a lane branch
     # When the SOP gate looks for the measured reference
-    #: Then the sha is read out of it, and a line naming no sha still is an assertion
-    assert fleet_sop.MEASURED_RE.search(
-        "Measured 2026-12-07 against `origin/main` `c800cc4586aa9fc923369b7848c7d637fcbdfa6b`.")
+    # Then the sha is read out of every spelling, and a line naming no sha still is an assertion
+    #: The writer and the reader must agree: `MEASURE_RE` in fleet_docs_freshness.py accepts any
+    #: backticked ref, so a reader restricted to `origin/main` reddened nine lanes at once (#6362).
+    for line in ("Measured 2026-12-07 against `origin/main` `c800cc4586aa9fc923369b7848c7d637fcbdfa6b`.",
+                 "Measured 2026-12-07 against `HEAD` `7095ba8152080aedb264117c501a9002e9e35bbb`.",
+                 "Measured 2026-12-07 against `c800cc4586aa9fc923369b7848c7d637fcbdfa6b`."):
+        assert fleet_sop.MEASURED_RE.search(line), line
     assert not fleet_sop.MEASURED_RE.search("Measured 2026-12-07 against `origin/main`.")
+    assert not fleet_sop.MEASURED_RE.search("Measured 2026-12-07 against `HEAD`.")
 
 
 def test_the_shipped_sop_matches_the_shipped_tree():

@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from scripts.fleet_docs_freshness import DERIVED, FLEET_DOCS, claims, findings, report
+from scripts.fleet_docs_freshness import DERIVED, FLEET_DOCS, claims, findings, report, stamp
 
 MEASURE = "Measured 2026-12-07 against `origin/main` `37652dd1c56e1f75c9a604c95428e3cd1a58dc5b`.\n"
 
@@ -125,3 +125,37 @@ def test_the_denominators_move_with_the_tree(tmp_path: Path) -> None:
     assert DERIVED["docs"](root) == 6
     assert DERIVED["entity-pages"](root) == 3
     assert findings(root) == []
+
+def test_the_stamp_writes_the_census_the_tree_supports(tmp_path: Path) -> None:
+    root = tree(tmp_path, targets=7)
+    assert_claim(root, "<!-- fleet-measure: make-targets=4 -->")
+    # Given: fleet documents that assert a make roster the tree no longer has
+    # When: `stamp` rewrites them from the tree
+    # Then: the gate is clean and every document names the sha it was stamped against
+    assert any("stale-count" in f for f in findings(root))
+    assert stamp(root, ref="origin/main", sha="abcdef1234567890") == list(FLEET_DOCS)
+    assert findings(root) == []
+    for entry in claims(root):
+        assert entry["sha"] == "abcdef1234567890"
+        assert entry["claims"]["make-targets"] == DERIVED["make-targets"](root)
+
+
+def test_the_stamp_is_idempotent(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    # Given: documents already stamped against this tree
+    stamp(root, ref="origin/main", sha="abcdef1234567890")
+    before = {(rel, (root / rel).read_text(encoding="utf-8")) for rel in FLEET_DOCS}
+    # When: the same tree is stamped again
+    stamp(root, ref="origin/main", sha="abcdef1234567890")
+    # Then: nothing changed — a repair that moves bytes every run is not a repair
+    assert before == {(rel, (root / rel).read_text(encoding="utf-8")) for rel in FLEET_DOCS}
+
+
+def test_a_stale_finding_names_the_target_that_repairs_it(tmp_path: Path) -> None:
+    root = tree(tmp_path, profiles=13)
+    assert_claim(root, "<!-- fleet-measure: profiles=13 make-targets=1 -->")
+    # Given: a census the tree has outgrown
+    # When: the gate reports it
+    # Then: the finding carries the repair, not just the complaint
+    found = findings(root)
+    assert found and all("repair: make fleet-docs-stamp" in f for f in found)

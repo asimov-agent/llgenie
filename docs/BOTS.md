@@ -464,6 +464,7 @@ ends non-success instead of reporting a fix.
 | `make fleet-architecture-publish` | File ONE deduped refined issue from the suggestions file, nothing when empty or an open issue already exists (REPO=; FLEET_SUGGEST=; STAMP=; DRY=1 previews; never merges — #3106) |
 | `make fleet-architecture-suggest` | Hermes inside the agent image: read the brief and write ONLY the suggestions file (FLEET_BRIEF=/FLEET_SUGGEST=; never edits code — #3106) |
 | `make fleet-docs-freshness-report` | CI: print the fleet-document census — each of the four fleet docs' `Measured <date> against <sha>` line and its asserted counts, re-derived from the manifest, the workflows, the docs tree and the entity pages — without failing (issue #6217) |
+| `make fleet-docs-stamp` | CI: stamp every fleet document's `Measured <date> against <ref> <sha>` line and its `<!-- fleet-measure: ... -->` claims from the tree, the repair step when make check-fleet-docs-freshness names a stale count (issue #6362) |
 | `make fleet-map-report` | CI: print the fleet ownership map derived from the tree — per lane its make entry points, the gates it owns, the scripts it produces, the CI legs naming it and the lanes it hands work to — without failing (issue #6213) |
 | `make fleet-map-table` | regenerate the SOP lane table's Entry point column from the derived fleet map, the repair step when make check-fleet-map names entry-point-drift (issue #6213) |
 | `make fleet-sop-report` | CI: print the fleet SOP census — sections, lane rows, cited make targets and findings — without failing, so a report never blocks a merge (issue #6212) |
@@ -698,10 +699,12 @@ the gate computed — and the check names the drift when the column has fallen b
 The fleet's numbers are re-derived the same way (issue #6217): `make fleet-docs-freshness-report`
 prints, for each of `docs/ARCHITECTURE.md`, `docs/BOT-FLEET.md`, `docs/FLEET-SOP.md` and
 `docs/BOTS.md`, the `Measured <date> against <sha>` stamp it carries and the counts its
-`<!-- fleet-measure: ... -->` block asserts, beside the values the tree actually has — profiles in
+`<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=516 -->` block asserts, beside the values the tree actually has — profiles in
 `agents/manifest.json`, `.github/workflows/*.yml` files, `docs/*.md` files, entity pages and the
 `make -qp` roster; `make check-fleet-docs-freshness` fails RED when a fleet document carries no
-measurement line, asserts no counts, or states a count the tree no longer supports.
+measurement line, asserts no counts, or states a count the tree no longer supports, and names the
+repair: `make fleet-docs-stamp` rewrites each document's stamp and claim block from the tree, so a
+stale census heals itself instead of needing a hand-edited number in four places (issue #6362).
 
 A branch is checked the same way before it ships (issue #6563): `make lane-scope-report` prints the files the branch adds against its base and names the ones outside its scope, and `make check-lane-scope` fails when a branch commits agent scratch — a `.review-records/` or `cache/` file, or a script at the repository root.
 

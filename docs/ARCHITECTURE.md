@@ -1260,7 +1260,7 @@ manifest profile appears as a standalone token in this subsection; the check is 
 | `llgenie-product-manager` | Sets priority, scope and acceptance on framed issues | Prioritized issues with acceptance criteria | Does not implement or merge | `llgenie-planner` |
 | `llgenie-status-keeper` | Records lane claims, TTLs and idle-capable lanes as a GitHub comment | Board-status comments | Does not dispatch or merge | `llgenie-planner` |
 
-Measured 2026-12-07 against `origin/main` `df72de66e39e3b5c44717503f70e4af5f30e402c`.
+Measured 2026-12-08 against `origin/main` `7027f48175355c674cd9451983d4bfa9a678ae69`.
 **Each lane has a compiled record in the wiki.** `agent-wiki/entities/<profile>.md` is rendered by
 `make wiki-entity-build` from `agents/manifest.json`, that lane's own SOUL and skills, and the
 `agent-wiki/` records that mention it; `make check-wiki-entities` reddens a page that no longer
