@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from scripts.fleet_docs_freshness import DERIVED, FLEET_DOCS, claims, findings, report
+from scripts.fleet_docs_freshness import DERIVED, FLEET_DOCS, claims, findings, report, stamp
 
 MEASURE = "Measured 2026-12-07 against `origin/main` `37652dd1c56e1f75c9a604c95428e3cd1a58dc5b`.\n"
 
@@ -125,3 +125,43 @@ def test_the_denominators_move_with_the_tree(tmp_path: Path) -> None:
     assert DERIVED["docs"](root) == 6
     assert DERIVED["entity-pages"](root) == 3
     assert findings(root) == []
+
+
+def test_stamp_rewrites_a_stale_claim_and_the_gate_then_passes(tmp_path: Path) -> None:
+    root = tree(tmp_path, extra_docs=3, entities=2)
+    assert_claim(root, "<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 -->")
+    # Given: four documents asserting counts the tree no longer supports
+    # When: the renderer re-stamps them from the tree
+    # Then: every asserted count matches, and the gate has nothing left to flag (issue #6548)
+    rewritten = stamp(root, sha="deadbeef1234", when="2026-12-08")
+    assert rewritten == list(FLEET_DOCS)
+    assert findings(root) == []
+    text = (root / FLEET_DOCS[0]).read_text(encoding="utf-8")
+    assert "Measured 2026-12-08 against `origin/main` `deadbeef1234`" in text
+    assert "docs=7 entity-pages=2" in text
+
+
+def test_stamp_adds_the_lines_a_document_never_had(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    for rel in FLEET_DOCS:
+        (root / rel).write_text("# doc\n\nno measurement anywhere\n", encoding="utf-8")
+    # Given: a fleet document with no measurement line and no claim block
+    # When: the renderer runs
+    # Then: both are written, and the gate that flagged their absence now passes
+    assert any("missing-measurement" in f for f in findings(root))
+    stamp(root, sha="abc1234", when="2026-12-08")
+    assert findings(root) == []
+    for rel in FLEET_DOCS:
+        text = (root / rel).read_text(encoding="utf-8")
+        assert "Measured 2026-12-08" in text and "fleet-measure:" in text
+
+
+def test_stamp_is_idempotent(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    stamp(root, sha="abc1234", when="2026-12-08")
+    first = (root / FLEET_DOCS[0]).read_text(encoding="utf-8")
+    stamp(root, sha="abc1234", when="2026-12-08")
+    # Given: a document already stamped with the tree's numbers
+    # When: the renderer runs again on the same tree
+    # Then: the text is byte-identical — re-stamping never accumulates lines
+    assert (root / FLEET_DOCS[0]).read_text(encoding="utf-8") == first
