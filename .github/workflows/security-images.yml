@@ -152,7 +152,7 @@ jobs:
             echo "::error::secrets.BUMP_TOKEN is empty - this lane cannot publish scanner images"
             exit 1
           fi
-          echo "${BUMP_TOKEN}" | docker login ghcr.io -u "${{ github.repository_owner }}" --password-stdin
+          echo "${{ secrets.BUMP_TOKEN }}" | docker login ghcr.io -u "${{ github.repository_owner }}" --password-stdin
       - name: make ci-security-images (publish each scanner image's tag only when GHCR is missing it)
         # nosemgrep: yaml.github-actions.security.run-shell-injection.run-shell-injection — authorized dispatch input, quoted, make-routed (issue #1595)
         env:
