@@ -153,6 +153,13 @@ fleet-map-table: ## regenerate the SOP lane table's Entry point column from the 
 
 .PHONY: fleet-map-report check-fleet-map fleet-map-table
 
+strata-stamp-report: ## Show what each strata variant does with its engine build stamp: the install steps, whether it writes engine/BUILD.json and checks it, and the binary the cell advertises (issue #6230)
+	python3 scripts/strata_build_stamp.py report
+
+check-strata-build-stamp: ## CI: fail when a strata variant compiles the engine without writing engine/BUILD.json, without verifying it in the same cell, verifies before the compile that writes it, stamps a path other than the advertised binary's directory, or has a Dockerfile that never runs the install steps (issue #6230)
+	python3 scripts/strata_build_stamp.py check
+
+.PHONY: strata-stamp-report check-strata-build-stamp
 fleet-docs-freshness-report: ## CI: print the fleet-document census — each of the four fleet docs' `Measured <date> against <sha>` line and its asserted counts, re-derived from the manifest, the workflows, the docs tree and the entity pages — without failing (issue #6217)
 	python3 scripts/fleet_docs_freshness.py report
 

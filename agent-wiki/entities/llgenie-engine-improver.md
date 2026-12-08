@@ -33,7 +33,7 @@ The make targets this lane's instruction files name that the Makefile defines:
 - `make check-pr-base`
 - `make check-pr-closing`
 - `make check-pr-hygiene`
-- ... and 44 more named in the lane's skill files
+- ... and 46 more named in the lane's skill files
 
 ## Lanes it works with
 
