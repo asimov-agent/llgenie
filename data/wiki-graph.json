@@ -1,7 +1,7 @@
 {
-  "nodes": 1282,
-  "edges": 1483,
-  "linked_nodes": 1281,
+  "nodes": 1283,
+  "edges": 1484,
+  "linked_nodes": 1282,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2247,
+  "issues": 2246,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -9012,6 +9012,13 @@
       ]
     },
     {
+      "note": "2026-12-07-surogate-bump",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-07-top-tier-48gib-cell-6242",
       "out": [
         "2026-12-06-top-tier-card-cells-6201"
@@ -10326,6 +10333,7 @@
         "2026-12-07-engine-bump-frontmatter-ownership-6501",
         "2026-12-07-engine-cell-headroom-6341",
         "2026-12-07-fleet-docs-freshness-6217",
+        "2026-12-07-surogate-bump",
         "2026-12-07-top-tier-48gib-cell-6242",
         "2026-12-07-trend-matrix-repin-6383",
         "2026-12-07-wiki-graph-stem-only-6344",
