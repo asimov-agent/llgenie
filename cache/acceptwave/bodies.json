@@ -1,0 +1,823 @@
+[
+ {
+  "n": 3392,
+  "sha": "58ef13c558fe5213181a968e60af0c41de18df4f",
+  "unticked": 3,
+  "ticked": 0,
+  "items": [
+   {
+    "checked": false,
+    "text": "- [ ] The planner skill names `kanban.max_in_progress_per_profile: 10` and `kanban.max_in_progress: 130` (13 lanes \u00d7 10) and does not tell a tick the "
+   },
+   {
+    "checked": false,
+    "text": "- [ ] Dispatch in that skill is `hermes kanban dispatch` with no `--max` flag."
+   },
+   {
+    "checked": false,
+    "text": "- [ ] The live host `~/.hermes/config.yaml` sets those two keys. After the gateway restart that follows the write, the dispatcher does not log the mem"
+   }
+  ],
+  "closes": []
+ },
+ {
+  "n": 3390,
+  "sha": "2136a4d213ab7768715a92015f6e7f8775bd357a",
+  "unticked": 0,
+  "ticked": 7,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] Exact `assert not extra` replaced by `set(MOVED) <= set(declared)`; a missing required target fails with its name."
+   },
+   {
+    "checked": true,
+    "text": "- [x] Base assertion + new `agent-rule-sync` recipe reproduces `beyond the #2676 roster: ['agent-rule-sync']`; fixed assertion passes the same tree (1"
+   },
+   {
+    "checked": true,
+    "text": "- [x] Sabotage: dropping `hermes-skills-register` reds naming it (2 failed, 8 passed); restored tree 10 passed."
+   },
+   {
+    "checked": true,
+    "text": "- [x] A new help-bearing agent target passes the fixed assertion; no assertion deleted or relaxed, test count 8 -> 10."
+   },
+   {
+    "checked": true,
+    "text": "- [x] Local unit suite green at the fix head (4689 passed, 13638 deselected); the only later local ci-unit red is the pre-existing 33-finding check-ag"
+   },
+   {
+    "checked": true,
+    "text": "- [x] No workflow, security scan, gate definition, product code or docs prose changed."
+   },
+   {
+    "checked": true,
+    "text": "- [x] One atomic commit, one ready-for-review PR closing #3382; no merge and no push to main."
+   }
+  ],
+  "closes": [
+   3382
+  ]
+ },
+ {
+  "n": 3389,
+  "sha": "b8073bcb27c58df27766f7b63742f5e5fbbab10b",
+  "unticked": 0,
+  "ticked": 4,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] A clean rebase whose structural gate fails is still force-with-lease pushed to the pull request head remote, and `git ls-remote` on that remote "
+   },
+   {
+    "checked": true,
+    "text": "- [x] A conflicting rebase that does not resolve is not pushed (proven: reviewer=llgenie-pr-reviever comment=7263738922 head=b8073bcb27c58df27766f7b63"
+   },
+   {
+    "checked": true,
+    "text": "- [x] A fork-headed pull request is pushed to the fork remote, not to the canonical origin (proven: reviewer=llgenie-pr-reviever comment=7263738922 he"
+   },
+   {
+    "checked": true,
+    "text": "- [x] The host rebase skill, soul, and auto-rebase prompt say the rebase is unfinished until that remote read-back matches (proven: reviewer=llgenie-p"
+   }
+  ],
+  "closes": []
+ },
+ {
+  "n": 3386,
+  "sha": "213166dd921f46661361ab2f0a5ee4c6ad70f1d3",
+  "unticked": 4,
+  "ticked": 0,
+  "items": [
+   {
+    "checked": false,
+    "text": "- [ ] A worktree for an open main-based pull request is rebased onto the fetched origin/main and that head is pushed to the pull-request branch"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] The rebase push still happens when check-docs or unit is red, and that red is fixed on the same branch and pushed again"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] A dirty worktree is reported and not reset, and main is not pushed"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] The versioned rebase soul, rebase skill, sweeper prompt, and orchestrator prompt state this, and the live host copies match"
+   }
+  ],
+  "closes": []
+ },
+ {
+  "n": 3384,
+  "sha": "9638df2300203db3789925454db1c9c1eed0175f",
+  "unticked": 4,
+  "ticked": 0,
+  "items": [
+   {
+    "checked": false,
+    "text": "- [ ] A main-based pull request whose head does not contain the just-fetched origin/main is rebased and force-with-lease pushed even when a check run "
+   },
+   {
+    "checked": false,
+    "text": "- [ ] The next sweep dispatches again when that head still does not contain the sha fetched in that sweep"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] Drafts, do-not-merge, engine-chore bumps, and a stacked base stay excluded, and a head that already contains origin/main is left alone"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] The versioned rebase soul, rebase skill, and sweeper prompt state this rule, and the live host copies match"
+   }
+  ],
+  "closes": []
+ },
+ {
+  "n": 3381,
+  "sha": "87410ebcdc4abee7241e41cf7e886599e15b256e",
+  "unticked": 0,
+  "ticked": 3,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] The three named reference files no longer assert a conflict-only rebase trigger, and state the behind-clean trigger with the already-clean carve"
+   },
+   {
+    "checked": true,
+    "text": "- [x] The retained rules in those files are unchanged (diff is limited to the stale passages) \u2014 `git diff --stat` touches only the three named files u"
+   },
+   {
+    "checked": true,
+    "text": "- [x] Versioned text and the live `llgenie-planner` profile match for the three named files after sync \u2014 the three were copied tree\u2192live and `cmp` aga"
+   }
+  ],
+  "closes": [
+   3380
+  ]
+ },
+ {
+  "n": 3379,
+  "sha": "45a3e032d9a9a160dec0d5332ece3eebd75572a5",
+  "unticked": 3,
+  "ticked": 0,
+  "items": [
+   {
+    "checked": false,
+    "text": "- [ ] A missing profile `AGENTS.md` is copied from the repository file and a matching one is left unchanged"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] A `SOUL.md` copy that would drop a live line is refused, and an equal soul is reported unchanged"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] `make agent-rule-sync` is a dry run and `APPLY=1` writes only those two files"
+   }
+  ],
+  "closes": []
+ },
+ {
+  "n": 3378,
+  "sha": "465f58b6a2a933a7dcc28d5fdca18ab36243a97d",
+  "unticked": 3,
+  "ticked": 0,
+  "items": [
+   {
+    "checked": false,
+    "text": "- [ ] A `BEHIND` pull request whose base is `main` is a rebase target, and a head that already contains `origin/main` is not"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] Drafts, `do-not-merge`, engine-chore bumps, and a stacked base that is not `main` stay excluded"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] The versioned soul and rebase skill state that rule, and the live copies of those files match them"
+   }
+  ],
+  "closes": []
+ },
+ {
+  "n": 3375,
+  "sha": "8b59448568bdd0c0dd675f1690fb8aba39f3a46b",
+  "unticked": 3,
+  "ticked": 0,
+  "items": [
+   {
+    "checked": false,
+    "text": "- [ ] A proven sha that is the head or an ancestor is left unchanged"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] A stale sha is rewritten to the current head only when the recorded command exits with the recorded rc; a failing command is left unchanged"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] A marker that still names only a non-ancestor head is still reported stale, and `make acceptance-head-flag-install` copies the script onto the h"
+   }
+  ],
+  "closes": []
+ },
+ {
+  "n": 3373,
+  "sha": "f163a0d752c9c1c66d4d1d631549fdf9b8de9ff8",
+  "unticked": 3,
+  "ticked": 0,
+  "items": [
+   {
+    "checked": false,
+    "text": "- [ ] A live jobs.json whose sweeper prompt matches the versioned file and whose `enabled` is false fails `make check-cron-drift` with `PAUSED` and th"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] `make cron-sweepers-resume` resumes `db0a3e1a3d7c` and `71c5192ebdba` only when they are paused, and leaves an already-enabled job untouched"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] On this host both jobs are `enabled` and `scheduled` after the resume target runs"
+   }
+  ],
+  "closes": []
+ },
+ {
+  "n": 3366,
+  "sha": "b3898430b429dc54ecd1563051b9a29b15fc72a8",
+  "unticked": 3,
+  "ticked": 0,
+  "items": [
+   {
+    "checked": false,
+    "text": "- [ ] A fleet clone that is behind `origin/main` and has no tracked edits fast-forwards, including when untracked files are present. A tracked edit is"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] The runner syncs `llgenie-*` profiles with no `--force`, and a refusal is not retried with `--force`"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] The runner does not replace the host copies of `scripts/fleet_sync_tick.py`"
+   }
+  ],
+  "closes": []
+ },
+ {
+  "n": 3364,
+  "sha": "63fad2c783bc2d468369b13d3aa150ccff19d20f",
+  "unticked": 0,
+  "ticked": 5,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] All ten `scope.yml` gates publish a distinct named check-run readable from `gh pr view <n> --json statusCheckRollup`, beside the unchanged aggre"
+   },
+   {
+    "checked": true,
+    "text": "- [x] A failing `check-pr-acceptance` PR and a failing `check-pr-openspec-change` PR publish different names and conclusions, each carrying the gate, "
+   },
+   {
+    "checked": true,
+    "text": "- [x] Negative controls were executed: removing a gate's publication line and swapping the verdict labels each red the guard naming the affected gate;"
+   },
+   {
+    "checked": true,
+    "text": "- [x] `docs/BOTS.md`, `docs/ARCHITECTURE.md`, the dated note/`docs/changes.d/` row and the `CHANGES.md` row name the published verdicts; all gates gre"
+   },
+   {
+    "checked": true,
+    "text": "- [x] One atomic commit on one branch closes #3354; no merge, no arm, no push to main, no worktree pruned, no quality gate weakened. (proven: reviewer"
+   }
+  ],
+  "closes": [
+   3354
+  ]
+ },
+ {
+  "n": 3363,
+  "sha": "78ba74cdaa86e8c9e74295f8e3f2a23087b2733b",
+  "unticked": 3,
+  "ticked": 0,
+  "items": [
+   {
+    "checked": false,
+    "text": "- [ ] A fleet checkout that is behind `origin/main` and has no tracked edits fast-forwards, including when untracked files are present. A tracked edit"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] Profile sync calls `scripts/agent_profile_sync.py` with no `--force`, and a refusal is not retried with `--force`"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] The host copies of `scripts/fleet_sync_tick.py` match the clone file when it is on that tree, and otherwise match the `origin/ci/fleet-sync-tick"
+   }
+  ],
+  "closes": []
+ },
+ {
+  "n": 3360,
+  "sha": "6e1a6235481cfd199cffe9789f51933e819a517c",
+  "unticked": 6,
+  "ticked": 0,
+  "items": [
+   {
+    "checked": false,
+    "text": "- [ ] the failure CLASS this tracker names \u2014 `CI/make check-pr-agents-line (the` from the failing step's logged error in the Technical tail, not the j"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] the recurrence is prevented: a negative-control test that FAILS on the pre-fix tree and PASSES on the fix proves the guard now holds this class "
+   },
+   {
+    "checked": false,
+    "text": "- [ ] job id `141286658136` (the failing job this tracker names) is green in the fixing PR's CI run \u2014 the guard firing on that job id is what this tra"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] the failing make target is green locally on this host, with its real output recorded (supporting evidence)"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] the PR that fixes it is green in CI on the same job that failed (supporting evidence)"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] `closes #<this issue>` is in that PR, so merging it closes the failure (supporting evidence)"
+   }
+  ],
+  "closes": [
+   3350
+  ]
+ },
+ {
+  "n": 3345,
+  "sha": "e4693fd2268331db88f5bd1ccdc426af1f86dc33",
+  "unticked": 0,
+  "ticked": 5,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] At PR #3327's unchanged head `baafc0ec51d609c36f73d92b687c67fa49cdca7d`, a write-back-marker `issues.edited` event re-runs the acceptance read a"
+   },
+   {
+    "checked": true,
+    "text": "- [x] A negative-control fixture with one unticked linked-issue box at that head still REDS with the item named, proved on the pre-fix tree (red) and "
+   },
+   {
+    "checked": true,
+    "text": "- [x] A `(proven: \u2026)` citing a non-ancestor head still REDS; `enforce_events` stays `[schedule,workflow_dispatch]`; `make check-security-scan` is unch"
+   },
+   {
+    "checked": true,
+    "text": "- [x] `make check-pr-acceptance` and the new gate's tests pass at the fix head, with the run id and command output recorded. (proven: make check-workf"
+   },
+   {
+    "checked": true,
+    "text": "- [x] No merge, no push to main, no draft PR, no worktree pruning; the PR that implements this names `closes #<this issue>`. (proven: git status --sho"
+   }
+  ],
+  "closes": [
+   3337
+  ]
+ },
+ {
+  "n": 3343,
+  "sha": "7f4567ac2d11dee0c1ed5c9ccee1c8d23364947d",
+  "unticked": 0,
+  "ticked": 6,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] A `#3338` regression test proves a swallowed sync-PR checkout cannot produce a review: with a stubbed green PR at `75f103ce18e42830d0a98f3be33b6"
+   },
+   {
+    "checked": true,
+    "text": "- [x] The refusal names the checked-out sha, the PR's `headRefOid`, the `chore/registry-sync` branch and the swallowed `gh pr checkout`, and files not"
+   },
+   {
+    "checked": true,
+    "text": "- [x] No green sync PR still means `action=skip` with no issue and no agent leg (proven: `test_no_open_sync_pr_is_a_skip_with_a_reason` and `test_the_"
+   },
+   {
+    "checked": true,
+    "text": "- [x] A green sync PR whose `headRefOid` IS the checked-out head still renders the store table under `action=review`, rc=0 (proven: `test_a_matching_g"
+   },
+   {
+    "checked": true,
+    "text": "- [x] `make registry-review-brief` exits non-zero on the mismatch while the workflow surfaces the reason in Report and never reaches publish (proven: "
+   },
+   {
+    "checked": true,
+    "text": "- [x] The new test fails on the pre-fix tree and passes on the fix, with no gate weakened (proven: `git stash push -- scripts/registry_review.py` \u2192 ol"
+   }
+  ],
+  "closes": [
+   3338
+  ]
+ },
+ {
+  "n": 3342,
+  "sha": "78b935f4a5d09f6ea0bf45a8d327decf3c750576",
+  "unticked": 1,
+  "ticked": 5,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] `grep -cE 'live-vehicle|skipped-forced' docs/ARCHITECTURE.md` >= 1 at the fixing head \u2014 proven: `grep -cE ... rc=0 2 9096a0c985cc23b0e6d8f465522"
+   },
+   {
+    "checked": true,
+    "text": "- [x] Neither `:207` nor `:1249` still says a pinned `FORCE_ISSUE` collision is \"naming the skip `branch-exists`\"; every surviving mention is the auto"
+   },
+   {
+    "checked": true,
+    "text": "- [x] Both rows state the green `skip-reason=live-vehicle` / `verdict=skipped-forced` contract and the three live-vehicle signals \u2014 proven: `git show "
+   },
+   {
+    "checked": true,
+    "text": "- [x] `docs/BOTS.md:442` is unchanged \u2014 proven: `git diff origin/main..HEAD -- docs/BOTS.md rc=0 empty 9096a0c985cc23b0e6d8f465522ebdd6ee46f6b3`."
+   },
+   {
+    "checked": true,
+    "text": "- [x] `make -s check-docs check-architecture-census` is rc=0 at the fixing head, no gate weakened \u2014 proven: `make -s lint check-docs check-architectur"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] Close this issue with the doc PR and prove it with `make -s verify-closure` \u2014 not yet provable on an open PR; `closes #3333` is the first line o"
+   }
+  ],
+  "closes": [
+   3333
+  ]
+ },
+ {
+  "n": 3340,
+  "sha": "9b5558782f5d232af619b2c62b5b3c6da68a4ecc",
+  "unticked": 0,
+  "ticked": 4,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] `make worktree-prune CONFIRM=1` completes (exit 0) when one registered worktree path has vanished, reporting the vanished path as skipped. (prov"
+   },
+   {
+    "checked": true,
+    "text": "- [x] A stale-but-present worktree whose head is an ancestor of origin/main is still removed under CONFIRM=1. (proven: pytest tests/test_worktree_prun"
+   },
+   {
+    "checked": true,
+    "text": "- [x] A worktree whose head is NOT an ancestor of origin/main is kept and reported, even under CONFIRM=1. (proven: pytest tests/test_worktree_prune.py"
+   },
+   {
+    "checked": true,
+    "text": "- [x] At least one test proves the missing-directory case via sabotage (add a registered entry with a nonexistent path, run the prune, expect skip + e"
+   }
+  ],
+  "closes": [
+   3334
+  ]
+ },
+ {
+  "n": 3335,
+  "sha": "7ffada3480b94304fdeeda6865e97f3cf52fef88",
+  "unticked": 0,
+  "ticked": 3,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] Note and index row exist at the audited sha; make changes-index, check-docs and lint exit 0 on this head (proven: make changes-index rc=0 with 1"
+   },
+   {
+    "checked": true,
+    "text": "- [x] Note states the clean-audit line with counts for both domains (proven: `make check-engine-pins-valid` rc=0 \u2192 29/29 PUBLISHED; `make check-engine"
+   },
+   {
+    "checked": true,
+    "text": "- [x] No engine skill, params, pin, Dockerfile, workflow, gate or image changed (proven: `git show --stat 56fbcf915` rc=0 \u2192 only CHANGES.md + two new "
+   }
+  ],
+  "closes": []
+ },
+ {
+  "n": 3329,
+  "sha": "8717d425c801b6eeb5a2d225faf9d20e6128221e",
+  "unticked": 0,
+  "ticked": 5,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] The sweep emits one `deferred=stale-behind` line per qualifying PR with live head sha, behind-by, mergeStateStatus, measured main sha, named nex"
+   },
+   {
+    "checked": true,
+    "text": "- [x] The ten PRs in the issue table are re-measured at read time (state, behind_by, mergeStateStatus, live runs, main sha) with #3300's audit-time ex"
+   },
+   {
+    "checked": true,
+    "text": "- [x] No PR is force-pushed for staleness alone; the readout never feeds the rebase decision and a genuine CONFLICTING still uses the announced, gated"
+   },
+   {
+    "checked": true,
+    "text": "- [x] The board distinguishes a deferred PR from an abandoned one without chat history: the lines are copied verbatim into the persisted sweep artifac"
+   },
+   {
+    "checked": true,
+    "text": "- [x] One ready-for-review PR, plain adjacent `closes #3316`, fresh rebase onto canonical main, `AGENTS:`/`BASE:` stamped, `make check-workflows` and "
+   }
+  ],
+  "closes": [
+   3316
+  ]
+ },
+ {
+  "n": 3326,
+  "sha": "1a928efb7f3d0b895b8f25e28f5cd4ca16287d5d",
+  "unticked": 0,
+  "ticked": 3,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] The record note and its index row exist at the named sha; make check-docs rc=0, changes-index rc=0, make check-issue-bodies rc=0 and make lint r"
+   },
+   {
+    "checked": true,
+    "text": "- [x] The note names both measured surfaces with counts and the two re-verified gaps #3319 and #3321; no new finding was filed and neither state chang"
+   },
+   {
+    "checked": true,
+    "text": "- [x] No scanner image, policy, workflow, gate or pin changed; fail_on=[critical,high], pr_fail_on=[], enforce_events=[schedule,workflow_dispatch], re"
+   }
+  ],
+  "closes": []
+ },
+ {
+  "n": 3323,
+  "sha": "1704654214c6835a18fab1f0da0e9355d58a363b",
+  "unticked": 3,
+  "ticked": 0,
+  "items": [
+   {
+    "checked": false,
+    "text": "- [ ] Three live-only lines versioned under `agents/llgenie-pr-merge-conflict/`, one atomic allowlisted-author commit on a branch cut from the fetched"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] `check-agent-profiles` reports no finding for this lane (proven: run at 2026-11-29T14:12:14Z, 3 findings all on `llgenie-pr-reviever`, 0 on `llg"
+   },
+   {
+    "checked": false,
+    "text": "- [ ] Tree and live profile byte-identical so the one-way sync is a no-op (proven: `cmp` rc=0 at 88320 b; `make sync-agent-profile PROFILE=llgenie-pr-"
+   }
+  ],
+  "closes": [
+   3320
+  ]
+ },
+ {
+  "n": 3300,
+  "sha": "ae50a223873f9c2874d7b6e7d742018d53cb75eb",
+  "unticked": 3,
+  "ticked": 0,
+  "items": [
+   {
+    "checked": false,
+    "text": "- [ ] The tree reviewer `SKILL.md` carries the nine-line claim-before-write-back section byte-identically to the live profile."
+   },
+   {
+    "checked": false,
+    "text": "- [ ] The tree carries `references/verdict-writeback-claim.md` (2242 b) and `docs/BOTS.md` names the same three commands as the skill."
+   },
+   {
+    "checked": false,
+    "text": "- [ ] `make check-agent-profiles` and `make check-wiring` exit 0 at the head; the exact SOUL paragraph is posted on this PR ready to commit."
+   }
+  ],
+  "closes": [
+   3282
+  ]
+ },
+ {
+  "n": 3285,
+  "sha": "74f5f486c2184cc98d827e8b1dba08d0af5bf655",
+  "unticked": 0,
+  "ticked": 4,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] A live verdict claim on the PR thread defers the rebase even with settled green checks \u2014 fake gh + verdict claim \u2192 `action=none`, holder named ("
+   },
+   {
+    "checked": true,
+    "text": "- [x] Pass-over emits the holder's name, a `deferred=#3271` line and one deduped PR-thread `bot-defer` (work=verdict) comment; read back from stdout a"
+   },
+   {
+    "checked": true,
+    "text": "- [x] Regression covers live \u2192 reviewer `bot-done` \u2192 eligible again, plus TTL expiry, run completion and a foreign bot's `done` not releasing the verd"
+   },
+   {
+    "checked": true,
+    "text": "- [x] `make check-wiring`, `make check-claim-reader`, `make lint`, `make check-docs` and `make openspec-validate` green at `origin/main@945fcb4f3` + t"
+   }
+  ],
+  "closes": [
+   3271
+  ]
+ },
+ {
+  "n": 3283,
+  "sha": "955ecb2589d267799bb46701cafcc64a2a0bbd55",
+  "unticked": 0,
+  "ticked": 4,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] Before each trusted-verdict write-back the reviewer posts a machine-readable `bot-claim:` naming the `verdict` work, its `ttl=` and the run/task"
+   },
+   {
+    "checked": true,
+    "text": "- [x] `headRefOid` is re-measured at write time; a moved head is refused with a head-correction note instead of re-pinning prose. (proven: python -m p"
+   },
+   {
+    "checked": true,
+    "text": "- [x] A regression gate refuses a write-back with no claim, a released claim or an expired claim, and frees the PR after `bot-done:`. (proven: python "
+   },
+   {
+    "checked": true,
+    "text": "- [x] `make check-wiring` and the reviewer's own claim tests are green on the changed tree; no acceptance tick is weakened. (proven: make check-wiring"
+   }
+  ],
+  "closes": [
+   3272
+  ]
+ },
+ {
+  "n": 3281,
+  "sha": "798585be7d8dde457d4e52b12d613acb2585b7a8",
+  "unticked": 0,
+  "ticked": 5,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] `docs/ARCHITECTURE.md` states both directions \u2014 one-way provisioning and a live\u2192tree fold as the measured repair \u2014 and the absolute \"never the s"
+   },
+   {
+    "checked": true,
+    "text": "- [x] The paragraph names the read-only `make sync-agent-profile PROFILE=<p> CHECK=1` direction check and cites #2135, #2084 and #928 (proven: `grep -"
+   },
+   {
+    "checked": true,
+    "text": "- [x] One `agent-wiki/` note and one `docs/changes.d/` row are added and `CHANGES.md` was regenerated by `make changes-index` (proven: rc=0, wrote 103"
+   },
+   {
+    "checked": true,
+    "text": "- [x] `make -s lint check-docs check-wiring check-pr-authors check-issue-bodies check-pr-hygiene` all exit 0 at the PR head (proven: each rc=0 at head"
+   },
+   {
+    "checked": true,
+    "text": "- [x] `make -s check-agent-profiles` still exits 0 at the PR head (proven: rc 0, 13 profiles, 1406 live/tree pairs, snapshot digest `7ef4de095b1d`, ru"
+   }
+  ],
+  "closes": [
+   3280
+  ]
+ },
+ {
+  "n": 3277,
+  "sha": "f877ef16a9a3e9c62d1025b044ca2f8f588758a5",
+  "unticked": 0,
+  "ticked": 6,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] At `a08421b97`, the pre-fix gate is proven green with 6/21 install lines classified (`python3 scripts/engine_pins.py check` \u2192 `OK: 6 engine pin("
+   },
+   {
+    "checked": true,
+    "text": "- [x] `engine_pins.check()` reds on a fixture tree with one exact pin removed or one unpinned line added, naming the exact params cell and line; the r"
+   },
+   {
+    "checked": true,
+    "text": "- [x] The new assertion is a subset check (`installer_lines \u2286 inventoried_pins \u222a declared_exceptions`), so adding a new exact pin or a new declared ex"
+   },
+   {
+    "checked": true,
+    "text": "- [x] The declared-exception file is tracked by git (`git ls-files` shows it), and `setuptools`, `wheel` and `setuptools-scm` are either present in th"
+   },
+   {
+    "checked": true,
+    "text": "- [x] `python3 -m pytest tests/test_engine_pins.py -q`, `make check-security-scan` and `make check-wiring` are green at the fixing head, and that head"
+   },
+   {
+    "checked": true,
+    "text": "- [x] `data/security-policy.json`, `containers/scanners/digests.json`, `RULES_BASELINE_DAYS`, `fail_on`, `require_fix`, `issue_severities` and every a"
+   }
+  ],
+  "closes": [
+   3268
+  ]
+ },
+ {
+  "n": 3273,
+  "sha": "de14d73faad1762fc339ffd7031667550abfdf8a",
+  "unticked": 0,
+  "ticked": 3,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] A prose-only live sha inside `(proven: \u2026)` cannot clear a stale-head finding: the negative control reds on the pre-fix tree and greens after the"
+   },
+   {
+    "checked": true,
+    "text": "- [x] The sanctioned bound forms (`head=`, `live_head=`, `at head`, `rc=<n> <sha>`) still prove the live head, and the #3253 prose run-id/job-detail p"
+   },
+   {
+    "checked": true,
+    "text": "- [x] The repaired body clears the local guards at the rebased head: `agents-line`, `acceptance-form`, `commit-checkboxes`, `check-pr-closing` and `ch"
+   }
+  ],
+  "closes": [
+   3265
+  ]
+ },
+ {
+  "n": 3266,
+  "sha": "3a753b00514125c66a1e2e97553c6b97502f0425",
+  "unticked": 0,
+  "ticked": 4,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] The stub publishes its bound port through a rename so the sentinel never exists empty \u2014 proven: test_stub_publishes_port_atomically passes; sent"
+   },
+   {
+    "checked": true,
+    "text": "- [x] The reader waits for a non-empty parseable value and a dead stub fails loudly \u2014 proven: test_wait_for_port_ignores_empty_file returns 41234 afte"
+   },
+   {
+    "checked": true,
+    "text": "- [x] The full hermetic unit gate is green with no skips \u2014 proven: make test-unit rc=0, 4624 passed 13638 deselected in 1028.78s; negative-control tes"
+   },
+   {
+    "checked": true,
+    "text": "- [x] One ready-for-review PR closes #3261 with no draft, hand merge or push to main \u2014 proven: fork push + gh pr create against upstream main with clo"
+   }
+  ],
+  "closes": [
+   3261
+  ]
+ },
+ {
+  "n": 3188,
+  "sha": "725af9b06c88a372a7b22a48fcb4fd8f6679726b",
+  "unticked": 0,
+  "ticked": 3,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] A gate fails with `docs/SECURITY.md:<line>` when the documented exemption count differs from the fixture count, naming both counts. (proven: rev"
+   },
+   {
+    "checked": true,
+    "text": "- [x] A regression test proves the guard catches a deliberately wrong count and passes with the correct one. (proven: reviewer=llgenie-pr-reviever com"
+   },
+   {
+    "checked": true,
+    "text": "- [x] `make check-workflows` and `make check-docs` are green with the guard and the corrected sentence at the head of the fixing branch. (proven: revi"
+   }
+  ],
+  "closes": [
+   3168
+  ]
+ },
+ {
+  "n": 3178,
+  "sha": "3aecd8ef9d917b2041e68fe744cf5274ac767dab",
+  "unticked": 0,
+  "ticked": 5,
+  "items": [
+   {
+    "checked": true,
+    "text": "- [x] A gate run on a tree where an issue-writing workflow step lacks `issues: write` exits non-zero"
+   },
+   {
+    "checked": true,
+    "text": "- [x] With `issues: write` restored on that same object the gate exits zero; both controls run in the"
+   },
+   {
+    "checked": true,
+    "text": "- [x] `rebase-sweep-record`'s call site is judged: a fixture removing rebase-bot's write scope reds"
+   },
+   {
+    "checked": true,
+    "text": "- [x] The five issue-writing legs already green at the measured sha are discovered by the subset"
+   },
+   {
+    "checked": true,
+    "text": "- [x] `make check-workflows`, `make check-docs CHECK_DOCS_BASE=12d4f1ce`,"
+   }
+  ],
+  "closes": [
+   3165
+  ]
+ }
+]
