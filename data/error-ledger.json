@@ -75,5 +75,27 @@
     "observed": "2026-12-08",
     "fixed_by": "#6550",
     "rule": "commit before preflight (issue #1058)"
+  },
+  {
+    "id": "gh-head-parse-void",
+    "gate": "lane sweeps",
+    "symptom": "four repair sweeps reported 'SKIP cannot find merge base with ' for every lane and did nothing, while the PRs were still open",
+    "root_cause": "gh prints an event-listen hint before the JSON, so a script that string-splits the output for headRefOid reads an empty sha and treats it as a valid head",
+    "guard": "check-pr-closing",
+    "status": "open",
+    "observed": "2026-12-08",
+    "fixed_by": "#6557",
+    "rule": "read a PR head with json.loads(gh pr view --json headRefOid); an unreadable head must exit non-zero, never be treated as a sha"
+  },
+  {
+    "id": "derived-artifact-hand-union",
+    "gate": "lint / check-fleet-docs-freshness",
+    "symptom": "four lanes failed lint with 'markdown headings not preceded by a blank line' and a truncated fleet-measure stamp after a rebase",
+    "root_cause": "the union filter awk '!seen[$0]++' removed the blank lines that separate headings and cut the multi-line census comment; generated files were resolved by hand instead of regenerated",
+    "guard": "check-conflict-markers",
+    "status": "open",
+    "observed": "2026-12-08",
+    "fixed_by": "#6493",
+    "rule": "never union-resolve a generated file - take main's version and re-run the renderer (bots-targets-index, changes-index, wiki-index-build, wiki-graph)"
   }
 ]
