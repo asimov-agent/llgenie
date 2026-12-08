@@ -25,10 +25,17 @@ differ" with the live copies larger in both cases (SOUL 24,180 b vs tree 23,389 
   queue-pumping, so the tree states the sanctioned recovery instead — file the drift, push the re-pin,
   keep the PR open.
 - The fold had to fit the ratchet: `SKILL_MAX_CHARS = 100_000` (`scripts/agents_budget.py`) and a
-  shrink-only SOUL row of 180 lines in `data/agents-budget-baseline.json`. Two redundant restatements
-  were compressed, landing the SKILL at 99,847 chars and the SOUL at 180 lines, so
-  `make -s check-agents-budget` stays green (the tension #6357 named).
+  shrink-only SOUL row of 180 lines in `data/agents-budget-baseline.json`. The first fold overshot —
+  folding the live sentences took `skills/llgenie-docs-maintainer/SKILL.md` to 100,015 chars, which
+  `check-agent-profiles` reddens as `skill-size` and which makes `skill_manage` refuse every later
+  patch to that file. The remedy the gate names is to move sections into `references/`, never raise
+  the cap: the "check-docs green is not ci-lint green" paragraph now lives in
+  `references/lint-and-gates.md` with a one-line pointer in SKILL.md, and the wiki bullet in SOUL.md
+  states the same six targets in four lines instead of six. Measured after that: SKILL 99,115 chars,
+  SOUL 180 lines, `make -s check-agents-budget` rc 0 (the tension #6357 named).
 
-**Current status.** After the fold, `make -s sync-agent-profile PROFILE=llgenie-documentation-maintainer
-FORCE=1` writes the tree into the profile and `CHECK=1` reports "OK: 34 file(s) … match … byte for
-byte"; `check-agent-profiles` no longer lists a live-longer finding for this lane.
+**Current status.** After the fold, `make -s sync-agent-profile PROFILE=llgenie-documentation-maintainer`
+writes the tree into the profile ("35 copied and read back as written") and `CHECK=1` reports "OK: 35
+file(s) of agents/llgenie-documentation-maintainer match /home/asimov/.hermes/profiles/llgenie-documentation-maintainer
+byte for byte"; `make -s check-agent-profiles-ratchet` is rc 0 and the lane no longer appears as a
+live-longer finding.
