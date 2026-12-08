@@ -918,6 +918,9 @@ def rollup_body(findings: list[Finding], run_url: str = "", sha: str = "") -> st
             f"**Run:** {run_url or '(local `make security-scan-all`)'}",
             f"**Measured sha:** `{sha or 'unknown'}`",
             f"**Count:** {len(findings)} no-fix advisories in this report",
+            # The scan's own marker rides in the umbrella body, so a report is still findable by
+            # its sha even though the umbrella is keyed on the class (#3319, #6558).
+            issue_batch.row_line(scan_row(findings, sha)),
             *rows,
         ],
         not_covered=[
