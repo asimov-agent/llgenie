@@ -14,6 +14,7 @@ instruction files and the wiki records that mention it (issue #6215). Do not han
 The make targets this lane's instruction files name that the Makefile defines:
 
 - `make agent-profiles-report`
+- `make agents-audit`
 - `make agents-budget-baseline`
 - `make agents-budget-report`
 - `make auto-merge-explain`
@@ -25,15 +26,14 @@ The make targets this lane's instruction files name that the Makefile defines:
 - `make check-agent-model-chain`
 - `make check-agent-profiles`
 - `make check-agent-profiles-ratchet`
+- `make check-agents-audit`
 - `make check-agents-budget`
 - `make check-architecture-census`
 - `make check-docs`
 - `make check-fleet-docs-freshness`
 - `make check-fleet-entity-pages`
 - `make check-fleet-map`
-- `make check-fleet-sop`
-- `make check-host-space`
-- ... and 30 more named in the lane's skill files
+- ... and 32 more named in the lane's skill files
 
 ## Lanes it works with
 

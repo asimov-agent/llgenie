@@ -143,6 +143,10 @@ FLEET_EXEMPTIONS = "fleet-block-exemptions.json"
 #: A profile's data — memory, sessions, credentials — is not behaviour and is never committed.
 FORBIDDEN_NAMES = {"state.db", "config.yaml", ".env", "auth.lock"}
 FORBIDDEN_DIRS = {"memories", "sessions", "logs", "home", "cron"}
+#: `agents/rules/` holds the rule files AGENTS.md links (issue #6204). It is shared instruction text,
+#: not a profile: nothing syncs it to a host and no SOUL belongs to it, so the manifest cannot list it
+#: and `profile-unlisted` must not read it as an un-audited profile directory.
+RULES_DIR = "rules"
 
 #: Credential SHAPES, never a name: a token that reaches this tree is a leak with a diff.
 SECRET_PATTERNS = (
@@ -1246,6 +1250,8 @@ def findings(root: Path = REPO_ROOT, agents_dir: Path = AGENTS_DIR) -> list[dict
     items.extend(_stale_exemption_findings(root, size_exempt))
 
     for entry in sorted(p for p in agents.iterdir() if p.is_dir()):
+        if entry.name == RULES_DIR:
+            continue
         if entry.name not in listed:
             items.append({
                 "key": "profile-unlisted",

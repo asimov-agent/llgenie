@@ -127,6 +127,8 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-agent-profiles-ratchet",
     "make agents-budget-report",  # added by issue #6205 (the corpus census, printed)
     "make check-agents-budget",  # added by issue #6205 (the instruction-corpus budget)
+    "make agents-audit",  # added by issue #6204 (the root-file and rule-link census, printed)
+    "make check-agents-audit",  # added by issue #6204 (root sections stay short, rule links resolve)
 )
 
 

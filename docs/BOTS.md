@@ -385,6 +385,7 @@ ends non-success instead of reporting a fix.
 | `make agent-profiles-report` | Print every host-agent profile with its SOUL.md size, its skills and its standing rules, then every finding (issue #791) |
 | `make agent-rule-sync` | Dry-run: compare each llgenie profile AGENTS.md with the repository file and each SOUL.md with agents/<profile>/SOUL.md (issue #3377). APPLY=1 copies AGENTS.md and a soul that would not drop a live line. Does not touch skills and does not pass --force. |
 | `make agent-shell-keys-check` | Prove every credential a container receives is visible in the AGENT's shell (Hermes strips provider keys from its terminal tool, issue #358); AGENT_SHELL_CHECK_KEYS= narrows it to the keys this job has; the report is REDACTED before it prints (issue #359) |
+| `make agents-audit` | CI: print the root instruction file's shape — line/byte count, how many `##` sections it carries, its largest section, every rule file under agents/rules/ and whether AGENTS.md links it (issue #6204) |
 | `make agents-budget-baseline` | after a lane shrinks an instruction file, re-record the debt so the ratchet's floor moves down with it (issue #6205) |
 | `make agents-budget-report` | CI: print the instruction-corpus census — AGENTS.md bytes, every SOUL.md line count, every SKILL.md char count, and which files sit over their ceiling with a grandfathered baseline (issue #6205) |
 | `make all-pipelines-sweep` | CI: umbrella sweep — enumerate the tree's workflows, dispatch + await every dispatchable one (except itself), report every disabled one and the `N ok · M failed · K disabled` summary (issue #1102; REPO= owner/repo, REF= the branch to dispatch at) |
@@ -409,6 +410,7 @@ ends non-success instead of reporting a fix.
 | `make check-agent-profiles` | CI: fail when a listed host-agent profile has no SOUL.md, a skill's frontmatter name disagrees with its directory, a skill names a missing reference, exceeds the 100,000-character skill-writer limit, or carries a secret value, a SOUL.md dropped a standing rule — searched in the file's own voice, so a QUOTED rule satisfies nothing — or a file, or a whole skill directory, exists only in the live profile with no counterpart in the tree (issue #791, #922, #1069, #1086, #2084) |
 | `make check-agent-profiles-ratchet` | CI: refuse committed-tree findings past the recorded baseline (tests/fixtures/agent-profiles-baseline.json) — live-alone drift is excluded so a clean lane greens on a drifted host, but the fleet tree cannot rot silently (issue #1090) |
 | `make check-agent-skills` | CI: fail when a bot leg does not preload its project skill, names a missing one, or carries a rulebook inline instead of a pointer (issue #577) |
+| `make check-agents-audit` | CI: fail when a root `##` section grows past 160 lines, when AGENTS.md links a rule file that does not exist, or when a file in agents/rules/ is linked by nothing — the split (issue #6204) is only worth keeping if the root file stays short and every rule is reachable (issue #6204) |
 | `make check-agents-budget` | CI: fail when an instruction file crosses its budget for the first time, or grows past the grandfathered row in data/agents-budget-baseline.json — the ratchet allows shrinkage only (issue #6205) |
 | `make check-claim-reader` | CI: fail when a LIVE file re-opens the run-liveness read outside scripts/bot_claims.py (the claim protocol is ONE reader; issues #799) |
 | `make check-dispatch-forms` | CI: fail when a dispatchable workflow does not state the work it will do: name, documented dispatch inputs, header block, and the docs/BOTS.md table |
@@ -3704,6 +3706,21 @@ file is 99,956 characters. `scripts/agents_budget.py` measures all three familie
 
 The lanes that actually move the numbers are the `AGENTS.md` split (issue #6204) and the persona
 rewrites (issues #6206–#6208); this gate is what proves they landed.
+
+## The root instruction file splits into rule files (issue #6204)
+
+`AGENTS.md` is loaded into every session, so a 568-line Loop-gate section inside it costs every lane
+that never touches the loop. The split moves that section to `agents/rules/loop-gate.md` and leaves a
+pointer in the root file. `scripts/agents_audit.py` is the gate that keeps the split from rotting:
+
+- `make agents-audit` prints the census — root line/byte count, how many `##` sections, the largest
+  section, every file under `agents/rules/`, and whether AGENTS.md links it — and exits 0 whatever it
+  finds;
+- `make check-agents-audit` fails RED when a root `##` section grows past 160 lines (the ceiling is the
+  largest section left after the split, so it cannot be gamed by splitting and re-measuring), when the
+  root file links a rule file that does not exist, or when a rule file exists but nothing links it.
+
+Both are in `ci-unit` and `make lane-preflight` runs the check on every host lane (issue #6204).
 
 ## How the bots stay out of each other's way
 
