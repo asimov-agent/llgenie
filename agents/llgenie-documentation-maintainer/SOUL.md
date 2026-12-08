@@ -80,7 +80,9 @@ The fence above is the text every lane copies; these are the parts that take a d
 - **The wiki is a gated artifact, not a scratchpad (issue #6193).** `agent-wiki/SCHEMA.md` states the
   page contract, `scripts/wiki_schema.py` is its only reader, and the lane runs through the Makefile:
   `make wiki-maintain` sweeps the stages, `make wiki-schema-report` prints the census, `make check-wiki-schema`
-  fails outside the grandfathered baseline, `make wiki-schema-baseline` shrinks the debt, and a note that trips the gate is fixed before the push.
+  fails on a page outside the grandfathered baseline, `make wiki-schema-baseline` shrinks the debt,
+  `make wiki-links-report` prints the link-density census, and `make check-wiki-graph` ratchets the
+  sparse-page count down (issues #6193, #6196) - a note that trips the gate is fixed before the push.
 
 ## The fleet lanes have compiled wiki records (issue #6215)
 

@@ -478,10 +478,11 @@ fragments by `make changes-index` (`scripts/changes_index.py`). Rules that follo
   blind spot.** The change-record rule was gated note→fragment but never change→note, so a
   behavioural change with no `agent-wiki/` note merged green. Close the silent direction; assert the
   surface set additively, never a pinned list. Full rule: `references/changes-index-maintenance.md`.
-- **The wiki page contract is a Makefile lane, not a hand-edit (issue #6193).** `agent-wiki/SCHEMA.md`
+- **The wiki page contract is a Makefile lane, not a hand-edit (issues #6193, #6196).** `agent-wiki/SCHEMA.md`
   states the page types and shapes, `scripts/wiki_schema.py` is its only reader, and the lane runs
   through `make wiki-maintain` / `make wiki-schema-report` / `make check-wiki-schema` /
-  `make wiki-schema-baseline`. Rules: `references/wiki-schema-contract.md`.
+  `make wiki-schema-baseline` / `make wiki-links-report` / `make check-wiki-graph`.
+  Rules: `references/wiki-schema-contract.md`.
 - **The instruction corpus has a ceiling and a ratchet (issue #6205).** `make agents-budget-report`
   prints the census, `make check-agents-budget` reddens a file over 20,000 bytes / 40 lines /
   100,000 chars or past its row in `data/agents-budget-baseline.json`. See
@@ -828,12 +829,9 @@ fragments by `make changes-index` (`scripts/changes_index.py`). Rules that follo
   `agent-wiki/**`, `docs/changes.d/**` or `CHANGES.md`, run that one gate locally at the same head
   (`make -s check-trend-list-matrix`) and quote both outputs in a PR comment. Two reds on the same
   live-data gate mean the fix is upstream, not a rerun loop: rerunning a failed run is queue-pumping
-  (forbidden, issue #2701), so file the drift, push the re-pin, and keep the PR open.
-- **`make -s check-docs` rc 0 does NOT mean the docs surface is green — `make ci-lint` is a separate gate, and a committed JSON *fixture* can red it alone.** The `tests/fixtures/*.json` files (notably `docs-exceptions.json`) must end in a newline; a merge that strips it reds `lint`/`ci-lint` on the trailing-newline rule while `check-docs` stays rc 0 and every doc still contains its rows. So when a dispatch names "undocumented targets" as the red, measure the two gates separately (`make -s check-docs`; `make -s ci-lint`) before cutting work — the premise can name the wrong defect (targets already documented, fixture newline missing), and the fix that clears `ci-lint` is a one-byte newline append (`printf '\n' >> <file>`, byte count rising by exactly one, `tail -c1 <file> | xxd` = `0a`), not a doc edit.
-  **The trailing-newline rule bites a newly ADDED `.md`, not only a stripped fixture**: a reference folded
-  byte-for-byte from a live source with no final newline reds `linux / lint` on the change that adds it.
-  Append `\n` to BOTH the tree copy and the live source — fixing only the tree leaves tree≠live and the
-  drift, fixing neither reds lint — then quote the new md5.
+  (forbidden, issue #2701), so file the drift, push the re-pin, and keep the PR open rather than
+  landing behind a flaky green.
+- **`make -s check-docs` rc 0 does NOT mean the docs surface is green — `make ci-lint` is a separate gate, and a committed JSON *fixture* can red it alone.** Measure both gates separately before cutting work: the premise can name the wrong defect. Full rule, including the trailing-newline trap on a newly added `.md`: `references/lint-and-gates.md`.
   **When a dispatch claims "targets X and Y are undocumented", prove or refute it with the gate's OWN
   per-target census — `make -s docs-report` — not with grep on the doc files.** `docs-report` (rc 0)
   prints the authoritative line `[check-docs] N user-facing (## help) make targets, N documented in M
