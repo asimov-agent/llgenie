@@ -222,8 +222,9 @@
 - [2026-10-11 engine bump install kind](2026-10-11-engine-bump-install-kind.md) — 2026-10-11 — #151, #152
 - [2026-10-05 — engine skills (issue #98)](2026-10-05-issue98-engine-skills.md) — 2026-10-05 — #98
 
-## Registry, models and quantization (123 page(s))
+## Registry, models and quantization (124 page(s))
 
+- [The architecture leg files one umbrella, one row per scan (issue #6559)](2026-12-08-architecture-workitem-umbrella-6559.md) — 2026-12-08 — #2600, #2632, #6559
 - [2026-12-07 — trend matrix re-pin (#6383)](2026-12-07-trend-matrix-repin-6383.md) — 2026-12-07 — #1080, #227, #2901, #6383
 - [2026-12-07: the fleet model chain collapses to the two ids the catalog still serves (#6359, PR #6361)](2026-12-07-agent-model-chain-collapse.md) — 2026-12-07 — #2929, #3026, #6240, #6359, #6360, #6361
 - [2026-12-06: the model chain is probed before the agent image is built (#6238, PR pending)](2026-12-06-agent-model-chain-probe.md) — 2026-12-06 — #2929, #2930, #405, #6237, #6238, #6240

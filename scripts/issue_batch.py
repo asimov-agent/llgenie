@@ -49,12 +49,15 @@ def row_line(row: dict) -> str:
     return f"{row['line'].rstrip()} {row['marker']}"
 
 
-def _umbrella(gh, repo: str, marker: str) -> tuple[int | None, str]:
+def _umbrella(gh, repo: str, marker: str, allow_closed: bool = True) -> tuple[int | None, str]:
     """The umbrella issue and its body, or (None, "") when it does not exist yet.
 
-    Both states are read: a closed umbrella still remembers every event it ever carried (#1775).
+    Both states are read by default: a closed umbrella still remembers every event it ever
+    carried (#1775). A leg whose umbrella is a live work item its own PR closes (the architecture
+    refresh, issue #6559) passes `allow_closed=False`: re-opening a landed work item to stack a
+    second refresh onto it would attach a new PR to an issue GitHub has already resolved.
     """
-    for state in ("open", "closed"):
+    for state in ("open", "closed") if allow_closed else ("open",):
         for hit in _search(gh, repo, marker, state):
             body = gh(["api", f"repos/{repo}/issues/{hit['number']}", "--jq", ".body"])
             if marker in (body or ""):
@@ -62,9 +65,9 @@ def _umbrella(gh, repo: str, marker: str) -> tuple[int | None, str]:
     return None, ""
 
 
-def umbrella_number(repo: str, marker: str, gh=None) -> int | None:
+def umbrella_number(repo: str, marker: str, gh=None, allow_closed: bool = True) -> int | None:
     """The number of the umbrella carrying `marker`, or None."""
-    number, _ = _umbrella(gh or _default_gh, repo, marker)
+    number, _ = _umbrella(gh or _default_gh, repo, marker, allow_closed)
     return number
 
 

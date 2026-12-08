@@ -1,0 +1,1 @@
+| 2026-12-08 | `scripts/architecture_bot.py` files one umbrella per refresh backlog and appends one dated row per scan, after 45 per-scan refresh issues closed the board | [note](agent-wiki/2026-12-08-architecture-workitem-umbrella-6559.md) | #6559 |
