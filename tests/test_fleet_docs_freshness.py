@@ -10,7 +10,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from scripts.fleet_docs_freshness import DERIVED, FLEET_DOCS, claims, findings, report
+from scripts.fleet_docs_freshness import (DERIVED, FLEET_DOCS, claims, findings, installer_pin,
+                           main, pin_age_days, report)
 
 MEASURE = "Measured 2026-12-07 against `origin/main` `37652dd1c56e1f75c9a604c95428e3cd1a58dc5b`.\n"
 
@@ -125,3 +126,69 @@ def test_the_denominators_move_with_the_tree(tmp_path: Path) -> None:
     assert DERIVED["docs"](root) == 6
     assert DERIVED["entity-pages"](root) == 3
     assert findings(root) == []
+
+
+def pin_dockerfile(root: Path, sha: str, measured: str | None) -> None:
+    """An agent Dockerfile whose installer pin carries (or lacks) its measurement stamp."""
+    (root / "containers" / "agent").mkdir(parents=True, exist_ok=True)
+    stamp = f"# Measured {measured} against https://hermes-agent.nousresearch.com/install.sh\n" if measured else ""
+    (root / "containers" / "agent" / "Dockerfile").write_text(
+        f"{stamp}ARG HERMES_INSTALL_SCRIPT_SHA=\"{sha}\"\n", encoding="utf-8",
+    )
+
+
+def test_a_stamped_pin_that_is_young_proves_nothing_wrong(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    claim(root)
+    from datetime import date
+    pin_dockerfile(root, "a" * 64, date.today().isoformat())
+    # Given: an agent Dockerfile whose installer pin was measured today
+    # When: the fleet census reads the pin
+    # Then: the pin is reported, aged zero days, and produces no finding
+    text = report(root)
+    assert "installer pin: " in text and "0 day(s) ago" in text
+    assert not any("installer-pin" in f for f in findings(root))
+    assert installer_pin(root)["sha"] == "a" * 64
+
+
+def test_an_unstamped_pin_is_a_blocking_finding(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    claim(root)
+    pin_dockerfile(root, "b" * 64, None)
+    # Given: a Dockerfile that pins installer bytes with no measurement date beside them
+    # When: the gate reads the census
+    # Then: the pin is named, with the re-measure verb, and the check reddens
+    found = [f for f in findings(root) if "installer-pin" in f]
+    assert len(found) == 1
+    assert "installer-pin-unstamped" in found[0]
+    assert "containers/agent/Dockerfile" in found[0]
+    assert "make agent-image-installer-sha" in found[0]
+    assert main(["check", "--root", str(root)]) == 1
+
+
+def test_an_aged_pin_is_a_report_finding_that_never_blocks(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    claim(root)
+    from datetime import date, timedelta
+    pin_dockerfile(root, "c" * 64, (date.today() - timedelta(days=30)).isoformat())
+    # Given: a pin whose last measurement is 30 days old
+    # When: the report and the check both read it
+    # Then: the report names the age and the re-measure command, and the check stays green
+    text = report(root)
+    assert "installer-pin-aged" in text and "30 days" in text
+    assert "make agent-image-installer-sha" in text
+    assert main(["check", "--root", str(root)]) == 0
+    assert pin_age_days(root) == 30
+
+
+def test_a_missing_pin_is_a_finding(tmp_path: Path) -> None:
+    root = tree(tmp_path)
+    claim(root)
+    (root / "containers" / "agent").mkdir(parents=True, exist_ok=True)
+    (root / "containers" / "agent" / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+    # Given: an agent Dockerfile with no installer pin at all
+    # When: the census reads it
+    # Then: the missing pin is a blocking finding
+    found = [f for f in findings(root) if "installer-pin-missing" in f]
+    assert len(found) == 1
+    assert main(["check", "--root", str(root)]) == 1

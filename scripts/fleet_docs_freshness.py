@@ -29,6 +29,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -85,6 +86,72 @@ DERIVED = {
     "make-targets": make_target_count,
 }
 
+#: The agent image pins the Hermes installer's bytes to a sha256 (issue #2958), and the pin is only
+#: re-measured when a lane happens to run `make agent-image-installer-sha`. Measured 2026-12-07, the
+#: pin sat against bytes the URL no longer serves and three unrelated lanes went red on `linux / unit`
+#: for it (issue #6444). The fleet report reads the pin's own measurement stamp so the drift is visible
+#: before a foreign lane trips on it.
+AGENT_DOCKERFILE = "containers/agent/Dockerfile"
+#: The day the pinned installer bytes were last measured, from the comment above the ARG — which
+#: wraps across lines in the Dockerfile, so the match must span whitespace, not just one line.
+PIN_STAMP_RE = re.compile(r"Measured[#\s]*(\d{4}-\d{2}-\d{2})\s+against\s+(https?://[^\s`]+)")
+#: A pin older than this is a finding: the URL is unversioned, so a week without a re-measure is long
+#: enough for an upstream edit to land (issue #6444).
+PIN_MAX_AGE_DAYS = 7
+
+
+def installer_pin(root: Path) -> dict:
+    """The agent image's installer pin and the date it was last measured; {} when the file is absent."""
+    path = root / AGENT_DOCKERFILE
+    if not path.exists():
+        return {}
+    text = path.read_text(encoding="utf-8", errors="replace")
+    sha = ""
+    for line in text.splitlines():
+        match = re.search(r'ARG HERMES_INSTALL_SCRIPT_SHA="([0-9a-fA-F]{64})"', line)
+        if match:
+            sha = match.group(1).lower()
+            break
+    stamp = PIN_STAMP_RE.search(text)
+    return {"sha": sha, "measured": stamp.group(1) if stamp else None,
+            "url": stamp.group(2) if stamp else ""}
+
+
+def pin_findings(root: Path) -> list[str]:
+    """A pin with no measurement stamp at all, or an unreadable one (issue #6444).
+
+    Age is deliberately NOT a blocking finding: a cadence warning that reddens every lane's gate
+    because nobody re-measured this week would trip exactly the unrelated lanes the report exists
+    to spare. The report prints the age; the gate only fails on a pin with no provenance.
+    """
+    entry = installer_pin(root)
+    if not entry:
+        return []
+    if not entry["sha"]:
+        return [f"installer-pin-missing: {AGENT_DOCKERFILE} declares no HERMES_INSTALL_SCRIPT_SHA "
+                "(issue #2958)"]
+    if not entry["measured"]:
+        return [f"installer-pin-unstamped: {AGENT_DOCKERFILE} pins {entry['sha'][:12]} with no "
+                f"`Measured <date> against <url>` line; run `make agent-image-installer-sha` and "
+                f"stamp the date in the same commit (issue #6444)"]
+    try:
+        date.fromisoformat(entry["measured"])
+    except ValueError:
+        return [f"installer-pin-unreadable: {AGENT_DOCKERFILE} stamps the pin as measured on "
+                f"{entry['measured']!r}, not an ISO date (issue #6444)"]
+    return []
+
+
+def pin_age_days(root: Path) -> int | None:
+    """How many days have passed since the installer pin was last measured; None if unstamped."""
+    entry = installer_pin(root)
+    if not entry["measured"]:
+        return None
+    try:
+        return (date.today() - date.fromisoformat(entry["measured"])).days
+    except ValueError:
+        return None
+
 
 def claims(root: Path) -> list[dict]:
     """Every fleet document's measurement line and its asserted counts."""
@@ -129,6 +196,7 @@ def findings(root: Path) -> list[str]:
                     f"stale-count: {entry['doc']} asserts {key}={asserted}, the tree says {derived} "
                     f"(measured at {entry['sha'] or 'no sha named'})"
                 )
+    out.extend(pin_findings(root))
     return out
 
 
@@ -136,6 +204,15 @@ def report(root: Path) -> str:
     lines = [f"[fleet-docs-freshness] {len(FLEET_DOCS)} fleet document(s), census from the current tree"]
     for key in DERIVED:
         lines.append(f"  {key}: {DERIVED[key](root)}")
+    pin = installer_pin(root)
+    if pin:
+        age = pin_age_days(root)
+        stamp = f"{pin['measured']} ({age} day(s) ago)" if age is not None else "NO MEASUREMENT STAMP"
+        lines.append(f"  installer pin: {pin['sha'][:16]} measured {stamp} against {pin['url'] or 'no url named'}")
+        if age is not None and age > PIN_MAX_AGE_DAYS:
+            lines.append(f"  - installer-pin-aged: {AGENT_DOCKERFILE}'s pin has not been re-measured in "
+                        f"{age} days; run `make agent-image-installer-sha` before the image build's "
+                        f"verify step drifts (issue #6444)")
     for entry in claims(root):
         stamp = f"{entry['measured']} @ {entry['sha'][:10]}" if entry["measured"] else "NO MEASUREMENT LINE"
         asserted = ", ".join(f"{k}={v}" for k, v in entry["claims"].items()) or "no asserted counts"
