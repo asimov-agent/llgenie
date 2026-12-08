@@ -239,7 +239,9 @@
       "trend_staleness_issue",
       "verify_closure",
       "web_evidence",
-      "worktree_prune"
+      "worktree_prune",
+      "issue_batch",
+      "issue_producer_survey"
     ]
   },
   "allowed_edges": [
