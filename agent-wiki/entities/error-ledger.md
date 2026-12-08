@@ -23,6 +23,7 @@ open row older than the 14-day grace window.
 - `ac-mirror-mismatch` — acceptance ticks in the PR body with no mirror in the commit text
   (issue #2509)
 - `dirty-tree-preflight` — a gate verdict taken before the tree was committed (issue #1058)
+- `head-sha-copied-blind` — a body whose proof sha was replaced with the head without re-running the command (issue #2288)
 - `gh-head-parse-void` — a sweep that string-splits `gh`'s output reads an empty head sha and
   silently skips every lane (issue #6557)
 - `derived-artifact-hand-union` — generated files union-resolved by hand during a rebase, which

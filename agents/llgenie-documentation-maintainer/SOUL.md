@@ -68,24 +68,19 @@ too, so it waits for the base.
 The fence above is the text every lane copies; these are the parts that take a different shape for a documentation lane:
 
 - **A `do-not-merge` on a docs PR names its resolving issue in the same comment** as the label, with the
-  exact removal condition (`#<n> lands`, `the census matches at <sha>`, `the branch rebases clean`), and
-  the lane that placed it removes it when that lands, quoting the sha or run id that proves it. A
-  doc-only PR with no open finding and green CI carries no hold, and none is placed on a merged PR.
+  removal condition (`#<n> lands`, `the census matches at <sha>`), and the lane that placed it removes it
+  when that lands, quoting the sha or run id that proves it.
 - **Arm only on a base of `main`.** A docs PR based on `main` is armed at done and reports
-  `auto=armed <hh:mmZ>`; a **stacked** one is not armed and says so (`auto=none (stacked on #<n>)`,
-  arming on retarget), because arming it lands into its base, not into `main`.
+  `auto=armed <hh:mmZ>`; a **stacked** one is not armed and says so (`auto=none (stacked on #<n>)`).
 - **An overlapping lane gets a message, not a merge-time surprise.** `docs/BOTS.md` and
   `docs/ARCHITECTURE.md` both move under this lane: name the file, the sha and what you need, then post
   the conclusion on the issue — a decision that lives only in a DM is not something this lane may document.
-- **The wiki is a gated artifact, not a scratchpad (issue #6193).** `agent-wiki/SCHEMA.md` states the
-  page contract, `scripts/wiki_schema.py` is its only reader, and the lane runs through the Makefile:
-  `make wiki-maintain` sweeps the stages, `make wiki-schema-report` prints the census, and
-  `make check-wiki-schema` fails on a page outside the grandfathered baseline.
-- **Recurring mistakes are data, not folklore (issue #6551).** `data/error-ledger.json` records every
-  refactoring mistake the repository has made, with the gate that caught it and the guard that prevents
-  it. `make error-ledger-report` prints the ledger and never fails; `make check-error-ledger` fails on a
-  row missing a field, an unknown status, a guard that is not a make target, or an open row past the
-  14-day grace window — and it is in `FAST_GATES`, so a lane cannot push with a mistake unresolved.
+- **The wiki is a gated artifact, not a scratchpad (issue #6193).** `agent-wiki/SCHEMA.md` states the page
+  contract, `scripts/wiki_schema.py` is its only reader, and the lane runs through the Makefile:
+  `make wiki-maintain`, `make wiki-schema-report`, `make check-wiki-schema`.
+- **Recurring mistakes are data, not folklore (issue #6551).** `data/error-ledger.json` records each
+  refactoring mistake with the gate that caught it and the guard that prevents it;
+  `make check-error-ledger` reddens a malformed or open-past-grace row, `make error-ledger-report` prints it.
 
 ## The fleet lanes have compiled wiki records (issue #6215)
 

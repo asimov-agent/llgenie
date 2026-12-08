@@ -97,5 +97,16 @@
     "observed": "2026-12-08",
     "fixed_by": "#6493",
     "rule": "never union-resolve a generated file - take main's version and re-run the renderer (bots-targets-index, changes-index, wiki-index-build, wiki-graph)"
+  },
+  {
+    "id": "head-sha-copied-blind",
+    "gate": "check-pr-acceptance",
+    "symptom": "a sweep rewrote every proven clause to the PR head without running the command, so the body claimed proofs that were never measured",
+    "root_cause": "the re-seater substituted the head sha for the recorded one before re-measuring, which is exactly what issue #2288 forbids",
+    "guard": "check-pr-acceptance",
+    "status": "resolved",
+    "observed": "2026-12-08",
+    "fixed_by": "#6557",
+    "rule": "a proof's sha may only be replaced after the command reproduces its recorded rc in the lane's own worktree"
   }
 ]
