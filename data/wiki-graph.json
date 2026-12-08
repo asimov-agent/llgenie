@@ -1,10 +1,9 @@
 {
-  "nodes": 1281,
-  "edges": 1480,
-  "linked_nodes": 1279,
-  "orphans": 2,
+  "nodes": 1282,
+  "edges": 1483,
+  "linked_nodes": 1281,
+  "orphans": 1,
   "orphan_notes": [
-    "SCHEMA",
     "log"
   ],
   "components": 1,
@@ -27,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2246,
+  "issues": 2247,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -4652,7 +4651,6 @@
       "out": [],
       "in": [
         "index",
-        "llgenie-documentation-maintainer",
         "llgenie-tester"
       ]
     },
@@ -9023,6 +9021,17 @@
       ]
     },
     {
+      "note": "2026-12-07-trend-matrix-repin-6383",
+      "out": [
+        "SCHEMA",
+        "llgenie-documentation-maintainer"
+      ],
+      "in": [
+        "index",
+        "llgenie-documentation-maintainer"
+      ]
+    },
+    {
       "note": "2026-12-07-wiki-graph-stem-only-6344",
       "out": [],
       "in": [
@@ -9044,6 +9053,13 @@
       ],
       "in": [
         "index"
+      ]
+    },
+    {
+      "note": "SCHEMA",
+      "out": [],
+      "in": [
+        "2026-12-07-trend-matrix-repin-6383"
       ]
     },
     {
@@ -10311,6 +10327,7 @@
         "2026-12-07-engine-cell-headroom-6341",
         "2026-12-07-fleet-docs-freshness-6217",
         "2026-12-07-top-tier-48gib-cell-6242",
+        "2026-12-07-trend-matrix-repin-6383",
         "2026-12-07-wiki-graph-stem-only-6344",
         "2026-12-08-base-line-malformed-stamp-6508",
         "2026-12-08-hub-replay-per-module-6514",
@@ -10413,7 +10430,6 @@
     {
       "note": "llgenie-documentation-maintainer",
       "out": [
-        "2026-11-08-bots-host-lane-precedence-2122",
         "2026-11-08-docs-lane-fold-live-drift-2132",
         "2026-11-08-refuse-unrunnable-task-shape-2123",
         "2026-11-09-docs-maintainer-2171-remaining-drift-fold",
@@ -10422,6 +10438,7 @@
         "2026-11-17-docs-audit-tracker-1645",
         "2026-11-27-architecture-cron-table-3091",
         "2026-11-29-arch-sync-direction-fold-3280",
+        "2026-12-07-trend-matrix-repin-6383",
         "index",
         "llgenie-issse-implementer",
         "llgenie-planner",
@@ -10429,6 +10446,7 @@
         "llgenie-pr-reviever"
       ],
       "in": [
+        "2026-12-07-trend-matrix-repin-6383",
         "index",
         "llgenie-architect",
         "llgenie-issse-implementer",
