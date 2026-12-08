@@ -235,6 +235,14 @@ wiki-index-build: ## Render agent-wiki/index.md, the topical entry point of the 
 wiki-index-report: ## Print the agent-wiki/index.md topic census and its coverage defects; a report prints and never blocks a merge (issue #6194)
 	python3 scripts/wiki_index.py report
 
+check-obsidian-pin: ## Hash every vendored Obsidian artefact against data/vendor/obsidian/manifest.json; RED on a mismatch (issue #6345). Hermetic: hashing needs no GUI
+	@$(PY) scripts/obsidian_cli.py verify
+.PHONY: check-obsidian-pin
+
+check-obsidian-skill: ## Fail RED when the obsidian skill drifts from the connector: a verb the code offers that the skill never names, a make line the skill cites that does not exist, or a live profile copy the sync never carried (issue #6345). Hermetic
+	@$(PY) scripts/obsidian_cli.py skill
+.PHONY: check-obsidian-skill
+
 wiki-log-append: ## Append one dated line to agent-wiki/log.md — the only sanctioned way a maintenance action reaches the log (EVENT=<text>, issue #6194)
 	python3 scripts/wiki_index.py append --event "$(EVENT)"
 

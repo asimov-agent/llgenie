@@ -79,6 +79,8 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     # after `make check-wiki-schema`.
     assert base[0] == "make test-unit" and len(base) == 51
     expected = list(base)
+<<<<<<< HEAD
+=======
     expected.insert(expected.index("make check-strata-models") + 1, "make strata-stamp-report")  # added by this lane
     expected.insert(expected.index("make strata-stamp-report") + 1, "make check-strata-build-stamp")  # added by this lane
     expected.insert(expected.index("make check-engine-skill-gap") + 1, "make check-context-policy")  # added by this lane
@@ -109,6 +111,10 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make lane-scope-report") + 1, "make check-lane-scope")  # issue #6563 the check-lane-scope step
     expected.insert(expected.index("make check-agent-profiles-ratchet") + 1, "make agents-budget-report")  # added by this lane
     expected.insert(expected.index("make agents-budget-report") + 1, "make check-agents-budget")  # added by this lane
+    expected.insert(expected.index("make check-wiki-index") + 1, "make check-obsidian-pin")  # added by issue #6345 (the vendored CLI binary matches its pin)
+    expected.insert(expected.index("make check-obsidian-pin") + 1, "make check-obsidian-skill")  # added by issue #6345 (the obsidian skill matches the connector)
+    assert list(ci_unit.MAKE_SEQUENCE) == expected
+>>>>>>> dc23493b4 (feat(tooling): walk the agent-wiki through the Obsidian CLI from the Makefile)
 
 
 def test_sequence_targets_are_the_gate_roster_the_consumers_read():

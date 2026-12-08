@@ -1,7 +1,7 @@
 ---
 name: obsidian
-description: Read, search, create, and edit notes in the Obsidian vault.
-version: 1.0.0
+description: Read, search, create, and edit notes in the Obsidian vault, walking the agent-wiki through the pinned Obsidian CLI.
+version: 2.0.0
 author: Teknium (teknium1), Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -11,58 +11,71 @@ metadata:
     related_skills: []
 ---
 
-# Obsidian Vault
+# Obsidian vault work
 
-Use this skill for filesystem-first Obsidian vault work: reading notes, listing notes, searching note files, creating notes, appending content, and adding wikilinks.
+Two paths, and the split is deliberate: **index-backed questions go through the Obsidian CLI**, the
+**file system does the bulk editing**. The CLI answers from Obsidian's own index, so it knows the
+link graph, the tags, the orphans and the unresolved links — things ripgrep cannot see. Editing a
+thousand notes through a shell one at a time is the wrong tool; that stays with `read_file`, `patch`
+and `write_file`. Measured on this host, a CLI call against a loaded vault answers in ~0.2 s.
 
-## Vault path
+This repo pins the binary it walks the wiki with (issue #6345). The CLI IS the Obsidian app — there
+is no separate `obsidian-cli` package — so `data/vendor/obsidian/manifest.json` names the release,
+the launcher hash and the core hash, and `make obsidian-cli-verify` fails RED if a binary this lane
+runs does not match them. Never run an Obsidian binary that this manifest cannot name.
 
-Use a known or resolved vault path before calling file tools.
+## Inputs
 
-The documented vault-path convention is the `OBSIDIAN_VAULT_PATH` environment variable, for example from `${HERMES_HOME:-~/.hermes}/.env`. If it is unset, use `~/Documents/Obsidian Vault`.
+- The vault: this checkout's `agent-wiki/` directory. The vault root IS `agent-wiki/`, so a note is
+  vault-relative: `SCHEMA.md`, not `agent-wiki/SCHEMA.md`. A bare stem gets `.md` appended.
+- A live process: the CLI is a client of the running app. `make obsidian-cli-daemon` starts the
+  pinned, hash-verified process; `make obsidian-cli-daemon-status` reports its pid and whether every
+  binary matches its pin.
+- `OBSIDIAN_VAULT_PATH` is only the fallback convention for vaults outside this repo; inside llgenie,
+  use `make obsidian-cli-*` targets, which register and open the right vault themselves.
 
-File tools do not expand shell variables. Do not pass paths containing `$OBSIDIAN_VAULT_PATH` to `read_file`, `write_file`, `patch`, or `search_files`; resolve the vault path first and pass a concrete absolute path. Vault paths may contain spaces, which is another reason to prefer file tools over shell commands.
+## Output
 
-If the vault path is unknown, `terminal` is acceptable for resolving `OBSIDIAN_VAULT_PATH` or checking whether the fallback path exists. Once the path is known, switch back to file tools.
+Every connector verb is one deterministic CLI call, and each one asks for `format=json` where the
+CLI supports it, so the answer is machine-readable rather than prose:
 
-## Read a note
+| Verb | What it answers | Make line |
+|---|---|---|
+| `files` | every note in the vault | `make obsidian-cli-walk VERB=files` |
+| `search` | term with line context | `make obsidian-cli-walk VERB=search QUERY=toctou` |
+| `read` | a note's full text | `make obsidian-cli-walk VERB=read NOTE=SCHEMA` |
+| `outline` | a note's headings | `make obsidian-cli-walk VERB=outline NOTE=SCHEMA` |
+| `links` | what a note links to | `make obsidian-cli-walk VERB=links NOTE=<note>` |
+| `backlinks` | what links to a note | `make obsidian-cli-walk VERB=backlinks NOTE=<note>` |
+| `graph` | the whole corpus link graph | `make obsidian-cli-walk VERB=graph` |
+| `tags` | tag counts | `make obsidian-cli-walk VERB=tags` |
+| `orphans` | notes nothing links to | `make obsidian-cli-walk VERB=orphans` |
+| `deadends` | notes that link to nothing | `make obsidian-cli-walk VERB=deadends` |
+| `unresolved` | links pointing at a note that does not exist | `make obsidian-cli-walk VERB=unresolved` |
+| `properties` | a note's frontmatter properties | `make obsidian-cli-walk VERB=properties NOTE=<note>` |
+| `vault` | which vault the CLI is actually answering from (name, path, file count) | `make obsidian-cli-walk VERB=vault` |
 
-Use `read_file` with the resolved absolute path to the note. Prefer this over `cat` because it provides line numbers and pagination.
+`make obsidian-cli-census` is the aggregate: note count, orphans, dead ends, unresolved links.
 
-## List notes
+## Rules
 
-Use `search_files` with `target: "files"` and the resolved vault path. Prefer this over `find` or `ls`.
-
-- To list all markdown notes, use `pattern: "*.md"` under the vault path.
-- To list a subfolder, search under that subfolder's absolute path.
-
-## Search
-
-Use `search_files` for both filename and content searches. Prefer this over `grep`, `find`, or `ls`.
-
-- For filenames, use `search_files` with `target: "files"` and a filename `pattern`.
-- For note contents, use `search_files` with `target: "content"`, the content regex as `pattern`, and `file_glob: "*.md"` when you want to restrict matches to markdown notes.
-
-## Create a note
-
-Use `write_file` with the resolved absolute path and the full markdown content. Prefer this over shell heredocs or `echo` because it avoids shell quoting issues and returns structured results.
-
-## Append to a note
-
-Prefer a native file-tool workflow when it is not awkward:
-
-- Read the target note with `read_file`.
-- Use `patch` for an anchored append when there is stable context, such as adding a section after an existing heading or appending before a known trailing block.
-- Use `write_file` when rewriting the whole note is clearer than constructing a fragile patch.
-
-For an anchored append with `patch`, replace the anchor with the anchor plus the new content.
-
-For a simple append with no stable context, `terminal` is acceptable if it is the clearest safe option.
-
-## Targeted edits
-
-Use `patch` for focused note changes when the current content gives you stable context. Prefer this over shell text rewriting.
-
-## Wikilinks
-
-Obsidian links notes with `[[Note Name]]` syntax. When creating notes, use these to link related content.
+- **Verify the pin before you run anything.** `make obsidian-cli-verify` first; a hash that does not
+  match is a supply-chain finding, not a detail.
+- **Classify by text, never by exit code.** Measured: the CLI returns `Error: File "…" not found.`
+  and `Error: Command "graph" not found.` with **exit code 0**. A zero rc is not a verdict.
+- **The CLI is off by default.** It answers `Command line interface is not enabled. Please turn it on
+  in Settings > General > Advanced.` until `cli: true` is set in the app config — `make
+  obsidian-cli-install` does that.
+- **Note paths are vault-relative.** `file=agent-wiki/SCHEMA.md` fails, `file=SCHEMA.md` answers.
+- **Do not put Electron flags in the command list.** The Arch wrapper's `-disable-gpu` reaches the CLI
+  as a command and the CLI answers `Error: Command "-disable-gpu" not found.` Flags belong on the
+  Electron argv, which `make obsidian-cli-daemon` does.
+- **Open the vault you mean.** The CLI answers against whichever vault the app has open; the
+  connector registers and opens this checkout's `agent-wiki/` before every verb, so a walk never
+  reports another vault's numbers.
+- **Bulk edits stay on the file system.** CLI for queries and graph facts, `read_file`/`patch`/
+  `write_file` for creating, appending and editing notes. File tools do not expand shell variables:
+  never pass a path containing `$OBSIDIAN_VAULT_PATH` to them — resolve it first.
+- **Wikilinks are the corpus topology.** When creating a note, add at least two `[[wikilinks]]` and a
+  `## Sources` section naming the record (`agent-wiki/SCHEMA.md`), or the graph gate counts it as an
+  island (issues #6186, #6343).

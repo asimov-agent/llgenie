@@ -698,7 +698,7 @@ the gate computed — and the check names the drift when the column has fallen b
 The fleet's numbers are re-derived the same way (issue #6217): `make fleet-docs-freshness-report`
 prints, for each of `docs/ARCHITECTURE.md`, `docs/BOT-FLEET.md`, `docs/FLEET-SOP.md` and
 `docs/BOTS.md`, the `Measured <date> against <sha>` stamp it carries and the counts its
-`<!-- fleet-measure: ... -->` block asserts, beside the values the tree actually has — profiles in
+`<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=529 -->` block asserts, beside the values the tree actually has — profiles in
 `agents/manifest.json`, `.github/workflows/*.yml` files, `docs/*.md` files, entity pages and the
 `make -qp` roster; `make check-fleet-docs-freshness` fails RED when a fleet document carries no
 measurement line, asserts no counts, or states a count the tree no longer supports.

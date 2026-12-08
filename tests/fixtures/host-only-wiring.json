@@ -2,6 +2,12 @@
   "note": "Documents that a human runs by hand and that no CI job reaches, on purpose (issue #237), and targets whose `##` help line claims CI coverage that no CI job delivers (issue #239). `make check-wiring` fails when a document is named only by a target CI never calls and no entry here records why — an omission has to be a dated decision, not an accident. An entry that CI starts reaching is STALE and must be deleted, so this file cannot rot either. A target entry records a help line that was corrected instead of wired: it is stale the moment CI starts reaching it.",
   "decided_utc": "2026-10-15",
   "documents": {
+    "tests/test_obsidian_cli_live.py": {
+      "reason": "The walk against the real Obsidian CLI (issue #6345) needs a live Electron/Obsidian process: a CI container has no GUI and no Obsidian install (issue #239). The pin and the verb catalogue are gated hermetically by make check-obsidian-pin and tests/test_obsidian_cli_pins.py; the live answers run on the host through make test-obsidian-cli-live.",
+      "target": "test-obsidian-cli-live",
+      "decided": "2026-12-06",
+      "issue": 6345
+    },
     "tests/test_health.py": {
       "reason": "The INSTALLED launcher serves the 0.5B model on this host's real backend (Metal on an Apple-Silicon Mac, the host docker on Linux) — hardware, not a gate. A CI runner has neither, and the cpu-health stage answers \"hi\" through the engine image instead (make test-health).",
       "target": "test-health-host",

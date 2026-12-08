@@ -817,6 +817,26 @@ make check-wiki-entities     # CI gate: an entity page that no longer matches th
 make check-fleet-entity-pages # CI gate: a fleet roster row that names a lane without pointing at its page
 ```
 
+The same corpus can be walked through the real Obsidian CLI (issue #6345). The hermetic gates run
+anywhere; the CLI legs need the GUI host and are marked host-only (issue #239):
+
+```bash
+make obsidian-cli-install    # put the pinned Obsidian CLI on this host and register the agent-wiki vault
+make obsidian-cli-start      # open Obsidian so the CLI has a live process to forward to
+make obsidian-cli-report     # which CLI this host has, its version, CLI enabled?, vault registered?
+make obsidian-cli-walk       # VERB=<verb> NOTE=<note>|QUERY=<term>: graph, links, search, backlinks
+make obsidian-cli-census     # notes, orphans, dead ends and unresolved links, straight from the app
+make obsidian-cli-verify     # CI gate: hash every vendored artefact against data/vendor/obsidian/manifest.json
+make obsidian-cli-vendor     # fetch the pinned Obsidian core into build/obsidian and prove the hash
+make obsidian-cli-daemon     # run the pinned CLI as a background process so every walk answers in ~0.2 s
+make obsidian-cli-daemon-stop  # stop the daemon this repo started
+make obsidian-cli-daemon-status  # the pin, the daemon pid, and whether every binary matches its hash
+make check-obsidian-pin      # CI gate: a vendored artefact whose hash drifts from the manifest is RED
+make check-obsidian-skill    # CI gate: the obsidian skill must name every verb the connector offers
+make obsidian-cli-skill      # same check, run against the live profile copy
+make test-obsidian-cli-live  # REAL CLI walk against the pinned binary, cross-checked against the corpus on disk
+```
+
 A change's history is a dated note in `agent-wiki/YYYY-MM-DD-<kebab>.md`, indexed by a row in
 `docs/changes.d/YYYY-MM-DD-<kebab>.md` — one row per file, so two changes in flight never edit the
 same line and no merge can re-dirty an open PR (issue #934). [`CHANGES.md`](CHANGES.md) is that

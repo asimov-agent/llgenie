@@ -1,0 +1,31 @@
+{
+  "_generated_by": "make obsidian-cli-vendor (scripts/obsidian_cli.py vendor) - do not edit by hand",
+  "tool": "Obsidian CLI (the app itself: Obsidian 1.12.7+ ships the CLI, there is no separate obsidian-cli package)",
+  "url": "https://github.com/obsidianmd/obsidian-releases/releases/tag/v1.15.1",
+  "ref": "v1.15.1",
+  "issue": 6345,
+  "verified_at": "2026-12-06",
+  "artifacts": {
+    "app.asar": {
+      "sha256": "a3cc02b6da9aa78ebdcf212dade95698f2a434424befda04840d142556022366",
+      "bytes": 73443,
+      "committed": true,
+      "note": "the launcher the lane execs. It reads argv, decides whether the CLI is enabled, and dispatches every command the connector uses - so this is the binary the walk actually runs, and it is in the repo."
+    },
+    "obsidian-1.15.1.asar.gz": {
+      "sha256": "3f6808c14204063349d5a7a59b9f2f637958063fa85eeebe767e13e06d314c0f",
+      "bytes": 8562390,
+      "committed": false,
+      "note": "the app core exactly as Obsidian publishes it. 8.5 MB, and the repo never carries a large binary (issue #2484), so it is fetched by `make obsidian-cli-vendor` into build/obsidian/ and checked against this hash before anything runs."
+    }
+  },
+  "extracted": {
+    "obsidian.asar": {
+      "sha256": "42bf7f34782752f159d63c17ac6bac4ad01dd55709578f9879f76f8295abb2eb",
+      "bytes": 24715194,
+      "note": "gunzip of the pinned core. A host copy of /usr/lib/obsidian/obsidian.asar with THIS hash is the unmodified upstream core, measured on 2026-12-06."
+    }
+  },
+  "host_check": "/usr/lib/obsidian/obsidian.asar",
+  "why": "the walk must never run a binary the repository cannot name. Every file this lane executes is hashed against this manifest first; a hash that does not match is a finding, not a detail."
+}

@@ -121,6 +121,7 @@
       "lint_linefeeds",
       "module_name_guard",
       "negated_close_reconcile",
+      "obsidian_cli",
       "proc",
       "scan_agents_md",
       "secret_scan",

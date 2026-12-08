@@ -1,0 +1,1 @@
+| 2026-12-07 | `make obsidian-cli-verify` and its pin tests hash the vendored bundle through `verify_gate()`, a path with no fetch, so the hermetic network pin stays green; the four fleet documents are stamped with the census of the head they describe | [2026-12-07-obsidian-hermetic-pin.md](agent-wiki/2026-12-07-obsidian-hermetic-pin.md) | #6345 |

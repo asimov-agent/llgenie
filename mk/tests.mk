@@ -51,6 +51,11 @@ test-agents-read: agents-read-venv ## Guard: AGENTS.md must not match Hermes con
 	"$(AGENTS_READ_VENV)/bin/python" scripts/scan_agents_md.py AGENTS.md
 	"$(AGENTS_READ_VENV)/bin/python" -m pytest tests/test_agents_read.py --noconftest -p no:cacheprovider -q
 	"$(AGENTS_READ_VENV)/bin/python" -m pytest tests/test_agent_skills_live.py --noconftest -p no:cacheprovider -q
+	"$(AGENTS_READ_VENV)/bin/python" -m pytest tests/test_obsidian_skill_cli.py --noconftest -p no:cacheprovider -q
+
+test-obsidian-cli-live: ## REAL Obsidian CLI walk against the pinned binary (issue #6345): starts the daemon, asks the app the questions the connector asks, and cross-checks every answer against the corpus on disk. Host-only: CI has no GUI (issue #239)
+	@$(PY) -m pytest tests/test_obsidian_cli_live.py -p no:cacheprovider -q
+.PHONY: test-obsidian-cli-live
 
 test-agent-skills-live: agents-read-venv ## Prove Hermes really LOADS every bot leg's project skill: each leg's `-s` list through hermes-agent's own preload path, in this checkout (issue #577)
 	@echo "==> test-agent-skills-live: preloading every leg's skills through hermes-agent ($(AGENTS_READ_VENV))"
