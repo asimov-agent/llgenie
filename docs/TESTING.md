@@ -3,7 +3,8 @@
 The test suite is discovered, not enumerated: `make test-unit` runs every `tests/test_*.py` minus the
 dated exclusions in `tests/fixtures/unit-suite.json` (each with a reason, an issue and a date), all
 inside the `llgenie/test` image so the gate is byte-identical on the host and in CI. `make ci-unit`
-runs it with the registry, skill, Strata, engine-param and trend-list gates beside it.
+runs it with the registry, skill, Strata, engine-param and trend-list gates beside it. The code those
+gates live in is mapped in [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) (issue #6214).
 
 ## No skips, ever — and no `xfail` either
 

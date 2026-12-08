@@ -191,10 +191,11 @@ def test_the_gate_is_a_documented_make_target_in_the_ci_sequence():
     for target in ("wiki-schema-report", "check-wiki-schema", "wiki-schema-baseline", "wiki-maintain"):
         assert f"{target}: ##" in MAKEFILE, f"{target} has no ## help line (issue #6193)"
         assert f".PHONY: {target}" in MAKEFILE, f"{target} is not declared .PHONY"
-    # Then the gate is in the CI sequence, after the docs gate it extends
+    # Then the gate is in the CI sequence, after the docs gate it extends — with the docs link
+    # graph gate (issue #6214) sitting between them.
     seq = list(ci_unit.MAKE_SEQUENCE)
     assert "make check-wiki-schema" in seq
-    assert seq.index("make check-wiki-schema") == seq.index("make check-docs") + 1
+    assert seq.index("make check-wiki-schema") == seq.index("make check-docs") + 2
     # And it is classified in the bot-gate roster, not silently uncategorized
     assert "check-wiki-schema" in issue_bot_gates.DEFERRED
     assert "check-wiki-schema" not in issue_bot_gates.FAST_GATES

@@ -3,7 +3,7 @@
 The scan pipeline is `.github/workflows/security-scan.yml`; every scanner it runs comes from
 [`docs/SCANNERS.md`](SCANNERS.md)'s immutable image, and the one place a scanner is invoked is
 `scripts/security_scan.py`. There is no second code path: the workflow, a developer and CI call the
-same `make` targets.
+same `make` targets. The code map is [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) (issue #6214).
 
 ## Triggers — its own daily pipeline, never a PR or push check
 

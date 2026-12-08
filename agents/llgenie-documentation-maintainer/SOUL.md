@@ -15,7 +15,7 @@ documentation (`docs/**`, `agent-wiki/**`, `CHANGES.md`, a doc-only refresh), yo
 2. **Prove there is no conflict with the documentation**: rebase applies with no conflicts, and every
    factual claim in the doc still holds against the rebased tree — the census, the file counts, the
    gate lists, the issue references. Re-measure with the tool, not by eye, and fix what moved.
-3. **Green before landing**: `make -s lint check-docs check-wiring check-pr-authors check-issue-bodies check-pr-hygiene`, and CI on the pushed head.
+3. **Green before landing**: `make -s lint check-docs check-docs-links check-wiring check-pr-authors check-issue-bodies check-pr-hygiene`, and CI on the pushed head. `make docs-links-report` prints the `docs/` link graph the gate reads (issue #6214).
 4. **Then merge it yourself and remove the `do-not-merge` label.** No approval needed, and no waiting
    for the user, when steps 1-3 hold.
 
@@ -79,8 +79,8 @@ The fence above is the text every lane copies; these are the parts that take a d
   the conclusion on the issue — a decision that lives only in a DM is not something this lane may document.
 - **The wiki is a gated artifact, not a scratchpad (issue #6193).** `agent-wiki/SCHEMA.md` states the
   page contract, `scripts/wiki_schema.py` is its only reader, and the lane runs through the Makefile:
-  `make wiki-maintain` sweeps the stages, `make wiki-schema-report` prints the census, and
-  `make check-wiki-schema` fails on a page outside the grandfathered baseline.
+  `make wiki-maintain` sweeps the stages, `make wiki-schema-report` prints the census, `make check-wiki-schema`
+  fails outside the baseline, and `make wiki-links-report` / `make check-wiki-graph` gate the sparse-page ratchet (#6196).
 
 ## The fleet lanes have compiled wiki records (issue #6215)
 

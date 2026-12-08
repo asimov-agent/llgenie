@@ -3,6 +3,7 @@
 [`renovate.json`](../renovate.json) is acted on unattended, so the properties this repository
 depends on are checked by `make check-renovate` (inside `make ci-unit`) rather than trusted. This
 page is the reference for a reviewer reading a Renovate PR and for the person changing the config.
+It sits in the repository map at [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) (issue #6214).
 
 ## What Renovate owns
 

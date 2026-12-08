@@ -4,6 +4,8 @@ Durable record of the manual-dispatch proof that `.github/workflows/run-failure-
 behaves as intended (issue #1498, executed 2026-11-09; original evidence on #1498 comment
 `6735895019`). The reactor is `workflow_dispatch`-only with a required `run_id` (issue #2293),
 so the only way to exercise it is a manual dispatch — this is that proof, made durably reviewable.
+The lane it proves is inventoried in [`docs/BOTS.md`](../BOTS.md) and the code map is
+[`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) (issue #6214).
 
 ## How to dispatch (the Actions-panel-equivalent)
 

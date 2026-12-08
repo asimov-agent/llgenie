@@ -37,6 +37,8 @@ REPO = Path(__file__).resolve().parents[1]
 #: `make check-conflict-markers` (issue #5040), after `make check-file-hygiene`;
 #: `make check-context-policy` (issue #244), after `make check-engine-skill-gap`;
 #: `make check-wiki-schema` (issue #6193), after `make check-docs`.
+#: `make check-docs-links` (issue #6214), after `make check-docs`: the reference documents are a
+#: graph, and a page nothing links to is a page no gate or reader can reach.
 #: `make portal-tags-report` and `make check-portal-tags` (issue #6240), after
 #: `make check-agent-model`;
 #: `make fleet-sop-report` and `make check-fleet-sop` (issue #6212), after
@@ -76,6 +78,7 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-gh-json-fields",  # added by issue #515 (gh --json field guard), after check-ci-discipline
     "make check-secret-output",
     "make check-docs",
+    "make check-docs-links",  # added by issue #6214 (every docs/ page reachable from the map, no dead link)
     "make check-wiki-schema",  # added by issue #6193 (the agent-wiki page contract)
     "make check-wiki-graph",  # issue #6186: the agent-wiki graph must stay connected and its committed artifact current
     "make check-wiki-index",  # added by issue #6194 (the wiki index and log must match the corpus)
