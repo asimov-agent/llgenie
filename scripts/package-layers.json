@@ -138,7 +138,8 @@
       "worktree_base",
       "worktree_prune_guard",
       "worktree_report",
-      "check_lane_scope"
+      "check_lane_scope",
+      "error_ledger"
     ],
     "CI entrypoints": [
       "all_pipelines",
