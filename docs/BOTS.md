@@ -441,6 +441,7 @@ ends non-success instead of reporting a fix.
 | `make check-strata-models-live` | Explicit upstream audit (not a CI job): clone Strata's pinned commit and compare the LIVE setup.py to the committed map |
 | `make check-wiki-graph` | CI: fail when a [[wikilink]] resolves to no note, a frontmatter key/type/status/date is off-schema, the committed data/wiki-graph.json no longer matches the tree, or the orphan count grows past the recorded baseline (shrink-only ratchet, issue #6186) |
 | `make check-wiki-index` | Fail RED when agent-wiki/index.md is missing, stale against the pages on disk, links a page that is gone, or when agent-wiki/log.md carries no dated entry (issue #6194) |
+| `make check-wiki-orient` | CI: fail when the orientation brief cannot be produced — a missing schema, a stale or missing rendered index, an empty log, or a data/wiki-graph.json behind the corpus (issues #6370, #6192) |
 | `make check-wiki-schema` | CI: fail when an agent-wiki page breaks agent-wiki/SCHEMA.md — no title, no issue reference, a thin entity page, an archive page without `status: superseded`, or a record with no index fragment; the corpus that predates the contract is grandfathered in data/wiki-schema-baseline.json, so the debt can only shrink (issue #6193) |
 | `make check-wiring` | CI: fail when a test/script is wired to no make target or only to one CI never runs, when a recorded host-only exception is stale, when a workflow calls a make target that does not exist, or when a `.PHONY` entry names no target or a target that runs nothing (issue #883) |
 | `make check-workflows` | CI: fail when a YAML file's GitHub expression does not parse, when a YAML file lacks a trailing newline, when a workflow has no top-level name, when a `workflow_run` roster names a workflow that does not exist or leaves one unwatched, when the documented exemption count in `docs/SECURITY.md` differs from the `tests/fixtures/workflow-run-exemptions.json` roster or its count sentence is missing (#3168), and (chained) when actionlint's full ruleset — shellcheck or section syntax — reports any finding in `.github/workflows/` (issues #330, #349, #329) |
@@ -542,6 +543,8 @@ ends non-success instead of reporting a fix.
 | `make wiki-index-build` | Render agent-wiki/index.md, the topical entry point of the corpus, and append this render to agent-wiki/log.md (issue #6194) |
 | `make wiki-index-report` | Print the agent-wiki/index.md topic census and its coverage defects; a report prints and never blocks a merge (issue #6194) |
 | `make wiki-maintain` | Run the wiki maintenance stages in order — schema, index coherence, link density, duplicate stems, archive, staleness — one verdict line each, failing closed when a gated stage is red (issue #6193, the owner's Makefile-contract rule) |
+| `make wiki-maintain-agent` | The Karpathy wiki leg: orient on agent-wiki/SCHEMA.md + index.md + log.md, run the stages, write the plan to $(WIKI_PLAN) (NOUS_API_KEY; runs INSIDE the agent image; the transcript is REDACTED before it prints; issues #6370, #6192, #6364) |
+| `make wiki-orient` | Print the wiki orientation brief Karpathy's protocol requires before a lane writes: the contract, the corpus census, the graph census, the topic map, the five newest records and the log tail (issue #6370) |
 | `make wiki-schema-baseline` | Re-record the grandfathered agent-wiki debt from the current census (issue #6193) |
 | `make wiki-schema-report` | Show the agent-wiki page census: pages by type, findings per rule, grandfathered debt (issue #6193) |
 | `make wiring-report` | Show how every test/script is wired (which make target, and whether CI runs it) and the recorded host-only exceptions |
@@ -2643,6 +2646,7 @@ from the pipeline that will run.
 | `security-scan.yml` | the daily vulnerability pipeline (Trivy + Syft + Grype + Semgrep), never a PR or push check | `tools` (optional, default `all`) — Which scanners to run: all, or one of syft / trivy / grype / semgrep<br>`enforce` (optional, default `full`) — Failure policy for THIS dispatch: full = the daily policy, report = never gate |
 | `semgrep-rules-refresh.yml` | re-resolves the semgrep rules pack from upstream p/default and opens the re-pin PR (never merges) | none — the refresh has no modes: it always re-resolves p/default through the pinned scanner image and opens the re-pin PR only when the pack changed. |
 | `stale-branch-cleanup.yml` | delete non-main branches with no live vehicle, older than 3 days (daily cron) | `APPLY` (optional, default `false`) — delete the selected stale branches (default false = report-only, never mutates) |
+| `wiki-maintain.yml` | Karpathy wiki leg over agent-wiki/ (orientation, stages, plan; never merges) | `changed` (optional) — Repository-relative paths to orient against (empty orients on the whole corpus) |
 <!-- dispatch-forms:end -->
 
 ## The weekly umbrella sweep (issue #1102)
@@ -3869,6 +3873,10 @@ maintenance log, one dated line per action the maintainer took.
 | `make wiki-index-report` | Prints the topic census and every coverage defect; a report prints and exits 0 whatever the debt |
 | `make wiki-log-append EVENT=<text>` | The only sanctioned way a line reaches the log |
 | `make check-wiki-index` | Fails RED when the index is missing, stale against the pages, links a page that is gone, or the log has no dated entry |
+| `make wiki-orient` | Prints the orientation brief a wiki lane must read before it writes: the contract, the corpus and graph census, the topic map, the five newest records and the log tail (issue #6370) |
+| `make wiki-context CHANGED=<paths> QUERY=<terms>` | Names the wiki pages a change should read: BM25 over the corpus, one hop of the note graph off the hits, fused with reciprocal rank fusion (issue #6369) |
+| `make check-wiki-orient` | Fails RED when the orientation brief cannot be produced — a missing schema, a stale or missing rendered index, an empty log, or a graph behind the corpus (issues #6370, #6192) |
+| `make wiki-maintain-agent` | The agent leg that orients on `agent-wiki/SCHEMA.md`, `index.md` and `log.md` before it runs the maintenance stages; it runs inside the agent image and writes its plan, never an edit (issues #6370, #6192, #6364) |
 
 The renderer is `scripts/wiki_index.py` (stdlib only, no subprocess), and `make check-wiki-index`
 runs inside `ci-unit` right after `make check-docs`, so a note added without a re-render reddens the

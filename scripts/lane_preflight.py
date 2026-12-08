@@ -140,6 +140,39 @@ def wiki_line_step(root: Path) -> str:
     verdict instead of inventing one. It is a record, never a gate: the step's rc is not read and
     it can never fail the preflight.
     """
+def wiki_step(root: Path) -> str:
+    """Orient the lane on the wiki before it pushes (issues #6370, #6369, #6192).
+
+    Karpathy's resume protocol is three reads — the schema, the index, the log tail. This step
+    prints that orientation, plus the pages the lane's own diff should have read, ranked by BM25
+    fused with a hop of the note graph. It is a gate, not a suggestion: `scripts/wiki_orient.py`
+    `check` returns non-zero when the corpus's own artifacts (schema, rendered index, log,
+    committed graph) are missing or behind the notes, and a lane must not push on a wiki it cannot
+    read.
+
+    Invoked DIRECTLY (the module, not `make wiki-orient`) because GNU make collapses every recipe
+    failure to exit 2, which would make a real FAIL indistinguishable from a skipped step — the
+    same reason `memory_step` above calls its script rather than the target.
+    """
+    from scripts import wiki_orient  # noqa: E402  the orientation seam itself
+
+    counts = wiki_orient.census(root)
+    # A tree with no corpus committed yet has nothing to orient on: the step WARNs
+    # rather than reds, exactly like the memory precondition above (issue #6370).
+    if counts["records"] == 0:
+        print("wiki-orient: WARN (rc=0 - no wiki records are committed in this tree yet, "
+              "so orientation has nothing to brief)", flush=True)
+        return "ok"
+    problems = wiki_orient.find_violations(root)
+    print(f"wiki-orient: rc={1 if problems else 0} ({counts['records']} record(s), "
+          f"{counts['entities']} entity page(s), graph {counts['graph_nodes']} node(s) "
+          f"{counts['graph_edges']} edge(s), {counts['orphans']} orphan(s), "
+          f"{counts['linked']} page(s) linked)", flush=True)
+    if problems:
+        for problem in problems[:6]:
+            print(f"  wiki-orient: {problem}", flush=True)
+        return "fail"
+
     proc = subprocess.run(  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
         ["git", "diff", "--name-only", "origin/main...HEAD"],
         cwd=str(root), capture_output=True, text=True,
@@ -149,6 +182,16 @@ def wiki_line_step(root: Path) -> str:
         changed = dirty_tracked_files(root)
     from scripts.wiki_line import wiki_line  # noqa: PLC0415  the retrieval lives in one place (issue #6378)
     return wiki_line(root, changed)
+    if changed:
+        hits = wiki_orient.context(root, changed=changed, limit=5)
+        if hits:
+            print(f"wiki-context: {len(changed)} file(s) changed -> "
+                  + "; ".join(hit["path"] for hit in hits), flush=True)
+        else:
+            # Nothing in the corpus names these files yet: stay silent rather than print an
+            # ownership claim with no evidence sha, which report-hygiene forbids (#1292).
+            pass
+    return "ok"
 
 
 def run(root: Path = REPO, gates: tuple[str, ...] = FAST_GATES,
@@ -178,6 +221,8 @@ def run(root: Path = REPO, gates: tuple[str, ...] = FAST_GATES,
             failed.append(gate)
 
     print(wiki_line_step(root), flush=True)
+    if wiki_step(root) == "fail":
+        failed.append("wiki-orient")
 
     if memory_check and memory_step(root) == "fail":
         failed.append("memory-check")

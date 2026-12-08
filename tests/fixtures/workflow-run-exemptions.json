@@ -1,117 +1,120 @@
 {
-  "note": "Workflows a `workflow_run` consumer deliberately does NOT watch (issue #349). `make check-workflows` fails when a workflow's completion is routed nowhere and no entry here records why — an omission has to be a dated decision, not an accident. An entry is refused without a `reason` and reported STALE once it names no workflow (the workflow was renamed or deleted), so this file cannot rot either.",
+  "note": "Workflows a `workflow_run` consumer deliberately does NOT watch (issue #349). `make check-workflows` fails when a workflow's completion is routed nowhere and no entry here records why \u2014 an omission has to be a dated decision, not an accident. An entry is refused without a `reason` and reported STALE once it names no workflow (the workflow was renamed or deleted), so this file cannot rot either.",
   "decided_utc": "2026-11-09",
   "workflows": {
-    "security-scan — the daily vulnerability pipeline (Trivy + Syft + Grype + Semgrep), never a PR or push check": {
+    "security-scan \u2014 the daily vulnerability pipeline (Trivy + Syft + Grype + Semgrep), never a PR or push check": {
       "reason": "Its red is already a work item with an owner: the scan's `fail_on` gate (critical/high WITH a fix, `data/security-policy.json`) is deliberate (`docs/SCANS.md`), `make security-issues` files the advisory issues, and `security-bot` turns one of them into a green PR. The reactor's Route B would file a SECOND issue per push to `main` (its marker carries the head sha), spending the issue-bot's 3-a-day budget on the same advisories."
     },
-    "semgrep-rules-refresh — re-resolves the semgrep rules pack from upstream p/default and opens the re-pin PR (never merges)": {
+    "semgrep-rules-refresh \u2014 re-resolves the semgrep rules pack from upstream p/default and opens the re-pin PR (never merges)": {
       "reason": "Its red is its own named output, not an implementation defect to re-file: a failed re-resolve is a stale-pack finding (issue #2283) that `make check-security-scan` already surfaces as a red when `rules_captured_at` passes the recency floor, and the re-pin PR it opens is the consumed work item. Routing the refresh run's red to the reactor would duplicate the floor gate and file a second issue for the same stale pack."
     },
-    "run-failure-reactor — routes a failed run to a fix or a deduped issue (never merges)": {
+    "run-failure-reactor \u2014 routes a failed run to a fix or a deduped issue (never merges)": {
       "reason": "It skips its own completion so a self-trigger loop is impossible (#286); listing itself is refused by the `workflow-run-self` rule. Its own red is what `code-review-bot` and `queued-alarm` report, and a red reactor run cannot route itself."
     },
-    "ci-hf-live — the merge-to-main real-Hub test pipeline (HF live tests + the committed-link liveness gate), never a PR check": {
-      "reason": "Its red is a named work item of its own class, not an implementation defect the reactor's Route B should re-file: the liveness gate (scripts/check_model_links_liveness.py LIVE=1 LIMIT=25) fails with the exact dead URL it probes, and the @pytest.mark.network live-set failures are real-Hub flakes to investigate. A main-merge or nightly red here IS the merge-time control itself, so routing every routine live-Hub blip to the issue-bot would duplicate the gate and spend the fix budget on the very flakes a probe pipeline exists to surface. A proven, persistent flake becomes a later dated revision, not the default — the security-scan precedent (#349)."
+    "ci-hf-live \u2014 the merge-to-main real-Hub test pipeline (HF live tests + the committed-link liveness gate), never a PR check": {
+      "reason": "Its red is a named work item of its own class, not an implementation defect the reactor's Route B should re-file: the liveness gate (scripts/check_model_links_liveness.py LIVE=1 LIMIT=25) fails with the exact dead URL it probes, and the @pytest.mark.network live-set failures are real-Hub flakes to investigate. A main-merge or nightly red here IS the merge-time control itself, so routing every routine live-Hub blip to the issue-bot would duplicate the gate and spend the fix budget on the very flakes a probe pipeline exists to surface. A proven, persistent flake becomes a later dated revision, not the default \u2014 the security-scan precedent (#349)."
     },
-    "all-pipelines — weekly sweep of every dispatchable pipeline (awaits each run, reports every disabled one)": {
-      "reason": "Its only failure mode is a red in a pipeline it just dispatched, and THAT pipeline's own completion is already routed to the run-failure-reactor by its own event — so watching the umbrella would double-file every red it reports. The umbrella's red is the report itself: the full table names the failing workflow, the disabled list, and the sha swept. Routing it again (a second issue per failed swept pipeline) would spend the issue-bot's 3-a-day budget re-filing what the failing workflow already filed. The failure mode this workflow prevents — silent disabled/red pipelines — is exactly the state no consumer could route, which is why the report is the control (issue #1102)."
+    "all-pipelines \u2014 weekly sweep of every dispatchable pipeline (awaits each run, reports every disabled one)": {
+      "reason": "Its only failure mode is a red in a pipeline it just dispatched, and THAT pipeline's own completion is already routed to the run-failure-reactor by its own event \u2014 so watching the umbrella would double-file every red it reports. The umbrella's red is the report itself: the full table names the failing workflow, the disabled list, and the sha swept. Routing it again (a second issue per failed swept pipeline) would spend the issue-bot's 3-a-day budget re-filing what the failing workflow already filed. The failure mode this workflow prevents \u2014 silent disabled/red pipelines \u2014 is exactly the state no consumer could route, which is why the report is the control (issue #1102)."
     },
-    "acceptance-writeback-reeval — refresh one stale acceptance check-run after a write-back (#3337)": {
+    "acceptance-writeback-reeval \u2014 refresh one stale acceptance check-run after a write-back (#3337)": {
       "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed]. This workflow's red is already a published check-run at the cited head plus an always-on Report naming the gate rc and check id, so re-routing its own completion would file a SECOND issue about a re-evaluation whose verdict is already on the PR. The exemption is lifted when the owner re-allows auto-routing."
     },
     "auto-merge": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "ci-frozen-reaper — cancel + re-run a run stuck in_progress past its threshold, every 2 hours": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "ci-frozen-reaper \u2014 cancel + re-run a run stuck in_progress past its threshold, every 2 hours": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "ci-verdict — holds a finished CI run to its published scope decision, and says \"no verdict\" out loud": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "ci-verdict \u2014 holds a finished CI run to its published scope decision, and says \"no verdict\" out loud": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "engine-bump — bumps pinned engines to their newest upstream release and opens the PR": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "engine-bump \u2014 bumps pinned engines to their newest upstream release and opens the PR": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "engine-bump-rebase — rebases every open engine-bump PR onto the latest main": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "engine-bump-rebase \u2014 rebases every open engine-bump PR onto the latest main": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "fleet-sync-runner — fast-forward a clean checkout and sync llgenie profiles": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing. The runner's own log names CLONE/WORKTREE/SYNC, and it never merges (issue #3365)."
+    "fleet-sync-runner \u2014 fast-forward a clean checkout and sync llgenie profiles": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing. The runner's own log names CLONE/WORKTREE/SYNC, and it never merges (issue #3365)."
     },
-    "holds — fails when a do-not-merge label names no resolving issue": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "holds \u2014 fails when a do-not-merge label names no resolving issue": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "issue-dedupe — retires a duplicate of an issue, FOUR times a day, never a claimed one": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "issue-dedupe \u2014 retires a duplicate of an issue, FOUR times a day, never a claimed one": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "issue-refiner — reviews ONE not-yet-implemented issue, never opens a PR": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "issue-refiner \u2014 reviews ONE not-yet-implemented issue, never opens a PR": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
     "pipeline": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "publish-agent-image — builds + pushes the Hermes agent image when its hash is not on GHCR yet": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "publish-agent-image \u2014 builds + pushes the Hermes agent image when its hash is not on GHCR yet": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "queued-alarm — reports CI jobs queued far too long, once per affected run": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "queued-alarm \u2014 reports CI jobs queued far too long, once per affected run": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "registry-liveness — a committed pinned engine image whose manifest is missing must be named to the board, not left green": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "registry-liveness \u2014 a committed pinned engine image whose manifest is missing must be named to the board, not left green": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "registry-sync — syncs the vendored registry and regenerates the derived tables, then opens the PR": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "registry-sync \u2014 syncs the vendored registry and regenerates the derived tables, then opens the PR": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "registry-sync-review — a GREEN registry-sync PR is reviewed into ONE agent:implement issue": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "registry-sync-review \u2014 a GREEN registry-sync PR is reviewed into ONE agent:implement issue": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "review-verdict — record a submitted review as the bot-verdict marker at the head it judged": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "review-verdict \u2014 record a submitted review as the bot-verdict marker at the head it judged": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "search-smoke — one real Firecrawl request proves the masked web reach": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "search-smoke \u2014 one real Firecrawl request proves the masked web reach": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "zero-job-pending — a dispatched run that instantiates no jobs must be named, not left pending": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "zero-job-pending \u2014 a dispatched run that instantiates no jobs must be named, not left pending": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "architecture-bot — rewrites docs/ARCHITECTURE.md from the tree and opens a linked issue + PR (never merges)": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "architecture-bot \u2014 rewrites docs/ARCHITECTURE.md from the tree and opens a linked issue + PR (never merges)": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "fleet-architecture-review — weekly Hermes review of the documented bot fleet (files one issue, never edits code)": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. This lane's own red is already its named output (the weekly review did not file its one issue), so auto-routing it would duplicate the report. Decision recorded 2026-11-27 for issue #3106; the exemption is lifted when the owner re-allows auto-routing."
+    "fleet-architecture-review \u2014 weekly Hermes review of the documented bot fleet (files one issue, never edits code)": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. This lane's own red is already its named output (the weekly review did not file its one issue), so auto-routing it would duplicate the report. Decision recorded 2026-11-27 for issue #3106; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "arms — fails when an open, mergeable, default-based PR is finished but carries no auto-merge (rule 16,": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "arms \u2014 fails when an open, mergeable, default-based PR is finished but carries no auto-merge (rule 16,": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "code-review-bot — reviews the tree and the pipelines and files one issue per finding (never edits code)": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "code-review-bot \u2014 reviews the tree and the pipelines and files one issue per finding (never edits code)": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "engine-build — builds and verifies EVERY engine at its committed pin, in parallel (never merges)": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "engine-build \u2014 builds and verifies EVERY engine at its committed pin, in parallel (never merges)": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "engine-build-pr-trigger — a pin-bump PR starts the producer and waits on it (issue": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "engine-build-pr-trigger \u2014 a pin-bump PR starts the producer and waits on it (issue": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "fix-bot — repairs a failing PR branch until its checks pass (never merges)": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "fix-bot \u2014 repairs a failing PR branch until its checks pass (never merges)": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "issue-bot — implements ONE issue per run as a reviewable PR (never merges)": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "issue-bot \u2014 implements ONE issue per run as a reviewable PR (never merges)": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "main-ruleset — fails when the main ruleset has no required status checks (the missing merge-block gate)": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "main-ruleset \u2014 fails when the main ruleset has no required status checks (the missing merge-block gate)": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "rebase-bot — keeps every open PR current with main, every eligible PR per run (never merges)": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "rebase-bot \u2014 keeps every open PR current with main, every eligible PR per run (never merges)": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "security-bot — turns ONE auto-fixable vulnerability issue into a green PR (never merges)": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "security-bot \u2014 turns ONE auto-fixable vulnerability issue into a green PR (never merges)": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "security-images — build and publish the scanner images, only the tags GHCR is missing": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this pipeline's red (a scanner image build/publish failure) is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "security-images \u2014 build and publish the scanner images, only the tags GHCR is missing": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this pipeline's red (a scanner image build/publish failure) is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
     },
-    "stale-branch-cleanup — delete non-main branches with no live vehicle, older than 3 days (daily cron)": {
-      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] — a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    "stale-branch-cleanup \u2014 delete non-main branches with no live vehicle, older than 3 days (daily cron)": {
+      "reason": "Manual-only owner directive 2026-11-08 (#2293): the run-failure-reactor no longer runs on workflow_run[completed] \u2014 a red run is surfaced to a human, who dispatches the reactor for ONE run by hand. So this workflow's red is deliberately NOT auto-routed while the reactor's auto trigger is off; the exemption is lifted when the owner re-allows auto-routing."
+    },
+    "wiki-maintain \u2014 Karpathy wiki leg over agent-wiki/ (orientation, stages, plan; never merges)": {
+      "reason": "The lane's red is its own report: `make wiki-orient` and `make wiki-maintain` print one verdict line per stage and the leg writes agent-wiki/_meta/maintenance-plan.md, which the step summary prints in full. A failed orientation is a corpus defect the schema/index/graph gates already fail on in `ci-unit` (issues #6192, #6370), so routing the run to the reactor would file a second issue for a finding the gate already owns. Manual dispatch only, per owner directive #2293/#2701. (issue #6377)"
     }
   }
 }

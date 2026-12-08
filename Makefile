@@ -125,7 +125,7 @@ OS_IMG := llgenie/openspec:latest
 # `<NAME>` is set. Inside a container (`/.dockerenv`) nothing is re-created, so
 # `make agent-shell-keys-check` proves what `docker run` forwarded, never what an
 # inner make invented. IN_CONTAINER is overridable for the tests only.
-AGENT_SHELL_KEYS := NOUS_API_KEY GH_TOKEN HF_TOKEN TYPESAFE_API_KEY FIRECRAWL_API_KEY
+AGENT_SHELL_KEYS := NOUS_API_KEY GH_TOKEN HF_TOKEN TYPESAFE_API_KEY FIRECRAWL_API_KEY GITHUB_TOKEN
 AGENT_FORCE_PREFIX := _HERMES_FORCE_
 IN_CONTAINER ?= $(if $(wildcard /.dockerenv),1,)
 ifeq ($(IN_CONTAINER),)

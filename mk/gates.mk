@@ -331,6 +331,17 @@ lane-derived-setup: ## Cut or attach a lane worktree at the fetched upstream tip
 	@test -n "$(BRANCH)" && test -n "$(ROOT)" || { echo "Usage: make lane-derived-setup BRANCH=<branch> ROOT=<dir> [BASE=<ref>] [REPO=<remote>]"; exit 1; }
 	python3 scripts/lane_derived.py setup --branch "$(BRANCH)" --root "$(ROOT)" --base "$(if $(BASE),$(BASE),origin/main)" $(if $(REPO),--repo "$(REPO)",)
 .PHONY: lane-derived-setup
+wiki-orient: ## Print the wiki orientation brief Karpathy's protocol requires before a lane writes: the contract, the corpus census, the graph census, the topic map, the five newest records and the log tail (issue #6370)
+	python3 scripts/wiki_orient.py orient
+.PHONY: wiki-orient
+
+wiki-context: ## Which wiki pages a change should read: BM25 over the corpus, a hop of the note graph off the hits, fused with reciprocal rank fusion (CHANGED=<paths>; QUERY=<terms>; LIMIT=; issue #6369)
+	python3 scripts/wiki_orient.py context $(if $(CHANGED),--changed $(CHANGED),) $(if $(QUERY),--query "$(QUERY)",) $(if $(LIMIT),--limit $(LIMIT),)
+.PHONY: wiki-context
+
+check-wiki-orient: ## CI: fail when the orientation brief cannot be produced — a missing schema, a stale or missing rendered index, an empty log, or a data/wiki-graph.json behind the corpus (issues #6370, #6192)
+	python3 scripts/wiki_orient.py check
+.PHONY: check-wiki-orient
 
 check-pr-closing: ## CI: fail when a claimed issue lacks an adjacent closes/fixes/resolves #N in the joined commit messages and, when the body is supplied, in the PR body, or when an agent/* body names an issue with no adjacent keyword (issues #1329, #1417)
 	python3 scripts/check_pr_closing.py check $(if $(PR_BODY),--body-file "$(PR_BODY)",) $(if $(PR_BRANCH),--head "$(PR_BRANCH)",) --base "$(PR_BASE)" --rev HEAD

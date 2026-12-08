@@ -134,6 +134,7 @@
       "wiki_schema",
       "wiki_index",
       "wiki_line",
+      "wiki_orient",
       "wiki_entities",
       "worktree_base",
       "worktree_prune_guard",

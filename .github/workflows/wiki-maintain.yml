@@ -1,0 +1,175 @@
+name: wiki-maintain — Karpathy wiki leg over agent-wiki/ (orientation, stages, plan; never merges)
+
+# ARCHITECTURE — the wiki is a gated corpus with a graph (issues #6192, #6364). This lane runs the
+# deterministic stages, then ONE bounded Hermes leg with the `llm-wiki` method preloaded, and prints
+# the maintenance plan the corpus needs. It is the same shape as the repository's other readers: a
+# deterministic decision, one bounded agent leg, and a report. It never merges and never pushes.
+#
+# Trigger surface: `workflow_dispatch` only.
+# Triggered now (issue #2703): keep-dispatch-only — a manual dispatch by the owner, a collaborator,
+#                  or GitHub (the #2718 roster) is the only way this lane starts. The trigger guard
+#                  is not needed because every trigger here is internal: a non-collaborator cannot
+#                  dispatch a workflow of this repository (issue #2526). The interactive host agent
+#                  runs `make wiki-orient` and the gates locally and never dispatches this lane.
+# Never: never merges, never pushes to main, never edits a wiki page, never writes outside
+#        agent-wiki/_meta/maintenance-plan.md, never re-triggers a pipeline it did not run.
+# Flow: make wiki-orient (the orientation brief, stdlib only, no model)
+#       -> make wiki-maintain-agent (Hermes INSIDE the agent image; the plan file is the only
+#          writable file) -> the REDACTED transcript is uploaded -> the plan is reported.
+on:
+  workflow_dispatch:
+    inputs:
+      changed:
+        description: "Repository-relative paths to orient against (empty orients on the whole corpus)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: read
+  actions: read
+
+# concurrency: stacking is intended — a second run re-reads the corpus and rewrites the plan file in
+# its own checkout, so two runs cannot corrupt each other's verdict (issue #917).
+concurrency:
+  group: wiki-maintain
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Owner / collaborator trigger guard
+        env:
+          ACTOR: ${{ github.actor }}
+          TRIGGER: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.repository }}
+          # The run's head repository: empty for every non-PR event (issue #510).
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name || '' }}
+          # The event + ref: on a `workflow_dispatch` the head repo is empty, so the bot's same-repo-head
+          # intent is reached via event+ref instead (the all-pipelines sweep dispatching `main`, issue
+          # #1571).
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for u in "$ACTOR" "$TRIGGER"; do
+            if [ "$u" = "$OWNER" ]; then continue; fi
+            # The repository's own bot is a GitHub App login, so it is never a collaborator and the
+            # permission read below answers 404 -> `none`: every bot-opened PR was refused (run
+            # 39650944430, #495). It may pass ONLY when the run's head is a branch in THIS repository —
+            # a same-repo head can be produced only by a token with write access — while the bot as the
+            # actor of a FOREIGN head (a bot commenting on a stranger's PR) is still refused (#510).
+            # It also passes on a `workflow_dispatch` of this repository (issue #1571): a dispatch can
+            # only target this repository's own refs, and only this repository's own automation (a
+            # workflow scoped `actions: write` dispatching via GITHUB_TOKEN) can make the bot the
+            # actor of one — the same-repo-head intent reached via the event instead of the (empty)
+            # HEAD_REPO. A workflow_dispatch is how the weekly all-pipelines sweep drives its targets.
+            if [ "$u" = "github-actions[bot]" ]; then
+              if [ -n "${HEAD_REPO:-}" ] && [ "${HEAD_REPO:-}" = "$REPO" ]; then
+                echo "Repository bot $u on a same-repo head ($HEAD_REPO) - allowed."
+                continue
+              fi
+              if [ "${EVENT:-}" = "workflow_dispatch" ]; then
+                echo "Repository bot $u on a workflow_dispatch of this repository - allowed."
+                continue
+              fi
+            fi
+            # A rate limit is not a permission level: the read is retried within a bound before the
+            # guard decides, so a throttled installation token cannot turn a write collaborator into
+            # `none` (issue #6156, measured 2026-12-05: PR #6152 guard legs 145803028335 and
+            # 145803027990 refused a write collaborator on exactly that answer). A 404 - a login that
+            # is not a collaborator at all - is a real `none` and is refused without retries (#495,#510).
+            perm=none
+            throttled=0
+            for attempt in 1 2 3; do
+              response=$(gh api "repos/$REPO/collaborators/$u/permission" --jq .permission 2>&1 || true)
+              case "$response" in
+                admin|maintain|write) perm="$response"; break ;;
+                *[Rr]ate*limit*) throttled=1; echo "Guard: the permission read for $u was rate limited (attempt $attempt/3), retrying."; if [ "$attempt" -lt 3 ]; then sleep "${GUARD_RETRY_DELAY:-5}"; fi ;;
+                *) perm=none; break ;;
+              esac
+            done
+            if [ "$perm" = none ] && [ "$throttled" = 1 ]; then
+              echo "Refused: $u could not be verified - every permission read was rate limited (3 attempts, issue #6156)."; exit 1
+            fi
+            case "$perm" in
+              admin|maintain|write) echo "Collaborator $u has $perm - allowed." ;;
+              *) echo "Refused: $u is not the owner or a collaborator with write access (permission: ${perm:-none})."; exit 1 ;;
+            esac
+          done
+          echo "Allowed: actor=$ACTOR triggering_actor=$TRIGGER"
+
+  wiki:
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NOUS_API_KEY: ${{ secrets.NOUS_PORTAL_API_TOKEN }}
+      TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+      REPO: ${{ github.repository }}
+      GH_REPO: ${{ github.repository }}
+      GITHUB_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+      REDACT_PATTERN: "sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}"
+      CHANGED: ${{ inputs.changed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Resolve the agent image
+        id: agent
+        run: |
+          set -euo pipefail
+          image=$(make agent-image-ref)
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "agent image: $image"
+
+      # The ordered agent-leg preflight — JEV active (#238), the agent's shell can see the job's
+      # credentials (#358), and the routing smoke for this routed leg (#407). One call, one place
+      # (issue #798).
+      - name: Run the reusable agent-leg preflight (issue #798)
+        uses: ./.github/actions/agent-leg
+        with:
+          phase: preflight
+          shell_keys: "NOUS_API_KEY TYPESAFE_API_KEY"
+          routing_smoke: "true"
+
+      # The deterministic half: orientation from the committed graph, no model call.
+      - name: Orient on the corpus
+        run: make wiki-orient
+
+      # The one model leg. It may write ONLY agent-wiki/_meta/maintenance-plan.md.
+      - name: Run the wiki leg with Hermes inside the agent image
+        env:
+          AGENT_IMAGE: ${{ steps.agent.outputs.image }}
+        run: make wiki-maintain-agent
+
+      - name: Upload the REDACTED agent transcript (issue #359)
+        if: always()
+        uses: ./.github/actions/agent-leg
+        with:
+          phase: upload
+
+      - name: Report the plan
+        if: always()
+        run: |
+          {
+            echo "### wiki-maintain"
+            echo ""
+            echo "- orientation: \`make wiki-orient\` (census above)"
+            echo "- stages: \`make wiki-maintain\` (one verdict line per stage)"
+            echo "- plan: \`agent-wiki/_meta/maintenance-plan.md\`"
+            echo ""
+            if [ -f agent-wiki/_meta/maintenance-plan.md ]; then
+              cat agent-wiki/_meta/maintenance-plan.md
+            else
+              echo "No plan file was written: the leg produced nothing this run."
+            fi
+            echo ""
+            echo "This lane never merges and never pushes to \`main\`. Each finding in the plan becomes"
+            echo "its own issue before any wiki page is edited."
+          } >> "$GITHUB_STEP_SUMMARY"

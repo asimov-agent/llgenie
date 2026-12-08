@@ -91,6 +91,7 @@ AGENT_LANES: dict[str, str] = {
     "rebase-bot.yml": "dispatch-only since issue #2701: rebases open PRs (agents rebase their own branches meanwhile)",
     "registry-sync-review.yml": "dispatch-only since issue #2701: agent review of registry-sync proposals",
     "search-smoke.yml": "dispatch-only since issue #2701: the loud proof the agent's web-reach key works, via the one sanctioned agent-fetch leg",
+    "wiki-maintain.yml": "dispatch-only from the start (issue #6370): the Karpathy wiki leg over agent-wiki/ — orientation and stages are deterministic, one bounded Hermes leg writes the plan, nothing is merged",
 }
 
 #: Header line every dispatch-only lane below must carry (issue #2703): the file
@@ -113,6 +114,7 @@ DISPATCH_ONLY_LANES: dict[str, str] = {
     "registry-sync-review.yml": "keep-dispatch-only: manual dispatch after a registry-sync proposal lands",
     "search-smoke.yml": "keep-dispatch-only: manual dispatch; the local proof is make search-smoke",
     "rebase-bot.yml": "keep-dispatch-only: manual dispatch; agents rebase their own branches (AGENTS.md) and engine-bump-rebase.yml covers the engine lane",
+    "wiki-maintain.yml": "keep-dispatch-only: manual dispatch (owner/collaborator/GitHub); the host agent runs make wiki-orient and the wiki gates locally and never dispatches the leg (issue #6370)",
 }
 
 #: The main pipeline files that must stay tests-only.
