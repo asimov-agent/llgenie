@@ -416,15 +416,23 @@ workflows-report: ## Show every YAML file the workflow gate reads, how many expr
 	python3 scripts/check_workflows.py report
 
 check-ci-discipline: ## CI: fail when a `schedule:` appears outside the allow-list (issue #2701), when an allow-listed lane loses its clock, when a deactivated agent lane re-schedules itself, when the tests-only main pipeline gains an agent job, when the agent-leg allow-list is crossed, or when AGENTS.md loses the durable CI-discipline section
-	python3 scripts/check_ci_discipline.py check
+	$(PY) scripts/check_ci_discipline.py check
 
 check-gh-json-fields: ## CI: fail when a scripts/ or workflow-lane gh call asks `--json` for a field the real CLI does not have (issue #515, the generalised #513 guard), when a `--json` cannot be attributed to a known gh subcommand, or when its field list is not statically resolvable
 	python3 scripts/check_gh_json_fields.py check
 
 ci-discipline-report: ## Show the measured schedule surface: every scheduled lane and its allow-list verdict, the agent-leg users, the tests-only pipelines, and the finding count (report always exits 0)
-	python3 scripts/check_ci_discipline.py report
+	$(PY) scripts/check_ci_discipline.py report
+
+check-recipe-interpreter: ## CI: fail when a make recipe runs a scripts/ script whose imports the bare `python3` on PATH cannot satisfy — a gate that dies with ModuleNotFoundError on a host is a gate nobody can verify locally (issue #6503)
+	$(PY) scripts/check_recipe_interpreter.py check
+
+recipe-interpreter-report: ## Show the interpreter census: every recipe that runs a scripts/ script with a bare interpreter, the imports its script needs, and which interpreter is missing them (report always exits 0)
+	$(PY) scripts/check_recipe_interpreter.py report
 
 .PHONY: check-ci-discipline
+.PHONY: check-recipe-interpreter
+.PHONY: recipe-interpreter-report
 .PHONY: check-gh-json-fields
 .PHONY: ci-discipline-report
 
