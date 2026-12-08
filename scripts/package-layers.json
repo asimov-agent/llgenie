@@ -98,6 +98,7 @@
       "check_pr_hygiene",
       "check_proc_gate",
       "check_python",
+      "check_recipe_interpreter",
       "check_report_header",
       "check_report_hygiene",
       "check_secret_output",
