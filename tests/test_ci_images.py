@@ -1370,6 +1370,41 @@ def test_pushcheck_reports_a_refused_token():
         srv.shutdown()
 
 
+def test_pushcheck_names_the_credential_it_probed():
+    """A refusal must say WHICH token was refused (issue #5006): the lane went red on
+    `write_package` and the log did not identify the principal, so the fix had to be guessed."""
+
+    # Given a registry that grants the token and accepts the upload
+    base, seen, srv = _stub_registry()
+    try:
+        env = {**os.environ, "LLGENIE_REGISTRY": base, "GHCR_TOKEN": "owner-pat",
+               "GITHUB_TOKEN": "job-token"}
+
+        # When the pre-flight runs, GHCR_TOKEN wins
+        r = _pushcheck(env, "agent")
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert "the credential from GHCR_TOKEN may push" in r.stdout
+
+        # And when only the job token is present, the verdict names that one instead
+        env2 = {k: v for k, v in env.items() if k != "GHCR_TOKEN"}
+        env2["GITHUB_TOKEN"] = "job-token"
+        r2 = _pushcheck(env2, "agent")
+        assert r2.returncode == 0, r2.stdout + r2.stderr
+        assert "the credential from GITHUB_TOKEN may push" in r2.stdout
+
+        # And a refusal carries the same attribution
+        srv2 = None
+        base2, _seen2, srv2 = _stub_registry(upload_status=403)
+        try:
+            r3 = _pushcheck({**os.environ, "LLGENIE_REGISTRY": base2, "GHCR_TOKEN": "owner-pat"}, "agent")
+            assert r3.returncode == 1
+            assert "the credential from GHCR_TOKEN CANNOT push" in r3.stderr
+        finally:
+            srv2.shutdown()
+    finally:
+        srv.shutdown()
+
+
 def test_pushcheck_without_a_credential_fails_before_any_request():
     """A run with no credential must say so — not discover it at the push, after the build."""
 

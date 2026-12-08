@@ -140,15 +140,29 @@ jobs:
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
       - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3
       - name: Log in to GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+        # The job token is refused `permission_denied: write_package` for a package that does not
+        # exist yet (issue #5006): syft's content-hash tag has never been published, so every
+        # scheduled run of this lane wedged on that refusal. The owner PAT that lands merges and
+        # engine images (issue #136) can create a package, so it is the publish credential here.
+        env:
+          BUMP_TOKEN: ${{ secrets.BUMP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BUMP_TOKEN}" ]; then
+            echo "::error::secrets.BUMP_TOKEN is empty - this lane cannot publish scanner images"
+            exit 1
+          fi
+          echo "${BUMP_TOKEN}" | docker login ghcr.io -u "${{ github.repository_owner }}" --password-stdin
       - name: make ci-security-images (publish each scanner image's tag only when GHCR is missing it)
         # nosemgrep: yaml.github-actions.security.run-shell-injection.run-shell-injection — authorized dispatch input, quoted, make-routed (issue #1595)
         env:
           SCANNER: ${{ github.event.inputs.scanner || 'all' }}
           FORCE: ${{ github.event.inputs.force == 'true' && '1' || '' }}
           # The publish proves the credential may push each missing package BEFORE any build
-          # (the #335 push-check, inside ensure; issue #2960). Same credential as the login step.
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # (the #335 push-check, inside ensure; issue #2960). Same credential as the login step,
+          # and the push-check line names the variable it read (issue #5006).
+          GHCR_TOKEN: ${{ secrets.BUMP_TOKEN }}
+          GHCR_USER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           make ci-security-images SCANNER="$SCANNER"

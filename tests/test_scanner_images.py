@@ -888,16 +888,24 @@ def test_a_denied_push_skips_the_build_and_names_the_refusal(tmp_path):
 
 
 def test_the_publish_step_is_handed_the_login_credential():
-    """The lane must prove the SAME identity it publishes with (the #335 pattern)."""
+    """The lane must prove the SAME identity it publishes with (the #335 pattern), and that
+    identity must be one GHCR will let create a package (issue #5006)."""
 
     # Given the security-images workflow
     wf = (REPO / ".github" / "workflows" / "security-images.yml").read_text()
 
-    # Then the step running the publish seam is handed the credential the login step logs in with
-    assert "GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}" in wf
+    # Then the publish is authenticated with the owner PAT, not the Actions job token: the job
+    # token is denied `write_package` for a package that does not exist yet, which is why syft
+    # never got its tag and every scheduled run of this lane went red.
+    assert "GHCR_TOKEN: ${{ secrets.BUMP_TOKEN }}" in wf
+    assert "GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}" not in wf
+    login = wf[wf.index("- name: Log in to GHCR"):wf.index("- name: make ci-security-images")]
+    assert "secrets.BUMP_TOKEN" in login and "docker login ghcr.io" in login
+
+    # The step running the publish seam is handed the credential the login step logs in with
     step_start = wf.index("- name: make ci-security-images")
     step_env = wf[step_start:wf.index("run: |", step_start)]
-    assert "GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}" in step_env
+    assert "GHCR_TOKEN: ${{ secrets.BUMP_TOKEN }}" in step_env
     # and the job keeps the write permission the credential needs
     job_start = wf.index("  build:\n")
     assert "packages: write" in wf[job_start:step_start]
