@@ -434,6 +434,7 @@ ends non-success instead of reporting a fix.
 | `make check-pr-hygiene` | CI: fail when a producer's commit message or PR body is empty, a placeholder, a subject with no body, or when AGENTS.md lost the mandate (issue #313); also fail when a CHANGES.md row has no docs/changes.d/<stem>.md fragment or a note appears twice (issue #1063) |
 | `make check-pr-openspec-change` | CI: fail when an implementing bot PR's final diff adds no `openspec/changes/<name>/` file and its body names no ACTIVE change it implements against (`OPENSPEC: <name>`) — the presence half #1807 (AGENTS.md MANDATORY change-first; `ci-openspec` only iterates EXISTING changes, so an openspec-empty implementing PR is otherwise CI-green); the guard jobs call it with the LIVE PR body, never from a hermetic chain. Reuses the existing openspec gates (openspec-validate-all / openspec-tasks-check own structure and ticks) — never weakened |
 | `make check-pr-sync-line` | CI: fail when a profile-editing bot PR (a diff under agents/<profile>/) does not report its live re-sync in a `SYNC:` line — the owner's profile-propagation rule (issue #1724); the guard jobs call it with the LIVE PR body, never from a hermetic chain |
+| `make check-pr-wiki-line` | CI: fail when a bot PR body carries no `Wiki:` line naming the agent-wiki pages the lane read (issue #6378) — the guard job calls it with the LIVE PR body, the same fetch as check-pr-agents-line |
 | `make check-report-header` | CI: fail when a reporting leg emits a status header missing one of the six fields (`BOT <name>` · `working on #<id>` · `branch <ref>` · `since <hh:mmZ>` · `blocked on <x\|none>` · `next <y>`) — a report without an id, a branch or a run id is not a report (issue #1615) |
 | `make check-report-hygiene` | CI: fail when a reporting leg blames ownership (another lane, someone else, this lane) without a @<sha> evidence anchor — evidence-or-silence (issue #1292) |
 | `make check-strata-models-live` | Explicit upstream audit (not a CI job): clone Strata's pinned commit and compare the LIVE setup.py to the committed map |
@@ -1162,6 +1163,10 @@ It cannot run in the hermetic `ci-unit` chain (it needs the LIVE PR body), so bo
 `guard` job and `scope.yml`'s docs gate run it beside `check-pr-closing`, fetching that body via
 `gh api` (issue #1589) so a body-only fix clears on rerun; a push to main has no body and prints a
 `nothing to validate` note instead of failing. Implemented as issue #1675.
+
+`make check-pr-wiki-line` is the same shape for the `Wiki:` line (issue #6384): it reads the LIVE PR
+body and reddens a bot PR that changes the wiki corpus or the agent skills without naming the wiki
+record it consulted; `make wiki-line-report` prints what the gate reads.
 
 `make check-pr-acceptance` is the #1792 issue-side verdict mounted beside `check-pr-closing`: it reads
 the LIVE linked issue at merge time and holds a PR whose `closes #N` targets an issue with an unmarked

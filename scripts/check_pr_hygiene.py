@@ -969,6 +969,32 @@ def pr_acceptance_form_findings(root: Path, head: str, base: str, body: str) -> 
     }]
 
 
+def pr_wiki_line_findings(root: Path, head: str, base: str, body: str) -> list[dict]:
+    """A bot PR body carries the `Wiki:` line naming the corpus pages it read (issue #6378).
+
+    Karpathy's pattern only pays when the compiled knowledge changes the decision: a lane that
+    read the 1,247-note `agent-wiki/` and a lane that ignored it looked identical on the board.
+    Measured at `origin/main` `8dc5e591d`, 0 of the open agent PR bodies carried a `Wiki:` line.
+    The body must state the read — the pages, or the honest negative
+    `Wiki: none — the corpus has no record of this area` — so a reviewer can see which knowledge
+    the change was built on. Human-only ranges are skipped, as in the other live-body lookups:
+    the rule is stated for fleet lanes.
+    """
+    if not is_bot_pr(root, base, head):
+        return []
+    from wiki_line import WIKI_LINE_RE  # noqa: PLC0415  the retrieval lives in one place, never restated (#6378)
+    if WIKI_LINE_RE.search(body or ""):
+        return []
+    return [{
+        "key": "pr-body-wiki-line",
+        "where": "PR body",
+        "detail": "a bot PR body must carry a `Wiki:` line naming the agent-wiki pages the lane "
+                  "read, or `Wiki: none — the corpus has no record of this area` when the retrieval "
+                  "returns nothing (issue #6378); `make lane-preflight` prints the line to copy. "
+                  "This body names no wiki read at all",
+    }]
+
+
 def _git(root: Path, *args: str) -> str | None:
     r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False)  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
     return r.stdout.strip() if r.returncode == 0 else None
@@ -1082,6 +1108,14 @@ def report(root: Path = REPO_ROOT) -> str:
     return "\n".join(lines)
 
 
+def _read_body(path: str) -> str:
+    #: A live-body gate invoked without `PR_BODY` receives an empty `--body-file` (mk/gates.mk
+    #: passes the variable straight through). `Path("")` is `.`, so reading it raises
+    #: IsADirectoryError and the gate crashes with a traceback instead of naming its finding
+    #: (issue #6378). An unset body is an empty body.
+    return Path(path).read_text() if path else ""
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="check_pr_hygiene", description=__doc__)
     sub = p.add_subparsers(dest="cmd")
@@ -1108,6 +1142,11 @@ def main(argv=None) -> int:
     a.add_argument("--head", required=True, help="the PR head ref or sha")
     a.add_argument("--base", required=True, help="the PR base ref or sha")
     a.add_argument("--body-file", required=True, help="the file holding the PR body")
+    a = sub.add_parser("wiki-line", help="a bot PR's body names the agent-wiki pages it read in a `Wiki:` line (issue #6378)")
+    a.add_argument("--root", default=str(REPO_ROOT))
+    a.add_argument("--head", required=True, help="the PR head ref or sha")
+    a.add_argument("--base", required=True, help="the PR base ref or sha")
+    a.add_argument("--body-file", required=True, help="the file holding the PR body")
     c = sub.add_parser("commit-checkboxes", help="a bot range's commit text carries the ticked acceptance mirror and no unticked acceptance box (issue #2519)")
     c.add_argument("--root", default=str(REPO_ROOT))
     c.add_argument("--head", required=True, help="the PR head ref or sha")
@@ -1123,7 +1162,7 @@ def main(argv=None) -> int:
         print(report(root))
         return 0
     if args.cmd == "agents-line":
-        body = Path(args.body_file).read_text()
+        body = _read_body(args.body_file)
         items = pr_agents_line_findings(root, args.head, args.base, body)
         if items:
             for it in items:
@@ -1132,7 +1171,7 @@ def main(argv=None) -> int:
         print("[check-pr-hygiene] OK: the `AGENTS:` line is reachable from both head and base")
         return 0
     if args.cmd == "sync-line":
-        body = Path(args.body_file).read_text()
+        body = _read_body(args.body_file)
         UNMEASURED_BLOCKS.clear()
         items = pr_sync_line_findings(root, args.head, args.base, body)
         if items:
@@ -1148,7 +1187,7 @@ def main(argv=None) -> int:
                   "is where the block is verified against the real profile.")
         return 0
     if args.cmd == "openspec-change":
-        body = Path(args.body_file).read_text()
+        body = _read_body(args.body_file)
         items = pr_openspec_change_findings(root, args.head, args.base, body)
         if items:
             for it in items:
@@ -1157,7 +1196,7 @@ def main(argv=None) -> int:
         print("[check-pr-hygiene] OK: the bot PR's diff adds (or the body names) its own OpenSpec change")
         return 0
     if args.cmd == "acceptance-form":
-        body = Path(args.body_file).read_text()
+        body = _read_body(args.body_file)
         items = pr_acceptance_form_findings(root, args.head, args.base, body)
         if items:
             for it in items:
@@ -1165,8 +1204,17 @@ def main(argv=None) -> int:
             return 1
         print("[check-pr-hygiene] OK: this bot PR's body carries its own `## Acceptance criteria` `- [ ]` checklist")
         return 0
+    if args.cmd == "wiki-line":
+        body = _read_body(args.body_file)
+        items = pr_wiki_line_findings(root, args.head, args.base, body)
+        if items:
+            for it in items:
+                print(f"[check-pr-hygiene] {it['where']}: {it['detail']}", file=sys.stderr)
+            return 1
+        print("[check-pr-hygiene] OK: this bot PR's body names the wiki pages it read (`Wiki:` line, issue #6378)")
+        return 0
     if args.cmd == "commit-checkboxes":
-        body = Path(args.body_file).read_text() if args.body_file else ""
+        body = _read_body(args.body_file) if args.body_file else ""
         items = commit_checkboxes_findings(root, args.head, args.base, body)
         if items:
             for it in items:

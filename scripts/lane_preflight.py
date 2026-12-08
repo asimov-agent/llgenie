@@ -131,6 +131,26 @@ def memory_step(root: Path) -> str:
     return "warn"
 
 
+def wiki_line_step(root: Path) -> str:
+    """Print the copy-ready `Wiki:` line for this lane (issue #6378).
+
+    Karpathy's wiki only pays when the read is visible: a lane that consulted the corpus and one
+    that ignored it looked identical on the board. This prints the exact line the PR body must
+    carry, computed from the files the branch changed against `origin/main`, so the lane copies a
+    verdict instead of inventing one. It is a record, never a gate: the step's rc is not read and
+    it can never fail the preflight.
+    """
+    proc = subprocess.run(  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
+        ["git", "diff", "--name-only", "origin/main...HEAD"],
+        cwd=str(root), capture_output=True, text=True,
+    )
+    changed = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    if not changed:
+        changed = dirty_tracked_files(root)
+    from scripts.wiki_line import wiki_line  # noqa: PLC0415  the retrieval lives in one place (issue #6378)
+    return wiki_line(root, changed)
+
+
 def run(root: Path = REPO, gates: tuple[str, ...] = FAST_GATES,
         memory_check: bool = True) -> int:
     """Run every gate, print `<gate>: rc=<n>` for each, and print the final verdict.
@@ -156,6 +176,8 @@ def run(root: Path = REPO, gates: tuple[str, ...] = FAST_GATES,
         print(f"{gate}: rc={rc}", flush=True)
         if rc != 0:
             failed.append(gate)
+
+    print(wiki_line_step(root), flush=True)
 
     if memory_check and memory_step(root) == "fail":
         failed.append("memory-check")
