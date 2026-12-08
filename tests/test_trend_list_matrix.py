@@ -98,26 +98,95 @@ def test_ram_changes_which_cuda_16gb_model_is_served():
 
 
 @pytest.mark.parametrize("arch,vram,ram", tlm.CASES, ids=IDS)
-@pytest.mark.network
 def test_trend_list_matches_the_committed_matrix(arch, vram, ram):
     """One (arch, vram, ram): the list matrix() returns is the committed list.
 
-    LIVE (the network marker, issue #1020): `matrix()` sizes a model no engine
-    can run off the live Hub tree, so this comparison belongs to the network seam
-    (`make test-unit-network`), never to the hermetic gate.
+    HERMETIC (issue #6514): `matrix()` sizes a model no engine can run from a Hub
+    tree, so the comparison replays the recording the fixture was rendered from
+    (`tests/fixtures/hub-snapshot.json`, the #1080 seam) instead of the Hub of the
+    hour. Live drift is the staleness lane's job — `make check-trend-list-fresh`
+    names the cells, `make trend-staleness-issue` files the ticket — never a red
+    battery that main must re-run.
     """
 
     # Given the committed rows for this card, RAM, and architecture
     expected = _expected(arch, vram, ram)
 
-    # When llgenie's matrix runs with those three arguments
-    got = tlm.trend_rows(mp.load_registry(), vram, ram, arch)
+    # When llgenie's matrix runs with those three arguments, replaying the recorded
+    # Hub answers: no route, no Hub disk cache
+    with mp.hub_snapshot_file(tlm.SNAPSHOT):
+        got = tlm.trend_rows(mp.load_registry(), vram, ram, arch)
 
     # Then the models and their fastest fitting server match, in README order
     assert got == expected
     served = [row for row in got if row["server"]]
     assert [row["model"] for row in got] == [row["model"] for row in expected]
     assert all(row["tps"] >= 0 for row in served)
+
+
+def test_the_guard_is_deterministic_across_two_replays():
+    """#6514: the same cell replayed twice returns the same rows.
+
+    replays of one recording are byte-identical, and both equal the committed fixture.
+    """
+    # Given the recording the fixture was rendered from
+    # When one cell is replayed twice
+    with mp.hub_snapshot_file(tlm.SNAPSHOT):
+        registry = mp.load_registry()
+        first = tlm.trend_rows(registry, 48, 8, "cuda")
+        second = tlm.trend_rows(registry, 48, 8, "cuda")
+
+    # Then the two runs agree, and both equal the committed rows
+    assert first == second == _expected("cuda", 48, 8)
+
+
+def test_a_changed_hub_answer_in_the_recording_reddens_the_guard(tmp_path):
+    """TEETH (#6514): the guard's rows come from the recording, not from the fixture's prose.
+
+    A recording whose repo trees disagree with the one the fixture was rendered from MUST
+    red the comparison. Without this, the replay could pass while the fixture quietly
+    described a Hub answer the recording no longer carries.
+    """
+    # Given the recording with every repo tree's file sizes doubled
+    snapshot = json.loads(tlm.SNAPSHOT.read_text())
+    mutated = tmp_path / "mutated-hub-snapshot.json"
+    mutated.write_text(json.dumps({
+        **snapshot,
+        "trees": {url: [[path, int(size) * 2] for path, size in tree]
+                  for url, tree in snapshot["trees"].items()},
+    }))
+
+    # When the committed-matrix comparison replays that mutated recording
+    with mp.hub_snapshot_file(mutated):
+        rows = tlm.trend_rows(mp.load_registry(), 48, 8, "cuda")
+
+    # Then it disagrees with the fixture: the GGUF sizes in the `why` strings moved
+    assert rows != _expected("cuda", 48, 8)
+    moved = [row for row in rows if row["server"] == ""]
+    assert any("smallest GGUF is" in row["why"] for row in moved)
+
+
+def test_the_guard_is_hermetic_end_to_end(monkeypatch):
+    """#6514: the guard's code path cannot reach the Hub — a live read is a failure.
+
+    `scripts/trend_list_matrix.py` imports its own copy of `model_engine_pick`, so the
+    replay has to be process-global for the guard to be pure. With every HTTP request
+    refused, the comparison still returns the committed rows.
+    """
+    import urllib.request
+
+    def refuse(*_a, **_k):
+        raise AssertionError("the guard reached the live Hub")
+
+    # Given every HTTP request refused
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+
+    # When the guard replays the recording
+    with mp.hub_snapshot_file(tlm.SNAPSHOT):
+        rows = tlm.trend_rows(mp.load_registry(), 48, 8, "cuda")
+
+    # Then the committed rows are returned without a route being taken
+    assert rows == _expected("cuda", 48, 8)
 
 
 def test_committed_matrix_records_the_engine_variant_fingerprint():

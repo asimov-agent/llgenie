@@ -129,13 +129,11 @@ DATA_PATH_FILES = (
 # once claimed test_plan_download_per_format_live_hub "only plans, no i/o" — it reaches the Hub via
 # offer -> plan_download -> _tree/_snapshot -> hub_open), so its three live-Hub siblings joined.
 EXPECTED_NETWORK_TESTS = {
-    # issue #1020: `test_trend_list_matches_the_committed_matrix` is the one live test in
-    # test_trend_list_matrix.py — `matrix()` sizes a model no engine can run off the live Hub tree
-    # (`_no_fit_reason -> gguf_weights -> _tree`). The file's two hermetic pins (the parameter grid +
-    # stamp, and the RAM ladder) read only the committed fixture and stay mark-free in the gate.
-    "test_trend_list_matrix.py": {
-        "test_trend_list_matches_the_committed_matrix",
-    },
+    # issue #1020 routed `test_trend_list_matches_the_committed_matrix` to the network seam because
+    # `matrix()` sized a model no engine can run off the live Hub tree. Issue #6514 moved that
+    # comparison onto the recorded answers in tests/fixtures/hub-snapshot.json (the #1080 seam), so
+    # the file reaches no Hub at all and is mark-free; the census keys stay sorted, so the file is
+    # simply absent from the expected marks.
     "test_trend_pick.py": {
         "test_live_upstream_registry_is_the_live_readme_list",
         "test_every_model_in_the_list_downloads_the_first_bytes_of_its_planned_file",
@@ -191,7 +189,8 @@ EXPECTED_NETWORK_TESTS = {
     "test_registry_normalise.py": {"test_sync_writes_the_normalised_store_and_check_accepts_it"},
     # the live matrix over the real Hub repo trees (issue #1000): this one node drives the whole
     # committed-matrix comparison through `engine_supported_quants` → the Hub API.
-    "test_trend_list_matrix.py": {"test_trend_list_matches_the_committed_matrix"},
+    # (issue #6514) the committed-matrix comparison replays tests/fixtures/hub-snapshot.json,
+    # so it reaches no Hub: the file is mark-free and belongs to the hermetic gate.
 
     # test_pick_full_registry.py is the FULL-registry live matrix: every one of its tests drives
     # `_live_matrix()` (mp.matrix -> the live Hub repo trees) or the wired `llgenie --matrix` CLI
