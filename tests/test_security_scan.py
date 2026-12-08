@@ -2020,7 +2020,7 @@ def test_image_owner_falls_back_to_the_roster_for_publish_scanned_images(monkeyp
     # When  the allow-list entry and a roster-only ref are both asked for their owner
     listed = ss.image_owner("ghcr.io/asimov-agent/llgenie/llama-cpp:20260101-cuda@sha256:" + "ab" * 32,
                             manifest)
-    roster = ss.image_owner("ghcr.io/asimov-agent/llgenie/surogate:831ea8aa-f617e205-cuda@sha256:"
+    roster = ss.image_owner("ghcr.io/asimov-agent/llgenie/surogate:b8d9ed05-f617e205-cuda@sha256:"
                             + "ab" * 32, manifest)
 
     # Then  the allow-list entry wins where it exists, and the roster answers where it does not
@@ -2028,7 +2028,7 @@ def test_image_owner_falls_back_to_the_roster_for_publish_scanned_images(monkeyp
     assert roster is not None and roster["owner"] == "b-roster-file", roster
 
     # And   against the shipped roster, the three images measured in issue #4985 name their Dockerfile
-    for ref, expected in (("surogate:831ea8aa-f617e205-cuda", "surogate/Dockerfile.cuda"),
+    for ref, expected in (("surogate:b8d9ed05-f617e205-cuda", "surogate/Dockerfile.cuda"),
                           ("freetoken:8e670eee-06918a01-rocm", "freetoken/Dockerfile.rocm"),
                           ("edge0:4d83fa7a-c338c096-cuda", "edge0/Dockerfile.cuda")):
         found = ss.image_owner(f"ghcr.io/asimov-agent/llgenie/{ref}")
