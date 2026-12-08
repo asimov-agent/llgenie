@@ -52,6 +52,7 @@ PRODUCERS: tuple[tuple[str, str], ...] = (
     ("scripts/trend_staleness_issue.py", "render_issue"),
     ("scripts/check_agent_model_catalog.py", "issue_text"),
     ("scripts/auto_merge.py", "tracker_body"),
+    ("scripts/check_zero_job_pending.py", "file_retirement_batch"),
 )
 HEADING_RE = re.compile(r"^##\s+(.+?)\s*$", re.M)
 #: The tracker every issue in this repository lives in (issue #3055).
