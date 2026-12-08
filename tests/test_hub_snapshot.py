@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 import threading
 import urllib.error
@@ -246,3 +247,33 @@ def test_a_recording_round_trips_and_replay_is_exclusive(hub, monkeypatch, tmp_p
         with pytest.raises(ValueError):
             with mp.hub_recording():
                 pass
+
+
+def test_the_replay_reaches_every_copy_of_the_module(monkeypatch, tmp_path):
+    """#6514: the replay is process-global, because two imports make two module objects.
+
+    `scripts/trend_list_matrix.py` puts the scripts dir on `sys.path` and imports
+    `model_engine_pick` top-level, while a test imports `scripts.model_engine_pick`. Python
+    keeps those as two module objects with two `_SNAPSHOT_OVERRIDE` globals, so a recording
+    installed on one left the other reading the live Hub — the committed-matrix guard reddened
+    20 cells on every Hub drift while its docstring claimed the #1080 replay.
+    """
+    # Given a recording and a run with no route to the Hub
+    doc = _snapshot_doc()
+    url = _first_tree_url(doc)
+    path = _tmp_snapshot(tmp_path, doc)
+    _no_network(monkeypatch)
+    monkeypatch.delenv(mp.HUB_SNAPSHOT_ENV, raising=False)
+
+    # When the replay is installed through `hub_snapshot_file`
+    with mp.hub_snapshot_file(path):
+        twin = __import__("model_engine_pick")  # the copy the guard actually calls
+
+        # Then the twin replays too — from the environment, not its own globals
+        assert twin is not mp
+        assert twin._SNAPSHOT_OVERRIDE is None
+        assert twin._snapshot_path() == Path(path)
+        assert [f["path"] for f in twin._hub_json(url)] == [p for p, _ in doc["trees"][url]]
+
+    # And when the block ends, the environment is clean again
+    assert os.environ.get(mp.HUB_SNAPSHOT_ENV) is None

@@ -1348,7 +1348,8 @@ def _hub_recorded(url: str, snapshot: dict) -> list:
 
 
 def _reset_tree_memo() -> None:
-    """`_TREE_CACHE` is keyed by repo@revision alone, so another Hub source must not be served from it."""
+    """Clear the repo memo: the key names the Hub source (#6514), but a switch of source
+    inside one process must never leave an answer from the previous source in play."""
     _TREE_CACHE.clear()
 
 
@@ -1360,16 +1361,28 @@ def hub_snapshot_file(path):
     a URL the recording does not carry raises `HubSnapshotMissing`. `LLGENIE_HUB_SNAPSHOT=<file>` does
     the same for a whole process. Recording and replaying are refused together: one source of Hub
     answers is the point.
+
+    The replay is installed in the environment as well as on this module object (#6514): a script
+    that does `sys.path.insert(0, .../scripts); import model_engine_pick` and a test that does
+    `from scripts import model_engine_pick` are TWO module objects with their own globals, so a
+    per-module override leaves the other copy live. That is how the committed-matrix guard read the
+    Hub of the hour while claiming to replay the recording.
     """
     global _SNAPSHOT_OVERRIDE
     if _RECORDING is not None:
         raise ValueError("[model_engine_pick] a block that records Hub answers cannot replay a recording")
     previous, _SNAPSHOT_OVERRIDE = _SNAPSHOT_OVERRIDE, Path(path)
+    previous_env = os.environ.get(HUB_SNAPSHOT_ENV)
+    os.environ[HUB_SNAPSHOT_ENV] = str(path)
     _reset_tree_memo()
     try:
         yield Path(path)
     finally:
         _SNAPSHOT_OVERRIDE = previous
+        if previous_env is None:
+            os.environ.pop(HUB_SNAPSHOT_ENV, None)
+        else:
+            os.environ[HUB_SNAPSHOT_ENV] = previous_env
         _reset_tree_memo()
 
 
@@ -1473,7 +1486,11 @@ def _not_weights(path: str) -> bool:
 
 
 def _tree(repo: str, revision: str = "main") -> list[dict]:
-    key = f"{repo}@{revision}"
+    # The memo is keyed by the Hub SOURCE as well as the repo (#6514): a recording and the
+    # live Hub can answer the same `repo@revision` differently, and a key that names only
+    # the repo serves the first answer for the whole process — which is how a replay could
+    # be silently answered from a live tree cached earlier in the run.
+    key = f"{repo}@{revision}|{_snapshot_path() or 'live'}"
     if key not in _TREE_CACHE:
         try:
             files = _hub_json(f"{HF}/api/models/{repo}/tree/{revision}?recursive=true")

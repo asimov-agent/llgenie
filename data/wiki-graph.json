@@ -1,7 +1,7 @@
 {
-  "nodes": 1280,
-  "edges": 1477,
-  "linked_nodes": 1278,
+  "nodes": 1281,
+  "edges": 1480,
+  "linked_nodes": 1279,
   "orphans": 2,
   "orphan_notes": [
     "SCHEMA",
@@ -27,7 +27,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2245,
+  "issues": 2246,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -2021,6 +2021,7 @@
       "note": "2026-10-30-trend-list-matrix-hub-snapshot",
       "out": [],
       "in": [
+        "2026-12-08-hub-replay-per-module-6514",
         "index"
       ]
     },
@@ -2028,6 +2029,7 @@
       "note": "2026-10-30-trend-list-matrix-network-seam",
       "out": [],
       "in": [
+        "2026-12-08-hub-replay-per-module-6514",
         "index"
       ]
     },
@@ -9035,6 +9037,16 @@
       ]
     },
     {
+      "note": "2026-12-08-hub-replay-per-module-6514",
+      "out": [
+        "2026-10-30-trend-list-matrix-hub-snapshot",
+        "2026-10-30-trend-list-matrix-network-seam"
+      ],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "index",
       "out": [
         "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -10301,6 +10313,7 @@
         "2026-12-07-top-tier-48gib-cell-6242",
         "2026-12-07-wiki-graph-stem-only-6344",
         "2026-12-08-base-line-malformed-stamp-6508",
+        "2026-12-08-hub-replay-per-module-6514",
         "llgenie-architect",
         "llgenie-business-analyst",
         "llgenie-ci-pipelines-maintainer",
