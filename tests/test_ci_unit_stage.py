@@ -111,6 +111,7 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make recipe-interpreter-report") + 1, "make check-recipe-interpreter")  # issue #6503 the check-recipe-interpreter step
     expected.insert(expected.index("make check-agent-profiles-ratchet") + 1, "make agents-budget-report")  # added by this lane
     expected.insert(expected.index("make agents-budget-report") + 1, "make check-agents-budget")  # added by this lane
+    assert list(ci_unit.MAKE_SEQUENCE) == expected
 
 
 def test_sequence_targets_are_the_gate_roster_the_consumers_read():
