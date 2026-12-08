@@ -1,7 +1,7 @@
 {
-  "nodes": 1277,
-  "edges": 1473,
-  "linked_nodes": 1275,
+  "nodes": 1278,
+  "edges": 1474,
+  "linked_nodes": 1276,
   "orphans": 2,
   "orphan_notes": [
     "SCHEMA",
@@ -27,7 +27,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2231,
+  "issues": 2243,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -9011,6 +9011,13 @@
       ]
     },
     {
+      "note": "2026-12-08-base-line-malformed-stamp-6508",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "index",
       "out": [
         "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -10274,6 +10281,7 @@
         "2026-12-07-engine-cell-headroom-6341",
         "2026-12-07-fleet-docs-freshness-6217",
         "2026-12-07-wiki-graph-stem-only-6344",
+        "2026-12-08-base-line-malformed-stamp-6508",
         "llgenie-architect",
         "llgenie-business-analyst",
         "llgenie-ci-pipelines-maintainer",

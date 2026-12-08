@@ -109,6 +109,38 @@ def test_a_base_naming_a_different_commit_is_still_refused(tmp_path: Path):
     assert "same origin/main commit" in items[0]["detail"]
 
 
+def test_a_malformed_base_line_is_named_as_malformed(repo: Path):
+    """The defect the 13 red lanes actually had: a BASE line present, but stamped twice.
+
+    `BASE_LINE` is strict, so before this fix a duplicated annotation matched nothing and the
+    gate said "no BASE line" — sending the lane to add a line it already had.
+    """
+    base = git(repo, "rev-parse", "main")
+    doubled = (f"Closes #792.\n\nAGENTS: {base} 87255b 1302l\n\n"
+               f"BASE: {base} (== origin/main at open) (== origin/main at open)\n\nBody.\n")
+    items = hy.agents_line_findings(repo, "feature", base, doubled)
+    assert [i["key"] for i in items] == ["base-line"]
+    assert "malformed" in items[0]["detail"]
+    assert "(== origin/main at open) (== origin/main at open)" in items[0]["detail"]
+    assert "no `BASE:" not in items[0]["detail"]
+
+
+def test_a_base_line_with_no_annotation_is_still_refused_as_malformed(repo: Path):
+    base = git(repo, "rev-parse", "main")
+    bare = f"Closes #792.\n\nAGENTS: {base} 87255b 1302l\n\nBASE: {base}\n\nBody.\n"
+    items = hy.agents_line_findings(repo, "feature", base, bare)
+    assert [i["key"] for i in items] == ["base-line"]
+    assert "malformed" in items[0]["detail"]
+
+
+def test_a_body_with_no_base_line_at_all_still_says_it_is_missing(repo: Path):
+    """The absent-line finding must not be swallowed by the new malformed branch."""
+    base = git(repo, "rev-parse", "main")
+    items = hy.agents_line_findings(repo, "feature", base, f"Closes #792.\n\nAGENTS: {base} 87255b 1302l\n")
+    assert [i["key"] for i in items] == ["base-line"]
+    assert "no `BASE: <sha> (== origin/main at open)` line" in items[0]["detail"]
+
+
 def test_a_range_with_one_bot_commit_is_a_bot_pr_even_beside_a_human_commit(repo: Path):
     """The hole: `all()` made a mixed range look human, so a bot body with no `AGENTS:` line passed."""
     (repo / "human.txt").write_text("human work\n")
