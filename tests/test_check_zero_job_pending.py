@@ -347,6 +347,10 @@ if a[0] == "api" and any("check-runs" in x for x in a):
     # POST head_sha is in --input file; log the check-run POST
     infile = a[a.index("--input") + 1]
     log("check_runs_post:" + pathlib.Path(infile).read_text()); sys.exit(0)
+if a[0] == "api" and "/issues/" in " ".join(a):
+    infile = a[a.index("--input") + 1] if "--input" in a else None
+    log("issue_patch:" + " ".join(a) + "|" + (pathlib.Path(infile).read_text() if infile else ""))
+    print("{{}}"); sys.exit(0)
 print("UNHANDLED " + " ".join(a), file=sys.stderr); sys.exit(9)
 """)
     gh.chmod(0o755)
@@ -529,7 +533,8 @@ def test_cancel_refusal_retires_the_run_with_a_record_and_clears_the_gate(tmp_pa
     create = json.loads(creates[0].split(":", 1)[1])
     body = create[create.index("--body") + 1]
     assert "<!-- zero-job-zombie-retired: run 7 -->" in body, body[:400]
-    assert "confirmed concluded per the cancel API" in create[create.index("--title") + 1], create
+    assert "batch-retired" in create[create.index("--title") + 1], create
+    assert body.startswith("<!-- zero-job-retirement-batch -->"), body[:80]  # one record per class
 
 
 def test_a_retired_run_is_never_counted_again(tmp_path, monkeypatch, capsys):
@@ -584,7 +589,7 @@ def test_a_retirement_record_that_fails_to_land_keeps_the_gate_loud(tmp_path, mo
     cap = capsys.readouterr()
     assert rc == 3, cap.out + cap.err
     assert "DELIVERY FAILED" in cap.err, cap.err
-    assert "retirement record for run 7 failed" in cap.err, cap.err
+    assert "retirement batch issue failed" in cap.err, cap.err
 
 
 # --------------------------------------------------------------------------- dead-head sweep (#5055)
@@ -727,3 +732,56 @@ def test_the_sweep_never_runs_without_the_knob(tmp_path, monkeypatch, capsys):
     assert "dead-head sweep" not in out, out
     assert not any(e.startswith("run_cancel") for e in _events(events)), _events(events)
 
+def test_two_confirmed_phantoms_are_recorded_in_one_issue(tmp_path, monkeypatch, capsys):
+    """Issue #6547: one scan that confirms 27 phantoms must file 27 ROWS, not 27 issues. Two runs
+    whose cancel answers 'already completed' land as two marker-carrying rows in a single body."""
+    r1 = _run(11, "queued", 1600.0); r1["headBranch"] = "feat/a"
+    r2 = _run(12, "queued", 1700.0); r2["headBranch"] = "feat/b"
+    gh, events = _gh_stub_recorded(
+        tmp_path, [r1, r2], {11: 0, 12: 0}, open_issues=[], monkeypatch=monkeypatch,
+        cancel_errors={11: "run 11 cannot be cancelled. The run has already completed.",
+                       12: "run 12 cannot be cancelled. The run has already completed."})
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30", "--file", "--cancel-stranded"])
+    cap = capsys.readouterr()
+    assert rc == 0, cap.out + cap.err
+    ev = _events(events)
+    creates = [e for e in ev if e.startswith("issue_create")]
+    assert len(creates) == 1, ev          # ONE retirement issue for two runs
+    body = json.loads(creates[0].split(":", 1)[1])
+    body = body[body.index("--body") + 1]
+    assert "<!-- zero-job-zombie-retired: run 11 -->" in body and \
+           "<!-- zero-job-zombie-retired: run 12 -->" in body, body[:600]
+    assert body.count("## Technical") == 1, body[:600]
+
+
+def test_a_later_scan_appends_to_the_batch_instead_of_recreating_it(tmp_path, monkeypatch, capsys):
+    """The batch is memory. Run 11 is already recorded in the open batch issue; run 13 is new — the
+    scan PATCHes the batch (one append) and creates nothing (issue #6547)."""
+    batch_body = ("<!-- zero-job-retirement-batch -->\n\n## Technical\n\n"
+                  "- retired: run 11 <!-- zero-job-zombie-retired: run 11 -->\n")
+    r11 = _run(11, "queued", 1600.0); r11["headBranch"] = "feat/a"
+    r13 = _run(13, "queued", 1600.0); r13["headBranch"] = "feat/b"
+    gh, events = _gh_stub_recorded(
+        tmp_path, [r11, r13], {11: 0, 13: 0},
+        open_issues=[{"number": 900, "body": batch_body}], monkeypatch=monkeypatch,
+        cancel_errors={11: "run 11 cannot be cancelled. The run has already completed.",
+                       13: "run 13 cannot be cancelled. The run has already completed."})
+    rc = czp.main(["--repo", "asimov-agent/llgenie", "--minutes", "30", "--file", "--cancel-stranded"])
+    cap = capsys.readouterr()
+    assert rc == 0, cap.out + cap.err
+    ev = _events(events)
+    assert not any(e.startswith("issue_create") for e in ev), ev      # the batch is reused
+    patches = [e for e in ev if e.startswith("issue_patch")]
+    assert len(patches) == 1, ev
+    assert "repos/asimov-agent/llgenie/issues/900" in patches[0], patches[0]
+    assert "<!-- zero-job-zombie-retired: run 13 -->" in patches[0], patches[0][:400]
+
+
+def test_the_batch_rows_are_readable_as_retired_run_ids(tmp_path, monkeypatch):
+    """`zombie_retired_run_ids` reads every marker in the batch body, so the batching changes where
+    the record lives, never how the dedupe works."""
+    body = ("<!-- zero-job-retirement-batch -->\n\n## Technical\n\n"
+            "- retired: run 11 <!-- zero-job-zombie-retired: run 11 -->\n"
+            "- retired: run 12 <!-- zero-job-zombie-retired: run 12 -->\n")
+    _gh_stub_with_issues(tmp_path, [{"body": body}], {}, monkeypatch)
+    assert czp.zombie_retired_run_ids("asimov-agent/llgenie") == {11, 12}
