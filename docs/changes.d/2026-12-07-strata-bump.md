@@ -1,0 +1,1 @@
+| 2026-12-07 | engine bump: strata re-pinned `3cc9d598` -> `ea6895db` (`v0.2.28`) — frozen per-arch Dockerfiles, params, SKILL.md and affected tests re-derived at the new pin (CI builds/tests only strata's images) | [2026-12-07-strata-bump.md](agent-wiki/2026-12-07-strata-bump.md) | #107 |
