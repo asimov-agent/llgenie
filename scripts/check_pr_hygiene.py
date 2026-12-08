@@ -492,6 +492,11 @@ AGENTS_LINE = re.compile(r"^AGENTS:\s+([0-9a-f]{7,40})\s+(\d+)b\s+(\d+)l\s*$", r
 #: PR was cut from, so a reviewer can check the base without consulting the branch.
 #: `(=~ origin/main at open)` is the human reminder; the sha is what the gate reads.
 BASE_LINE = re.compile(r"^BASE:\s+([0-9a-f]{7,40})\s+\(==\s*origin/main at open\)\s*$", re.M)
+#: Any line that merely *looks* like a BASE stamp. `BASE_LINE` is strict by design, so a body
+#: whose stamp is malformed (`BASE: <sha> (== origin/main at open) (== origin/main at open)`)
+#: looked exactly like a body with no stamp at all — the gate named the wrong defect. This
+#: detector is what separates "absent" from "present but broken".
+BASE_LINE_ANY = re.compile(r"^BASE:.*$", re.M)
 #: The `SYNC:` line issue #1724 adds: a landed profile change must report the live re-sync. The owner's
 #: rule is that behaviour-versioned changes (SOUL/skills/rule) must propagate from the tree INTO the live
 #: profile (`make sync-agent-profile PROFILE=<p>`), and the PR body must say so, so a reviewer can verify
@@ -586,6 +591,16 @@ def agents_line_findings(root: Path, head: str, base: str, body: str) -> list[di
     # checkout's parked branch carried the wrong base invisibly).
     mb = BASE_LINE.search(body)
     if mb is None:
+        malformed = BASE_LINE_ANY.search(body)
+        if malformed is not None:
+            return [{
+                "key": "base-line",
+                "where": "PR body",
+                "detail": f"the `BASE:` line is malformed: `{malformed.group(0).strip()}` — it must "
+                          "read exactly `BASE: <sha> (== origin/main at open)`, one annotation, on its "
+                          "own line; stamp it with `make bot-stamp-body BODY=<file>` (issue #845, "
+                          "the stamp authority #2050)",
+            }]
         return [{
             "key": "base-line",
             "where": "PR body",
