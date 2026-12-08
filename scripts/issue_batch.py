@@ -83,7 +83,7 @@ def file_batch(repo: str, *, marker: str, title: str, problem: str = "", why: st
     wanted = [r for r in rows if r.get("marker")]
     if not wanted:
         return "", []
-    number, body = _umbrella(gh, repo, marker)
+    number, existing = _umbrella(gh, repo, marker)
     if number is None:
         body = body or issue_body.render(problem=problem, why=why, how=how or [], benefit=benefit,
                                         acceptance=acceptance or [], technical=technical or [],
@@ -97,10 +97,10 @@ def file_batch(repo: str, *, marker: str, title: str, problem: str = "", why: st
         if not str(out).strip().isdigit():
             return "could not create the umbrella issue: the create returned no number", []
         return "", [r["marker"] for r in wanted]
-    missing = [r for r in wanted if r["marker"] not in body]
+    missing = [r for r in wanted if r["marker"] not in existing]
     if not missing:
         return "", [r["marker"] for r in wanted]
-    body = body.rstrip() + "\n" + "\n".join(row_line(r) for r in missing) + "\n"
+    body = existing.rstrip() + "\n" + "\n".join(row_line(r) for r in missing) + "\n"
     try:
         gh(["api", "--method", "PATCH", f"repos/{repo}/issues/{number}", "--input", "-",
             "--jq", ".number"], input=json.dumps({"body": body}))

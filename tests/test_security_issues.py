@@ -20,6 +20,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 from scripts import security_issues as si
 from scripts import security_scan as ss
+from scripts import issue_batch as ib
 
 POLICY = {"fail_on": ["critical", "high"], "pr_fail_on": ["critical"],
           "require_fix": True, "issue_severities": ["critical", "high"]}
@@ -65,6 +66,21 @@ def _gh_stub(tmp_path: Path, monkeypatch) -> Path:
         "        if '/labels' in a:\n"
         "            return a.split('/labels', 1)[0].rsplit('/', 1)[1]\n"
         "    return '1'\n"
+        "#: Body state (issue #6558): the stub keeps every issue body it has been given, so a\n"
+        "#: reporting leg can be shown to append to an umbrella instead of filing a second issue.\n"
+        "def bodies():\n"
+        "    p = ST + '.bodies'\n"
+        "    if os.path.exists(p):\n"
+        "        return json.loads(open(p).read())\n"
+        "    return {str(k): v for k, v in json.loads(os.environ.get('GH_STUB_SEED', '{}')).items()}\n"
+        "def save_bodies(b):\n"
+        "    open(ST + '.bodies', 'w').write(json.dumps(b))\n"
+        "def next_number():\n"
+        "    n, c = 1, ST + '.counter'\n"
+        "    if os.path.exists(c):\n"
+        "        n = int(open(c).read())\n"
+        "    open(c, 'w').write(str(n + 1))\n"
+        "    return n\n"
         "def store():\n"
         "    s = json.loads(open(ST).read()) if os.path.exists(ST) else {}\n"
         "    if issue_no() not in s:\n"
@@ -93,9 +109,22 @@ def _gh_stub(tmp_path: Path, monkeypatch) -> Path:
         "    return json.loads(pages).get(f'{state}:{pg}', [])\n"
         "if sys.argv[1:2] == ['api'] and any('comments' in a for a in sys.argv):\n"
         "    print(os.environ.get('GH_STUB_COMMENTS', '[]'))\n"
-        "elif '--state' in sys.argv and 'closed' in sys.argv and 'issue' in sys.argv:\n"
-        "    rows = board_page('closed')\n"
-        "    print(json.dumps(rows) if rows is not None else os.environ.get('GH_STUB_CLOSED', '[]'))\n"
+        "elif '--search' in sys.argv:\n"
+        "    needle = sys.argv[sys.argv.index('--search') + 1].split('\"')[1]\n"
+        "    print(json.dumps([{'number': int(k), 'body': v}\n"
+        "                      for k, v in bodies().items() if needle in v]))\n"
+        "elif sys.argv[1:2] == ['api'] and '--input' in sys.argv and '/issues' in ' '.join(sys.argv):\n"
+        "    payload = json.loads(sys.stdin.read() or '{}')\n"
+        "    b = bodies()\n"
+        "    path = next(a for a in sys.argv if '/issues' in a)\n"
+        "    if path.rstrip('/').endswith('/issues'):\n"
+        "        n = next_number()\n"
+        "        b[str(n)] = payload.get('body', '')\n"
+        "    else:\n"
+        "        n = path.split('/issues/', 1)[1].split('/')[0].split('?')[0]\n"
+        "        b[n] = payload.get('body', b.get(n, ''))\n"
+        "    save_bodies(b)\n"
+        "    print(n)\n"
         "elif sys.argv[1:2] == ['api'] and any('/labels' in a for a in sys.argv):\n"
         "    cur = carry()\n"
         "    if '-X' in sys.argv and 'POST' in sys.argv and writes_stick():\n"
@@ -111,6 +140,13 @@ def _gh_stub(tmp_path: Path, monkeypatch) -> Path:
         "                    cur.remove(gone)\n"
         "        save(cur)\n"
         "    print('\\n'.join(cur))\n"
+        "elif sys.argv[1:2] == ['api'] and any('/issues/' in a for a in sys.argv):\n"
+        "    path = next(a for a in sys.argv if '/issues/' in a)\n"
+        "    n = path.split('/issues/', 1)[1].split('/')[0].split('?')[0]\n"
+        "    print(bodies().get(n, ''))\n"
+        "elif '--state' in sys.argv and 'closed' in sys.argv and 'issue' in sys.argv:\n"
+        "    rows = board_page('closed')\n"
+        "    print(json.dumps(rows) if rows is not None else os.environ.get('GH_STUB_CLOSED', '[]'))\n"
         "elif sys.argv[1:2] == ['api'] and '/issues' in ' '.join(sys.argv):\n"
         "    state = 'closed' if 'state=closed' in ' '.join(sys.argv) else 'open'\n"
         "    rows = board_page(state)\n"
@@ -941,3 +977,83 @@ def test_a_stalled_tracker_call_fails_loudly_with_its_command(monkeypatch):
         si._gh(["issue", "comment", "7", "--body", "x"], "o/r")
     text = str(exc.value)
     assert "issue comment 7" in text and str(int(si.GH_CALL_TIMEOUT)) in text, text
+
+
+#: One advisory with no upstream fix: tracked, never bot-fixable (issue #3319).
+NOFIX = [si.Finding(advisory="CVE-7", package="runc", current="1.0", fixed="",
+                    severity="high", source="grype", image="ghcr.io/o/r/agent:latest")]
+#: The bodies the stub has written, or the seed it started from when nothing was written.
+def _stub_bodies(tmp_path: Path) -> dict[str, str]:
+    store = tmp_path / "gh-label-state.json.bodies"
+    if store.exists():
+        return json.loads(store.read_text(encoding="utf-8"))
+    return json.loads(os.environ.get("GH_STUB_SEED", "{}"))
+
+
+def test_the_rollup_umbrella_is_keyed_on_a_class_not_a_scan_sha(tmp_path, monkeypatch):
+    """The rollup used to be keyed on the scan sha, so every scan filed its own issue (#6558).
+
+    Given a tracker with no rollup on record,
+    When  a scan records its no-fix advisories,
+    Then  exactly ONE issue is created and its marker is the class marker, with the scan's own sha
+          carried in the row rather than in the key.
+    """
+    _gh_stub(tmp_path, monkeypatch)
+    assert si.rollup(NOFIX, "o/r", "https://github.com/o/r/actions/runs/1", "abc123def4") == 0
+    body = _stub_bodies(tmp_path)["1"]
+    assert si.ROLLUP_CLASS_MARKER in body, body[:200]
+    assert si.ROLLUP_MARKER.format(sha="abc123def4") in body
+    assert si.ROLLUP_MARKER.format(sha="") not in body
+
+
+def test_a_second_scan_appends_a_row_to_the_same_rollup(tmp_path, monkeypatch):
+    """Per-scan keys multiply issues; the umbrella must absorb the next scan instead (#6558).
+
+    Given an open rollup that already records a scan at an older sha,
+    When  a new scan records its advisories,
+    Then  no second rollup is created and the umbrella gains a row carrying the new sha.
+    """
+    log = _gh_stub(tmp_path, monkeypatch)
+    monkeypatch.setenv("GH_STUB_SEED", json.dumps({
+        "900": "the rollup\n\n" + si.ROLLUP_CLASS_MARKER + "\n\n## Scans on record\n\n"
+               + si.ROLLUP_MARKER.format(sha="old123") + "\n"}))
+    assert si.rollup(NOFIX, "o/r", "https://github.com/o/r/actions/runs/2", "new456") == 0
+    calls = [json.loads(line) for line in (log.read_text() if log.exists() else "").splitlines()]
+    created = [c for c in calls if c[:2] == ["api", "repos/o/r/issues"]]
+    assert not created, f"a second rollup was filed: {created}"
+    body = _stub_bodies(tmp_path)["900"]
+    assert si.ROLLUP_MARKER.format(sha="old123") in body
+    assert si.ROLLUP_MARKER.format(sha="new456") in body
+    assert body.count(si.ROLLUP_CLASS_MARKER) == 1
+
+
+def test_re_running_the_same_scan_sha_records_the_scan_once(tmp_path, monkeypatch):
+    """Idempotence survives the move to the umbrella: the row IS the dedupe key (#1775).
+
+    Given a rollup that already carries this scan's sha marker,
+    When  the same scan runs again,
+    Then  the body is unchanged and no new issue or edit is written.
+    """
+    log = _gh_stub(tmp_path, monkeypatch)
+    monkeypatch.setenv("GH_STUB_SEED", json.dumps({
+        "900": "the rollup\n\n" + si.ROLLUP_CLASS_MARKER + "\n\n## Scans on record\n\n"
+               + ib.row_line(si.scan_row(NOFIX, "abc123def4")) + "\n"}))
+    assert si.rollup(NOFIX, "o/r", "", "abc123def4") == 0
+    calls = [json.loads(line) for line in (log.read_text() if log.exists() else "").splitlines()]
+    assert not [c for c in calls if "--method" in c and "PATCH" in c], calls
+    assert _stub_bodies(tmp_path)["900"].count(si.ROLLUP_MARKER.format(sha="abc123def4")) == 1
+
+
+def test_dry_rollup_prints_the_umbrella_and_writes_nothing(tmp_path, monkeypatch, capsys):
+    """`DRY=1` must show what would be recorded without touching the tracker (issue #716).
+
+    Given the plan mode,
+    When  the rollup step runs,
+    Then  the umbrella body and the scan row are printed and no write call is made.
+    """
+    log = _gh_stub(tmp_path, monkeypatch)
+    assert si.rollup(NOFIX, "o/r", "run-url", "abc123def4", dry=True) == 0
+    out = capsys.readouterr().out
+    assert si.ROLLUP_CLASS_MARKER in out and si.ROLLUP_MARKER.format(sha="abc123def4") in out
+    calls = [json.loads(line) for line in (log.read_text() if log.exists() else "").splitlines()]
+    assert not [c for c in calls if "--input" in c or "issue create" in " ".join(c)], calls

@@ -34,11 +34,13 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
 import issue_body  # noqa: E402
+import issue_batch  # noqa: E402  (issue #6549: one umbrella per reporting leg)
 import security_scan as ss  # noqa: E402
 from proc import run_ok  # noqa: E402  the subprocess policy seam (issue #797)
 
@@ -61,8 +63,11 @@ CLEAR_COMMENT = "No longer reported by the latest scan"
 #: It is tracked under this label, never under `auto-fixable`; `security_bumps.py` applies
 #: `require_fix` to the same reports independently, so no floor is derived from it.
 NOFIX_LABEL = "no-fix-available"
-#: The idempotency marker of the one rollup issue that carries the historical no-fix advisories
-#: detected before this label existed. SHA-named so a reader knows which report it measured.
+#: The idempotency marker of the ONE rollup issue that carries every no-fix scan ever recorded.
+#: It is a CLASS (issue #6558): no per-scan value, so a new scan appends a row instead of filing a
+#: new rollup. The historical SHA-named form below is the per-scan marker each row keeps inside the
+#: umbrella, so a scan's own report is still findable and the leg's dedupe read is unchanged (#3319).
+ROLLUP_CLASS_MARKER = "<!-- security-nofix-rollup -->"
 ROLLUP_MARKER = "<!-- security-nofix-rollup: {sha} -->"
 #: The claim a lane posts on an orphaned severity:high finding, naming its republish vehicle.
 OWNERSHIP_MARKER = "<!-- security-ownership-claim: {sha}:{number} -->"
@@ -855,6 +860,27 @@ def nofix_findings(reports: Path = REPORTS, policy: dict | None = None) -> list[
     return [f for f in issue_findings(reports, policy) if not f.fixed]
 
 
+def scan_row(findings: list[Finding], sha: str) -> dict:
+    """The ONE umbrella row this scan records, carrying its own SHA marker (issue #6558).
+
+    The sha stays in the row so a scan's own report is still searchable; the umbrella itself is
+    keyed on the class marker, which is what stops every scan filing a new rollup.
+    """
+    detail: list[str] = []
+    for finding in findings[:12]:
+        owner = ss.image_owner(finding.image) or {}
+        owner_file = str(owner.get("owner") or "NO OWNER in containers/scanned-images.json")
+        detail.append(f"`{finding.advisory}`/`{finding.package}` in "
+                      f"`{finding.image or 'the working tree'}` (owner: {owner_file})")
+    if len(findings) > 12:
+        detail.append(f"... and {len(findings) - 12} more in the report")
+    return {
+        "marker": ROLLUP_MARKER.format(sha=sha or "unknown-sha"),
+        "line": (f"- {date.today().isoformat()} scan `{(sha or 'local')[:10]}`: "
+                 f"{len(findings)} no-fix advisory/advisories — " + "; ".join(detail)),
+    }
+
+
 def rollup_body(findings: list[Finding], run_url: str = "", sha: str = "") -> str:
     """The one backfill issue: every no-fix advisory with the image and the file that owns it."""
     rows: list[str] = []
@@ -865,7 +891,7 @@ def rollup_body(findings: list[Finding], run_url: str = "", sha: str = "") -> st
             f"{finding.advisory} / `{finding.package}` `{finding.current}` in "
             f"`{finding.image or 'the working tree'}` — owner: {owner_file}")
     return issue_body.render(
-        marker=ROLLUP_MARKER.format(sha=sha or "unknown-sha"),
+        marker=ROLLUP_CLASS_MARKER,
         problem=(f"{len(findings)} no-fixed-version HIGH/CRITICAL advisories were detected but "
                  "the old `require_fix=true` filter kept them off the tracker (issue #3319)."),
         why=("A detected advisory with no upstream fix is still exposure in the image this "
@@ -903,35 +929,43 @@ def rollup_body(findings: list[Finding], run_url: str = "", sha: str = "") -> st
 
 def rollup(findings: list[Finding], repo: str, run_url: str = "", sha: str = "",
            dry: bool = False) -> int:
-    """Create/update the ONE rollup issue; never closes anything (the daily `apply` still does)."""
-    body = rollup_body(findings, run_url, sha)
+    """Record this scan in the ONE rollup umbrella; never closes anything (the daily `apply` still does).
+
+    The rollup was keyed on the scan sha, so every scan filed a fresh issue - the per-scan storm
+    issue #6558 names. The umbrella is keyed on the CLASS marker; each scan appends a row carrying
+    its own sha, so a scan's own report stays findable and the leg's dedupe read is unchanged.
+    """
+    if not findings:
+        print("[security-issues] no no-fix advisory to record; nothing to write")
+        return 0
+    row = scan_row(findings, sha)
     if dry:
-        print(body)
+        print(rollup_body(findings, run_url, sha))
+        print(issue_batch.row_line(row))
         print(f"[security-issues] DRY: rollup of {len(findings)} no-fix advisory/advisories; "
               "nothing written")
         return 0
-    found = [i for i in _board_rows(repo, "open", NOFIX_LABEL)
-             if "security-nofix-rollup:" in (i.get("body") or "")]
+    reason, on_record = issue_batch.file_batch(
+        repo,
+        marker=ROLLUP_CLASS_MARKER,
+        title="security(no-fix): the rollup of advisories with no fixed version",
+        problem="", why="", how=[], benefit="", acceptance=[], technical=[],
+        rows=[row], heading="Scans on record",
+        body=rollup_body(findings, run_url, sha),
+    )
+    if reason:
+        raise SystemExit(f"[security-issues] rollup write failed: {reason}")
     for label, (colour, description) in LABELS.items():
         _gh(["label", "create", label, "--color", colour, "--description", description,
              "--force"], repo)
-    title = f"security(no-fix): {len(findings)} advisories with no fixed version @{(sha or 'local')[:10]}"
-    if found:
-        number = int(found[0]["number"])
-        res = _gh(["issue", "edit", str(number), "--body", body], repo)
-        if res.returncode != 0:
-            raise SystemExit(f"[security-issues] rollup update failed: {res.stderr.strip()}")
-        set_labels(repo, number, ["security", "vulnerability", "severity:high",
-                                  "component:container", NOFIX_LABEL])
-        print(f"[security-issues] rollup updated: #{number} with {len(findings)} no-fix advisory/advisories")
-    else:
-        res = _gh(["issue", "create", "--title", title, "--body", body], repo)
-        if res.returncode != 0:
-            raise SystemExit(f"[security-issues] rollup create failed: {res.stderr.strip()}")
-        number = int(res.stdout.strip().rstrip("/").rsplit("/", 1)[-1])
-        set_labels(repo, number, ["security", "vulnerability", "severity:high",
-                                  "component:container", NOFIX_LABEL])
-        print(f"[security-issues] rollup created: #{number} with {len(findings)} no-fix advisory/advisories")
+    number = issue_batch.umbrella_number(repo, ROLLUP_CLASS_MARKER)
+    if number is None:
+        raise SystemExit("[security-issues] the rollup umbrella carries no number — its label "
+                         "cannot be applied, so the advisories would be invisible (issue #724)")
+    set_labels(repo, number, ["security", "vulnerability", "severity:high",
+                              "component:container", NOFIX_LABEL])
+    print(f"[security-issues] rollup #{number} records scan {(sha or 'local')[:10]}: "
+          f"{len(findings)} no-fix advisory/advisories, {len(on_record)} scan marker(s) on record")
     return 0
 
 
@@ -1033,11 +1067,16 @@ def check() -> int:
     if "auto-fixable" in labels_for("high", "component:container", False):
         problems.append("a finding with no fixed version is labelled `auto-fixable` — the bot "
                         "would promise a fix it cannot apply (issue #3319)")
-    if ROLLUP_MARKER.format(sha="abc123") not in rollup_body(
+    if ROLLUP_CLASS_MARKER not in rollup_body(
             [Finding(advisory="CVE-1", package="runc", current="1", fixed="", severity="high",
                      source="trivy", image="ghcr.io/o/r/agent:latest@sha256:" + "ab" * 32)],
             "https://github.com/o/r/actions/runs/1", "abc123"):
-        problems.append("the no-fix rollup marker does not round-trip through its body (issue #3319)")
+        problems.append("the rollup umbrella does not carry its class marker (issues #3319, #6558)")
+    if ROLLUP_MARKER.format(sha="abc123") not in issue_batch.row_line(
+            scan_row([Finding(advisory="CVE-1", package="runc", current="1", fixed="",
+                              severity="high", source="trivy")], "abc123")):
+        problems.append("the per-scan rollup row does not carry its own sha marker, so a scan "
+                        "cannot tell it is already on record (issue #6558)")
     # The marker is the idempotency key: it must round-trip through MARKER_RE.
     # A semgrep SAST finding's package is `path:line`; the marker holds it like any other package.
     for source, advisory, package in (("trivy", "CVE-1", "numpy"), ("grype", "GHSA-1", "openssl"),
