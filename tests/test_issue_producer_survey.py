@@ -8,9 +8,8 @@ import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
-import issue_producer_survey as survey  # noqa: E402
+REPO = Path(__file__).resolve().parent.parent
+from scripts import issue_producer_survey as survey  # noqa: E402
 
 
 def test_the_survey_records_every_producer_with_its_measured_shape():
@@ -34,7 +33,7 @@ def test_the_report_prints_and_never_fails(capsys):
     """Given  a repository whose producers include per-scan debt
     When    `report` runs
     Then    it exits 0 and names every producer"""
-    rc = survey.report(ROOT)
+    rc = survey.report(REPO)
     out = capsys.readouterr().out
 
     assert rc == 0
