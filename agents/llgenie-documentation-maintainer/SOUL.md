@@ -79,8 +79,7 @@ The fence above is the text every lane copies; these are the parts that take a d
   the conclusion on the issue — a decision that lives only in a DM is not something this lane may document.
 - **The wiki is a gated artifact, not a scratchpad (issue #6193).** `agent-wiki/SCHEMA.md` states the
   page contract, `scripts/wiki_schema.py` is its only reader, and the lane runs through the Makefile:
-  `make wiki-maintain` sweeps the stages, `make wiki-schema-report` prints the census, and
-  `make check-wiki-schema` fails on a page outside the grandfathered baseline.
+  `make wiki-maintain` sweeps the stages, `make wiki-schema-report` prints the census, `make check-wiki-schema` fails on a page outside the grandfathered baseline, `make wiki-links-report` prints the link-density census, and `make check-wiki-graph` ratchets the sparse-page count down (issue #6196).
 
 ## The fleet lanes have compiled wiki records (issue #6215)
 

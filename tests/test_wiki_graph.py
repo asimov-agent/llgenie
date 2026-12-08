@@ -281,3 +281,85 @@ def test_a_declared_type_that_contradicts_the_page_path_is_a_finding(tmp_path: P
     problems = wg.findings(root)
     assert any("declares type 'entity' but its path makes it a record page" in p for p in problems)
     assert wg.cmd_check(root) == 1
+
+def test_the_density_census_names_every_page_below_the_floor(corpus: Path) -> None:
+    """Given: a corpus where one note has no links and two have one link each
+    When: the density census runs against the 2-link floor
+    Then: every page under the floor is named, the zero-link page first (issue #6196)"""
+    measured = wg.density(corpus)
+    assert measured["floor"] == 2
+    assert measured["count"] == 3
+    assert measured["sparse"][0] == {"note": "2026-12-03-island", "out": 0,
+                                     "path": "agent-wiki/2026-12-03-island.md"}
+    assert sum(page["out"] == 1 for page in measured["sparse"]) == 2
+
+
+def test_a_page_added_below_the_floor_redens_the_gate(corpus: Path) -> None:
+    """Given: a baseline that recorded three pages below the floor
+    When:  a note carrying a single outbound link is written
+    Then:  the gate exits 1 and names the page that broke the ratchet (issue #6196)"""
+    wg.cmd_write(corpus)
+    write_note(corpus, "2026-12-11-one-link",
+              "# One link\n\nOnly [[2026-12-01-lane-a]] is worth following.\n")
+    problems = wg.findings(corpus)
+    assert any("link-density: 3 page(s) below the 2-link floor are on record, the tree has 4"
+               in p for p in problems), problems
+    assert any("2026-12-11-one-link.md" in p for p in problems)
+    assert wg.cmd_check(corpus) == 1
+
+
+def test_retiring_a_sparse_page_lowers_the_recorded_number(corpus: Path) -> None:
+    """Given: three pages below the floor on record
+    When:  one of them gains a second outbound link and the artifacts are re-rendered
+    Then:  the gate is green and the baseline now carries a smaller number (issue #6196)"""
+    wg.cmd_write(corpus)
+    write_note(corpus, "2026-12-03-island",
+              "# Island\n\nNow it points at [[2026-12-01-lane-a]] and [[2026-12-02-lane-b]].\n")
+    wg.cmd_write(corpus)
+    baseline = json.loads((corpus / "data/wiki-graph-baseline.json").read_text(encoding="utf-8"))
+    assert baseline["sparse_pages"] == 2
+    assert baseline["link_floor"] == 2
+    assert wg.cmd_check(corpus) == 0
+    #: the lower number is the new ceiling: a page below it is a finding again
+    write_note(corpus, "2026-12-11-one-link",
+              "# One link\n\nOnly [[2026-12-01-lane-a]] is worth following.\n")
+    problems = wg.findings(corpus)
+    assert any("link-density: 2 page(s) below the 2-link floor are on record, the tree has 3"
+               in p for p in problems), problems
+
+
+def test_the_links_report_is_a_report_and_never_a_gate(corpus: Path) -> None:
+    """Given: a corpus carrying link debt
+    When:  make wiki-links-report runs
+    Then:  the census prints, the floor and the recorded baseline are both named, and the rc is 0
+           - a report informs, the gate is check-wiki-graph (issue #6196)"""
+    import contextlib
+    import io
+    wg.cmd_write(corpus)
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        rc = wg.cmd_links_report(corpus)
+    out = buffer.getvalue()
+    assert rc == 0
+    assert "[wiki-links] floor 2 outbound link(s): 3 of 3 page(s) below it (baseline records 3)" in out
+    assert "SPARSE agent-wiki/2026-12-03-island.md carries 0 outbound link(s)" in out
+    assert wg.cmd_check(corpus) == 0
+
+
+def test_the_graph_write_records_its_census_in_the_corpus_memory(tmp_path: Path) -> None:
+    """Given: a wiki whose log carries no graph census
+    When:  make wiki-graph writes the artifacts
+    Then:  agent-wiki/log.md ends with a dated wiki-graph: line naming the node, edge, orphan and
+           sparse counts of that same run, and the baseline carries the sparse count (issue #6196)"""
+    root = tmp_path
+    (root / "agent-wiki").mkdir()
+    (root / "data").mkdir()
+    write_note(root, "2026-12-01-lane-a", "# Lane A\n\nSee [[2026-12-02-lane-b]].\n")
+    write_note(root, "2026-12-02-lane-b", "# Lane B\n\nBuilt on [[2026-12-01-lane-a]].\n")
+    (root / "agent-wiki" / "log.md").write_text("# Wiki log\n\n- 2026-12-01 seeded\n", encoding="utf-8")
+    assert wg.cmd_write(root) == 0
+    log = (root / "agent-wiki" / "log.md").read_text(encoding="utf-8")
+    census = [line for line in log.splitlines() if "wiki-graph:" in line]
+    assert len(census) == 1, log
+    assert "3 node(s), 2 edge(s), 1 orphan(s), 3 page(s) below the 2-link floor" in census[0]
+    assert wg.cmd_check(root) == 0

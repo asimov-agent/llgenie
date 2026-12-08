@@ -1,0 +1,1 @@
+| 2026-12-07 | `scripts/wiki_graph.py` measures outbound link density: a 2-link floor, a shrink-only `sparse_pages` ratchet in `make check-wiki-graph`, a `make wiki-links-report` census, and the graph's census recorded in `agent-wiki/log.md` each `make wiki-graph` run | [2026-12-07-wiki-link-density-6196.md](agent-wiki/2026-12-07-wiki-link-density-6196.md) | #6196 |
