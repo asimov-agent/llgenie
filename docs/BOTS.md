@@ -1,7 +1,7 @@
 # Bots, CI and verification
 
-Measured 2026-12-07 against `origin/main` `df72de66e39e3b5c44717503f70e4af5f30e402c`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=513 -->
+Measured 2026-12-08 against `origin/main` `fb488a0f3`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=515 -->
 
 
 How llgenie's automation works: which bot does what, how a leg runs (Hermes project skills),
@@ -445,7 +445,7 @@ ends non-success instead of reporting a fix.
 | `make ci-install` | CI job install (issue #1027): PRODUCT-ONLY — prepare the environment, install the llgenie tool (venv + launcher, no engine pull/test), then the installed llgenie dry run, the CLI arg surface and make uninstall, as separate steps. The inference-engine install-test lives in the engine-build producer's `test-engine-install`. macOS never runs a container. |
 | `make ci-install-run` | make install, as-is (Linux: inside the test container; macOS: the 3.11 venv, no container) |
 | `make ci-slow-rows` | CI: decide which heavy rows this run schedules — `linux / top-tier` runs on every non-PR event (push to main) and on a PR only with the `ci:slow` label (scripts/ci_slow_rows.py, issue #859) |
-| `make ci-top-tier` | CI job top-tier: same targets on both OSes (venv on macOS, test image on Linux) |
+| `make ci-top-tier` | CI job top-tier: same targets on both OSes (venv on macOS, test image on Linux). CARDS (default TOP_TIER_CARDS: 16 GiB and 8 GiB) names every card the acceptance battery measures; the heavy serve/cli legs run once, on the primary card (issue #6201) |
 | `make ci-unit` | CI job unit: hermetic unit tests + registry / skill / Strata / engine-param / quant-catalog checks |
 | `make ci-wait-engine-images` | Host/consumer helper (issue #169): wait until every image `make install` pulls for ARCH is published; names and fails on a tag that never appears. No longer a CI gate: ci-install is product-only and the engine-build producer installs the just-published image directly (#1027). macOS pulls no engine image (issue #120). |
 | `make dispatch-forms-report` | Print the dispatch table in docs/BOTS.md (generated from the workflow files; paste it between the dispatch-forms markers) |
@@ -526,7 +526,7 @@ ends non-success instead of reporting a fix.
 | `make test-install-published` | After CI published the images: in the test container, make install for BACKEND (mocked via LLAMA_BACKEND; GPU images on CPU) pulls ONLY that backend's published images, llgenie answers "hi" through llama-server and prism-server, --pick --engine pulls the picked engine on first use, the installed llgenie with no model (pty) picks the top trend model + engine, downloads the full GGUF and answers "hi" (issue #105), make uninstall leaves nothing |
 | `make test-native-engines` | Apple-Silicon host: make install for EACH native-Metal engine (litert, mlx, ollama, tensorfold) in its own environment: skill install at the pin, start script version, tiny model served on Metal + "hi" (issue #120) |
 | `make test-strata-live` | The Strata download/serve checks kept OUT of the hermetic gate (issue #437): Strata's pinned commit is fetched over git, its GGUF choices come from the live Hub, and its real server answers — network + a real install |
-| `make test-top-tier-cli-ci` | REAL CLI dry-run in the test container: llgenie --download-top-tier [--family] --dry (no download/network writes) |
+| `make test-top-tier-cli-ci` | REAL CLI dry-run in the test container: llgenie --download-top-tier [--family] --dry (no download/network writes). CARD_GIB pins the card the preview is measured against (issue #6201). |
 | `make test-uninstalled` | After make uninstall: no installed launcher, shim or llgenie-engine-* is left in ~/bin, no llgenie engine container runs, the repo is untouched |
 | `make test-unit` | Hermetic unit tests (containerized) — the suite is DISCOVERED, not enumerated: scripts/unit_tests.py selects every tests/test_*.py minus the dated exclusions in tests/fixtures/unit-suite.json (issue #393) |
 | `make uninstall` | Undo make install: ~/bin/llgenie, llgenie.py, the llgenie-engine-* start scripts + llama-server shim; stop engine containers (PURGE_IMAGES=1 also removes the engine images). Keeps venv, models, repo, source trees. |

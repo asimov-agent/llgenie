@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -192,7 +193,7 @@ def test_ci_yml_publishes_the_decision_and_the_caller_consumes_it():
     assert "always()" in lf and "needs['ci-images'].result" in lf, lf
 
 
-def test_the_top_tier_row_is_the_only_axis_and_runs_no_work_when_absent():
+def test_the_top_tier_row_is_the_only_row_axis_and_runs_no_work_when_absent():
     """A placeholder row must be unable to run a make target — the whole point is not paying."""
 
     # Given pipeline.yml's top-tier job
@@ -202,7 +203,7 @@ def test_the_top_tier_row_is_the_only_axis_and_runs_no_work_when_absent():
     # When  its matrix, runner and steps are read
     # Then  the row list is the caller's input, there is NO job-level if: (a skipped job hides the
     #       check name), and every step that does work is gated on the row
-    assert list(job["strategy"]["matrix"]) == ["row"]
+    assert list(job["strategy"]["matrix"]) == ["row", "card"]
     assert job["strategy"]["matrix"]["row"] == "${{ fromJSON(inputs.top_tier_rows) }}"
     assert "if" not in job
     assert job["runs-on"] == "${{ inputs.runner }}"
@@ -210,6 +211,32 @@ def test_the_top_tier_row_is_the_only_axis_and_runs_no_work_when_absent():
     assert "NOT SCHEDULED" in steps[0]["run"]
     for step in steps[1:]:
         assert step.get("if", "").startswith("matrix.row != 'none'"), step.get("name")
+
+
+def test_the_card_axis_is_pinned_and_reports_a_check_per_card_size():
+    """The fit band is measured on more than one card size, each as its own cell (issue #6201)."""
+
+    # Given pipeline.yml's top-tier job and the stage it calls
+    job = yaml.safe_load((WF / "pipeline.yml").read_text())["jobs"]["top-tier"]
+    steps = job["steps"]
+    stage = (REPO / "mk" / "ci.mk").read_text()
+
+    # When  the card axis and the make stage are read
+    # Then  every card the mapping defines is pinned in the workflow (not in a test body), each cell
+    #       passes its own card to the stage, and the stage's own default covers all of them
+    cards = job["strategy"]["matrix"]["card"]
+    assert cards == [16, 8, 48], f"the card axis must pin every card the mapping defines, got {cards}"
+    step = [st for st in steps if "make ci-top-tier" in st.get("run", "")]
+    assert len(step) == 1, step
+    assert "CARDS=${{ matrix.card }}" in step[0]["run"], step[0]["run"]
+    assert "TOP_TIER_CARDS ?= 16 8 48" in stage, "the stage must default to the three pinned cards"
+    assert "ci-top-tier-card" in stage and "CARD_BYTES_8" in (REPO / "mk" / "tests.mk").read_text()
+    # And every pin the mapping defines is scheduled, not just carried in the table (issue #6242)
+    pins = re.findall(r"CARD_BYTES_(\d+) \?=", (REPO / "mk" / "tests.mk").read_text())
+    assert sorted(map(int, pins)) == sorted(cards), f"the mapping defines {pins}, the axis runs {cards}"
+    # And an unpinned card is refused before any heavy work, not silently skipped
+    assert "unknown CARD_GIB=" in stage, "the stage must name a card it has not pinned"
+    assert "for card in $(CARDS)" in stage, "every card in the axis is validated up front"
 
 
 def test_the_other_rows_keep_their_pr_gates():
