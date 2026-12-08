@@ -8782,6 +8782,29 @@
             "url": "https://huggingface.co/AtomicChat/gemma-4-26B-A4B-it-MLX-4bit/resolve/main/chat_template.jinja"
           },
           {
+            "repo": "Xylolabs/gemma-4-26B-A4B-it-MLX-4bit",
+            "revision": "main",
+            "path": "",
+            "files": [
+              "LICENSE",
+              "MANIFEST",
+              "NOTICE",
+              "accuracy-by-size.csv",
+              "chat_template.jinja",
+              "config.json",
+              "generation_config.json",
+              "model-00001-of-00003.safetensors",
+              "model-00002-of-00003.safetensors",
+              "model-00003-of-00003.safetensors",
+              "model.safetensors.index.json",
+              "tokenizer.json",
+              "tokenizer_config.json"
+            ],
+            "size_gb": 13.504408,
+            "dir": true,
+            "url": "https://huggingface.co/Xylolabs/gemma-4-26B-A4B-it-MLX-4bit/resolve/main/LICENSE"
+          },
+          {
             "repo": "lmstudio-community/gemma-4-26B-A4B-it-MLX-4bit",
             "revision": "main",
             "path": "",
@@ -8843,6 +8866,32 @@
             "size_gb": 20.315553,
             "dir": true,
             "url": "https://huggingface.co/lmstudio-community/gemma-4-26B-A4B-it-MLX-6bit/resolve/main/chat_template.jinja"
+          },
+          {
+            "repo": "Xylolabs/gemma-4-26B-A4B-it-MLX-8bit",
+            "revision": "main",
+            "path": "",
+            "files": [
+              "LICENSE",
+              "MANIFEST",
+              "NOTICE",
+              "accuracy-by-size.csv",
+              "chat_template.jinja",
+              "config.json",
+              "generation_config.json",
+              "model-00001-of-00006.safetensors",
+              "model-00002-of-00006.safetensors",
+              "model-00003-of-00006.safetensors",
+              "model-00004-of-00006.safetensors",
+              "model-00005-of-00006.safetensors",
+              "model-00006-of-00006.safetensors",
+              "model.safetensors.index.json",
+              "tokenizer.json",
+              "tokenizer_config.json"
+            ],
+            "size_gb": 24.999865,
+            "dir": true,
+            "url": "https://huggingface.co/Xylolabs/gemma-4-26B-A4B-it-MLX-8bit/resolve/main/LICENSE"
           },
           {
             "repo": "lmstudio-community/gemma-4-26B-A4B-it-MLX-8bit",
@@ -9526,6 +9575,30 @@
             "url": "https://huggingface.co/Xylolabs/gemma-4-31B-it-MLX-4bit/resolve/main/LICENSE"
           },
           {
+            "repo": "Xylolabs/gemma-4-31B-it-MLX-4bit",
+            "revision": "main",
+            "path": "",
+            "files": [
+              "LICENSE",
+              "MANIFEST",
+              "NOTICE",
+              "accuracy-by-size.csv",
+              "chat_template.jinja",
+              "config.json",
+              "generation_config.json",
+              "model-00001-of-00004.safetensors",
+              "model-00002-of-00004.safetensors",
+              "model-00003-of-00004.safetensors",
+              "model-00004-of-00004.safetensors",
+              "model.safetensors.index.json",
+              "tokenizer.json",
+              "tokenizer_config.json"
+            ],
+            "size_gb": 16.769889,
+            "dir": true,
+            "url": "https://huggingface.co/Xylolabs/gemma-4-31B-it-MLX-4bit/resolve/main/LICENSE"
+          },
+          {
             "repo": "lmstudio-community/gemma-4-31B-it-MLX-4bit",
             "revision": "main",
             "path": "",
@@ -9613,6 +9686,33 @@
               "tokenizer_config.json"
             ],
             "size_gb": 30.407583,
+            "dir": true,
+            "url": "https://huggingface.co/Xylolabs/gemma-4-31B-it-MLX-8bit/resolve/main/LICENSE"
+          },
+          {
+            "repo": "Xylolabs/gemma-4-31B-it-MLX-8bit",
+            "revision": "main",
+            "path": "",
+            "files": [
+              "LICENSE",
+              "MANIFEST",
+              "NOTICE",
+              "accuracy-by-size.csv",
+              "chat_template.jinja",
+              "config.json",
+              "generation_config.json",
+              "model-00001-of-00007.safetensors",
+              "model-00002-of-00007.safetensors",
+              "model-00003-of-00007.safetensors",
+              "model-00004-of-00007.safetensors",
+              "model-00005-of-00007.safetensors",
+              "model-00006-of-00007.safetensors",
+              "model-00007-of-00007.safetensors",
+              "model.safetensors.index.json",
+              "tokenizer.json",
+              "tokenizer_config.json"
+            ],
+            "size_gb": 30.407585,
             "dir": true,
             "url": "https://huggingface.co/Xylolabs/gemma-4-31B-it-MLX-8bit/resolve/main/LICENSE"
           },
@@ -27439,6 +27539,24 @@
             "url": "https://huggingface.co/ornith-ai/Ornith-1.5-9B-MLX-4bit/resolve/main/chat_template.jinja"
           },
           {
+            "repo": "Xylolabs/Ornith-1.5-9B-MLX-4bit",
+            "revision": "main",
+            "path": "",
+            "files": [
+              "MANIFEST",
+              "accuracy-by-size.csv",
+              "chat_template.jinja",
+              "config.json",
+              "model.safetensors",
+              "model.safetensors.index.json",
+              "tokenizer.json",
+              "tokenizer_config.json"
+            ],
+            "size_gb": 4.806633,
+            "dir": true,
+            "url": "https://huggingface.co/Xylolabs/Ornith-1.5-9B-MLX-4bit/resolve/main/MANIFEST"
+          },
+          {
             "repo": "adityak74/Ornith-1.5-9B-MLX-distil-oQ4",
             "revision": "main",
             "path": "",
@@ -27635,6 +27753,25 @@
             "size_gb": 8.879815,
             "dir": true,
             "url": "https://huggingface.co/ornith-ai/Ornith-1.5-9B-MLX-8bit/resolve/main/chat_template.jinja"
+          },
+          {
+            "repo": "Xylolabs/Ornith-1.5-9B-MLX-8bit",
+            "revision": "main",
+            "path": "",
+            "files": [
+              "MANIFEST",
+              "accuracy-by-size.csv",
+              "chat_template.jinja",
+              "config.json",
+              "model-00001-of-00002.safetensors",
+              "model-00002-of-00002.safetensors",
+              "model.safetensors.index.json",
+              "tokenizer.json",
+              "tokenizer_config.json"
+            ],
+            "size_gb": 8.879888,
+            "dir": true,
+            "url": "https://huggingface.co/Xylolabs/Ornith-1.5-9B-MLX-8bit/resolve/main/MANIFEST"
           },
           {
             "repo": "bouroo/Ornith-1.5-9B-mlx-mxfp8",

@@ -6514,7 +6514,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -7185,7 +7185,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -7920,7 +7920,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -8671,7 +8671,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -15298,7 +15298,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -15969,7 +15969,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -16704,7 +16704,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -17455,7 +17455,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -24082,7 +24082,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -24753,7 +24753,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -25488,7 +25488,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -26239,7 +26239,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -32866,7 +32866,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 27 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 27 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -33537,7 +33537,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 27 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 27 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -34272,7 +34272,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 27 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 27 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -35023,7 +35023,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 27 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 27 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -41650,7 +41650,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -42321,7 +42321,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -43056,7 +43056,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
@@ -43807,7 +43807,7 @@
           "tps": 0,
           "measured_on": "",
           "variant": "",
-          "why": "smallest GGUF is 14 GB > 37 GB this host can hold"
+          "why": "smallest GGUF is 17 GB > 37 GB this host can hold"
         },
         {
           "model": "LFM3-1.7B",
