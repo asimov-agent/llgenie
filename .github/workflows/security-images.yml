@@ -145,14 +145,14 @@ jobs:
         # scheduled run of this lane wedged on that refusal. The owner PAT that lands merges and
         # engine images (issue #136) can create a package, so it is the publish credential here.
         env:
-          BUMP_TOKEN: ${{ secrets.BUMP_TOKEN }}
+          GHCR_LOGIN_TOKEN: "${{ secrets.BUMP_TOKEN }}"  # through env:, never run: text (#361)
         run: |
           set -euo pipefail
-          if [ -z "${BUMP_TOKEN}" ]; then
+          if [ -z "${GHCR_LOGIN_TOKEN}" ]; then
             echo "::error::secrets.BUMP_TOKEN is empty - this lane cannot publish scanner images"
             exit 1
           fi
-          echo "${{ secrets.BUMP_TOKEN }}" | docker login ghcr.io -u "${{ github.repository_owner }}" --password-stdin
+          echo "$GHCR_LOGIN_TOKEN" | docker login ghcr.io -u "${{ github.repository_owner }}" --password-stdin
       - name: make ci-security-images (publish each scanner image's tag only when GHCR is missing it)
         # nosemgrep: yaml.github-actions.security.run-shell-injection.run-shell-injection — authorized dispatch input, quoted, make-routed (issue #1595)
         env:
