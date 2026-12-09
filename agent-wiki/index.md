@@ -348,8 +348,9 @@
 - [2026-09-08 — issue #61: `--download-top-tier --family <keyword>`](2026-09-08-issue61-top-tier-family-keyword.md) — 2026-09-08 — #61
 - [2026-09-05 top-tier-trending-download](2026-09-05-top-tier-trending-download.md) — 2026-09-05 — #49, #50
 
-## Agent instructions and profiles (138 page(s))
+## Agent instructions and profiles (139 page(s))
 
+- [The owning SOUL names the targets its lane runs (issues #6221, #6226, #6229)](2026-12-07-soul-names-its-targets-6221.md) — 2026-12-07 — #6194, #6205, #6221, #6225, #6226, #6229
 - [Fleet documents carry their measurement, and a gate re-derives it](2026-12-07-fleet-docs-freshness-6217.md) — 2026-12-07 — #6217
 - [Wiki entity pages for the fleet lanes (issue #6215)](2026-12-06-wiki-entity-pages-6215.md) — 2026-12-06 — #6215
 - [The fleet SOP becomes a document the gates can read (issue #6212)](2026-12-06-fleet-sop-6212.md) — 2026-12-06 — #3106, #6212
