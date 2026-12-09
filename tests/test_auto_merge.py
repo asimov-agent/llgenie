@@ -1881,6 +1881,37 @@ def test_a_full_tracker_rotates_the_record_to_one_with_headroom(tmp_path):
     assert rec[0][0] == "6355", rec
 
 
+def test_a_tracker_whose_comments_are_objects_still_rotates(tmp_path):
+    """#6509 scenario 3: gh 2.106.0 reports `comments` as the comment OBJECTS, not a count.
+
+    Given/When/Then for openspec/changes/auto-merge-tracker-comment-shape/specs/auto-merge-landing/spec.md:
+    a seed tracker whose 2500 comments arrive as a list of objects is still recognised as full,
+    and the record goes to the sibling with headroom.
+
+    Measured: main runs 47952723772, 47951232576 and 47948708202 died on `int()` of that list
+    before the lane looked at a single pull request.
+    """
+
+    # Given a seed reported in the object shape, at the cap, and a sibling with one comment
+    trust = {"nameWithOwner": "asimov-agent/llgenie"}
+    view = _deferred_view(_state(headRepository=trust), HEAD)
+    gh = _fake_gh(tmp_path, _state(headRepository=trust),
+                 prs=[{"number": 607, "headRefOid": HEAD}], views={"607": view},
+                 checks=[{"name": "linux", "status": "completed", "conclusion": "failure"}],
+                 tracker_comments={"2652": [{"body": "x"}] * am.COMMENT_CAP},
+                 trackers=[{"number": 6355, "title": am.TRACKER_TITLE,
+                            "comments": [{"body": "y"}]}])
+
+    # When  the sweep runs with the full seed as its record target
+    rc = am.recheck(str(gh), "asimov-agent/llgenie", record=2652)
+
+    # Then  the record lands on the tracker with headroom, not on the full one
+    assert rc == 0, rc
+    rec = _record_comments(tmp_path)
+    assert len(rec) == 1, rec
+    assert rec[0][0] == "6355", rec
+
+
 def test_a_full_fleet_of_trackers_files_a_successor(tmp_path):
     """#6355: when every open tracker is at the cap, the merger files the next one and posts there.
 

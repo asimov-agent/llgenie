@@ -1138,6 +1138,22 @@ def _issue_json(gh: str, repo: str, args: list[str]) -> list | dict:
         return []
 
 
+def comment_count(value) -> int:
+    """The tally behind a `comments` field, whatever shape gh handed back.
+
+    Measured 2026-12-08 with gh 2.106.0: `gh issue view --json comments` answers with the comment
+    OBJECTS, not a number (main runs 47952723772, 47951232576, 47948708202 all died here on
+    `int()` of a list, exit 2 before the lane looked at a single PR). A count is still accepted
+    so a reader who passes a number, or a fixture that reports one, keeps working.
+    """
+    if isinstance(value, (list, tuple)):
+        return len(value)
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def tracker_comment_count(gh: str, repo: str, issue: int) -> int:
     """How many comments GitHub reports on `issue`; the cap if the issue is closed or unreadable."""
     info = _issue_json(gh, repo, ["issue", "view", str(issue), "--repo", repo,
@@ -1146,7 +1162,7 @@ def tracker_comment_count(gh: str, repo: str, issue: int) -> int:
         info = info[0] if info else {}
     if str(info.get("state", "OPEN")).upper() != "OPEN":
         return COMMENT_CAP
-    return int(info.get("comments", 0) or 0)
+    return comment_count(info.get("comments"))
 
 
 def tracker_body(seed: int) -> str:
@@ -1198,9 +1214,9 @@ def record_tracker(gh: str, repo: str, seed: int) -> "int | None":
     cands = [i for i in _issue_json(gh, repo, ["issue", "list", "--repo", repo, "--state", "open",
                                                "--limit", "200", "--json", "number,title,comments"])
              if TRACKER_TITLE_RE.search(str(i.get("title", "")))
-             and int(i.get("comments", 0) or 0) < COMMENT_CAP]
+             and comment_count(i.get("comments")) < COMMENT_CAP]
     if cands:
-        chosen = min(cands, key=lambda i: int(i.get("comments", 0) or 0))
+        chosen = min(cands, key=lambda i: comment_count(i.get("comments")))
         print(f"[auto-merge] #{seed} is at the {COMMENT_CAP}-comment cap; the record goes to "
               f"#{chosen['number']}")
         return int(chosen["number"])
