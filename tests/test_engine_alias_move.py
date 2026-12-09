@@ -370,8 +370,8 @@ def test_make_target_and_liveness_heal_are_wired():
     assert "[aliasmove]" in heal_region and "make engine-alias-move" in heal_region
     assert "publisher.outputs.publisher_still_running" in heal_region, \
         "the heal defers while a same-head publisher is in flight (#2592)"
-    assert "secrets.GITHUB_TOKEN" in heal_region, \
-        "the heal logs into GHCR with the job token, engine-build.yml's pattern (#1843)"
+    assert "secrets.BUMP_TOKEN" in heal_region and "secrets.GITHUB_TOKEN" not in heal_region, \
+        "the heal logs into GHCR with the owner PAT, engine-build.yml's pattern (#1843, #6564)"
     assert "GHCR_LOGIN_USER" in heal_region and "GHCR_LOGIN_TOKEN" in heal_region, \
         "the mover's manifest-PUT token exchange authenticates through the SAME env " \
         "credential as the docker login, never inline run: text (#361, #3006)"

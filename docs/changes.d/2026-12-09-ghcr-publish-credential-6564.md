@@ -1,0 +1,1 @@
+| 2026-12-09 | Publishing legs log in to GHCR with the owner PAT; `make check-workflows` fails a job-token GHCR login | [2026-12-09-ghcr-publish-credential-6564.md](agent-wiki/2026-12-09-ghcr-publish-credential-6564.md) | #6564 |

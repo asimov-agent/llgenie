@@ -1293,6 +1293,68 @@ def check_actor_guards(root: Path = REPO_ROOT) -> list[dict]:
     return out
 
 
+#: Workflows allowed to log in to GHCR with the Actions job token, each with the reason (issue #6564).
+GHCR_JOB_TOKEN_EXEMPT: dict[str, str] = {
+    "ci.yml": "the same-repo pull_request push policy relies on the job token's scope (issue #155)",
+    "security-images.yml": "its switch to the owner PAT is carried by PR #6567 (issue #5006); "
+                           "delete this entry when that lands",
+}
+GHCR_LOGIN = re.compile(r'echo\s+"(?P<tok>[^"]+)"\s*\|\s*docker login ghcr\.io')
+GHCR_PUBLISH_SECRET = "BUMP_TOKEN"
+
+
+def ghcr_credentials(root: Path = REPO_ROOT) -> list[tuple[str, int, str]]:
+    """Every `docker login ghcr.io` in a workflow: (file, line, secret name it logs in with)."""
+    out: list[tuple[str, int, str]] = []
+    for path in workflow_files(root):
+        text = path.read_text()
+        for m in GHCR_LOGIN.finditer(text):
+            tok = m.group("tok")
+            sec = re.search(r"secrets\.([A-Za-z_]+)", tok)
+            if sec is None:
+                var = re.fullmatch(r"\$\{?([A-Za-z_]+)\}?", tok)
+                sec = var and re.search(rf"^\s*{var.group(1)}:\s*.*secrets\.([A-Za-z_]+)", text, re.M)
+            name = sec.group(1) if sec else "?"
+            out.append((path.name, text.count("\n", 0, m.start()) + 1, name))
+    return out
+
+
+def check_ghcr_publish_credential(root: Path = REPO_ROOT) -> list[dict]:
+    """A leg that logs in to GHCR uses the owner PAT, never the job token (issue #6564).
+
+    The job token is refused `permission_denied: write_package` for a package that does not exist
+    yet (issue #5006), so a publish leg on it wedges the first time it needs a new package name.
+    `ci.yml` and one named in-flight lane are recorded exemptions; an exemption whose workflow
+    already uses the PAT is stale and fails, so the list cannot rot.
+    """
+    out: list[dict] = []
+    seen: set[str] = set()
+    for name, line, secret in ghcr_credentials(root):
+        seen.add(name)
+        where = f".github/workflows/{name}"
+        if name in GHCR_JOB_TOKEN_EXEMPT or secret == GHCR_PUBLISH_SECRET:
+            continue
+        out.append({
+            "key": f"ghcr-credential/{name}",
+            "title": f"ci: {where} logs in to GHCR with secrets.{secret}, not secrets.{GHCR_PUBLISH_SECRET}",
+            "evidence": (f"`{where}:{line}` runs `docker login ghcr.io` with `secrets.{secret}`. The job token "
+                         f"is refused for a package that does not exist yet (issues #5006, #6564); a publish "
+                         f"leg must use `secrets.{GHCR_PUBLISH_SECRET}` with an empty-secret guard."),
+            "where": where,
+        })
+    for name in GHCR_JOB_TOKEN_EXEMPT:
+        creds = {c for n, _l, c in ghcr_credentials(root) if n == name}
+        if creds == {GHCR_PUBLISH_SECRET}:
+            out.append({
+                "key": f"ghcr-credential-exemption/{name}",
+                "title": f"ci: the GHCR job-token exemption for {name} is stale",
+                "evidence": f"`{name}` already logs in with secrets.{GHCR_PUBLISH_SECRET}; delete its "
+                            f"entry from GHCR_JOB_TOKEN_EXEMPT in scripts/check_workflows.py.",
+                "where": f".github/workflows/{name}",
+            })
+    return out
+
+
 def findings(root: Path = REPO_ROOT) -> list[dict]:
     return (check_expressions(root) + check_newlines(root) + check_workflow_names(root)
             + check_workflow_run_refs(root) + check_workflow_run_coverage(root)
@@ -1304,7 +1366,7 @@ def findings(root: Path = REPO_ROOT) -> list[dict]:
             + check_inline_agent_preflight(root) + check_scheduled_crons(root)
             + check_verdict_roster(root)
             + check_top_level_permissions(root) + check_forbidden_triggers(root)
-            + check_actor_guards(root))
+            + check_actor_guards(root) + check_ghcr_publish_credential(root))
 
 
 def render(items: list[dict]) -> str:

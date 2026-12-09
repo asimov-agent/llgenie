@@ -157,8 +157,8 @@ jobs:
         id: aliasheal
         env:
           ENGINE_PINS_ALIAS: "1"  # same alias contract as the fleet gate (#2987)
-          GHCR_LOGIN_TOKEN: "${{ secrets.GITHUB_TOKEN }}"  # through env:, never run: text (#361)
-          GHCR_LOGIN_USER: "${{ github.actor }}"  # the mover's token exchange authenticates as the login principal (#3006)
+          GHCR_LOGIN_TOKEN: "${{ secrets.BUMP_TOKEN }}"  # owner PAT (issue #6564); through env:, never run: text (#361)
+          GHCR_LOGIN_USER: "${{ github.repository_owner }}"  # the mover's token exchange authenticates as the login principal (#3006)
         run: |
           # Issue #2996: the gate now routes a gap by gap class. A cell whose committed pin
           # tag RESOLVES but whose :<variant> alias lags emits
@@ -203,9 +203,13 @@ jobs:
             echo "no [aliasmove] cells; nothing to heal"
             exit 0
           fi
-          # Same-repo job token, engine-build.yml's login pattern: a manifest move is a
-          # tag write on THIS repo's packages, exactly what `packages: write` authorizes.
-          echo "$GHCR_LOGIN_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          # Owner PAT, engine-build.yml's login pattern (issue #6564): a manifest move is a
+          # tag write on THIS repo's packages and the job token is refused for a new one.
+          if [ -z "$GHCR_LOGIN_TOKEN" ]; then
+            echo "::error::secrets.BUMP_TOKEN is empty - this lane cannot move an alias in GHCR"
+            exit 1
+          fi
+          echo "$GHCR_LOGIN_TOKEN" | docker login ghcr.io -u "${{ github.repository_owner }}" --password-stdin
           heal_fails=0
           while read -r _mv engine variant suffix digest; do
             echo "healing $engine/$variant: move alias to $digest (no build)"
