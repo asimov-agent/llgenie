@@ -133,6 +133,7 @@
       "verify_lane_contract",
       "wiki_schema",
       "wiki_index",
+      "wiki_line",
       "wiki_entities",
       "worktree_base",
       "worktree_prune_guard",
@@ -579,6 +580,11 @@
       "from": "lane_preflight",
       "to": "issue_bot_gates",
       "reason": "the lane pre-flight runs the fleet's FAST_GATES from issue_bot_gates, so the lane and the bot cannot disagree about the list (issue #475)."
+    },
+    {
+      "from": "lane_preflight",
+      "to": "wiki_line",
+      "reason": "the pre-flight prints the copy-ready `Wiki:` line the PR body must carry, so the lane records the corpus read instead of inventing one (issue #6378)."
     },
     {
       "from": "memory_bootstrap",

@@ -1,0 +1,1 @@
+| 2026-12-07 | a bot PR body states the `agent-wiki/` pages it read in a `Wiki:` line, or the honest negative, and `make lane-preflight` prints the exact line to copy | [note](agent-wiki/2026-12-07-pr-body-wiki-line-6378.md) | #6378 |
