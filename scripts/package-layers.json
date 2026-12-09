@@ -500,6 +500,11 @@
     },
     {
       "from": "engine_bump",
+      "to": "engine_pins",
+      "reason": "the bump commit moves a release-URL wheel's pin-exception record with the params it rewrites (issue #6544)."
+    },
+    {
+      "from": "engine_bump",
       "to": "proc",
       "reason": "scripts/proc.py is the ONE subprocess policy seam (issue #797); every module that runs a subprocess imports it by design."
     },

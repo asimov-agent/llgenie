@@ -1,0 +1,1 @@
+| 2026-12-09 | The engine bump rewrites a release-URL wheel's `pin_exceptions.json` record with the params it moves, so the lane's unit run no longer fails 'undeclared unpinned lines' | [2026-12-09-bump-pin-exception-6544.md](agent-wiki/2026-12-09-bump-pin-exception-6544.md) | #6544 |
