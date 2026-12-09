@@ -1,7 +1,7 @@
 {
-  "nodes": 1284,
-  "edges": 1485,
-  "linked_nodes": 1283,
+  "nodes": 1285,
+  "edges": 1486,
+  "linked_nodes": 1284,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2249,
+  "issues": 2251,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -9046,6 +9046,13 @@
       ]
     },
     {
+      "note": "2026-12-08-auto-merge-comment-shape-6510",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-08-base-line-malformed-stamp-6508",
       "out": [],
       "in": [
@@ -10344,6 +10351,7 @@
         "2026-12-07-top-tier-48gib-cell-6242",
         "2026-12-07-trend-matrix-repin-6383",
         "2026-12-07-wiki-graph-stem-only-6344",
+        "2026-12-08-auto-merge-comment-shape-6510",
         "2026-12-08-base-line-malformed-stamp-6508",
         "2026-12-08-conflict-marker-indent-scan-6512",
         "2026-12-08-hub-replay-per-module-6514",
