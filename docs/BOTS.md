@@ -1,7 +1,7 @@
 # Bots, CI and verification
 
-Measured 2026-12-08 against `origin/main` `2bd3162c3637c67291b8bf2adf948ea4cd187c67`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=523 -->
+Measured 2026-12-09 against `origin/main` `c05c65f710788414cad87dd7b1a60e464ad4290f`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=520 -->
 
 
 How llgenie's automation works: which bot does what, how a leg runs (Hermes project skills),
@@ -423,7 +423,6 @@ ends non-success instead of reporting a fix.
 | `make check-host-space` | Host: refuse a /tmp worktree or container build when the shared tmpfs is below the headroom threshold (<20% space OR <50k inodes free) — the planner's preflight before dispatch (issue #1583) |
 | `make check-import-roots` | CI: fail when a test file carries its own `sys.path` entry or imports a `scripts/` module bare — a ratchet against the recorded counts (issue #796) |
 | `make check-issue-bodies` | CI: fail when a producer hand-builds an issue body, a body misses a section or puts `## Technical` anywhere but last, an acceptance criterion is absent, or AGENTS.md / the issue skills lost the rule (issue #745) |
-| `make check-lane-scope` | fail when a branch commits agent scratch — a `.review-records/` or `cache/` file, or a script at the repository root (issue #6563) |
 | `make check-module-names` | CI: fail when a LIVE file spells the retired CLI module name instead of scripts/llgenie_serve.py (the old spelling belongs to the deprecated shim and the dated history only; issues #251, #573, #812) |
 | `make check-pr-acceptance` | CI: fail when a merged PR closes an issue whose `## Acceptance criteria` carries an unmarked `- [ ]` item, or when the PR body ticks a criterion the linked issue still has unchecked (issue #1792) — verification only, it never ticks boxes (that stays #1644, the verdict-gated write-back); the guard jobs call it with the LIVE PR body (same fetch as check-pr-closing, issue #1589) and the LIVE linked issue at merge time, and with the squash commit range (PR_BASE/PR_HEAD) so a `(closes #N)` that lives ONLY in the squash text GitHub's native close reads is held too (issue #1815); with PR_NUMBER it reads the LIVE trusted verdict trail on that PR, so a criterion proven by an approve verdict at the current head reports `proven-awaiting-writer` instead of red (issue #2187) |
 | `make check-pr-acceptance-body` | CI: fail when a PR whose OWN `## Acceptance criteria` checklist is the SOLE vehicle for its acceptance record (an engine-bump PR that closes no issue, #2352) carries an unticked `- [ ]` box at its current head, or a `- [x]` box naming no re-producible run id / command+rc+sha — so auto-merge cannot arm on a ci-verdict that ignored an unticked box (measured #2267 merged 0/4 unticked with the pin unpublished at head); verification only, it ticks nothing; a PR that closes an issue is left to the issue-side `check-pr-acceptance`, and absence of a checklist to `check-pr-acceptance-form`; the guard jobs call it with the LIVE PR body (same fetch as check-pr-closing, issue #1589), never from a hermetic chain |
@@ -480,9 +479,7 @@ ends non-success instead of reporting a fix.
 | `make issue-dedup` | Hermes decides whether the picked pair is the SAME defect (reads dedup-in.md) and writes dedup.md; no comment, no close, nothing else touched; runs INSIDE the agent image; the transcript is REDACTED before it prints (issue #553) |
 | `make issue-evidence` | Pre-fetch the URLs an issue names so the agent reviews against real text: drives the ONE `agent-fetch` leg, capped, never fatal (ISSUE_FILE=, OUTDIR=fetched, MAX=3) |
 | `make issue-refiner` | Hermes REVIEWS the picked issue (reads refine-in.md: the thread + the review instruction) and writes its verdict to refine.md. No branch, no PR, nothing else touched; runs INSIDE the agent image; the transcript is REDACTED before it prints (issue #359) |
-| `make lane-patch-id` | print the patch-id of this lane's change over origin/main (PR_BASE overrides the base, PR_HEAD the head) — write a proof as `(proven: <cmd> rc=0 at patch <id>)` and it survives a rebase of the same change, where a commit sha goes stale on every one (issue #6586) |
 | `make lane-preflight` | Run the FAST gates before a host lane pushes, printing one line per gate and a final verdict; imports FAST_GATES from issue_bot_gates.py (one list) and refuses a dirty tree so the verdict describes the would-be-pushed head (issue #1058) |
-| `make lane-scope-report` | print the files a branch adds against its base and name the ones outside its scope (agent scratch: `.review-records/`, `cache/`, a root-level `.py`) without failing (issue #6563) |
 | `make lint` | Lint: fail closed if any tracked text file lacks a trailing newline, or a markdown heading is not preceded by a blank line |
 | `make loop` | alias |
 | `make monitor-triage-sweep` | Re-read every OPEN run-failure-reactor issue against the live MAIN-RED set (issue #3049): one SWEEP line per filing — superseded-by <run> when a newer completed main run of the same workflow replaced the red (a replaced red is history, not an incident, issue #3048), live newest-red=<run> when the workflow's newest completed main run is still a red, no-newer-run when the read holds no completed main run of that workflow after the filing; a filing a live claim already holds is skipped and counted in skipped-claim. Final line is the SWEEP-TALLY. DRY by default — prints the argv it would run and sends nothing; APPLY=1 posts the claim comment, the superseder/current-red comment, the close, and the claim release. It never reruns, re-dispatches, cancels or merges a pipeline (AGENTS: queue-pumping is forbidden) |
@@ -703,8 +700,6 @@ prints, for each of `docs/ARCHITECTURE.md`, `docs/BOT-FLEET.md`, `docs/FLEET-SOP
 `make -qp` roster; `make check-fleet-docs-freshness` fails RED when a fleet document carries no
 measurement line, asserts no counts, or states a count the tree no longer supports.
 
-A branch is checked the same way before it ships (issue #6563): `make lane-scope-report` prints the files the branch adds against its base and names the ones outside its scope, and `make check-lane-scope` fails when a branch commits agent scratch — a `.review-records/` or `cache/` file, or a script at the repository root.
-
 The fleet's **host** agents are not CI legs. They are Hermes profiles on the owner's machine, and
 **all 13 of them** are tree-versioned under `agents/` — one directory per profile, mirroring the
 layout Hermes reads — plus `manifest.json` naming the profiles the tree is the source of truth for.
@@ -764,8 +759,6 @@ make check-skill-code-parity                                          # CI (ci-u
 ```
 
 `make acceptance-head-flag` rewrites a stale `(proven: …)` sha in a local body file only when that command exits with the recorded rc (issue #3374). `make acceptance-head-flag-install` copies `scripts/acceptance_head_flag.py` onto the host script paths. Neither target commits, pushes, or edits a pull request.
-
-`make lane-patch-id` prints the patch-id of this lane's change over `origin/main` (issue #6586). A proof written as `(proven: <command> rc=0 at patch <id>)` binds to the change, not to a commit sha: a rebase onto a moved main rewrites every sha but leaves the patch-id alone, so `check-pr-acceptance` keeps the proof current, and editing the change moves the id so the proof goes stale as it should. Sha-bound clauses keep working unchanged.
 `make agent-rule-sync` compares each llgenie profile's `AGENTS.md` with the repository file and each `SOUL.md` with `agents/<profile>/SOUL.md` (issue #3377). `APPLY=1` writes those two files. A soul copy that would drop a live line is refused. Skill files are left alone.
 
 `make sync-agent-profile` (`scripts/agent_profile_sync.py`, stdlib only) writes each file the tree
