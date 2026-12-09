@@ -891,7 +891,8 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
                             f"`(proven: …)` names measured head(s) {', '.join(sorted(named))[:4]}, "
                             f"none equal to the current head {rev_sha[:12]} or an ancestor of it "
                             f"(#2288/#3108). Re-measure at the live head — an appended `head=<sha>` "
-                            f"label is not a measurement (#3359)."
+                            f"label is not a measurement (#3359). "
+                            f"Or bind the proof to the change itself: `at patch <id>` (`make lane-patch-id`, #6586)."
                         ),
                         "where": f"#{issue}",
                     })
@@ -908,7 +909,8 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
                             f"the current head {rev_sha[:12]} or an ancestor of it "
                             f"(#2288/#3108). Re-measure at the live head or flag it in the marker "
                             f"with a BOUND head token (`head=`/`live_head=`/`at head`/`rc=<n> <sha>`); "
-                            f"a sha merely mentioned in prose does not flag it (#3265)."
+                            f"a sha merely mentioned in prose does not flag it (#3265). "
+                            f"Or bind the proof to the change itself: `at patch <id>` (`make lane-patch-id`, #6586)."
                         ),
                         "where": f"#{issue}",
                     })
@@ -1044,7 +1046,8 @@ def pr_body_acceptance_findings(body: str, closed: set[int],
                         f"PR-body acceptance item {pos} (\u201c{text[:80]}\u201d) is `- [x]` and its "
                         f"`(proven: \u2026)` names head(s) {', '.join(sorted(heads))[:4]}, none equal to "
                         f"the current head {rev_sha[:12]} or an ancestor of it (#2288/#3108 on the "
-                        f"body side, #3476). Re-measure at the live head."
+                        f"body side, #3476). Re-measure at the live head. "
+                        f"Or bind the proof to the change itself: `at patch <id>` (`make lane-patch-id`, #6586)."
                     ),
                     "where": "PR body",
                 })

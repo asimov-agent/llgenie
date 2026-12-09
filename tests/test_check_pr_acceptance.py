@@ -1060,6 +1060,8 @@ def test_tick_with_green_run_at_another_head_is_red():
         _issue(ticked=[1], total=1), _pr("closes #1000"), 1000,
         run_lookup=lambda rid: ("completed", "success", _ELSEWHERE), rev_sha="f" * 40)
     assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"] for f in findings)
+    assert any("at patch <id>" in f["evidence"] and "make lane-patch-id" in f["evidence"]
+               for f in findings if f["key"] == "tick-stale-head-unflagged")
 
 
 def test_tick_with_green_run_at_the_measured_head_is_clean():
