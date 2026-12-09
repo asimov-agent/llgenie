@@ -1,7 +1,7 @@
 # Bots, CI and verification
 
 Measured 2026-12-08 against `origin/main` `2bd3162c3637c67291b8bf2adf948ea4cd187c67`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=521 -->
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=522 -->
 
 
 How llgenie's automation works: which bot does what, how a leg runs (Hermes project skills),
@@ -480,6 +480,7 @@ ends non-success instead of reporting a fix.
 | `make issue-dedup` | Hermes decides whether the picked pair is the SAME defect (reads dedup-in.md) and writes dedup.md; no comment, no close, nothing else touched; runs INSIDE the agent image; the transcript is REDACTED before it prints (issue #553) |
 | `make issue-evidence` | Pre-fetch the URLs an issue names so the agent reviews against real text: drives the ONE `agent-fetch` leg, capped, never fatal (ISSUE_FILE=, OUTDIR=fetched, MAX=3) |
 | `make issue-refiner` | Hermes REVIEWS the picked issue (reads refine-in.md: the thread + the review instruction) and writes its verdict to refine.md. No branch, no PR, nothing else touched; runs INSIDE the agent image; the transcript is REDACTED before it prints (issue #359) |
+| `make lane-patch-id` | print the patch-id of this lane's change over origin/main (PR_BASE overrides the base, PR_HEAD the head) — write a proof as `(proven: <cmd> rc=0 at patch <id>)` and it survives a rebase of the same change, where a commit sha goes stale on every one (issue #6586) |
 | `make lane-preflight` | Run the FAST gates before a host lane pushes, printing one line per gate and a final verdict; imports FAST_GATES from issue_bot_gates.py (one list) and refuses a dirty tree so the verdict describes the would-be-pushed head (issue #1058) |
 | `make lane-scope-report` | print the files a branch adds against its base and name the ones outside its scope (agent scratch: `.review-records/`, `cache/`, a root-level `.py`) without failing (issue #6563) |
 | `make lint` | Lint: fail closed if any tracked text file lacks a trailing newline, or a markdown heading is not preceded by a blank line |
@@ -763,6 +764,8 @@ make check-skill-code-parity                                          # CI (ci-u
 ```
 
 `make acceptance-head-flag` rewrites a stale `(proven: …)` sha in a local body file only when that command exits with the recorded rc (issue #3374). `make acceptance-head-flag-install` copies `scripts/acceptance_head_flag.py` onto the host script paths. Neither target commits, pushes, or edits a pull request.
+
+`make lane-patch-id` prints the patch-id of this lane's change over `origin/main` (issue #6586). A proof written as `(proven: <command> rc=0 at patch <id>)` binds to the change, not to a commit sha: a rebase onto a moved main rewrites every sha but leaves the patch-id alone, so `check-pr-acceptance` keeps the proof current, and editing the change moves the id so the proof goes stale as it should. Sha-bound clauses keep working unchanged.
 `make agent-rule-sync` compares each llgenie profile's `AGENTS.md` with the repository file and each `SOUL.md` with `agents/<profile>/SOUL.md` (issue #3377). `APPLY=1` writes those two files. A soul copy that would drop a live line is refused. Skill files are left alone.
 
 `make sync-agent-profile` (`scripts/agent_profile_sync.py`, stdlib only) writes each file the tree

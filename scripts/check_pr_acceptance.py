@@ -202,7 +202,7 @@ DRAFT_STUB = re.compile(r"\b(?:PLACEHOLDER|HEADSHA|MAINSHA)\b")
 #: by a token in the marker.
 PROVEN_HEAD_REF = re.compile(
     r"\b(?:(?:live[_-]?head|proven[_-]?head|head)\s*[:=]\s*|\bat\s+head\s+|"
-    r"rc\s*=?\s*[^\s;)]+\s+)([0-9a-f]{7,40})\b",
+    r"\bat\s+patch\s+|rc\s*=?\s*[^\s;)]+\s+)([0-9a-f]{7,40})\b",
     re.IGNORECASE,
 )
 #: Run conclusions that prove NOTHING (issue #2288): a cited run is evidence only when it concluded
@@ -326,6 +326,52 @@ def _is_ancestor_sha(candidate: str, rev_sha: str, cwd: Path) -> bool:
     return r.returncode == 0
 
 
+#: A patch-id shorter than this is too easy to collide with by accident to bind a proof (issue #6586).
+MIN_PATCH_ID_CHARS = 12
+
+
+def _lane_patch_id(rev_sha: str, cwd: Path, base: str = "origin/main") -> str:
+    """The patch-id of the change `rev_sha` carries on top of `base` (issue #6586).
+
+    `git patch-id --stable` hashes the added/removed lines only, so a rebase onto a moved `base`
+    leaves it unchanged while every commit sha is rewritten. A proof bound to it therefore
+    survives a rebase of the same change and goes stale the moment the change itself moves.
+    An unresolvable base, an empty diff or a missing object is `""` — never an exception that
+    skips the stale-head check.
+    """
+    if not rev_sha:
+        return ""
+    try:
+        mb = proc.run_ok(["git", "merge-base", base, f"{rev_sha}^{{commit}}"], cwd=str(cwd))
+        if mb.returncode != 0 or not (mb.stdout or "").strip():
+            return ""
+        diff = proc.run_ok(["git", "diff", mb.stdout.strip(), f"{rev_sha}^{{commit}}"], cwd=str(cwd))
+        if diff.returncode != 0 or not (diff.stdout or "").strip():
+            return ""
+        pid = proc.run_ok(["git", "patch-id", "--stable"], cwd=str(cwd), input=diff.stdout)
+    except (proc.ProcError, OSError):
+        return ""
+    return ((pid.stdout or "").split() or [""])[0].lower() if pid.returncode == 0 else ""
+
+
+def _proof_head_current(candidate: str, rev_sha: str, cwd: Path) -> bool:
+    """True when a proof's cited token is still valid at `rev_sha` (issues #3108, #6586).
+
+    The token is current when it is an ancestor of the head (the #3108 rule), OR when it names
+    the live change: a `at patch <id>` token equal to the head's patch-id, or a still-present
+    commit whose own change has that same patch-id (a rebased copy of the same change).
+    """
+    if _is_ancestor_sha(candidate, rev_sha, cwd):
+        return True
+    live = _lane_patch_id(rev_sha, cwd)
+    if not live or not candidate:
+        return False
+    cand = candidate.lower()
+    if len(cand) >= MIN_PATCH_ID_CHARS and live.startswith(cand):
+        return True
+    return _lane_patch_id(cand, cwd) == live
+
+
 def _bound_proof_heads(ref: str, run_ids: "set[str] | None" = None) -> set[str]:
     """The shas a `(proven: …)` marker BINDS as proof heads (issue #3265).
 
@@ -345,7 +391,7 @@ def _proven_head_current(named: set[str], rev_sha: str,
     """True when a `(proven: …)` head is the measured head or an ancestor of it (#3108).
 
     Exact/abbreviated equality keeps working. Ancestor acceptance uses the injected seam so
-    unit tests can measure a temporary history; the production seam is `_is_ancestor_sha`.
+    unit tests can measure a temporary history; the production seam is `_proof_head_current` (ancestor OR the same patch-id, issue #6586).
     No named heads means there is nothing to compare, never a stale-head finding.
     """
     if not rev_sha or not named:
@@ -667,7 +713,7 @@ def acceptance_verdict(issue_body_text: str, pr_body: str, issue: int,
     instead of verifying nothing.
     """
     is_ancestor = ancestor_lookup or (
-        lambda candidate, head: _is_ancestor_sha(candidate, head, REPO_ROOT))
+        lambda candidate, head: _proof_head_current(candidate, head, REPO_ROOT))
     items = _acceptance_items(issue_body_text)
     if not items:
         # canary: an issue whose checkboxes sit under a non-canonical heading must refuse, never pass,
@@ -982,7 +1028,7 @@ def pr_body_acceptance_findings(body: str, closed: set[int],
         pm = PROVEN_MARKER.search(str(text or ""))
         ref = pm.group(1).strip() if pm else ""
         is_ancestor = ancestor_lookup or (
-            lambda candidate, head: _is_ancestor_sha(candidate, head, REPO_ROOT))
+            lambda candidate, head: _proof_head_current(candidate, head, REPO_ROOT))
         if run_lookup is not None and cited_run_ids(ref):
             out.extend(_run_citation_findings(ref, text, pos, "PR body",
                                              run_lookup, rev_sha, is_ancestor, job_lookup))
@@ -1133,7 +1179,19 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--base", default=None, help="git base of the squash range (PR_BASE; the squash text's closes count for the sole-vehicle test)")
     b.add_argument("--rev", default="HEAD", help="git rev of the PR head (default HEAD)")
     b.add_argument("--cwd", default=None, help="repository the squash range is read from")
+    pid = sub.add_parser("patch-id", help="print the patch-id a proof clause binds with `at patch <id>` (issue #6586)")
+    pid.add_argument("--rev", default="HEAD", help="git rev of the PR head (default HEAD)")
+    pid.add_argument("--base", default="origin/main", help="the base the lane's change is measured against")
+    pid.add_argument("--cwd", default=None, help="repository to measure in")
     args = p.parse_args(argv)
+    if args.cmd == "patch-id":
+        cwd = Path(args.cwd) if args.cwd else REPO_ROOT
+        live = _lane_patch_id(_resolve_rev_sha(args.rev, str(cwd)), cwd, args.base)
+        if not live:
+            print(f"[patch-id] no change between {args.base} and {args.rev}: nothing to bind", file=sys.stderr)
+            return 1
+        print(live)
+        return 0
     body = args.body if args.body is not None else (
         Path(args.body_file).read_text() if args.body_file else "")
     if args.cmd == "body":

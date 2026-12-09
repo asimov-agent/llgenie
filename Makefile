@@ -455,6 +455,7 @@ ACTIONLINT_RUN := $(RUNTIME) run --rm -v "$$PWD":/repo:ro -w /repo $(ACTIONLINT_
 .PHONY: check-pr-closing pr-closing-report
 .PHONY: check-pr-acceptance
 .PHONY: acceptance-writeback-reeval-probe acceptance-writeback-reeval-verdict acceptance-writeback-reeval-rejudge
+.PHONY: lane-patch-id
 .PHONY: check-pr-acceptance-body
 .PHONY: check-pr-openspec-change
 .PHONY: check-pr-acceptance-form
