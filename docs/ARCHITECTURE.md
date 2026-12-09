@@ -8,7 +8,7 @@ registry measures for that model on this hardware, then launches it through the 
 image. The one exception is Apple Silicon: Metal cannot be reached from a container, so the
 engines whose skill declares a native `metal` install run on the host.
 
-Measured 2026-12-08 against `origin/main` `4369eea34`.
+Measured 2026-12-08 against `origin/main` `2bd3162c3637c67291b8bf2adf948ea4cd187c67`.
 <!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=515 -->
 
 
@@ -1148,7 +1148,7 @@ The forcing is a MERGE gate, so it applies only where a merge is gated: when the
 `event` is not `pull_request` — a `push` / `schedule` / `workflow_dispatch` run at the default
 branch — a GREEN judged run beside unjudged reds posts `neutral` (exit 0) with a
 `DEFAULT-BRANCH HEAD` line naming every red it is not reddening, because `auto_merge.py` merges
-PR heads only and `main` commits gate no merge (issue #2993, measured at `a4afb185e`: green CI push
+PR heads only and `main` commits gate no merge (issue #2993, measured at `7027f48175355c674cd9451983d4bfa9a678ae69`: green CI push
 run `44819931621` posted a red verdict row `136591838065` over issue-bot `implement` failures); a
 judged RED keeps its `failure` at any event.
 `.github/workflows/review-verdict.yml`

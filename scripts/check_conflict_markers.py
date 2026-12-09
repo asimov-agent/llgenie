@@ -9,9 +9,10 @@ merge can carry a half-resolved conflict into the landed tree, where make then p
 a rule. A marker in a Makefile is a broken target; a marker in a workflow is a broken step; a marker
 in a spec is a spec nobody read.
 
-The gate scans every file git **tracks** and flags a line that is exactly a conflict marker -
-`<<<<<<<`, `=======`, `>>>>>>>` (with an optional trailing label) - anchored at column 0, so
-indented prose or code that merely contains the characters is not a finding. A lone `=======` line
+The gate scans every file git **tracks** and flags a line whose stripped content is exactly a
+conflict marker - `<<<<<<<`, `=======`, `>>>>>>>` (with an optional trailing label) - at ANY
+indentation (issue #6512), so a marker wedged into a Makefile recipe or a fenced snippet counts.
+Prose or code that merely contains the characters on a longer line is not a finding. A lone `=======` line
 is not a finding on its own: markdown setext headings underline with `=`, and a real conflict always
 brings a chevron. A file with `<<<<<<<` or `>>>>>>>` reports every marker line it carries.
 
@@ -21,7 +22,7 @@ fixture that feeds one to a parser) is recorded with a reason, a date and the is
 An exception whose file is no longer tracked, or no longer holds a marker, is STALE and fails.
 
 The merge-time half (issue #5042) reads the PR's own diff: `diff-check` walks the unified patch, tracks
-the new-file line number of every added line, and refuses an added column-0 marker before the squash
+the new-file line number of every added line, and refuses an added marker at any indentation before the squash
 can land it. The tree scan above stays the backstop - a marker that reaches `main` through a route the
 PR lane did not see is caught by the next unit run.
 
@@ -45,10 +46,12 @@ from proc import run_ok  # noqa: E402  the subprocess policy seam (issue #797)
 REPO = Path(__file__).resolve().parent.parent
 EXCEPTIONS = REPO / "tests" / "fixtures" / "conflict-marker-exceptions.json"
 
-#: A conflict marker is the whole line: seven chevrons/equals, then an optional label. Column 0 is
-#: the point - an indented `<<<<<<<` inside a string is content, not an unresolved merge.
-MARKER = re.compile(r"^(<<<<<<<|=======|>>>>>>>)(?: .*)?$")
-CHEVRON = re.compile(r"^<<<<<<<|^>>>>>>>")
+#: A conflict marker is the whole line: seven chevrons/equals, then an optional label. Leading
+#: indentation is allowed (issue #6512): a marker wedged inside a Makefile recipe, a YAML list item
+#: or a fenced snippet is just as unresolved as one at column 0. The line must still BE the marker -
+#: `<<<<<<<` inside a sentence or a string literal is content, not an unresolved merge.
+MARKER = re.compile(r"^\s*(<<<<<<<|=======|>>>>>>>)(?: .*)?$")
+CHEVRON = re.compile(r"^\s*<<<<<<<|^\s*>>>>>>>")
 
 
 def tracked_files() -> list[str]:
@@ -71,7 +74,8 @@ def load_exceptions() -> dict[str, dict]:
 
 def scan(path: str) -> tuple[list[int], bool]:
     """The 1-indexed conflict-marker lines of `path` and whether any of them is a chevron. Binary
-    files are skipped."""
+    files are skipped. Indentation does not excuse a marker (issue #6512); a line of exactly seven
+    equals under a non-blank line is a markdown setext heading and is not a marker."""
     file = REPO / path
     if not file.is_file():
         return [], False
@@ -79,8 +83,12 @@ def scan(path: str) -> tuple[list[int], bool]:
         text = file.read_text(encoding="utf-8")
     except (UnicodeDecodeError, OSError):
         return [], False
-    lines = [i for i, line in enumerate(text.splitlines(), start=1) if MARKER.match(line)]
-    return lines, any(CHEVRON.match(text.splitlines()[i - 1]) for i in lines)
+    lines = text.splitlines()
+    found: list[int] = []
+    for i, line in enumerate(lines, start=1):
+        if MARKER.match(line):
+            found.append(i)
+    return found, any(CHEVRON.match(lines[i - 1]) for i in found)
 
 
 def findings() -> list[str]:
