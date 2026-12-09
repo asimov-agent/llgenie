@@ -46,6 +46,7 @@ try:
     from . import engine_skills as es
     from . import engine_params_derive as epd
     from . import engine_pins
+    from . import engine_pin_holds as holds
     # Re-exported: the release-archive step moved out of this module so the
     # bump -> derive pipeline stops being a cycle (issue #795). Callers and the
     # tests keep reading it from here, but the ONE owner is
@@ -61,6 +62,7 @@ except ImportError:  # pragma: no cover - script mode
     import engine_skills as es
     import engine_params_derive as epd
     import engine_pins
+    import engine_pin_holds as holds
     from engine_release_archive import (  # noqa: F401
         _native_archives,
         _pip_install,
@@ -112,8 +114,11 @@ def _version_key(tag: str) -> tuple:
     return tuple(int(x) for x in re.findall(r"\d+", tag))
 
 
-def _resolve_tag(repo: str, current_tag: str) -> tuple[str, str]:
+def _resolve_tag(repo: str, current_tag: str, engine: str = "") -> tuple[str, str]:
     """Highest stable tag of the same shape as current_tag, and its peeled sha.
+
+    A tag the engine's hold forbids (`data/engine-pin-holds.json`, issue #6546) is never a
+    candidate, so a held engine is bumped to the newest release the hold allows.
     Returns ('', '') when none is newer."""
     p = _run(["git", "ls-remote", "--tags", "--refs", repo])
     if p.returncode != 0:
@@ -127,6 +132,8 @@ def _resolve_tag(repo: str, current_tag: str) -> tuple[str, str]:
         sha, ref = parts
         tag = ref.rsplit("/", 1)[-1]
         if not shape.match(tag) or _PRE_RELEASE.search(tag):
+            continue
+        if engine and not holds.allowed(engine, tag):
             continue
         candidates.append((_version_key(tag), tag, sha))
     if not candidates:
@@ -150,7 +157,7 @@ def plan(engine: str | None = None) -> list[dict]:
             repo += ".git"
         old_sha, old_ref = s["pinned"], s["ref"]
         if s.get("ref_kind") == "tag":
-            new_ref, new_sha = _resolve_tag(repo, old_ref)
+            new_ref, new_sha = _resolve_tag(repo, old_ref, sid)
             if not new_ref:
                 out.append({"id": sid, "repo": repo, "ref_kind": "tag",
                             "old_ref": old_ref, "old_sha": old_sha,

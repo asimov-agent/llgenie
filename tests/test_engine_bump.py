@@ -1503,7 +1503,11 @@ def test_each_failed_bump_engine_keeps_its_install_kind(tmp_path, monkeypatch, e
     repo. The release body is a JSON file.
     """
 
-    # Given that engine's install, still on the pin the bump started from
+    # Given a fixture engine with no pin hold (v8.x stands in for strata, so the real hold does not
+    # apply) and that engine's install, still on the pin the bump started from
+    empty = tmp_path / "no-holds.json"
+    empty.write_text("{}")
+    monkeypatch.setattr("scripts.engine_pin_holds.HOLDS_PATH", empty)
     if engine == "tensorfold":
         checkout, path, seen, old, new, rows = _bump_tag(
             tmp_path, monkeypatch, sid="tensorfold", engine="TensorFold", slug="tensorfold",

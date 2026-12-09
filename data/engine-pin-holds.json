@@ -1,0 +1,7 @@
+{
+  "strata": {
+    "below": "v0.2.24",
+    "issue": 5944,
+    "reason": "releases from v0.2.24 print usage through a malformed format string and SIGSEGV on --help/-h, so the image test can never pass"
+  }
+}
