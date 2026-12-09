@@ -168,10 +168,10 @@ check-fleet-docs-freshness: ## CI: fail when a fleet document carries no measure
 
 .PHONY: fleet-docs-freshness-report check-fleet-docs-freshness
 
-lane-scope-report: ## CI: print the files a branch adds against its base and name the ones outside its scope (agent scratch: `.review-records/`, `cache/`, a root-level `.py`) without failing (issue #6563)
+lane-scope-report: ## print the files a branch adds against its base and name the ones outside its scope (agent scratch: `.review-records/`, `cache/`, a root-level `.py`) without failing (issue #6563)
 	python3 scripts/check_lane_scope.py report
 
-check-lane-scope: ## CI: fail when a branch commits agent scratch — a `.review-records/` or `cache/` file, or a script at the repository root (issue #6563)
+check-lane-scope: ## fail when a branch commits agent scratch — a `.review-records/` or `cache/` file, or a script at the repository root (issue #6563)
 	python3 scripts/check_lane_scope.py check
 
 .PHONY: lane-scope-report check-lane-scope
