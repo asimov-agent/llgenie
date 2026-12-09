@@ -331,6 +331,21 @@ lane-derived-setup: ## Cut or attach a lane worktree at the fetched upstream tip
 	@test -n "$(BRANCH)" && test -n "$(ROOT)" || { echo "Usage: make lane-derived-setup BRANCH=<branch> ROOT=<dir> [BASE=<ref>] [REPO=<remote>]"; exit 1; }
 	python3 scripts/lane_derived.py setup --branch "$(BRANCH)" --root "$(ROOT)" --base "$(if $(BASE),$(BASE),origin/main)" $(if $(REPO),--repo "$(REPO)",)
 .PHONY: lane-derived-setup
+wiki-lookup: ## Ask the agent-wiki a question from the checkout you are standing in: QUERY=<term> ranks the notes by BM25 and expands the answer one hop along the graph; WORKTREE=<path> points it at another checkout (issue #6572)
+	@$(PY) scripts/wiki_lookup.py lookup "$(QUERY)" $(if $(LIMIT),--limit $(LIMIT),) $(if $(WORKTREE),--wiki "$(WORKTREE)/agent-wiki",) $(if $(ENGINE),--engine $(ENGINE),)
+.PHONY: wiki-lookup
+
+wiki-orient: ## Where to start in the corpus: the hubs, the most recent notes and the orphans, read from the committed graph (issue #6572)
+	@$(PY) scripts/wiki_lookup.py orient $(if $(LIMIT),--limit $(LIMIT),)
+.PHONY: wiki-orient
+
+wiki-neighbors: ## The graph neighbourhood of one note: NOTE=<note-stem> (issue #6572)
+	@$(PY) scripts/wiki_lookup.py neighbors "$(NOTE)"
+.PHONY: wiki-neighbors
+
+check-wiki-lookup: ## CI: fail when agent-wiki/ is missing, when the committed data/wiki-graph.json no longer matches the notes on disk, when the graph carries dangling links, or when a probe query returns nothing — retrieval that cannot answer is not memory (issue #6572)
+	python3 scripts/wiki_lookup.py check
+.PHONY: check-wiki-lookup
 
 check-pr-closing: ## CI: fail when a claimed issue lacks an adjacent closes/fixes/resolves #N in the joined commit messages and, when the body is supplied, in the PR body, or when an agent/* body names an issue with no adjacent keyword (issues #1329, #1417)
 	python3 scripts/check_pr_closing.py check $(if $(PR_BODY),--body-file "$(PR_BODY)",) $(if $(PR_BRANCH),--head "$(PR_BRANCH)",) --base "$(PR_BASE)" --rev HEAD

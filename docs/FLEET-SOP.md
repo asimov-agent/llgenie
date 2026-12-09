@@ -62,7 +62,7 @@ no longer matches the lanes' own instructions.
 
 | Lane | Entry point | Artifact it lands | Never does | Reports to |
 |---|---|---|---|---|
-| `llgenie-planner` | `make auto-merge`, `make auto-merge-recheck`, `make auto-merge-resolve`, `make bot-preflight` (+49 more) | refined issues, routed work, dispatches | implement, approve or merge | the owner's inbox; every lane's result returns here |
+| `llgenie-planner` | `make auto-merge`, `make auto-merge-recheck`, `make auto-merge-resolve`, `make bot-preflight` (+51 more) | refined issues, routed work, dispatches | implement, approve or merge | the owner's inbox; every lane's result returns here |
 | `llgenie-issse-implementer` | `make agent-access-report`, `make changes-index`, `make check-agent-access`, `make check-docs` (+11 more) | one ready-for-review PR closing one issue | merge, arm, or take a second lane at once | `llgenie-planner` |
 | `llgenie-architect` | `make check-agent-profiles`, `make check-dispatch-forms`, `make check-docs`, `make ci-unit` (+3 more) | refactor and design issues | implement or merge | `llgenie-planner` |
 | `llgenie-security` | `make bot-preflight`, `make check-agent-profiles`, `make check-docs`, `make check-security-scan` (+8 more) | tagged finding issues | implement fixes or weaken a scan gate | `llgenie-planner` |

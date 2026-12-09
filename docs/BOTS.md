@@ -441,6 +441,7 @@ ends non-success instead of reporting a fix.
 | `make check-strata-models-live` | Explicit upstream audit (not a CI job): clone Strata's pinned commit and compare the LIVE setup.py to the committed map |
 | `make check-wiki-graph` | CI: fail when a [[wikilink]] resolves to no note, a frontmatter key/type/status/date is off-schema, the committed data/wiki-graph.json no longer matches the tree, or the orphan count grows past the recorded baseline (shrink-only ratchet, issue #6186) |
 | `make check-wiki-index` | Fail RED when agent-wiki/index.md is missing, stale against the pages on disk, links a page that is gone, or when agent-wiki/log.md carries no dated entry (issue #6194) |
+| `make check-wiki-lookup` | CI: fail when agent-wiki/ is missing, when the committed data/wiki-graph.json no longer matches the notes on disk, when the graph carries dangling links, or when a probe query returns nothing — retrieval that cannot answer is not memory (issue #6572) |
 | `make check-wiki-schema` | CI: fail when an agent-wiki page breaks agent-wiki/SCHEMA.md — no title, no issue reference, a thin entity page, an archive page without `status: superseded`, or a record with no index fragment; the corpus that predates the contract is grandfathered in data/wiki-schema-baseline.json, so the debt can only shrink (issue #6193) |
 | `make check-wiring` | CI: fail when a test/script is wired to no make target or only to one CI never runs, when a recorded host-only exception is stale, when a workflow calls a make target that does not exist, or when a `.PHONY` entry names no target or a target that runs nothing (issue #883) |
 | `make check-workflows` | CI: fail when a YAML file's GitHub expression does not parse, when a YAML file lacks a trailing newline, when a workflow has no top-level name, when a `workflow_run` roster names a workflow that does not exist or leaves one unwatched, when the documented exemption count in `docs/SECURITY.md` differs from the `tests/fixtures/workflow-run-exemptions.json` roster or its count sentence is missing (#3168), and (chained) when actionlint's full ruleset — shellcheck or section syntax — reports any finding in `.github/workflows/` (issues #330, #349, #329) |
@@ -541,7 +542,9 @@ ends non-success instead of reporting a fix.
 | `make web-coverage` | Which URLs a bot run depends on, and do they resolve (a fixture list, or ISSUE_FILE=); non-zero on a dead one — no model call, no key |
 | `make wiki-index-build` | Render agent-wiki/index.md, the topical entry point of the corpus, and append this render to agent-wiki/log.md (issue #6194) |
 | `make wiki-index-report` | Print the agent-wiki/index.md topic census and its coverage defects; a report prints and never blocks a merge (issue #6194) |
+| `make wiki-lookup` | Ask the agent-wiki a question from the checkout you are standing in: QUERY=<term> ranks the notes by BM25 and expands the answer one hop along the graph; WORKTREE=<path> points it at another checkout (issue #6572) |
 | `make wiki-maintain` | Run the wiki maintenance stages in order — schema, index coherence, link density, duplicate stems, archive, staleness — one verdict line each, failing closed when a gated stage is red (issue #6193, the owner's Makefile-contract rule) |
+| `make wiki-orient` | Where to start in the corpus: the hubs, the most recent notes and the orphans, read from the committed graph (issue #6572) |
 | `make wiki-schema-baseline` | Re-record the grandfathered agent-wiki debt from the current census (issue #6193) |
 | `make wiki-schema-report` | Show the agent-wiki page census: pages by type, findings per rule, grandfathered debt (issue #6193) |
 | `make wiring-report` | Show how every test/script is wired (which make target, and whether CI runs it) and the recorded host-only exceptions |
@@ -3874,4 +3877,25 @@ The renderer is `scripts/wiki_index.py` (stdlib only, no subprocess), and `make 
 runs inside `ci-unit` right after `make check-docs`, so a note added without a re-render reddens the
 battery. `llgenie-documentation-maintainer` owns the lane; `llgenie-status-keeper` reads the log in
 its status round.
+
+## Asking the corpus a question, from the checkout you are in (issue #6572)
+
+Rebuild and audit are not recall. `scripts/wiki_lookup.py` ranks the notes with BM25 and then walks
+one hop of `data/wiki-graph.json`, so a note linked from a match is in the answer and says which note
+it came from. The root is resolved from the working directory — `make wiki-lookup` run inside
+`../llgenie-wt/<lane>` reads that lane's corpus, which is where every lane lives (AGENTS.md, one
+agent one worktree).
+
+| Target | What it does |
+|---|---|
+| `make wiki-lookup QUERY="lane preflight"` | Rank the notes that answer the query; `LIMIT=` caps the list, `WORKTREE=<path>` points at another checkout, `ENGINE=obsidian` routes through the vendored Obsidian connector (issue #6345) |
+| `make wiki-orient` | Where to start: the hubs, the most recent notes, the orphans |
+| `make wiki-neighbors NOTE=<note-stem>` | One note's graph neighbourhood |
+| `make check-wiki-lookup` | Fail RED when `agent-wiki/` is missing, when the committed graph no longer matches the notes on disk, when the graph carries dangling links, or when a probe query answers nothing |
+
+`make check-wiki-lookup` runs in `ci-unit` after `make check-wiki-index`, and
+`scripts/lane_preflight.py` can replay it with `make lane-preflight --gates check-wiki-lookup`.
+The retrieval half of the Karpathy pattern (issue https://github.com/asimov-agent/llgenie/issues/6364)
+is this entry point; the ranking upgrade (issue https://github.com/asimov-agent/llgenie/issues/6368)
+and the PR-body wiki line (issue https://github.com/asimov-agent/llgenie/issues/6378) are separate lanes.
 

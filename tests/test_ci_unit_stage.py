@@ -109,6 +109,8 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make lane-scope-report") + 1, "make check-lane-scope")  # issue #6563 the check-lane-scope step
     expected.insert(expected.index("make check-agent-profiles-ratchet") + 1, "make agents-budget-report")  # added by this lane
     expected.insert(expected.index("make agents-budget-report") + 1, "make check-agents-budget")  # added by this lane
+    expected.insert(expected.index("make check-wiki-index") + 1, "make check-wiki-lookup")  # added by issue #6572 (the corpus must answer a query, from the checkout it runs in)
+    assert list(ci_unit.MAKE_SEQUENCE) == expected
 
 
 def test_sequence_targets_are_the_gate_roster_the_consumers_read():
@@ -117,9 +119,10 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
     # Then they are the 51 base gates in execution order plus the #2701, #515, #2923, #3444,
     # #5040, #4984, #242, #244, #6193, #6212, #6194, #6205, #6213, #6240 and #6215 additions,
     # gate-classification-usable
-    # #5040, #4984, #242, #244, #6193, #6212, #6194, #6205, #6213, #6240, #6186 and #6217
-    # additions, plus the #6230 strata build-stamp pair, gate-classification-usable
-    assert len(targets) == 81
+    # #5040, #4984, #242, #244, #6193, #6212, #6194, #6205, #6213, #6240, #6186, #6217
+    # additions, plus the #6230 strata build-stamp pair and the #6572 wiki-lookup gate,
+    # gate-classification-usable
+    assert len(targets) == 82
     assert targets[0] == "test-unit"
     for gate in ("check-wiring", "check-ci-discipline", "check-gh-json-fields",
                  "check-engine-capabilities", "check-engine-docs", "check-docs",
@@ -129,6 +132,7 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
                  "fleet-docs-freshness-report", "check-fleet-docs-freshness",
                  "agents-budget-report", "check-agents-budget",
                  "check-wiki-entities", "check-fleet-entity-pages",
+                 "check-wiki-lookup",
                  "strata-stamp-report", "check-strata-build-stamp",
                  "issue-bot-gates", "issue-bot-gates-check", "check-agent-access",
                  "check-engine-skill-flags", "engine-headroom-report", "check-engine-headroom"):
@@ -162,12 +166,12 @@ def test_dry_run_prints_all_planned_commands_and_executes_nothing(monkeypatch, c
     # When --dry-run is requested
     rc = ci_unit.main(["--dry-run"])
     out = capsys.readouterr().out.splitlines()
-    # Then all 79 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
-    # #242, #244, #6193, #6212, #6194, #6205, #6213, #6240, #6215, #6186, #6217, #6563,
-    # the #4984 distro-refresh gate and the #6230 strata build-stamp pair) are printed,
-    # none executed
+    # Then all 82 planned commands (51 base + the #2701, #515, #2923, #3444, #5040, #4984,
+    # #242, #244, #6193, #6212, #6194, #6205, #6213, #6240, #6215, #6186, #6217, the
+    # #4984 distro-refresh gate, the #6230 strata build-stamp pair and the #6572 wiki-lookup
+    # gate) are printed, none executed
     assert rc == 0
-    assert len(out) == 81
+    assert len(out) == 82
     # And the distro-refresh check sits directly after the base pins it supplements
     assert out.index("make check-engine-distro-refresh") == out.index("make check-base-pins") + 1
     assert out[0].endswith("test-unit")

@@ -135,6 +135,7 @@
       "wiki_index",
       "wiki_line",
       "wiki_entities",
+      "wiki_lookup",
       "worktree_base",
       "worktree_prune_guard",
       "worktree_report",
