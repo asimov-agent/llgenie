@@ -1,7 +1,7 @@
 {
-  "nodes": 1294,
-  "edges": 1506,
-  "linked_nodes": 1293,
+  "nodes": 1295,
+  "edges": 1509,
+  "linked_nodes": 1294,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2270,
+  "issues": 2271,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -787,6 +787,7 @@
       "note": "2026-10-21-auto-merge-green-prs",
       "out": [],
       "in": [
+        "2026-12-08-main-ruleset-context-shape-6505",
         "index"
       ]
     },
@@ -2742,6 +2743,7 @@
       "note": "2026-11-01-registry-liveness-main-red",
       "out": [],
       "in": [
+        "2026-12-08-main-ruleset-context-shape-6505",
         "index"
       ]
     },
@@ -9123,6 +9125,16 @@
       ]
     },
     {
+      "note": "2026-12-08-main-ruleset-context-shape-6505",
+      "out": [
+        "2026-10-21-auto-merge-green-prs",
+        "2026-11-01-registry-liveness-main-red"
+      ],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-08-scanner-publish-credential-5006",
       "out": [
         "2026-10-27-scanner-images",
@@ -10449,6 +10461,7 @@
         "2026-12-08-conflict-marker-indent-scan-6512",
         "2026-12-08-hub-replay-per-module-6514",
         "2026-12-08-lane-scope-gate-6563",
+        "2026-12-08-main-ruleset-context-shape-6505",
         "2026-12-08-scanner-publish-credential-5006",
         "2026-12-09-ghcr-publish-credential-6564",
         "2026-12-09-hf-throttle-timeout-748",
