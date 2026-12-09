@@ -438,6 +438,7 @@ ends non-success instead of reporting a fix.
 | `make check-report-header` | CI: fail when a reporting leg emits a status header missing one of the six fields (`BOT <name>` · `working on #<id>` · `branch <ref>` · `since <hh:mmZ>` · `blocked on <x\|none>` · `next <y>`) — a report without an id, a branch or a run id is not a report (issue #1615) |
 | `make check-report-hygiene` | CI: fail when a reporting leg blames ownership (another lane, someone else, this lane) without a @<sha> evidence anchor — evidence-or-silence (issue #1292) |
 | `make check-strata-models-live` | Explicit upstream audit (not a CI job): clone Strata's pinned commit and compare the LIVE setup.py to the committed map |
+| `make check-wiki-graph` | CI: fail when a [[wikilink]] resolves to no note, a frontmatter key/type/status/date is off-schema, the committed data/wiki-graph.json no longer matches the tree, or the orphan count grows past the recorded baseline (shrink-only ratchet, issue #6186) |
 | `make check-wiki-index` | Fail RED when agent-wiki/index.md is missing, stale against the pages on disk, links a page that is gone, or when agent-wiki/log.md carries no dated entry (issue #6194) |
 | `make check-wiki-schema` | CI: fail when an agent-wiki page breaks agent-wiki/SCHEMA.md — no title, no issue reference, a thin entity page, an archive page without `status: superseded`, or a record with no index fragment; the corpus that predates the contract is grandfathered in data/wiki-schema-baseline.json, so the debt can only shrink (issue #6193) |
 | `make check-wiring` | CI: fail when a test/script is wired to no make target or only to one CI never runs, when a recorded host-only exception is stale, when a workflow calls a make target that does not exist, or when a `.PHONY` entry names no target or a target that runs nothing (issue #883) |
@@ -3334,6 +3335,31 @@ The loop runs the failing check, hands the failure to Hermes and re-checks, up t
 `FIX_ROUNDS` (default 3). The loop itself never commits or pushes; the workflow pushes
 the repaired tree as ONE commit with the owner PAT (so CI re-runs) only when the loop
 ends green.
+
+### The lane's derived artifacts: one render order, one conflict rule (issue #6589)
+
+Five files are rendered, never edited: `CHANGES.md`, `agent-wiki/index.md`, `agent-wiki/log.md`,
+`data/wiki-graph.json` and `data/wiki-graph-baseline.json`. Measured 2026-12-09 on main `7d9942b17`:
+PR #6587 rebased with **zero** conflicts yet shipped red, because its wiki note left the committed
+graph and index stale — `make check-wiki-graph` exited 2 ("records 1286 nodes / 1489 edges, the tree
+has 1287 nodes / 1489 edges") and `make check-wiki-index` exited 2 ("index-stale … index-unlisted").
+The order is load-bearing and was discovered by measurement: `wiki-index-build` is what adds the
+graph's last edge, so writing the graph BEFORE the index render leaves it stale again (the graph
+wrote 1491 edges, the index added one, 1492, and the gate stayed red until the graph was re-written).
+
+```
+make lane-derived-render                             # this tree, in the ONE canonical order
+make lane-derived-rebase BRANCH=<b> [BASE=<ref>]     # rebase a lane, resolving derived-only conflicts
+make lane-derived-setup BRANCH=<b> ROOT=<dir> [BASE=<ref>] [REPO=<remote>]
+```
+
+`scripts/lane_derived.py` owns that knowledge in three verbs. `render` runs change index → wiki index
+→ wiki graph → bot-target table, one verdict line per stage, **stopping at the first failure** so a
+half-rendered tree is never committed. `rebase` resolves a conflict only when **every** conflicted
+file is in the derived set (base side, then re-render); any other conflict is **named and exited
+non-zero** — it is never resolved by invention. `setup` fetches the upstream main, cuts or attaches
+the worktree at that tip and renders there, so a lane never begins stale; an unfetchable upstream is
+loud rather than a lane cut off a stale tip.
 
 ### Documentation is part of the change (issue #257)
 
