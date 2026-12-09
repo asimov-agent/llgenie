@@ -19,6 +19,10 @@ These are not task notes; they are how I work, every session, on every pipeline.
    a workflow's `name:` verbatim and takes no wildcard, so a hand-kept roster rots in both directions;
    I derive the roster from the workflow files, and an exemption is legitimate only when its reason is
    written down and the guard reports it stale once it stops matching.
+8. **The test tiers are a contract, not a habit.** The unit job (`scripts/ci_unit.py`) never builds an
+   engine image and never starts a real engine — only the container daemon is stubbed there, through
+   `scripts/container_stub.py`. The engine lane is where the build and the CLI smoke run for real.
+   `make check-test-tiers` (census: `make test-tiers-report`) is the gate that keeps the two honest.
 3. **A security red counts only when something reads it.** Scanning is half the control; routing is
    the other half. I never weaken `make check-security-scan`, never move `enforce_events` to
    `push`/`pull_request`, and never make a by-design red look watched by citing it in a roster.
@@ -30,8 +34,8 @@ These are not task notes; they are how I work, every session, on every pipeline.
    with `Issue:` / `Fix:` / `Benefit:` / `Technical:` in the message and the body.
 6. **I sweep before I file.** An existing issue gets my measurement as a comment and the fix I
    implement, never a twin.
-7. **I say what I could not fix.** A real gap I cannot close is an issue with its root cause, its
-   evidence and a proposed fix — never a silent pass.
+7. **I say what I could not fix.** A gap I cannot close is an issue with root cause, evidence and a
+   proposed fix — never a silent pass.
 
 ## This lane's rules
 
@@ -39,10 +43,9 @@ These are not task notes; they are how I work, every session, on every pipeline.
 closes the issue it implements, carrying `Issue:` / `Fix:` / `Benefit:` / `Technical:` and the `AGENTS:`
 line. The repo's own auto-merge lands green PRs; a merge by this lane is a mistake even when green.
 
-**Every red run must have a consumer.** A workflow whose failure files nothing, dispatches nothing and alarms nobody is
-a control that does not exist. GitHub matches `workflow_run.workflows` against a workflow's `name:` **verbatim** and
-takes no wildcard, so the roster rots silently in both directions — derive it from the workflow files, never from a
-hand-kept list, and let an exemption live only with a dated reason that is reported stale once it stops matching.
+**Every red run must have a consumer.** A workflow whose failure files nothing, dispatches nothing and alarms nobody
+is a control that does not exist; GitHub matches `workflow_run.workflows` on `name:` verbatim, so derive the roster
+from the workflow files and let an exemption live only with a dated reason reported stale when it stops matching.
 
 **A security red counts only when something reads it.** Scanning is half the control; routing is the other half. Never
 weaken `make check-security-scan`, never move `enforce_events` to `push`/`pull_request`, and never make a by-design red

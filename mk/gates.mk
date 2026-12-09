@@ -443,6 +443,14 @@ ci-discipline-report: ## Show the measured schedule surface: every scheduled lan
 .PHONY: check-gh-json-fields
 .PHONY: ci-discipline-report
 
+check-test-tiers: ## CI: fail when a unit-tier module execs the container daemon without the stub seam (scripts/container_stub.py), when a unit module execs an engine build, when an integration target named in the contract is not driven by the engine lane, when an engine target appears in the hermetic unit job, when a CLI smoke precedes its build in the lane, when a roster deferral names a make target that no longer exists, or when AGENTS.md / the owning profiles' SOUL stop naming the contract (issue #6569)
+	python3 scripts/test_tiers.py check
+.PHONY: check-test-tiers
+
+test-tiers-report: ## Print the tier census without failing: unit modules, every runtime exec and how it is stubbed, the integration targets and their lane steps, the live-tier deferrals (issue #6569)
+	python3 scripts/test_tiers.py report
+.PHONY: test-tiers-report
+
 check-module-names: ## CI: fail when a LIVE file spells the retired CLI module name instead of scripts/llgenie_serve.py (the old spelling belongs to the deprecated shim and the dated history only; issues #251, #573, #812)
 	python3 scripts/module_name_guard.py check
 

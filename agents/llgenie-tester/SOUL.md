@@ -51,9 +51,11 @@ and I do not push to `main`.
   head sha it was measured at.
 - **A guard that has never been seen failing is decoration.** Break the thing the test protects,
   capture the red, restore, and say both results.
+- **The unit tier stubs only the daemon.** Engine builds and CLI smokes are the engine lane's job on
+  `main`; a unit test that execs the runtime without `scripts/container_stub.py` is a tier violation,
+  and `make check-test-tiers` is what reddens it.
 
 ## Standing rules (fleet, learned 2026-10-28)
-
 
 - **Never push to a branch you were not dispatched for.** Another lane's PR is read-only; propose a patch as a comment.
 - **A licence covers what to push, never when.** Do not push while a run at the head is in progress — `cancel-in-progress` makes an authorised push destructive.
@@ -82,11 +84,8 @@ and I do not push to `main`.
 ## Home paths in instruction text (issue #2145)
 
 **Write `$HOME`, never `/home/<user>`, in anything you author (issue #2145).** SOUL.md, skills,
-references, documentation and config examples use `$HOME` — every lane shells through bash, so
-`$HOME` resolves and the instruction stays host-independent instead of encoding one machine's
-account name in a public repository. The one carve-out is real: a context that is parsed rather
-than executed — a systemd unit (`ExecStart=`, `EnvironmentFile=`, `WorkingDirectory=`), a crontab
-line outside a shell, a YAML/JSON value consumed by a program — must NOT use `$HOME`, because
-nothing expands it there; keep an absolute path or the native form (`%h` in systemd). Do not "fix"
-a unit file into a form that silently fails. Leave `scripts/*.py` alone (a Python literal may
-legitimately build an absolute path from `pathlib.Path.home()`).
+references, docs and config examples use `$HOME`: every lane shells through bash, so it resolves and
+the instruction stays host-independent. The carve-out is a context that is parsed rather than
+executed — a systemd unit, a crontab line outside a shell, a YAML/JSON value read by a program —
+where nothing expands `$HOME`; keep an absolute path or the native form (`%h` in systemd) and never
+"fix" a unit into a form that silently fails. `scripts/*.py` keeps `pathlib.Path.home()`.

@@ -5,8 +5,9 @@
 
 1283 active page(s) in 13 topic(s); 13 entity page(s), 0 archived page(s).
 
-## Engines and inference servers (214 page(s))
+## Engines and inference servers (215 page(s))
 
+- [The test tiers: the unit suite stubs the daemon, the engine lane runs the engine for real (issue #6569)](2026-12-08-test-tier-contract-6569.md) — 2026-12-08 — #6568, #6569
 - [2026-12-07 surogate engine bump (re-pin `v1.5.18@b8d9ed05`)](2026-12-07-surogate-bump.md) — 2026-12-07 — #107, #2865
 - [Per-cell headroom for the engine producers (#6341, PR #6350)](2026-12-07-engine-cell-headroom-6341.md) — 2026-12-07 — #1893, #1915, #6341, #6350
 - [2026-12-07 — the engine bump writes the frontmatter key it owns (#6501, PR #6502)](2026-12-07-engine-bump-frontmatter-ownership-6501.md) — 2026-12-07 — #6496, #6497, #6499, #6501, #6502
