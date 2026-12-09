@@ -450,7 +450,7 @@ ends non-success instead of reporting a fix.
 | `make ci-install-run` | make install, as-is (Linux: inside the test container; macOS: the 3.11 venv, no container) |
 | `make ci-slow-rows` | CI: decide which heavy rows this run schedules — `linux / top-tier` runs on every non-PR event (push to main) and on a PR only with the `ci:slow` label (scripts/ci_slow_rows.py, issue #859) |
 | `make ci-top-tier` | CI job top-tier: same targets on both OSes (venv on macOS, test image on Linux). CARDS (default TOP_TIER_CARDS: 16 GiB and 8 GiB) names every card the acceptance battery measures; the heavy serve/cli legs run once, on the primary card (issue #6201) |
-| `make ci-unit` | CI job unit: hermetic unit tests + registry / skill / Strata / engine-param / quant-catalog checks |
+| `make ci-unit` | CI job unit: hermetic unit tests + registry / skill / Strata / engine-param / quant-catalog checks; GATE_TIER=pr runs the PR-local gates plus the ambient gates the diff touches (issue #6575) |
 | `make ci-wait-engine-images` | Host/consumer helper (issue #169): wait until every image `make install` pulls for ARCH is published; names and fails on a tag that never appears. No longer a CI gate: ci-install is product-only and the engine-build producer installs the just-published image directly (#1027). macOS pulls no engine image (issue #120). |
 | `make dispatch-forms-report` | Print the dispatch table in docs/BOTS.md (generated from the workflow files; paste it between the dispatch-forms markers) |
 | `make docs-report` | Show every user-facing make target as documented / missing / a recorded exception, and each agent-wiki/ note's issue references + its docs/changes.d/ index row |
