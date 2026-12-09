@@ -361,6 +361,8 @@ through the pin and `make generate-engine-params`, and the test reads the
 Dockerfile that command wrote. A pin that only removes packages prints those
 names. The bump does not commit.
 
+A recurring refactoring mistake is a row in `data/error-ledger.json`, and `make error-ledger-report` prints those rows while `make check-error-ledger` fails when one is missing a field, names a guard that is not a make target, or is absent from `agent-wiki/entities/error-ledger.md` (issue #6551).
+
 ## The target table is generated from the Makefile's help lines (issue #681)
 
 Every automation target this page names (`make <name>`) is listed below with the Makefile's own
@@ -415,6 +417,7 @@ ends non-success instead of reporting a fix.
 | `make check-docs` | CI: fail when a user-facing (## help) make target is undocumented, a recorded exception is stale, an agent-wiki/ note references no issue or has no index row in docs/changes.d/, or README.md carries change history (issues #257, #678, #934) |
 | `make check-engine-headroom` | CI: fail when a producer cell declares no base image, so its headroom cannot be derived (issue #6341) |
 | `make check-engine-skill-gap` | CI: fail when a registry engine has no skill and no dated decision in data/unsupported-engines.json, or when data/engine-skill-gap.json is stale |
+| `make check-error-ledger` | CI: fail when a ledger row is missing a field, carries a status outside {resolved, open}, names a guard that is not a make target, is open past the grace window, or is absent from agent-wiki/entities/error-ledger.md (issue #6551) |
 | `make check-fleet-docs-freshness` | CI: fail when a fleet document carries no measurement line, or when a count it asserts no longer matches the tree (issue #6217) |
 | `make check-fleet-map` | CI: fail when a manifest lane owns no make target the Makefile defines, when a fleet document cites a `make` target `make -qp` does not define, or when a workflow dispatches a profile absent from agents/manifest.json (issue #6213) |
 | `make check-fleet-roster` | CI: fail when a profile in agents/manifest.json is absent from docs/ARCHITECTURE.md's `## Host lane fleet` roster (SUBSET check, no live profiles in CI — issue #3106) |
@@ -459,6 +462,7 @@ ends non-success instead of reporting a fix.
 | `make engine-bump-restamp` | Issue #3054: re-render every OPEN `chore/engine-bump-*` PR body through the #3050 composer, stamp it with make bot-stamp-body and write it through the guarded make bot-body-write seam — never a raw `gh pr edit`; classifies each bump against the pin main actually carries (pending/landed/superseded) and closes an overtaken bump with that pin as the evidence instead of re-stamping it. DRY unless APPLY=1; closes nothing unless CLOSE_SUPERSEDED=1 [REPO=<owner/name> APPLY=1 CLOSE_SUPERSEDED=1 OUT_DIR= DEFERRED="<engine>=<issue> ..."] |
 | `make engine-headroom-report` | CI: print each producer cell's disk floor and runner label, derived from the base image the cell pulls (issue #6341) |
 | `make engine-skill-gap` | Show the unskilled-engine gap: shipped / known-unsupported / new-and-unresolved, the models that can never be offered, and the per-engine list |
+| `make error-ledger-report` | Print the error ledger — every recurring refactoring mistake, the gate that caught it, its root cause and the guard that now prevents it — and exit 0 (issue #6551) |
 | `make fix-loop-image` | Run the fix-bot loop inside the agent image (the same image the workflow uses); AGENT_IMAGE overrides the resolved ref, LOG=path also receives the REDACTED log (issue #359) |
 | `make fleet-architecture-brief` | Read docs/ARCHITECTURE.md, agents/manifest.json and every lane SOUL.md into ONE brief (FLEET_BRIEF=; deterministic, no model, #3106) |
 | `make fleet-architecture-publish` | File ONE deduped refined issue from the suggestions file, nothing when empty or an open issue already exists (REPO=; FLEET_SUGGEST=; STAMP=; DRY=1 previews; never merges — #3106) |
