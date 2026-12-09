@@ -172,7 +172,7 @@ The tree is 7790 tracked files: `data/` 28, `skills/` 19 (18 engine directories 
 `README.md`), `containers/` 67, `tests/` 397, `scripts/` 227, `openspec/` 3114, `agent-wiki/`
 1207, `docs/` 1218 and `agents/` 1421 (13 profile dirs plus `manifest.json`,
 `standing-rules.md`, `fleet-block-exemptions.json`, `hermes-base-config.yaml` and `README.md`). The nine
-named content dirs sum to 7698; the remaining 92 tracked files are `.github/`, `.hermes/`, `tools/`,
+named content dirs sum to 6277; the remaining 1513 tracked files are `.github/`, `.hermes/`, `tools/`,
 `docker-compose-files/`, `bots/`, `mk/` and the root-level files. (measured at `a55a452dfb64b2099fcc772c4a64555ebd4112af`)
 
 | Path | Role |
