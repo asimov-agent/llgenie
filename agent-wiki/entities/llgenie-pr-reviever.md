@@ -46,7 +46,6 @@ The make targets this lane's instruction files name that the Makefile defines:
 
 ## Sources
 
-- [index](../index.md)
 - [2026-12-06-fleet-sop-6212](../2026-12-06-fleet-sop-6212.md)
 - [2026-12-04-agent-profile-tree-fold-3537](../2026-12-04-agent-profile-tree-fold-3537.md)
 - [2026-12-03-rebase-verdict-claim-token-3469](../2026-12-03-rebase-verdict-claim-token-3469.md)
@@ -56,4 +55,5 @@ The make targets this lane's instruction files name that the Makefile defines:
 - [2026-11-29-soul-claim-version-3282](../2026-11-29-soul-claim-version-3282.md)
 - [2026-11-29-rebase-sweep-verdict-claim-3271](../2026-11-29-rebase-sweep-verdict-claim-3271.md)
 - [2026-11-29-rebase-skill-live-lines-3320](../2026-11-29-rebase-skill-live-lines-3320.md)
-- ... and 25 more records that mention this lane
+- [2026-11-29-pr-reviever-verdict-retraction-3314](../2026-11-29-pr-reviever-verdict-retraction-3314.md)
+- ... and 24 more records that mention this lane

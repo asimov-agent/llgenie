@@ -1,0 +1,53 @@
+# Git, branches and worktrees
+
+<!-- Derived by `make wiki-index-build` from 49 page(s) (issue #6376). Do not hand-edit. -->
+
+- [2026-12-09 — a proof binds to the lane's change, not to a sha a rebase rewrites (#6586)](../2026-12-09-proof-patch-id-6586.md) — 2026-12-09 — #2288, #3108, #6586
+- [Conflict-marker gate — a stray `>>>>>>>` in mk/bots.mk and the gate that now refuses it](../2026-12-03-bots-mk-conflict-marker.md) — 2026-12-03 — #475, #5040, #5041
+- [Worktree-prune documentation names the SKIP decision — 2026-11-30](../2026-11-30-worktree-prune-skip-decision-docs-3460.md) — 2026-11-30 — #1123, #3334, #3340, #3460, #934
+- [Rebase lane: version three sweep-script measurement pitfalls (#3500)](../2026-11-30-sweep-measurement-pitfalls-3500.md) — 2026-11-30 — #3500
+- [The stale-branch report proves other vehicles and names the residue (#3448)](../2026-11-30-stale-branch-delivery-proof.md) — 2026-11-30 — #3448
+- [2026-11-30 — the scan gate now counts the committed rules, not just the number in the manifest](../2026-11-30-semgrep-rules-count-parity-3485.md) — 2026-11-30 — #2283, #3295, #3319, #3321, #3347, #3418, #3485
+- [Rebase-sweep stale-behind readout is now in the gate-contract docs — 2026-11-30](../2026-11-30-rebase-sweep-stale-behind-docs-3487.md) — 2026-11-30 — #1015, #3099, #3316, #3480, #3483, #3487, #681
+- [worktree-prune-vanished — 2026-11-29](../2026-11-29-worktree-prune-vanished-3334.md) — 2026-11-29 — #1123, #2262, #3334, #759, #791, #794
+- [2026-11-29 — the workflow-name guard now reads `name:` the way GitHub parses it (#3160)](../2026-11-29-workflow-name-roster-github-parse-3160.md) — 2026-11-29 — #1633, #3160, #873
+- [`BASE:` vs `AGENTS:` compares commit identity, not sha spelling (#3350)](../2026-11-29-ci-base-agents-prefix-identity-3350.md) — 2026-11-29 — #3285, #3350, #845
+- [rebase-rule-force-phrase: the rebase push teaches plain --force-with-lease (#2451, #2498)](../2026-11-11-rebase-rule-force-phrase-2451.md) — 2026-11-11 — #1960, #2451, #2497, #2498
+- [File-hygiene gate — a blanket gitignore and a CI gate for stray run artifacts](../2026-11-11-file-hygiene-gate.md) — 2026-11-11 — #2484
+- [A refresh path for the committed semgrep rules pack (#2283 criterion 2)](../2026-11-09-semgrep-rules-refresh-path-2283.md) — 2026-11-09 — #2082, #2283, #2315
+- [reclaim-tmp-worktrees: a safe collector for /tmp worktree and probe-tree debris (#2141)](../2026-11-09-reclaim-tmp-worktrees-2141.md) — 2026-11-09 — #2141, #2145
+- [2026-11-09 — the fix-bot outcome comment claims a push only when the API head ref moved (#2370)](../2026-11-09-fix-bot-push-ref-readback.md) — 2026-11-09 — #1644, #2045, #2050, #2051, #2161, #2370, #2433, #964
+- [The run-failure reactor dispatches the fix-bot with github.token (#2091)](../2026-11-09-2091-reactor-dispatch-github-token.md) — 2026-11-09 — #1571, #2086, #2091
+- [Fix: main was red on `check-docs` — census pointer named a pre-squash commit (#2134)](../2026-11-08-census-pointer-pre-squash-2134.md) — 2026-11-08 — #1051, #1221, #1236, #1246, #2117, #2134
+- [own-domain audit contract for the rebase lane (#1852)](../2026-11-07-own-domain-audit-contract-1852.md) — 2026-11-07 — #1245, #1852
+- [llgenie-bot-orchestration: version the 2026-11-06 orchestration-safety rules into the shared-union-worktree reference (#1877)](../2026-11-06-orchestration-union-worktree-safety-1877.md) — 2026-11-06 — #1088, #1696, #1874, #1877
+- [Squash-text umbrella-close guard (#1815)](../2026-11-05-umbrella-close-guard.md) — 2026-11-05 — #1589, #1644, #1792, #1811, #1812, #1813, #1815, #745
+- [Lane-role audit committed as a reusable planner reference (#1777)](../2026-11-05-lane-role-audit-1777.md) — 2026-11-05 — #1777
+- [Docs-maintainer: fold three live-only ref files into the committed tree](../2026-11-05-docs-maintainer-three-live-refs-fold.md) — 2026-11-05 — #1060, #1645, #1800, #791
+- [check-docs reds a literal conflict marker in the rendered index (#1762)](../2026-11-05-conflict-marker-gate-1762.md) — 2026-11-05 — #1758, #1761, #1762, #934
+- [The rebase bot runs the squash-close re-check as a hard gate (#1716)](../2026-11-04-post-rebase-squash-close-recheck.md) — 2026-11-04 — #1329, #1417, #1697, #1702, #1707, #1716
+- [LLGenie Pipeline Maintainer: add a committed-secret scanner to the security gate](../2026-11-02-secret-scan-1283.md) — 2026-11-02 — #1283, #738
+- [LLGenie Security Officer: body_for branches remediation for component:code SAST findings](../2026-11-02-sast-code-body-1560.md) — 2026-11-02 — #1557, #1560, #738
+- [recurse the GITHUB_TOKEN alias in the reusable-workflow secrets contract](../2026-11-02-github-token-alias-1594-hotfix.md) — 2026-11-02 — #1594, #1618, #330
+- [2026-11-01-agents-planner-commit-liveonly-deadworkflow-1445](../2026-11-01-agents-planner-commit-liveonly-deadworkflow-1445.md) — 2026-11-01 — #1060, #1445, #1446, #1448
+- [Rebase lane: version the import-roots stale-base lesson into `references/pitfalls.md`](../2026-10-31-rebase-lane-pitfalls-stale-base.md) — 2026-10-31 — #1156, #1159
+- [Rebase lane: version live `references/pitfalls.md` into the tree](../2026-10-31-rebase-lane-pitfalls-drift-clear.md) — 2026-10-31 — #1060, #1084, #1147, #1156, #961
+- [2026-10-31 — the census gate names the checkout when git itself failed, not the document](../2026-10-31-census-git-failure-diagnostic.md) — 2026-10-31 — #1141
+- [The rebase lane's safety scripts, executed at last](../2026-10-30-rebase-lane-safety-scripts.md) — 2026-10-30 — #1060, #1116, #1117, #999
+- [A cancelled fan-out is not a legitimate skip — the scope decision becomes data (#1111)](../2026-10-30-ci-scope-verdict.md) — 2026-10-30 — #1111
+- [Implementer gate lessons (2026-10-29): retired-bullet debt, one canonical, `--onto` stacked rebase](../2026-10-29-implementer-gate-lessons.md) — 2026-10-29 — #1005, #1006, #1008, #1009, #873, #919
+- [worktree-prune-leftover — 2026-10-28](../2026-10-28-worktree-prune-leftover.md) — 2026-10-28 — #431, #432, #433, #593, #759
+- [2026-10-28 — the bench is reported before a bot starts, and the prune is gated](../2026-10-28-bot-worktree-report.md) — 2026-10-28 — #759, #791, #794, #834, #847, #876
+- [2026-10-27 — every GitHub Action runs at a commit, not at a tag](../2026-10-27-pin-github-actions.md) — 2026-10-27 — #475, #713, #718, #719
+- [2026-10-26 — sglang's version fallback was a commit sha](../2026-10-26-sglang-version-not-pin.md) — 2026-10-26 — #625, #636, #650
+- [2026-10-24 — a branch held by a worktree is a keep, not an Error 2 (#593)](../2026-10-24-worktree-prune-retry.md) — 2026-10-24 — #433, #570, #592, #593
+- [2026-10-24 — a detached worktree is matched to the branch it holds (#570)](../2026-10-24-worktree-prune-detached.md) — 2026-10-24 — #502, #570, #590, #591
+- [The rebase gate mounts the checkout](../2026-10-22-rebase-gate-mount.md) — 2026-10-22 — #498, #505, #506
+- [A comment is not a claim](../2026-10-22-rebase-behind-despite-comment.md) — 2026-10-22 — #498, #501, #502
+- [2026-10-21 — the agent image can publish: GITHUB_TOKEN, not the owner PAT](../2026-10-21-agent-image-ghcr-credential.md) — 2026-10-21 — #335, #405, #413, #435, #441
+- [`make secret-scan` reads the committable set, not the whole filesystem](../2026-10-20-secret-scan-committable.md) — 2026-10-20 — #357, #360, #382, #398
+- [2026-10-19 — a committed credential VALUE is scanned, and the scanner is tested (#360)](../2026-10-19-secret-scan.md) — 2026-10-19 — #357, #358, #359, #360, #361, #362, #363, #364, #365, #366, #367, #368
+- [A workflow GitHub refused, and the gate that stops the next one (#330, #329)](../2026-10-16-check-workflows.md) — 2026-10-16 — #329, #330, #331
+- [The agent-image push pre-flight (#335)](../2026-10-16-agent-image-push-check.md) — 2026-10-16 — #117, #222, #238, #248, #323, #331, #335, #336
+- [each agent, own worktree](../2026-10-13-agent-own-worktree.md) — 2026-10-13 — #216
+- [Forward GITHUB_TOKEN into the test containers](../2026-10-12-forward-github-token.md) — 2026-10-12 — #199

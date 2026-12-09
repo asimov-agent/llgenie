@@ -1,0 +1,66 @@
+# Issues, PRs and review — 2026-12
+
+<!-- Derived by `make wiki-index-build` from 62 page(s) (issue #6376). Do not hand-edit. -->
+
+- [The lane's derived artifacts now have one owner: render order, conflict rule, setup (issue #6589, PR #pending)](../2026-12-09-lane-derived-artifacts-6589.md) — 2026-12-09 — #3166, #6584, #6587, #6589, #797
+- [The scanner publish uses the credential that can create a package (issue #5006)](../2026-12-08-scanner-publish-credential-5006.md) — 2026-12-08 — #5006
+- [A lane cannot commit the scratch its own sweep wrote (issue #6563)](../2026-12-08-lane-scope-gate-6563.md) — 2026-12-08 — #1509, #475, #6555, #6557, #6560, #6562, #6563
+- [The Hub replay was per-module, so the committed-matrix guard read the live Hub (issue #6514, PR #pending)](../2026-12-08-hub-replay-per-module-6514.md) — 2026-12-08 — #1080, #2901, #6514
+- [The conflict-marker gate now reads a marker at any indentation (issue #6512)](../2026-12-08-conflict-marker-indent-scan-6512.md) — 2026-12-08 — #6512, #6513
+- [2026-12-08: the BASE-line gate now says what a malformed stamp actually is (#6508, PR #6509)](../2026-12-08-base-line-malformed-stamp-6508.md) — 2026-12-08 — #2050, #2131, #3350, #6243, #6346, #6354, #6363, #6379, #6382, #6384, #6385, #6386, #6387, #6389, #6391, #6498, #6508, #6509, #845
+- [The auto-merge lane reads a tracker's comments in the shape gh returns (issue #6510)](../2026-12-08-auto-merge-comment-shape-6510.md) — 2026-12-08 — #6510, #6511
+- [2026-12-07 — the committed graph mirrors stems, not dated titles (#6344, PR #6353)](../2026-12-07-wiki-graph-stem-only-6344.md) — 2026-12-07 — #6344, #6353
+- [Every card the mapping defines gets a CI cell (issue #6242)](../2026-12-07-top-tier-48gib-cell-6242.md) — 2026-12-07 — #6242, #6243
+- [2026-12-07 — a bot PR body states which wiki pages it read (#6378, PR #6383)](../2026-12-07-pr-body-wiki-line-6378.md) — 2026-12-07 — #6369, #6378, #6383
+- [The chain gate refuses a dead primary hop, not just a dead chain (issue #6380)](../2026-12-07-chain-primary-hop-6380.md) — 2026-12-07 — #6238, #6240, #6361, #6380
+- [2026-12-07 — a full record tracker no longer reddens the auto-merge lane](../2026-12-07-auto-merge-record-cap-6355.md) — 2026-12-07 — #2652, #6355, #6356
+- [The agent image's installer pin, re-measured on the day it landed (issue #6392)](../2026-12-07-agent-image-installer-repin-6392.md) — 2026-12-07 — #6225, #6379, #6386, #6389, #6392
+- [2026-12-06 — the agent wiki gets a rendered entry point: index.md and log.md (issue #6194)](../2026-12-06-wiki-index-render.md) — 2026-12-06 — #6194, #6195, #6198
+- [2026-12-06 — the agent-wiki notes are a graph, and the graph has a gate (issue #6186)](../2026-12-06-wiki-graph-nodes-and-gate.md) — 2026-12-06 — #1101, #6186
+- [Top-tier fit floor is measured against the pool (issue #6191, PR pending)](../2026-12-06-top-tier-fit-floor-6191.md) — 2026-12-06 — #5925, #5926, #6191
+- [Top-tier CI measures the fit band on more than one card (issue #6201)](../2026-12-06-top-tier-card-cells-6201.md) — 2026-12-06 — #6191, #6201
+- [The vehicle leg counts only the lanes the verdict judges (issue #5913)](../2026-12-05-vehicle-verdict-denominator-5913.md) — 2026-12-05 — #2116, #5913
+- [The tick audit remembers the heads it already measured (issue #5912)](../2026-12-05-vehicle-head-cache-5912.md) — 2026-12-05 — #5912
+- [2026-12-05 sole-vehicle-body-live-runs (issue #3476)](../2026-12-05-sole-vehicle-body-live-runs-3476.md) — 2026-12-05 — #2288, #3375, #3476
+- [Prove the memory reserve in the launched argv (issue #5940)](../2026-12-05-serve-reserve-argv-pin-5940.md) — 2026-12-05 — #5925, #5926, #5940
+- [One memory reserve for every fit decision (issue #5925)](../2026-12-05-serve-memory-reserve-5925.md) — 2026-12-05 — #5921, #5922, #5923, #5924, #5925, #91
+- [The tick audit now reads the closing vehicle (issue #5911)](../2026-12-05-retro-tick-vehicle-5911.md) — 2026-12-05 — #1558, #1568, #1696, #1915, #1933, #2631, #3425, #3469, #3478, #3528, #5910, #5911
+- [Reasoning effort derived from the window, not defaulted (issue #5923)](../2026-12-05-reasoning-effort-derivation-5923.md) — 2026-12-05 — #5923, #91
+- [2026-12-05 — the pin-age census honors its injected clock (issue #5904)](../2026-12-05-pin-age-clock-forwarding-5904.md) — 2026-12-05 — #5899, #5902, #5904
+- [`-np` derived from the KV budget (issue #5921)](../2026-12-05-parallel-slot-derivation-5921.md) — 2026-12-05 — #5921, #5922, #5923, #5924, #5925, #91
+- [Two memory questions, two functions (issue #5924)](../2026-12-05-memory-denominators-5924.md) — 2026-12-05 — #5924, #91
+- [`--jinja` gated on the template's own syntax (issue #5922)](../2026-12-05-jinja-template-gate-5922.md) — 2026-12-05 — #5922, #91
+- [The census pointer must be a commit main can still reach (issue #5934)](../2026-12-05-census-pointer-survives-squash-5934.md) — 2026-12-05 — #1051, #1236, #1246, #2134, #5916, #5934
+- [The merge that changes the agent wiring publishes the agent image (issue #5915)](../2026-12-05-agent-image-post-merge-publish-5915.md) — 2026-12-05 — #117, #2701, #2935, #335, #413, #5915
+- [The agent-image lane fires on every landing (issue #6153)](../2026-12-05-agent-image-lane-firing-6153.md) — 2026-12-05 — #5915, #5945, #6146, #6153
+- [The landing record proves the agent-image lane ran (issue #5945)](../2026-12-05-agent-image-landing-gate-5945.md) — 2026-12-05 — #2935, #5886, #5945
+- [2026-12-05 — acceptance write-back reads back its own stamp (issue #3503)](../2026-12-05-acceptance-writeback-readback-3503.md) — 2026-12-05 — #2288, #3316, #3329, #3503
+- [ci-verdict re-walks a listing that drifts mid-walk (issue #5897)](../2026-12-04-verdict-listing-drift-retry-5897.md) — 2026-12-04 — #1582, #1610, #1617, #2156, #5897
+- [2026-12-04 — the stalled-job watchdog could not comment on a PR: missing pull-requests scope](../2026-12-04-stalled-job-comment-scope-5877.md) — 2026-12-04 — #3163, #3165, #5048, #5052, #5057, #5877, #5878
+- [One advisory in one package is one issue, whichever scanner found it (issue #5066)](../2026-12-04-security-scanner-dedupe-5066.md) — 2026-12-04 — #4052, #4053, #4504, #4505, #5003, #5004, #5066
+- [A scanner deferral survives the step that built it (issues #5063, #5064)](../2026-12-04-security-scan-report-fold.md) — 2026-12-04 — #2609, #3157, #382, #5063, #5064
+- [The published-scan walk is bounded by the retention window, not a run count (issue #5866)](../2026-12-04-published-scan-window-5866.md) — 2026-12-04 — #5064, #5866
+- [2026-12-04: a failed publish-time scan is reported, not swallowed (issue #5062)](../2026-12-04-published-scan-coverage-5062.md) — 2026-12-04 — #5062, #5064
+- [The daily image scan now measures every published cell nobody else scans (issue #5867)](../2026-12-04-published-cell-scan-targets-5867.md) — 2026-12-04 — #2706, #3036, #3157, #3175, #5867, #5868, #5869
+- [Coverage census reports the age of every published cell's report (issue #5868)](../2026-12-04-published-cell-cadence-report-5868.md) — 2026-12-04 — #5062, #5867, #5868
+- [Post-merge landing read now separates superseded, in-flight and failed batteries (issue #5886)](../2026-12-04-post-merge-cancelled-battery-5886.md) — 2026-12-04 — #5886, #5887
+- [A stopped clock is an incident: the monitor names stalled schedule lanes (issue #5070)](../2026-12-04-monitor-stalled-clocks-5070.md) — 2026-12-04 — #5054, #5070, #5071
+- [Battery concurrency policy: every landing head gets its own measurement (issue #5887)](../2026-12-04-battery-concurrency-policy-5887.md) — 2026-12-04 — #275, #3165, #5887
+- [Agent image docker CLI pinned to 29.10.1-cli (issue #5871)](../2026-12-04-agent-cli-pin-5871.md) — 2026-12-04 — #2706, #5871
+- [Zero-job-pending monitor now reads the `pending` status (#5036, PR #5038)](../2026-12-03-zero-job-pending-status-coverage.md) — 2026-12-03 — #1410, #1704, #5013, #5036, #5038
+- [The zero-job-pending watchdog gets its own clock (issue #5052)](../2026-12-03-zero-job-pending-clock.md) — 2026-12-03 — #1410, #1704, #2317, #2600, #2701, #2702, #5013, #5048, #5052
+- [A published `bot-done` names the run it closes — 2026-12-03 (issue #5030)](../2026-12-03-task-claim-end-state-5030.md) — 2026-12-03 — #291, #5027, #5030, #5033
+- [2026-12-03 — the rebase sweep reads the reviewer's run token as written (issue #3469)](../2026-12-03-rebase-verdict-claim-token-3469.md) — 2026-12-03 — #3270, #3271, #3276, #3326, #3358, #3469, #799
+- [Queued-run alarm now reads the `pending` status (#5037, PR #PR)](../2026-12-03-queued-run-alarm-pending-status.md) — 2026-12-03 — #1704, #5036, #5037, #917
+- [Merge-time conflict-marker check (issue #5042)](../2026-12-03-merge-time-conflict-marker-check.md) — 2026-12-03 — #5040, #5042
+- [Cross-branch dead-head sweep on the zero-job clock (issue #5055, PR #5058)](../2026-12-03-cross-branch-dead-head-sweep.md) — 2026-12-03 — #1410, #1822, #1823, #2600, #294, #5013, #5048, #5053, #5055, #5056, #5058
+- [2026-12-03 — a claim's run token is aged by the system that owns it (issue #5027)](../2026-12-03-claim-run-token-liveness-5027.md) — 2026-12-03 — #291, #3358, #3469, #5027, #5028, #799
+- [Cell build routes use the base seam (issue #5049)](../2026-12-03-cell-build-routes-use-base-seam.md) — 2026-12-03 — #5022, #5048, #5049
+- [bot-verdict claim targets (#5032, PR #5035)](../2026-12-03-bot-verdict-claim-targets.md) — 2026-12-03 — #3272, #5030, #5032, #5033, #5034, #5035
+- [auto-merge landing verdict: two halves, two exit codes (issue #5024, PR #5026)](../2026-12-03-auto-merge-landing-verdict-5024.md) — 2026-12-03 — #5015, #5021, #5023, #5024, #5026
+- [Stale-ref sweep (issue #4993, PR #5001)](../2026-12-02-stale-ref-scan-4993.md) — 2026-12-02 — #4993, #5000, #5001
+- [Security tracker reads the whole board (issue #5003, PR #5004)](../2026-12-02-security-board-pagination-5003.md) — 2026-12-02 — #2967, #5003, #5004
+- [2026-12-02 — the history secret scan reads the landing chain (#4992, PR #4994)](../2026-12-02-secret-history-scan-scope.md) — 2026-12-02 — #467287, #467855, #4992, #4993, #4994
+- [Scanned-image owner roster (issue #4985, PR #5002)](../2026-12-02-scanned-image-owner-roster-4985.md) — 2026-12-02 — #3157, #4201, #4696, #4703, #4985, #5002
+- [CI image pulls retry a blip and name it honestly (#5017, PR #5019)](../2026-12-02-ci-pull-transport-retry-5017.md) — 2026-12-02 — #2518, #5014, #5017, #5019
+- [Base images get digest-pinned upstream refs (issue #4984, PR #5013)](../2026-12-02-base-image-digest-pins-4984.md) — 2026-12-02 — #4984, #5011, #5012, #5013

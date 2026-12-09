@@ -40,7 +40,6 @@ The make targets this lane's instruction files name that the Makefile defines:
 
 ## Sources
 
-- [index](../index.md)
 - [2026-11-30-security-trigger-fail-closed-3441](../2026-11-30-security-trigger-fail-closed-3441.md)
 - [2026-11-30-security-handoff-step-presence-3418](../2026-11-30-security-handoff-step-presence-3418.md)
 - [2026-11-29-prose-run-id-tick-citation-3253](../2026-11-29-prose-run-id-tick-citation-3253.md)
@@ -50,4 +49,5 @@ The make targets this lane's instruction files name that the Makefile defines:
 - [2026-11-06-security-read-the-failing-job-log-pointer-1849](../2026-11-06-security-read-the-failing-job-log-pointer-1849.md)
 - [2026-11-06-security-idle-audit-sync-1784](../2026-11-06-security-idle-audit-sync-1784.md)
 - [2026-11-04-security-idle-audit-1773](../2026-11-04-security-idle-audit-1773.md)
-- ... and 10 more records that mention this lane
+- [2026-11-03-security-scan-ops-fold](../2026-11-03-security-scan-ops-fold.md)
+- ... and 9 more records that mention this lane

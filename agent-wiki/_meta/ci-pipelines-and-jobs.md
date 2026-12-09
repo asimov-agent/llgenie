@@ -1,0 +1,67 @@
+# CI pipelines and jobs
+
+<!-- Derived by `make wiki-index-build` from 63 page(s) (issue #6376). Do not hand-edit. -->
+
+- [A zero-job sibling is not a concurrency holder (#5889)](../2026-12-04-zero-job-zombie-holder-5889.md) — 2026-12-04 — #1410, #1473, #1536, #1569, #1699, #1700, #1701, #1704, #5889
+- [The frozen reaper defers a refused rerun (#5881)](../2026-12-04-reaper-rerun-refusal-5881.md) — 2026-12-04 — #2295, #3142, #5881
+- [The pin-bump trigger expires the dispatches its own dead head queued (#5053)](../2026-12-03-superseded-head-dispatch-expiry.md) — 2026-12-03 — #1102, #1410, #1704, #1831, #2600, #5013, #5044, #5045, #5048, #5053
+- [The CI image manifest lookup classifies its own answer (#5018)](../2026-12-02-ci-images-lookup-classification-5018.md) — 2026-12-02 — #5014, #5017, #5018, #5020, #795
+- [2026-11-30 — write-back re-eval clears the red CI guard, not just the newest guard row](../2026-11-30-reeval-guard-workflow-identity.md) — 2026-11-30 — #3423
+- [2026-11-30 — the check-workflows documented-exemption-count rule is now in the gate-contract docs (#3490)](../2026-11-30-doc-exemption-count-contract-3490.md) — 2026-11-30 — #2116, #2293, #2294, #3168, #3188, #329, #330, #3480, #3483, #3487, #349, #3490, #681
+- [2026-11-30 — a run-cited acceptance proof is judged by its measured head (#3357)](../2026-11-30-acceptance-run-proof-measured-head-3357.md) — 2026-11-30 — #2288, #3108, #3340, #3357, #3359, #3394
+- [2026-11-29 — a prose `CI run <id>` tick can no longer launder a failed run (#3253)](../2026-11-29-prose-run-id-tick-citation-3253.md) — 2026-11-29 — #2288, #3108, #3170, #3186, #3253
+- [History credential scan is wired into CI (#3170)](../2026-11-29-history-secret-scan-ci-3170.md) — 2026-11-29 — #3170
+- [A live vehicle turns a forced cap hit into a green skip (#3303, run 46259434168)](../2026-11-29-forced-dispatch-live-vehicle-3303.md) — 2026-11-29 — #3116, #3302, #3303
+- [2026-11-28 — forced dispatch must not report a no-vehicle success (#3121)](../2026-11-28-forced-dispatch-no-vehicle-3121.md) — 2026-11-28 — #3121
+- [2026-11-27 — a forced dispatch at the daily cap fails loudly (#3116)](../2026-11-27-forced-dispatch-cap-3116.md) — 2026-11-27 — #3044, #3116, #312, #99
+- [Agent image source stamp: dispatch, verify, then close (#2935)](../2026-11-27-agent-image-source-stale-2935.md) — 2026-11-27 — #1644, #2935, #745
+- [Agent image CI verify — the publish lane runs the image it published (#2934)](../2026-11-19-agent-image-ci-verify-2934.md) — 2026-11-19 — #2929, #2932, #2933, #2934, #2935
+- [2026-11-17 — queued-alarm ghost-squat immunity (#2888)](../2026-11-17-queued-alarm-ghost-squat-immunity-2888.md) — 2026-11-17 — #1889, #2600, #2601, #2605, #2606, #2656, #2888
+- [Zero-job-pending cancel-stranded — the monitor now clears the zombies it names (#2571)](../2026-11-12-zero-job-pending-cancel-stranded-2571.md) — 2026-11-12 — #1410, #1704, #1822, #1823, #2500, #2507, #2520, #2525, #2570, #2571, #2572
+- [workflow-actor-guard-scan: every workflow classified by start surface and proven three-party-only (#2526)](../2026-11-12-workflow-actor-guard-scan-2526.md) — 2026-11-12 — #2526, #2527
+- [proc-gate-agent-lane-seam — extend the #797 subprocess seam to agent-lane runners](../2026-11-09-proc-gate-agent-lane-seam.md) — 2026-11-09 — #797
+- [llgenie-bot-orchestration: host-lane working takes precedence over CI machinery (#2073)](../2026-11-08-host-lane-precedence-2073.md) — 2026-11-08 — #1088, #1877, #1891, #2071, #2073, #791
+- [A red guard still publishes the scope decision — ci-verdict names the gate, not "NO DECISION" (#2250)](../2026-11-08-ci-scope-decision-on-red-guard.md) — 2026-11-08 — #1111, #2162, #2183, #2245, #2246, #2250, #2251
+- [ci-verdict: refuse a `completed` job row whose conclusion has not landed (#2046)](../2026-11-07-ci-verdict-refuses-conclusion-less-row-2046.md) — 2026-11-07 — #1696, #2010, #2017, #2039, #2043, #2046, #2049, #2050
+- [ci-verdict: carry the dispatch head_sha via env, not shell interpolation (#1972)](../2026-11-07-ci-verdict-no-shell-interpolate-1972.md) — 2026-11-07 — #1972
+- [ci-verdict: refuse a mid-upload run snapshot instead of judging it (#2010)](../2026-11-07-ci-verdict-judge-waits-for-settled-run-2010.md) — 2026-11-07 — #1969, #1990, #1998, #2010
+- [ci-verdict does not judge its own posted check-run (#1882)](../2026-11-07-ci-verdict-does-not-judge-itself-1882.md) — 2026-11-07 — #1837, #1882
+- [ci-verdict manual re-judge via workflow_dispatch (#1886)](../2026-11-07-ci-verdict-dispatch-rejudge-1886.md) — 2026-11-07 — #1837, #1886
+- [reactor: a zero-job run queued behind its concurrency group is not "no runner matched" (#1704)](../2026-11-04-zero-job-queued-behind-concurrency.md) — 2026-11-04 — #1250, #1473, #1536, #1569, #1699, #1701, #1704, #917
+- [LLGenie Security Officer — emitting an empty-queue own-domain audit](../2026-11-04-security-idle-audit-1773.md) — 2026-11-04 — #1010, #1088, #1123, #1245, #1252, #1262, #1773, #791
+- [LLGenie Pipeline Maintainer: the ci-frozen-reaper collapses a run stuck `in_progress` (#1679)](../2026-11-03-ci-frozen-reaper.md) — 2026-11-03 — #1671, #1679, #275, #301, #817
+- [tensorrt-llm/cuda — measured: source build does NOT fit the CI budget (#939)](../2026-11-02-trtllm-source-build-fit-939.md) — 2026-11-02 — #1542, #939
+- [all-pipelines bot dispatch verifiable: guard carve-out + sweep dispatch-at-own-ref (#1571)](../2026-11-02-sweep-bot-dispatch-1571.md) — 2026-11-02 — #1102, #1571, #495, #510
+- [least-privilege secret scope: kill `secrets: inherit` + workflow-level env secrets](../2026-11-02-least-privilege-secret-scope-1594.md) — 2026-11-02 — #1123, #1594
+- [Regenerate the dispatch-forms table so make check-dispatch-forms is green](../2026-11-02-dispatch-table-green-1329.md) — 2026-11-02 — #1322, #1329, #1334, #1337, #1338, #1347
+- [2026-11-02 `ci-verdict` refuses a truncated supersession listing](../2026-11-02-ci-verdict-truncated-supersession-1582.md) — 2026-11-02 — #1111, #1250, #1582
+- [LLGenie Pipeline Maintainer: ci-requeue no longer aborts on a cancelled `workflow_run` run (#1451)](../2026-11-02-ci-requeue-workflow-run-cancelled.md) — 2026-11-02 — #1329, #1417, #1444, #1451, #286
+- [2026-11-02-ci-empty-files-gate-1509](../2026-11-02-ci-empty-files-gate-1509.md) — 2026-11-02 — #1467, #1508, #1509
+- [2026-11-02-agents-planner-domain-ownership-dispatch-1528](../2026-11-02-agents-planner-domain-ownership-dispatch-1528.md) — 2026-11-02 — #1523, #1528
+- [Zero-job-pending monitor (#1410)](../2026-11-01-zero-job-pending.md) — 2026-11-01 — #1407, #1410, #1416, #254, #275, #295, #301
+- [2026-11-01 — security lane own-domain idle audit (option 2 of the #1282 dispatch)](../2026-11-01-security-idle-audit.md) — 2026-11-01 — #1088, #1252, #1262, #1282, #1284, #1375, #738
+- [Planner continuous-improvement contract — empty-queue lanes run their own-domain audit](../2026-11-01-planner-continuous-improvement-contract.md) — 2026-11-01 — #1015, #1245, #1273, #791
+- [docs(openspec): conclude the proc-seam OpenSpec change — archive + supersession note, ci-openspec rc=0 (#1395)](../2026-11-01-openspec-proc-seam-conclude-1395.md) — 2026-11-01 — #1123, #1385, #1395, #797
+- [LLGenie Pipeline Maintainer: empty-queue own-domain audit clause (owner 2026-11-01, #1245)](../2026-11-01-ci-pipelines-idle-audit-1278.md) — 2026-11-01 — #1088, #1123, #1245, #1250, #1257, #1273, #964
+- [2026-11-01-agents-planner-fold-actions-job-log-1452](../2026-11-01-agents-planner-fold-actions-job-log-1452.md) — 2026-11-01 — #1452, #1454
+- [Reconcile linux/unit duration doc claims with the #1139 measurement](../2026-10-31-unit-duration-doc-claim-1139.md) — 2026-10-31 — #1139, #817
+- [A disarm is a decision, not an absence (#1106)](../2026-10-31-disarm-is-a-decision.md) — 2026-10-31 — #1084, #1106, #912
+- [The cuda install-leg skips (not reds) on a GPU-less runner (#1240)](../2026-10-31-cuda-install-leg-gpu-less-skip.md) — 2026-10-31 — #1196, #1220, #1240
+- [ci-scope make target: the classifier through `make`, the workflow through the guard](../2026-10-30-ci-scope-make-target.md) — 2026-10-30 — #270, #295, #296, #305, #718, #824, #904
+- [The install wait names the queue, not a missing tag](../2026-10-29-install-wait-names-the-queue.md) — 2026-10-29 — #169, #872, #893, #941
+- [check-wiring-phony-declares-recipe — 2026-10-29](../2026-10-29-check-wiring-phony-declares-recipe.md) — 2026-10-29 — #237, #392, #883
+- [The sweep's decision has four outcomes, never three (#801)](../2026-10-28-sweep-decision-outcomes.md) — 2026-10-28 — #453, #789, #801
+- [ci-path-scope — 2026-10-28](../2026-10-28-ci-path-scope.md) — 2026-10-28 — #767, #801, #817, #824, #825, #871
+- [Bot preflight: fetch main, re-read the rulebook, cite it (#792)](../2026-10-28-bot-preflight.md) — 2026-10-28 — #792
+- [The scan is its own daily pipeline, and it fixes what it reports](../2026-10-27-security-daily-self-correct.md) — 2026-10-27 — #155, #41, #42, #717, #718, #722, #738, #739, #740
+- [2026-10-27 — Renovate owns the pins it can prove are low-risk, and nothing generated](../2026-10-27-renovate-dependencies.md) — 2026-10-27 — #713, #718, #719
+- [2026-10-26 — a help line's CI claim must match what CI does](../2026-10-26-install-ci-claim.md) — 2026-10-26 — #239
+- [2026-10-25 — a device verdict needs the cell it is about](../2026-10-25-decide-cell-identity.md) — 2026-10-25 — #625, #632
+- [The masked web reach runs in CI, on the repository secret](../2026-10-19-firecrawl-ci-smoke.md) — 2026-10-19 — #357, #362, #380, #381, #382
+- [One trigger guard for every dispatchable workflow (#295)](../2026-10-15-workflow-guards.md) — 2026-10-15 — #107, #122, #295
+- [The queued-run alarm now reports somewhere a human reads (#294)](../2026-10-15-queued-alarm-delivery.md) — 2026-10-15 — #254, #294, #296
+- [Each bot on its own pipeline: a unique cron slot, its own concurrency group](../2026-10-15-bot-pipeline-isolation.md) — 2026-10-15 — #261, #263, #271, #272, #275
+- [Every dispatchable workflow now states the work it will do (#276)](../2026-10-14-dispatch-forms.md) — 2026-10-14 — #269, #270, #274, #276
+- [2026-10-10 llgenie macos / install pipeline — fixed green](../2026-10-10-macos-install-pipeline-green.md) — 2026-10-10 — #120, #121
+- [2026-10-09 macOS pipeline parity (#120)](../2026-10-09-macos-parity-install.md) — 2026-10-09 — #120, #121
+- [2026-09-27 — server-variant jobs run as a matrix](../2026-09-27-server-variant-matrix.md) — 2026-09-27 — no issue reference

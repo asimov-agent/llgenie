@@ -1,0 +1,115 @@
+# Issues, PRs and review — 2026-10
+
+<!-- Derived by `make wiki-index-build` from 111 page(s) (issue #6376). Do not hand-edit. -->
+
+- [Reviewer lane: the review verdict is load-bearing, not narrative](../2026-10-31-verdict-load-bearing-1193.md) — 2026-10-31 — #1193, #791, #919
+- [the sync cycle keeps producing: a PR-head lag lesson and a committed-paths lesson](../2026-10-31-tester-live-state-3.md) — 2026-10-31 — #1060, #1185, #961
+- [The planner is the propagation hub (issue #1194, 2026-10-31)](../2026-10-31-planner-propagation-hub.md) — 2026-10-31 — #1194
+- [Planner orchestration refs caught up to live, live→tree (issues #1206)](../2026-10-31-planner-orchestration-refs-caught-up-1206.md) — 2026-10-31 — #1062, #1123, #1140, #1206, #791
+- [2026-10-31 — issue #1062: version the planner lane and add the post-merge verification duty](../2026-10-31-planner-lane-post-merge-verification-1062.md) — 2026-10-31 — #1062, #1188, #791
+- [The orchestrator tick's producer: the outbox is written before the state (issue #1125)](../2026-10-31-orchestrator-tick-outbox.md) — 2026-10-31 — #1000, #1049, #1050, #1125, #1142, #791, #885, #919
+- [Version the monitoring-check-rollups reference into the ci-pipelines-maintainer tree (issue #1060)](../2026-10-31-monitoring-check-rollups-1060.md) — 2026-10-31 — #1060, #1123, #1200, #1208
+- [Metal-measured figures never gate a card host (issue #1064/V2)](../2026-10-31-metal-measured-never-gates-a-card-host-1064.md) — 2026-10-31 — #1064, #669
+- [2026-10-31 — issue #1101: the import-roots baseline is set-shaped, so a red names the ONE new root](../2026-10-31-import-roots-baseline-set-shaped.md) — 2026-10-31 — #1066, #1101, #796
+- [Live-HF probes move to the ci-hf-live seam (issue #1178)](../2026-10-31-ci-hf-live-live-probes-1178.md) — 2026-10-31 — #1178, #275, #560
+- [Version the change-note-gate reference into the ci-pipelines-maintainer tree (issue #1060)](../2026-10-31-change-note-gate-reference-1060.md) — 2026-10-31 — #1060, #1123, #1164, #1187
+- [Record the 2026-10-28 bot pause as data, gate it, and give it a restore measure (issue #902)](../2026-10-31-bots-pause-record-902.md) — 2026-10-31 — #817, #874, #902
+- [A green, un-held docs-only PR is merged by auto-merge again (#1227)](../2026-10-31-auto-merge-docs-class-1227.md) — 2026-10-31 — #1088, #1123, #1222, #1227
+- [Version the planner's grown orchestration reference into the tree (issue #1224)](../2026-10-31-already-resolved-vs-live-slice-1224.md) — 2026-10-31 — #1062, #1123, #1218, #1219, #1220, #1221, #1224, #791
+- [all-pipelines sweep — one weekly pipeline exercises every pipeline, and targets-coverage audits who calls what (issue #1102)](../2026-10-31-all-pipelines-sweep.md) — 2026-10-31 — #1102, #1179, #275
+- [Four more review lessons: base rate before anomaly, render the render, predict from the tree, arm is not a head](../2026-10-30-review-lessons-four.md) — 2026-10-30 — #1105
+- [Planner forced-delegation rule landed in the tree (issue #1030, 2026-10-30)](../2026-10-30-planner-forced-delegation.md) — 2026-10-30 — #1030, #919, #973, #974, #976, #988, #990
+- [Author mandate lock (issues #976/#988/#1031, PR #1033)](../2026-10-30-mandate-lock.md) — 2026-10-30 — #1031, #1033, #840, #976, #977, #988
+- [2026-10-30 — one pre-push target for a host lane: `make lane-preflight` (issue #1058)](../2026-10-30-lane-preflight.md) — 2026-10-30 — #1056, #1058, #475, #792, #902, #919, #953
+- [2026-10-30 — issue #1066: the import-roots ratchet names the file and line it counted](../2026-10-30-import-roots-ratchet-offenders.md) — 2026-10-30 — #1066, #796
+- [2026-10-30 — issue #1061: `ci_scope.select()` refuses a class name it does not know](../2026-10-30-ci-scope-select-guard.md) — 2026-10-30 — #1061, #824, #860
+- [2026-10-30 — a `CHANGES.md` row must have its `docs/changes.d/` fragment and appear once (issue #1063)](../2026-10-30-changes-md-row-invariant.md) — 2026-10-30 — #1049, #1063, #1065, #885, #919, #932, #934, #935
+- [2026-10-30 — issue #1123: enforce change→note, the direction check-docs never checked](../2026-10-30-change-to-note-gate-1123.md) — 2026-10-30 — #1004, #1029, #1040, #1044, #1052, #1123
+- [2026-10-30 — issue #1053: the census gate's referent is the tree at the sha the doc names, not HEAD](../2026-10-30-census-tree-at-sha.md) — 2026-10-30 — #1043, #1046, #1047, #1048, #1051, #1052, #1053, #932, #953
+- [2026-10-29 — issue #945: a stacked PR has no CI verdict, because `pull_request.branches` filters the BASE](../2026-10-29-stacked-pr-no-ci-verdict.md) — 2026-10-29 — #921, #929, #944, #945
+- [The merger publishes what it acted on (#873, rule 14)](../2026-10-29-rule14-announce-merge.md) — 2026-10-29 — #873
+- [The author gate matches the commit email, not the display name (#840)](../2026-10-29-pr-email-gate.md) — 2026-10-29 — #345, #840, #993
+- [Implementer rebase-only-on-conflict rule (issue #1015, 2026-10-29)](../2026-10-29-implementer-rebase-on-conflict.md) — 2026-10-29 — #1010, #1015, #919, #994
+- [Implementer completion→inbox symmetric contract (issue #1010, 2026-10-29)](../2026-10-29-implementer-completion-inbox.md) — 2026-10-29 — #1010, #791
+- [Arm auto-merge when the work is done (owner directive 2026-10-29)](../2026-10-29-implementer-arm-when-done.md) — 2026-10-29 — #791, #912, #964, #965
+- [2026-10-29 — issue #934: the change index is one row per file, not one shared table](../2026-10-29-changes-index-per-change-file.md) — 2026-10-29 — #6186, #682, #898, #909, #915, #916, #918, #934, #942
+- [The heavy top-tier row left the pull_request matrix (issue #859)](../2026-10-28-pr-matrix-trim-slow-rows.md) — 2026-10-28 — #858, #859, #861, #870
+- [issue-dedupe's JEV preflight failure names itself and is tracked once per class](../2026-10-28-issue-dedupe-jev-preflight.md) — 2026-10-28 — #363, #802, #809
+- [issue-bot-implement-leg-seam — 2026-10-28](../2026-10-28-issue-bot-implement-leg-seam.md) — 2026-10-28 — #427, #433, #759, #769, #770
+- [The merge path cannot be removed silently](../2026-10-28-auto-merge-guard.md) — 2026-10-28 — #493, #874
+- [2026-10-27 — the scans run from pinned images, and a PR run is narrower than the daily run](../2026-10-27-security-scan-workflow.md) — 2026-10-27 — #433, #713, #714, #715, #716
+- [2026-10-27 — a finding becomes exactly one tagged issue, and never a duplicate](../2026-10-27-security-issues.md) — 2026-10-27 — #713, #714, #715, #716, #717
+- [2026-10-27 — the bot turns one auto-fixable issue into one green PR, or nothing](../2026-10-27-security-bot.md) — 2026-10-27 — #713, #714, #715, #716, #717, #718
+- [2026-10-27 — every issue states the goal, then the technical solution](../2026-10-27-issue-body-shape.md) — 2026-10-27 — #313, #475, #745
+- [2026-10-26 — the unit gate stops requiring a tag its own PR is publishing](../2026-10-26-unit-gate-bump-race.md) — 2026-10-26 — #169, #663, #665, #672, #674
+- [2026-10-26 — the issue-bot re-checks the fast gates before it pushes](../2026-10-26-issue-bot-gates.md) — 2026-10-26 — #407, #428, #429, #443, #448, #475
+- [2026-10-25 — the review brief is a selection, not the whole tree (#597)](../2026-10-25-params-review-budget.md) — 2026-10-25 — #583, #597
+- [2026-10-25 — a failed run whose PR already landed is not a fix-bot failure](../2026-10-25-fix-bot-no-pr.md) — 2026-10-25 — #627, #629, #635
+- [2026-10-23 — a refine keeps the issue queueable (#522)](../2026-10-23-refine-not-parked.md) — 2026-10-23 — #399, #522
+- [A failed fork-PR run is repaired, not filed](../2026-10-23-reactor-route-fork-pr.md) — 2026-10-23 — #170, #277, #507, #537, #542, #555, #556
+- [2026-10-23 — the duplicate sweep, four times a day (#553)](../2026-10-23-issue-dedup-bot.md) — 2026-10-23 — #254, #325, #399, #400, #440, #521, #522, #553
+- [2026-10-23 — a PR with no checks does not kill the fix-bot sweep (#496)](../2026-10-23-fix-bot-no-checks.md) — 2026-10-23 — #496, #497, #515, #522, #527, #530, #532
+- [2026-10-23 — wait for `mergeable` instead of deferring on UNKNOWN (#558)](../2026-10-23-auto-merge-settle-unknown.md) — 2026-10-23 — #546, #552, #558
+- [2026-10-23 — a deferral is retried, not parked (#545)](../2026-10-23-auto-merge-recheck-deferred.md) — 2026-10-23 — #541, #545
+- [2026-10-23 — the auto-merge sweep's cron was never going to fire (#560)](../2026-10-23-auto-merge-cron-odd-minutes.md) — 2026-10-23 — #275, #301, #546, #556, #558, #559, #560, #562
+- [2026-10-22 — a close queues the canonical issue it cites (#521)](../2026-10-22-issue-bot-queue-canonical.md) — 2026-10-22 — #254, #399, #400, #440, #466, #469, #470, #521, #522, #999
+- [2026-10-22 — a bot's PR is validated and can be approved (#497, #529)](../2026-10-22-bot-pr-ci-and-approval.md) — 2026-10-22 — #412, #497, #527, #529
+- [Auto-merge: who may open the PR](../2026-10-22-auto-merge-who-may-open.md) — 2026-10-22 — #481, #492, #495, #498, #499, #500
+- [2026-10-22 — wait for the approval to take effect (#531)](../2026-10-22-auto-merge-wait-for-approval.md) — 2026-10-22 — #524, #525, #530, #531
+- [The merge job finds a fork PR](../2026-10-22-auto-merge-resolve-pr.md) — 2026-10-22 — #502, #503, #504
+- [A finished fork run is resolved back to its PR](../2026-10-22-auto-merge-resolve-fork-pr.md) — 2026-10-22 — #504, #506, #508, #509
+- [2026-10-22 — auto-merge asks `gh pr view` only for fields it has (#513)](../2026-10-22-auto-merge-gh-view-fields.md) — 2026-10-22 — #513
+- [2026-10-22 — approve as the other identity, then merge (#524)](../2026-10-22-auto-merge-approve-first.md) — 2026-10-22 — #491, #513, #523, #524
+- [`make worktree-prune` — remove the worktrees and branches whose PR already merged](../2026-10-21-worktree-prune.md) — 2026-10-21 — #180, #211, #256, #281, #334, #339, #399, #431, #432, #433, #434, #435, #436, #439
+- [2026-10-21 — rebase-bot: decide from a COMPUTED merge state (issue #453)](../2026-10-21-rebase-bot-unknown-state.md) — 2026-10-21 — #445, #446, #447, #448, #453, #454
+- [2026-10-21 — eligibility is the merge state, not "already rebased today" (issue #467)](../2026-10-21-rebase-bot-stale-again.md) — 2026-10-21 — #447, #448, #458, #461, #463, #467, #468
+- [2026-10-21 — the rebase bot's structural gate really gates the push (issue #455)](../2026-10-21-rebase-bot-real-gates.md) — 2026-10-21 — #455, #484
+- [2026-10-21 — rebase-bot reaches its conflict agent while the Makefile is conflicted (issue #460)](../2026-10-21-rebase-bot-make-snapshot.md) — 2026-10-21 — #446, #460, #461
+- [2026-10-21 — rebase-bot reads its DONE marker, not any comment (issue #457)](../2026-10-21-rebase-bot-done-marker.md) — 2026-10-21 — #446, #447, #448, #454, #457, #458
+- [2026-10-21 — one rebase-bot run drains every eligible PR (issue #462)](../2026-10-21-rebase-bot-all-prs.md) — 2026-10-21 — #446, #447, #448, #458, #461, #462, #463
+- [2026-10-21 — a failed rebase leaves a clean tree for the next decision (issue #464)](../2026-10-21-rebase-bot-actor-abort.md) — 2026-10-21 — #460, #463, #464, #465
+- [A manual `issue-bot` run with no issue number picks one itself](../2026-10-21-issue-bot-manual-pick.md) — 2026-10-21 — #471, #472
+- [2026-10-21 — the issue-bot's implement leg has a budget and salvages its work (issue #476)](../2026-10-21-issue-bot-budget-salvage.md) — 2026-10-21 — #476, #486
+- [2026-10-21 — the fix-bot can select the repository's own fork (issue #340)](../2026-10-21-fix-bot-fork-sweep.md) — 2026-10-21 — #340, #477
+- [Each bot write runs with the token that can perform it](../2026-10-21-bot-pr-token-split.md) — 2026-10-21 — #420, #424, #430
+- [A bot PR's description comes from the run](../2026-10-21-bot-pr-body-from-run.md) — 2026-10-21 — #424, #427, #429
+- [The merge runs where the secrets are: `auto-merge` is a `workflow_run` workflow](../2026-10-21-auto-merge-workflow-run.md) — 2026-10-21 — #481, #491, #493
+- [A green PR blocked only by a review is approved by the other identity — and every deferral is on the PR](../2026-10-21-auto-merge-review-approve.md) — 2026-10-21 — #481, #489, #491
+- [A green, conflict-free PR is merged by CI](../2026-10-21-auto-merge-green-prs.md) — 2026-10-21 — #482
+- [The auto-merge job accepts the owner's fork as a PR head](../2026-10-21-auto-merge-fork-head.md) — 2026-10-21 — #481, #483, #488
+- [The loop's fast suite is a named group in the roster, not a hand-list (issue #403)](../2026-10-20-unit-suite-fast-group.md) — 2026-10-20 — #393, #397, #403
+- [The hermetic unit suite is discovered, never enumerated (issue #393)](../2026-10-20-unit-suite-aggregator.md) — 2026-10-20 — #392, #393, #395
+- [The issue-bot's 3-per-day cap counts its own PRs](../2026-10-20-issue-bot-cap-by-branch.md) — 2026-10-20 — #409
+- [One Hub GET, one bounded transient budget (issue #339, part of it)](../2026-10-20-hub-transient-budget.md) — 2026-10-20 — #256, #339, #372
+- [2026-10-19 — the implementer leg's GH_TOKEN is set, and the rule that catches the next one (#364)](../2026-10-19-issue-bot-ghtoken.md) — 2026-10-19 — #357, #358, #362, #364, #371
+- [2026-10-19 — the credential reaches the AGENT's shell (issue #358)](../2026-10-19-agent-shell-keys.md) — 2026-10-19 — #155, #357, #358, #359, #360, #361, #362, #363, #364, #365
+- [2026-10-19 — the agent's transcript is redacted before it prints (issue #359)](../2026-10-19-agent-log-redaction.md) — 2026-10-19 — #357, #358, #359, #360, #361, #362, #363, #365, #366
+- [workflow-flow-targets — a `Flow:` header must name targets that exist (issue #323)](../2026-10-16-workflow-flow-targets.md) — 2026-10-16 — #323, #335
+- [A run-failure reactor: a red run becomes a fix or a deduped issue (#286)](../2026-10-16-run-failure-reactor.md) — 2026-10-16 — #107, #222, #279, #285, #286, #295, #330, #347
+- [refiner-secrets-wiring — remove the never-used OPENROUTER/OPENCODE keys (issue #311)](../2026-10-16-refiner-secrets-wiring.md) — 2026-10-16 — #311
+- [PR bodies and commit messages state the issue, the fix and the benefit (#313)](../2026-10-16-pr-message-substance.md) — 2026-10-16 — #313, #315
+- [A PR's commits are authored by Andy Holst or Asimov Agent — and by no one else (#345)](../2026-10-16-pr-commit-authors.md) — 2026-10-16 — #136, #170, #344, #345, #346, #351
+- [A PR closes the issue it implements — the closing rule loses its loophole (#324)](../2026-10-16-pr-closes-issue.md) — 2026-10-16 — #255, #258, #259, #266, #267, #268, #274, #278, #279, #280, #282, #283, #284, #290, #321, #324, #325, #328
+- [2026-10-16 — issue-cleaner: close the issues a merged PR already implemented](../2026-10-16-issue-cleaner.md) — 2026-10-16 — #256, #279, #325, #339, #340, #343, #344
+- [bot-decision-loud — a crashed bot decision must fail the step (issue #312)](../2026-10-16-bot-decision-loud.md) — 2026-10-16 — #302, #310, #312, #316, #318, #330, #331, #334
+- [2026-10-15 — issue #314: the issue-refiner's pick runs again, and its failure is loud](../2026-10-15-refiner-valid-argv.md) — 2026-10-15 — #268, #311, #312, #314, #91
+- [2026-10-15 — issue #309: the rebase bot's sweep runs again, and its failure is loud](../2026-10-15-rebase-sweep-valid.md) — 2026-10-15 — #170, #308, #309, #310
+- [A non-blocking JEV layer must still be visible in the run (issue #238)](../2026-10-15-jev-visible.md) — 2026-10-15 — #238, #265
+- [2026-10-15 — issue #307: the code-review bot's report must equal what it files](../2026-10-15-code-review-truthful.md) — 2026-10-15 — #305, #307, #308
+- [A push to a PR terminates the run it supersedes (#288)](../2026-10-15-ci-cancel-superseded.md) — 2026-10-15 — #254, #275, #287, #288
+- [2026-10-15 — the bot-slot guard derives its scope (issue #301)](../2026-10-15-bot-slot-guard-scope.md) — 2026-10-15 — #246, #264, #269, #271, #272, #275, #301
+- [2026-10-14 — the wiring guard (issue #237)](../2026-10-14-wiring-guard.md) — 2026-10-14 — #234, #237, #238, #239
+- [The rebase bot: keep every open PR on `main`, one PR per run (issue #246)](../2026-10-14-rebase-bot.md) — 2026-10-14 — #107, #246, #257
+- [2026-10-14 — the PR fix-bot: repair a red PR, re-check, never merge (#222)](../2026-10-14-pr-fix-bot.md) — 2026-10-14 — #222
+- [The issue-refiner: make the backlog implementable on the spare capacity (issue #263, PR #264)](../2026-10-14-issue-refiner.md) — 2026-10-14 — #107, #248, #257, #261, #263, #264
+- [The issue bot reads the whole thread and decides: implement / refine / close (issue #261, PR #262)](../2026-10-14-issue-bot-triage.md) — 2026-10-14 — #248, #257, #261, #262
+- [The issue implementer never dispatched: two real-CLI bugs in the same call](../2026-10-14-issue-bot-dispatch-gh-argv.md) — 2026-10-14 — #260, #261, #264, #91
+- [Documentation is part of the change: README + agent-wiki, guarded (issue #257, PR #258)](../2026-10-14-docs-mandate.md) — 2026-10-14 — #253, #257, #258
+- [A code-review bot: read the tree and the pipelines, and file what is wrong (#269)](../2026-10-14-code-review-bot.md) — 2026-10-14 — #269
+- [2026-10-14 — the installed launcher's dry-run argument grid (issue #236)](../2026-10-14-cli-dry-run-grid.md) — 2026-10-14 — #236
+- [How the bots stay out of each other's way: claims on the issue](../2026-10-14-bot-claims.md) — 2026-10-14 — #261, #263
+- [The JEV decision layer inside the agent container (issue #238, PR #265)](../2026-10-14-agent-nerve-jev.md) — 2026-10-14 — #238, #265
+- [2026-10-13 analysis → issues, never implementation (issue #231)](../2026-10-13-agents-debt-analysis-issue-only.md) — 2026-10-13 — #217, #223, #224, #225, #227, #228, #229, #231
+- [2026-10-12 — bump PR publish order (issue #169, OpenSpec fix-bump-pr-install-pull-order)](../2026-10-12-bump-pr-publish-order.md) — 2026-10-12 — #120, #130, #155, #165, #166, #167, #168, #169, #170, #171, #172, #173
+- [2026-10-11 — cuda CDI needs /dev/nvidia-modeset (issue #157)](../2026-10-11-fix-cuda-nvidia-modeset.md) — 2026-10-11 — #157
+- [2026-10-07 fix-macos-make-install (issue #112, PR #113)](../2026-10-07-fix-macos-make-install.md) — 2026-10-07 — #112, #113

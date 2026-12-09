@@ -1,0 +1,127 @@
+# Registry, models and quantization
+
+<!-- Derived by `make wiki-index-build` from 123 page(s) (issue #6376). Do not hand-edit. -->
+
+- [2026-12-07 — trend matrix re-pin (#6383)](../2026-12-07-trend-matrix-repin-6383.md) — 2026-12-07 — #1080, #227, #2901, #6383
+- [2026-12-07: the fleet model chain collapses to the two ids the catalog still serves (#6359, PR #6361)](../2026-12-07-agent-model-chain-collapse.md) — 2026-12-07 — #2929, #3026, #6240, #6359, #6360, #6361
+- [2026-12-06: the model chain is probed before the agent image is built (#6238, PR pending)](../2026-12-06-agent-model-chain-probe.md) — 2026-12-06 — #2929, #2930, #405, #6237, #6238, #6240
+- [2026-12-05 — trend matrix re-pin (#5936)](../2026-12-05-trend-matrix-repin-5936.md) — 2026-12-05 — #1080, #2901, #5936
+- [Sweep verdict carries the queue depth it found and left (issue #5057, PR #5059)](../2026-12-03-dead-head-sweep-trend-line.md) — 2026-12-03 — #2600, #5013, #5036, #5048, #5054, #5057, #5058, #5059
+- [Trend matrix re-pin: DeepSeek-V4-Flash 77 GB -> live Hub (issue #4998, PR #4999)](../2026-12-02-trend-matrix-repin-4998.md) — 2026-12-02 — #3544, #4998, #4999
+- [2026-12-02 — the trend-freshness gate step carries its gh token (#4987, PR #4988)](../2026-12-02-trend-gate-ci-token-4987.md) — 2026-12-02 — #1000, #1002, #2701, #3962, #4987, #4988
+- [Security-scan lane: a deferral-built scanner is no longer re-verified against the registry](../2026-12-02-syft-deferral-reverify-5005.md) — 2026-12-02 — #2518, #2609, #2706, #5004, #5005, #5007
+- [2026-12-02 — registry tag pruning reports before it deletes (#4986, PR #4989)](../2026-12-02-registry-tag-prune-4986.md) — 2026-12-02 — #4986, #4989
+- [Registry probe classification (#5014)](../2026-12-02-registry-probe-classification-5014.md) — 2026-12-02 — #2973, #2996, #3051, #5014, #5016
+- [2026-12-01 — the trend-freshness gate owns its exit codes in Python (#3700, PR #3962)](../2026-12-01-trend-freshness-gate-3700.md) — 2026-12-01 — #3700, #3962
+- [The architecture docs now name registry-sync-review's refusal path (#3483)](../2026-11-30-architecture-registry-sync-refuse-contract-3483.md) — 2026-11-30 — #3338, #3343, #3480, #3483
+- [Acceptance proof heads are now named in the architecture gate contract (#3480)](../2026-11-30-acceptance-measured-head-contract-3480.md) — 2026-11-30 — #1792, #2187, #2267, #2288, #2352, #2630, #3075, #3099, #3108, #3149, #3265, #3277, #3357, #3359, #3480, #3483, #3491, #3492
+- [Architecture doc names both semgrep refresh PR paths (#3369)](../2026-11-29-semgrep-refresh-two-pr-paths-3369.md) — 2026-11-29 — #3321, #3327, #3333, #3369, #738
+- [The registry-sync brief refuses a checkout that is not the sync PR's head (#3338)](../2026-11-29-registry-sync-checkout-head-match-3338.md) — 2026-11-29 — #3338
+- [2026-11-29 — The registry-change dedupe search carries `is:issue` (#3167)](../2026-11-29-registry-dedupe-is-issue-3167.md) — 2026-11-29 — #2848, #3167
+- [2026-11-29 — the architecture map names the CI-wired history scan (#3255)](../2026-11-29-architecture-history-scan-ci-3255.md) — 2026-11-29 — #3170, #3186, #3255
+- [2026-11-29 — the architecture map states the post-#3305 forced-dispatch contract (#3333)](../2026-11-29-architecture-forced-dispatch-live-vehicle-3333.md) — 2026-11-29 — #2671, #3305, #3333
+- [The architecture doc now names the live→tree repair path (#3280)](../2026-11-29-arch-sync-direction-fold-3280.md) — 2026-11-29 — #2084, #2135, #2334, #2336, #2342, #2373, #2388, #3107, #3280, #928, #934
+- [2026-11-28 — the acceptance-head cell states the #3108 equal-or-ancestor rule (#3149)](../2026-11-28-architecture-acceptance-head-ancestor-3149.md) — 2026-11-28 — #2288, #3075, #3078, #3099, #3108, #3149
+- [Verification: agent model catalog and image profiles on the merged tree (#3087)](../2026-11-28-agent-model-catalog-verification-3087.md) — 2026-11-28 — #2929, #3026, #3086, #3087
+- [The goal judge now targets the model the local server serves (#3089, PR #3090)](../2026-11-27-goal-judge-served-id-3089.md) — 2026-11-27 — #1123, #1798, #3026, #3089, #3090
+- [Architecture re-audit of four structural merges (issue #3095)](../2026-11-27-architecture-four-merges-reaudit-3095.md) — 2026-11-27 — #3026, #3057, #3076, #3079, #3084, #3085, #3086, #3094, #3095
+- [The architecture Bot table no longer promises clocks it lost (#3091)](../2026-11-27-architecture-cron-table-3091.md) — 2026-11-27 — #1123, #2299, #2701, #2703, #3091, #934
+- [all-pipelines joins the architecture bot roster (issue #3098)](../2026-11-27-architecture-all-pipelines-roster-3098.md) — 2026-11-27 — #1102, #275, #3098, #964
+- [Document the acceptance draft-stub refusal (issue #3099)](../2026-11-27-architecture-acceptance-stub-contract-3099.md) — 2026-11-27 — #3075, #3078, #3099
+- [Architect: version two live-only skill rules into the tree (#3111)](../2026-11-27-architect-skill-live-ahead-versioning-3111.md) — 2026-11-27 — #2145, #3102, #3110, #3111, #851, #919
+- [2026-11-26 — a named trend drift carries its cells to the filing path (issue #3057)](../2026-11-26-trend-staleness-filing-3057.md) — 2026-11-26 — #2901, #3056, #3057
+- [2026-11-26 — the retired qwen hop re-pins to a live id and its duplicate is declared (issue #3026)](../2026-11-26-agent-model-repin-3026.md) — 2026-11-26 — #3026, #3087
+- [2026-11-25 — the trend matrix re-rendered from the live trending (issue #3056)](../2026-11-25-trend-list-matrix-rerender-3056.md) — 2026-11-25 — #2901, #3056, #3057, #3064
+- [Trend contract doc half refreshed with the json half (issue #3037)](../2026-11-23-trend-contract-doc-refresh-3037.md) — 2026-11-23 — #3028, #3037, #3039, #3040, #694
+- [Quant catalog refresh (issue #3005)](../2026-11-22-quant-catalog-refresh-3005.md) — 2026-11-22 — #3005, #3007
+- [Byte-preserving alias move for the registry-liveness heal (issue #3006)](../2026-11-22-alias-move-digest-3006.md) — 2026-11-22 — #2996, #3006
+- [2026-11-20 — the quant catalog's cell order becomes a repository decision (issue #737)](../2026-11-20-quant-catalog-order-737.md) — 2026-11-20 — #2846, #2906, #736, #737, #769
+- [2026-11-20 — Health model lands in the shared stage HOME (issue #356, PR pending)](../2026-11-20-download-test-model-cache-356.md) — 2026-11-20 — #2563, #356
+- [2026-11-19 — registry GC digest parse accepts the real imagetools alignment (issue #2924, PR #<TBD>)](../2026-11-19-registry-gc-digest-parse-2924.md) — 2026-11-19 — #2914, #2924
+- [Hermes model chain: profiles load their models from one base config (issue #2929, PR #TBD)](../2026-11-19-hermes-model-chain-2929.md) — 2026-11-19 — #2929
+- [2026-11-19 — The weekly registry lane checks the Hermes model chain against the live catalog (issue #2930)](../2026-11-19-agent-model-catalog-check-2930.md) — 2026-11-19 — #2673, #2848, #2929, #2930, #775, #797
+- [Agent-leg model route: every bot leg reports which chain model served it (issue #2931, PR #TBD)](../2026-11-19-agent-leg-model-route-2931.md) — 2026-11-19 — #2929, #2931
+- [Trend-matrix staleness alarm between re-renders (issue #2901)](../2026-11-18-trend-staleness-2901.md) — 2026-11-18 — #2701, #2900, #2901, #2906
+- [Registry cache GC sweep — superseded fixed-name buildcache tags (issue #2914)](../2026-11-18-registry-cache-gc-2914.md) — 2026-11-18 — #2701, #2891, #2911, #2912, #2914, #2915, #746
+- [2026-11-18 — pack model contract: multi-file checkpoints as one manifest-gated unit (#2909)](../2026-11-18-pack-model-contract-2909.md) — 2026-11-18 — #1000, #2909
+- [2026-11-16 — follow the fixed trending store: seen_posts retention rehydration (issue #2659)](../2026-11-16-registry-follow-seen-posts-2659.md) — 2026-11-16 — #1080, #1634, #2659, #687
+- [2026-11-15 — registry review publish body edits move to REST (issue #2691)](../2026-11-15-registry-review-rest-body-2691.md) — 2026-11-15 — #136, #2121, #2264, #2673, #2691, #819
+- [2026-11-15 — architecture refresh of `docs/ARCHITECTURE.md` (issue #2698)](../2026-11-15-architecture-refresh-2698.md) — 2026-11-15 — #1123, #2598, #2698
+- [2026-11-14 — the architecture bot stamps its own PR body (issue #2110, PR #PRNUM)](../2026-11-14-bot-stamp-roster-2110.md) — 2026-11-14 — #2050, #2110
+- [2026-11-14 — architecture refresh of `docs/ARCHITECTURE.md` (issue #2688)](../2026-11-14-architecture-refresh-2688.md) — 2026-11-14 — #1123, #2598, #2688
+- [2026-11-14 — architecture refresh of `docs/ARCHITECTURE.md` (issue #2681)](../2026-11-14-architecture-refresh-2681.md) — 2026-11-14 — #1123, #2598, #2681
+- [2026-11-14 — architecture refresh of `docs/ARCHITECTURE.md` (issue #2667)](../2026-11-14-architecture-refresh-2667.md) — 2026-11-14 — #1123, #2598, #2667
+- [2026-11-13 — alias-preservation locked in the registry normalise seam (issue #2647)](../2026-11-13-sync-registry-alias-lock-2647.md) — 2026-11-13 — #2503, #2647
+- [2026-11-13 — scanner images carry a registry-verified digest pin (issue #2609, PR #pending)](../2026-11-13-scanner-image-digest-pin-2609.md) — 2026-11-13 — #2609
+- [hf-cli-pin: the CI hf downloader now installs the lock's version (closes #2380, PR #2625)](../2026-11-13-hf-cli-pin-2380.md) — 2026-11-13 — #2380, #2625
+- [2026-11-13 — architecture refresh of `docs/ARCHITECTURE.md` (issue #2628)](../2026-11-13-architecture-refresh-2628.md) — 2026-11-13 — #1123, #2598, #2628
+- [2026-11-13 — architecture-bot now pays its own note+row pair (issue #2598, PR #pending)](../2026-11-13-archbot-note-pair-2598.md) — 2026-11-13 — #1123, #2595, #2598
+- [Architecture refresh + gh api verb fix (2026-11-13)](../2026-11-13-arch-refresh-2645.md) — 2026-11-13 — #2645
+- [2026-11-13 — architecture-bot publish shape: commit text closes, mirrors ticked (#2632)](../2026-11-13-arch-bot-publish-shape-2632.md) — 2026-11-13 — #2629, #2632
+- [2026-11-12 registry-liveness publisher-wait (#2592)](../2026-11-12-registry-liveness-publisher-wait.md) — 2026-11-12 — #2190, #2259, #2592, #454, #455, #457, #5565, #682, #684
+- [2026-11-12 — registry-liveness `[select]` dispatch field-shift fix (#2567)](../2026-11-12-registry-liveness-dispatch-shift.md) — 2026-11-12 — #2259, #2518, #2529, #2561, #2567, #2568
+- [Registry-liveness publisher-wait: budget + all-event coverage (2026-11-12)](../2026-11-12-liveness-wait-cap-2596.md) — 2026-11-12 — #2593, #2596
+- [docs(ARCHITECTURE): refresh for the tree at `be92a32695` (issue #2594, PR #2595)](../2026-11-12-architecture-refresh-2594.md) — 2026-11-12 — #1123, #2594, #2595
+- [Refreshing docs/ARCHITECTURE.md for the tree at 20261112T0750 (issue #2565)](../2026-11-12-architecture-refresh-2565.md) — 2026-11-12 — #1123, #2363, #2474, #2504, #2509, #2518, #2561, #2565, #2566
+- [Refreshing docs/ARCHITECTURE.md for the tree at 20261111T1959 (issue #2508)](../2026-11-11-architecture-refresh-2508.md) — 2026-11-11 — #1123, #1583, #1624, #2141, #2222, #2363, #2474, #2478, #2479, #2484, #2493, #2494, #2496, #2498, #2508, #2509, #800
+- [Refreshing docs/ARCHITECTURE.md for the tree at 20261111T0716 (issue #2489)](../2026-11-11-architecture-refresh-2489.md) — 2026-11-11 — #1123, #2355, #2388, #2442, #2474, #2489, #2490
+- [Refreshing docs/ARCHITECTURE.md for the tree at 20261110T2017 (issue #2473)](../2026-11-10-architecture-refresh-2473.md) — 2026-11-10 — #1123, #2123, #2235, #2260, #2293, #2343, #2359, #2363, #2449, #2473, #2474, #795
+- [2026-11-09 — the registry-sync change path scopes the job secrets off its test-unit leg so the gh-spawning tests stop E2BIGing (issue #2395)](../2026-11-09-registry-sync-test-unit-e2big-2395.md) — 2026-11-09 — #2395, #2442, #2480, #758
+- [Refreshing docs/ARCHITECTURE.md for the tree at 49c63357 (issue #2362)](../2026-11-09-architecture-refresh-2362.md) — 2026-11-09 — #1088, #2061, #2123, #2141, #2190, #2260, #2270, #2301, #2319, #2325, #2362, #2363
+- [ARCHITECTURE bot table records fix-bot + run-failure-reactor as manual-only (issue #2293, #2307)](../2026-11-09-architecture-bot-table-manual-only-2293.md) — 2026-11-09 — #2240, #2293, #2307, #2323
+- [Architect SOUL stops teaching `manifest.json lists never-implement`](../2026-11-09-architect-soul-never-implement-drop.md) — 2026-11-09 — #1259, #2166, #2240, #2305
+- [llgenie-architect: fold live→tree, then sync, so a rebuild cannot downgrade the lane (#2168)](../2026-11-09-architect-fold-live-tree-sync-2168.md) — 2026-11-09 — #1259, #2135, #2145, #2165, #2168, #791
+- [2026-11-08 — registry-liveness turns the committed-tag pin-validity gate into a hard-failing job (issue #2190, PR #2245)](../2026-11-08-registry-liveness-pin-validity-hard-fail.md) — 2026-11-08 — #1519, #2190, #2245, #2248, #391
+- [registry-liveness now dispatches the publish it names (issue #2259, PR #2261)](../2026-11-08-registry-liveness-dispatch-publish-2259.md) — 2026-11-08 — #1682, #1684, #2259, #2261
+- [docs(architecture): refresh docs/ARCHITECTURE.md for the tree at 20261108T2238 (issue #2313)](../2026-11-08-architecture-refresh-2313.md) — 2026-11-08 — #1123, #2236, #2237, #2241, #2258, #2259, #2313, #2314
+- [llgenie — #2252: docs(architecture) refresh for the tree at 20261108T1400](../2026-11-08-architecture-refresh-2252.md) — 2026-11-08 — #1123, #2252
+- [llgenie — #2167: docs(architecture) refresh for the tree at 20261108T0651](../2026-11-08-architecture-refresh-2167.md) — 2026-11-08 — #2116, #2167
+- [docs/ARCHITECTURE.md gains the agents/** layout row and a reconciled census](../2026-11-08-architecture-agents-tree-row-2258.md) — 2026-11-08 — #2258
+- [The registry-sync change-issue leg dies on a label write the credential refuses (issue #775)](../2026-11-07-registry-sync-label-refusal-775.md) — 2026-11-07 — #1981, #724, #775, #819, #826
+- [llgenie follows the 2026-11-04T15:29:04Z trending store (issue #1961)](../2026-11-07-follows-new-trending-store.md) — 2026-11-07 — #1497, #1681, #1961, #1962, #775
+- [llgenie — #2013: docs(architecture) refresh for the tree at 20261107T1345](../2026-11-07-architecture-refresh-2013.md) — 2026-11-07 — #2013
+- [llgenie — #1988: docs(architecture) refresh for the tree at 20261107T1125](../2026-11-07-architecture-refresh-1988.md) — 2026-11-07 — #1988
+- [docs/ARCHITECTURE.md refresh for the tree at 20261107T2222 (PR #2053)](../2026-11-07-architecture-doc-refresh-2053.md) — 2026-11-07 — #1053, #2052, #2053, #896
+- [quant-catalog refresh against live HF (#1712)](../2026-11-04-quant-catalog-live-hf-refresh.md) — 2026-11-04 — #1712
+- [2026-11-03 sync_registry measurement rehydration merge](../2026-11-03-sync-registry-measurement-merge.md) — 2026-11-03 — #1634, #1636, #1642, #1649, #669, #689
+- [registry-liveness sweeps every backend (issue #1652)](../2026-11-03-registry-liveness-all-arches.md) — 2026-11-03 — #1365, #1652, #1675
+- [README-source seam for the trend order tests (issue #1068)](../2026-11-02-readme-source-seam-1068.md) — 2026-11-02 — #1016, #1059, #1068, #669, #935
+- [2026-11-02 — issue #1132: the routing census covers tests/test_mac_trend_pick.py](../2026-11-02-census-mac-trend-pick-1132.md) — 2026-11-02 — #1000, #1096, #1120, #1131, #1132
+- [Architect — add fleet idle continuous-improvement audit contract (#1245)](../2026-11-02-architect-idle-audit-1245.md) — 2026-11-02 — #1245, #791
+- [Fix the un-owned linux/unit main-red — registry-liveness cron + guard (#1407)](../2026-11-01-registry-liveness-main-red.md) — 2026-11-01 — #1123, #1397, #1406, #1407, #1408, #275, #301, #934
+- [Versioned the architect lane's live SOUL + skill into the tree (v1.3.0)](../2026-11-01-architect-live-sync-1259.md) — 2026-11-01 — #1060, #1062, #1088, #1156, #1259, #791
+- [Census re-point: `#1244` pinned the ARCHITECTURE census at a non-existent commit](../2026-10-31-docs-census-repoint-1246.md) — 2026-10-31 — #1222, #1236, #1244, #1246
+- [Re-point the ARCHITECTURE census at an ancestor so every PR's scope/check-docs unblocks (#1221)](../2026-10-31-docs-census-repoint-1221.md) — 2026-10-31 — #1053, #1214, #1217, #1221, #896
+- [Version the planner's security/architect advisory-solicitation duty](../2026-10-31-advisory-solicitation-1195.md) — 2026-10-31 — #1030, #1088, #1195
+- [2026-10-30 — issue #1020: the trend-list matrix comparison is routed to the network seam](../2026-10-30-trend-list-matrix-network-seam.md) — 2026-10-30 — #1000, #1020, #1059, #1074, #935, #974
+- [The trend-list matrix gate is hermetic: `matrix()` replays a recorded Hub snapshot (#1080)](../2026-10-30-trend-list-matrix-hub-snapshot.md) — 2026-10-30 — #1000, #1002, #1020, #1067, #1077, #1080, #1109, #974
+- [2026-10-30 — the hermetic gate sees any live host, not just the Hub (#1067)](../2026-10-30-registry-trend-hermetic.md) — 2026-10-30 — #1000, #1064, #1067, #1068, #932
+- [2026-10-30 — issue #1059: the live full-registry pick matrix is routed to the network seam](../2026-10-30-quant-links-network-marker.md) — 2026-10-30 — #1000, #1059, #932
+- [2026-10-30 — issue #1046: refresh the architecture census after the census gate's first red](../2026-10-30-census-refresh-1046.md) — 2026-10-30 — #1041, #1042, #1046, #1053, #1055, #896, #904
+- [2026-10-29 — issue #896: the architecture census is now a gate, so a drift cannot go silent](../2026-10-29-architecture-census-gate.md) — 2026-10-29 — #1033, #896
+- [llgenie follows the `2026-10-27T21:47:11Z` trending store](../2026-10-28-registry-sync-2026-10-27.md) — 2026-10-28 — #229, #669, #673, #686
+- [quant-catalog-search-drift — 2026-10-28](../2026-10-28-quant-catalog-search-drift.md) — 2026-10-28 — #418, #736, #737, #760, #769
+- [2026-10-28 — the architecture pass is a gated host skill, not a profile file](../2026-10-28-architecture-pass-host-skill.md) — 2026-10-28 — #433, #791, #793, #795, #800, #805, #811
+- [The weekly sync's own `test-unit` gate passes on the store it just downloaded](../2026-10-27-registry-sync-unit-gate.md) — 2026-10-27 — #418, #731, #749, #750, #753
+- [A green registry-sync PR is reviewed into ONE agent:implement issue](../2026-10-27-registry-sync-review.md) — 2026-10-27 — #534, #659, #669, #677, #684, #693, #704, #705, #709, #720
+- [2026-10-27 — a changed store opens ONE issue that states what changed](../2026-10-27-registry-sync-change-issue.md) — 2026-10-27 — #669, #673, #677, #686, #687, #692, #693, #694, #704
+- [2026-10-27 — a `formats` name that is not a format is not data the guard can lose](../2026-10-27-registry-keys-format-vocab.md) — 2026-10-27 — #668, #673, #677, #692, #694, #698, #699
+- [2026-10-27 — `check-quant-catalog` stops failing on what the live Hub re-reads](../2026-10-27-quant-catalog-live-drift.md) — 2026-10-27 — #701, #732, #736
+- [2026-10-27 — a check whose exit code is discarded is not a gate](../2026-10-27-quant-catalog-check-exit.md) — 2026-10-27 — #669, #677, #687, #701
+- [2026-10-26 — the store is vendored with the contract it is written against](../2026-10-26-vendor-model-contract.md) — 2026-10-26 — #651, #673, #677, #687, #692, #694, #699
+- [2026-10-26 — the vendored registry is normalised on the way in](../2026-10-26-registry-normalise-on-vendor.md) — 2026-10-26 — #687
+- [2026-10-26 — the link check asks the Hub's API, and a 429 is not a dead link](../2026-10-26-registry-link-check-hub.md) — 2026-10-26 — #435, #669, #673, #677, #687, #690, #691
+- [2026-10-26 — the additive-only gate compares identity, so the weekly sync can land](../2026-10-26-registry-guard-measurement-identity.md) — 2026-10-26 — #227, #228, #534, #668, #669, #671, #673
+- [The rename rule reaches the writer](../2026-10-23-architecture-bot-rename-guard.md) — 2026-10-23 — #251, #572, #573, #574
+- [2026-10-21 — the weekly registry sync is blocked by a loss in the upstream store (issue #525)](../2026-10-21-registry-sync-upstream-loss.md) — 2026-10-21 — #487, #525
+- [2026-10-21 — a lost GitHub answer no longer strands an architecture refresh (issue #479)](../2026-10-21-architecture-bot-pr-retry.md) — 2026-10-21 — #478, #479, #480, #481
+- [2026-10-21 — architecture bot keeps docs/ARCHITECTURE.md current (issue #449)](../2026-10-21-architecture-bot.md) — 2026-10-21 — #231, #248, #269, #449, #451
+- [The registry states a footprint, and llgenie reads it](../2026-10-20-registry-contract-sync.md) — 2026-10-20 — #414, #463
+- [The bots run DeepSeek V4.1 Flash 1017, and the pin cannot drift again](../2026-10-20-bot-model-1017.md) — 2026-10-20 — #405, #406, #407, #408, #410
+- [2026-10-15 — issue #319: the registry sync validates the registry it synced](../2026-10-15-registry-sync-validate-scope.md) — 2026-10-15 — #318, #319
+- [2026-10-14 vendored registry is additive only (issue #233)](../2026-10-14-trending-registry-additive-only.md) — 2026-10-14 — #113, #114, #115, #117, #233
+- [2026-10-14 — KV cache sizing: every documented type, no silent fp16 (issue #247)](../2026-10-14-kv-quant-bytes.md) — 2026-10-14 — #245, #247
+- [2026-10-13 weekly registry sync (issue #179)](../2026-10-13-weekly-registry-sync.md) — 2026-10-13 — #179, #6186
+- [2026-09-26 model context window](../2026-09-26-model-context-window.md) — 2026-09-26 — #84
+- [2026-09-08 — issue #61: `--download-top-tier --family <keyword>`](../2026-09-08-issue61-top-tier-family-keyword.md) — 2026-09-08 — #61
+- [2026-09-05 top-tier-trending-download](../2026-09-05-top-tier-trending-download.md) — 2026-09-05 — #49, #50

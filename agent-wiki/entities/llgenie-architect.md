@@ -34,7 +34,6 @@ The make targets this lane's instruction files name that the Makefile defines:
 
 ## Sources
 
-- [index](../index.md)
 - [2026-11-30-doc-exemption-count-contract-3490](../2026-11-30-doc-exemption-count-contract-3490.md)
 - [2026-11-27-architect-skill-live-ahead-versioning-3111](../2026-11-27-architect-skill-live-ahead-versioning-3111.md)
 - [2026-11-09-force-push-rule-1960](../2026-11-09-force-push-rule-1960.md)
@@ -44,4 +43,5 @@ The make targets this lane's instruction files name that the Makefile defines:
 - [2026-11-02-architect-idle-audit-1245](../2026-11-02-architect-idle-audit-1245.md)
 - [2026-11-01-architect-live-sync-1259](../2026-11-01-architect-live-sync-1259.md)
 - [2026-10-31-advisory-solicitation-1195](../2026-10-31-advisory-solicitation-1195.md)
-- ... and 3 more records that mention this lane
+- [2026-10-30-agent-profiles-live-only-skill-dir](../2026-10-30-agent-profiles-live-only-skill-dir.md)
+- ... and 2 more records that mention this lane

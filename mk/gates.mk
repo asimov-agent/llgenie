@@ -229,16 +229,16 @@ bots-targets-index: ## Render the docs/BOTS.md target table between the bots-tar
 .PHONY: bots-targets-report
 .PHONY: bots-targets-index
 
-wiki-index-build: ## Render agent-wiki/index.md, the topical entry point of the corpus, and append this render to agent-wiki/log.md (issue #6194)
+wiki-index-build: ## Render the agent-wiki/index.md topic map plus the slices under agent-wiki/_meta/ it links, and append this render to agent-wiki/log.md (issues #6194, #6376)
 	python3 scripts/wiki_index.py build
 
-wiki-index-report: ## Print the agent-wiki/index.md topic census and its coverage defects; a report prints and never blocks a merge (issue #6194)
+wiki-index-report: ## Print the topic map size, each slice's pages and bytes against its budget, and the coverage defects; a report prints and never blocks a merge (issues #6194, #6376)
 	python3 scripts/wiki_index.py report
 
 wiki-log-append: ## Append one dated line to agent-wiki/log.md — the only sanctioned way a maintenance action reaches the log (EVENT=<text>, issue #6194)
 	python3 scripts/wiki_index.py append --event "$(EVENT)"
 
-check-wiki-index: ## Fail RED when agent-wiki/index.md is missing, stale against the pages on disk, links a page that is gone, or when agent-wiki/log.md carries no dated entry (issue #6194)
+check-wiki-index: ## Fail RED when the topic map or a slice is missing or stale, either is over its declared budget, a page is unlisted, or agent-wiki/log.md carries no dated entry (issues #6194, #6376)
 	python3 scripts/wiki_index.py check
 
 .PHONY: wiki-index-build

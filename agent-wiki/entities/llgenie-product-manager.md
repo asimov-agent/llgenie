@@ -23,7 +23,6 @@ The make targets this lane's instruction files name that the Makefile defines:
 
 ## Sources
 
-- [index](../index.md)
 - [2026-11-27-product-manager-verbatim-acceptance-3111](../2026-11-27-product-manager-verbatim-acceptance-3111.md)
 - [2026-11-09-agent-profile-fold-2177](../2026-11-09-agent-profile-fold-2177.md)
 - [2026-11-02-agents-role-profiles-fold-1341](../2026-11-02-agents-role-profiles-fold-1341.md)

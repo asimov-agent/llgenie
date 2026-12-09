@@ -31,6 +31,11 @@ BASELINE_PATH = REPO / "data" / "wiki-schema-baseline.json"
 #: pages that hold the contract itself, or are rendered artifacts of the corpus
 NON_PAGE_NAMES = {"SCHEMA.md", "index.md", "log.md", "README.md", "AGENTS.md"}
 
+#: `agent-wiki/_meta/` holds the rendered slices of the topic map (issue #6376). They are derived
+#: artifacts written by `make wiki-index-build`, not authored pages, so the record contract in
+#: SCHEMA.md does not apply to them.
+DERIVED_DIRS = {"_meta"}
+
 #: The vocabulary the contract in agent-wiki/SCHEMA.md defines. The graph gate reads these
 #: rather than carrying its own list, so the two gates can never disagree about one field
 #: (issue #6358).
@@ -83,6 +88,8 @@ def pages(wiki_dir: Path) -> list[Path]:
     out = []
     for path in sorted(wiki_dir.rglob("*.md")):
         if path.name in NON_PAGE_NAMES:
+            continue
+        if DERIVED_DIRS & set(path.relative_to(wiki_dir).parts[:-1]):
             continue
         out.append(path)
     return out

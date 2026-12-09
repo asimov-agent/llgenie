@@ -11,9 +11,19 @@ is the only reader of it, and `make check-wiki-schema` is the gate that keeps it
 | record | `agent-wiki/YYYY-MM-DD-<stem>.md` | a dated landing note: what was verified against the spec, the decision, the status |
 | entity | `agent-wiki/entities/<name>.md` | a page about one thing that outlives a single change: an engine, a gate, a lane, a rule |
 | archive | `agent-wiki/_archive/<stem>.md` | a superseded record. A record is never deleted; it is moved here with `status: superseded` |
+| slice | `agent-wiki/_meta/<topic-slug>.md` | the page list a topic of the entry point links to; rendered by `make wiki-index-build`, never hand-written (issue #6376) |
 
 `agent-wiki/index.md` and `agent-wiki/log.md` are rendered artifacts of the corpus. They are written
 by targets, never by hand.
+
+## The entry point and its budgets (issue #6376)
+
+`agent-wiki/index.md` is a **topic map**: one line per topic with its page count and the slice that
+holds that topic's pages. A topic with more than `SLICE_MAX_PAGES = 250` pages is split — by year,
+then by month, then by ISO week — into slices under `agent-wiki/_meta/`, and the topic gets a
+sub-map linking them. `make check-wiki-index` reddens a map over `MAP_MAX_LINES = 80` lines or
+`MAP_MAX_BYTES = 10_000` bytes, a slice over 250 pages or `SLICE_MAX_BYTES = 45_000` bytes, a
+missing or stale slice, a file under `_meta/` the build does not render, and a page no slice names.
 
 ## Shape of every page
 
