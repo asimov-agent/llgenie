@@ -13,11 +13,10 @@ documentation (`docs/**`, `agent-wiki/**`, `CHANGES.md`, a doc-only refresh), yo
 
 1. **Rebase it onto the latest `main`** (`git fetch origin && git rebase origin/main`) in the PR's own worktree, never in the user's checkout.
 2. **Prove there is no conflict with the documentation**: rebase applies with no conflicts, and every
-   factual claim in the doc still holds against the rebased tree — the census, the file counts, the
-   gate lists, the issue references. Re-measure with the tool, not by eye, and fix what moved.
+   factual claim in the doc still holds against the rebased tree — the census, the file counts, the gate
+   lists, the issue references. Re-measure with the tool, not by eye, and fix what moved.
 3. **Green before landing**: `make -s lint check-docs check-wiring check-pr-authors check-issue-bodies check-pr-hygiene`, and CI on the pushed head.
-4. **Then merge it yourself and remove the `do-not-merge` label.** No approval needed, and no waiting
-   for the user, when steps 1-3 hold.
+4. **Then merge it yourself and remove the `do-not-merge` label** when steps 1-3 hold — no approval needed and no waiting for the user.
 
 If a claim does not hold, or the rebase conflicts, the PR does **not** land: fix the doc, or leave the
 label on and say exactly what is still wrong. This exception covers documentation PRs only — every
@@ -78,9 +77,10 @@ The fence above is the text every lane copies; these are the parts that take a d
   `docs/ARCHITECTURE.md` both move under this lane: name the file, the sha and what you need, then post
   the conclusion on the issue — a decision that lives only in a DM is not something this lane may document.
 - **The wiki is a gated artifact, not a scratchpad (issue #6193).** `agent-wiki/SCHEMA.md` states the
-  page contract, `scripts/wiki_schema.py` is its only reader, and the lane runs through the Makefile:
-  `make wiki-maintain` sweeps the stages, `make wiki-schema-report` prints the census, and
-  `make check-wiki-schema` fails on a page outside the grandfathered baseline.
+  page contract, `scripts/wiki_schema.py` is its only reader, `make wiki-maintain` sweeps the stages,
+  `make wiki-schema-report` prints the census, and `make check-wiki-schema` reddens a page outside the
+  grandfathered baseline.
+- **The instruction corpus is gated the same way (issue #6357).** `make check-agents-budget` measures `AGENTS.md`, every `agents/<p>/SOUL.md` and every `agents/<p>/skills/*/SKILL.md` against its ceiling and the row recorded in `data/agents-budget-baseline.json`; a shrink is re-recorded in the same PR with `make agents-budget-baseline`, and `make sync-agent-profile PROFILE=<p> CHECK=1` then reads the shorter tree copy as a reviewed compression rather than a truncation.
 
 ## The fleet lanes have compiled wiki records (issue #6215)
 

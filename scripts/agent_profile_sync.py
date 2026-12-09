@@ -40,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_agent_profiles import (  # noqa: E402
     AGENTS_DIR, MANIFEST, _stamp, profiles_from_manifest, source_time,
 )
+from agents_budget import load_baseline, measure, measured_of  # noqa: E402  the ratchet rows the sync guard must respect (issue #6357)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -157,6 +158,8 @@ def check(agents: Path, name: str, dest: Path) -> int:
         return 5
     differing: list[str] = []
     truncated: list[tuple[str, int, int]] = []
+    compressed: list[tuple[str, int, int]] = []
+    ratchet_root = agents.resolve().parent
     for path in files:
         rel = _rel(path, agents / name)
         target = dest / rel
@@ -166,13 +169,21 @@ def check(agents: Path, name: str, dest: Path) -> int:
             tree_size, live_size = path.stat().st_size, target.stat().st_size
             differing.append(f"{rel} (differs: tree {tree_size} b, profile {live_size} b)")
             if live_size > tree_size:
-                truncated.append((rel, tree_size, live_size))
+                # A tree on its recorded ratchet row is a compression the budget gate blessed;
+                # anything else that is smaller than live is the truncation the guard exists for (#6357).
+                (compressed if ratchet_authorised(ratchet_root, str(path.relative_to(ratchet_root)))
+                 else truncated).append((rel, tree_size, live_size))
     if differing:
         for line in differing:
             rel = line.split(" (")[0]
             print(f"[agent-profile] DIFFERS {agents.name}/{name}/{rel}: {line}", file=sys.stderr)
         # A differing file whose LIVE copy is longer is the dangerous direction: syncing it would delete
         # live behaviour, so `--check` must say that rather than the neutral "differs" (issue #791).
+        for rel, tree_size, live_size in compressed:
+            print(f"[agent-profile] COMPRESSED {agents.name}/{name}/{rel}: the tree copy is {tree_size} b "
+                  f"and the profile's is {live_size} b; the tree sits on the row "
+                  f"check-agents-budget recorded, so the sync is a reviewed shortening, not a truncation "
+                  f"(issue #6357).", file=sys.stderr)
         for rel, tree_size, live_size in truncated:
             print(f"[agent-profile] TRUNCATED? {agents.name}/{name}/{rel}: the tree copy is {tree_size} b "
                   f"and the profile's is {live_size} b — syncing would REPLACE {live_size - tree_size} b of "
@@ -206,7 +217,8 @@ def truncation_report(agents: Path, name: str, dest: Path) -> dict | None:
     if not dest.is_dir():
         return None
     files = profile_files(agents, name)
-    differ = shrink = 0
+    root = agents.resolve().parent
+    differ = shrink = compressed = 0
     first: str | None = None
     tree_bytes = live_bytes = 0
     for path in files:
@@ -224,14 +236,21 @@ def truncation_report(agents: Path, name: str, dest: Path) -> dict | None:
             differ += 1
             t, l = path.stat().st_size, target.stat().st_size
             if l > t:
-                shrink += 1
-                if first is None or (tree_bytes == 0 and live_bytes == 0):
-                    first, tree_bytes, live_bytes = rel, t, l
+                # The ratchet's own record decides: a tree on its recorded row is a reviewed
+                # compression, not a shrink the sync guard refuses (issue #6357).
+                if ratchet_authorised(root, str(path.relative_to(root))):
+                    compressed += 1
+                else:
+                    shrink += 1
+                    if first is None or (tree_bytes == 0 and live_bytes == 0):
+                        first, tree_bytes, live_bytes = rel, t, l
     reason = f"{differ}/{len(files)} file(s) differ, {shrink} would SHRINK the live profile"
+    if compressed:
+        reason += f", {compressed} compressed to its recorded ratchet row"
     if shrink and first:
         reason += f", first {first} tree {tree_bytes} b vs live {live_bytes} b"
-    return {"files": len(files), "differ": differ, "shrink": shrink, "first": first,
-            "tree_bytes": tree_bytes, "live_bytes": live_bytes, "reason": reason}
+    return {"files": len(files), "differ": differ, "shrink": shrink, "compressed": compressed,
+            "first": first, "tree_bytes": tree_bytes, "live_bytes": live_bytes, "reason": reason}
 
 
 #: A synced file smaller than this fraction of the live one is treated as a truncated seed, not an edit.
@@ -240,20 +259,46 @@ def truncation_report(agents: Path, name: str, dest: Path) -> dict | None:
 SHRINK_FLOOR = 0.75
 
 
+def _ratchet_rows(root: Path) -> dict[str, int]:
+    """The recorded ratchet rows for the instruction corpus, keyed by tree-relative path (issue #6357).
+
+    One implementation with `make check-agents-budget`: the same
+    `data/agents-budget-baseline.json` the ratchet reads is what tells the sync guard which
+    compressions a lane already landed.
+    """
+    return load_baseline(root)
+
+
+def ratchet_authorised(root: Path, rel: str) -> bool:
+    """True when the tree copy sits exactly on the row the ratchet recorded for it.
+
+    A `SOUL.md` compressed to its grandfathered line count is a shortening `check-agents-budget`
+    blesses; the sync guard must not call the same file a truncated seed (issue #6357). Two
+    conditions make the authorisation real rather than assumed: the file has a row, and the tree
+    measures exactly that row. A file with no row, or one below its row, is still a refusal — the
+    lane that shrank it has not re-recorded the floor, so the guard has no evidence the cut was
+    reviewed.
+    """
+    row = _ratchet_rows(root).get(rel)
+    if row is None:
+        return False
+    return any(item["file"] == rel and measured_of(item) == row for item in measure(root))
+
+
 def _rule_lines(text: str) -> list[str]:
     """The non-blank lines, which is what a rulebook is made of — prose indentation is not the content."""
     return [ln.strip() for ln in text.splitlines() if ln.strip()]
 
 
-def shrinks(agents: Path, name: str, dest: Path) -> list[tuple[str, int, int, int]]:
-    """Every file this sync would shrink: (relative path, tree bytes, live bytes, lines the live one loses).
+def _shrink_rows(agents: Path, name: str, dest: Path) -> list[tuple[str, int, int, int, bool]]:
+    """Every file this sync would shrink, each tagged with whether the ratchet authorised it.
 
-    Two signals, and the **content** one decides, because a size ratio alone cannot tell a truncated
-    seed from a reformatted file (rule from issue #791's review): if every non-blank line the tree has
-    also appears in the live file, and the live file has lines the tree does not, then the tree is a
-    SUBSET — a prefix, not a rewrite — and syncing it deletes rules while reporting success.
+    Rows are `(relative path, tree bytes, live bytes, lines the live one loses, authorised)`, where
+    `authorised` is the ratchet's answer: the file has a row in
+    `data/agents-budget-baseline.json` and the tree measures exactly that row (issue #6357).
     """
-    out: list[tuple[str, int, int, int]] = []
+    root = agents.resolve().parent
+    out: list[tuple[str, int, int, int, bool]] = []
     for path in profile_files(agents, name):
         rel = _rel(path, agents / name)
         target = dest / rel
@@ -270,8 +315,27 @@ def shrinks(agents: Path, name: str, dest: Path) -> list[tuple[str, int, int, in
         # 10,824 b, "would delete 0 line(s)"), and a deliberate rewrite keeps being allowed as long as it
         # is neither a prefix of live nor far below the size floor.
         if lost and (subset or (live and tree < live * SHRINK_FLOOR)):
-            out.append((rel, tree, live, lost))
+            out.append((rel, tree, live, lost, ratchet_authorised(root, str(path.relative_to(root)))))
     return out
+
+
+def authorised_shrinks(agents: Path, name: str, dest: Path) -> list[tuple[str, int, int, int]]:
+    """The shrinks the ratchet recorded (issue #6357) — synced, with a printed note, never refused."""
+    return [(rel, tree, live, lost) for rel, tree, live, lost, ok in _shrink_rows(agents, name, dest) if ok]
+
+
+def shrinks(agents: Path, name: str, dest: Path) -> list[tuple[str, int, int, int]]:
+    """Every file this sync would shrink: (relative path, tree bytes, live bytes, lines the live one loses).
+
+    Two signals, and the **content** one decides, because a size ratio alone cannot tell a truncated
+    seed from a reformatted file (rule from issue #791's review): if every non-blank line the tree has
+    also appears in the live file, and the live file has lines the tree does not, then the tree is a
+    SUBSET — a prefix, not a rewrite — and syncing it deletes rules while reporting success.
+
+    A shrink sitting exactly on the row `check-agents-budget` recorded is not in this list: the
+    ratchet already blessed it, so refusing it here is the contradiction issue #6357 is about.
+    """
+    return [(rel, tree, live, lost) for rel, tree, live, lost, ok in _shrink_rows(agents, name, dest) if not ok]
 
 
 def _loses_live_lines(tree_text: str, live_text: str) -> bool:
@@ -345,6 +409,7 @@ def write(agents: Path, name: str, dest: Path, force: bool = False) -> int:
                   file=sys.stderr)
         return 4
     shrinking = shrinks(agents, name, dest)
+    blessed = authorised_shrinks(agents, name, dest)
     if shrinking and not force:
         for rel, tree, live, lost in shrinking:
             how = ("is SMALLER and its lines are a subset of the live file's"
@@ -354,6 +419,12 @@ def write(agents: Path, name: str, dest: Path, force: bool = False) -> int:
                   f"That is a truncated seed, not an edit; fix the seed, or pass --force to mean it.",
                   file=sys.stderr)
         return 3
+    if blessed and not force:
+        for rel, tree, live, lost in blessed:
+            print(f"[agent-profile] COMPRESSED {agents.name}/{name}/{rel}: the tree copy is {tree} b "
+                  f"against the profile's {live} b, and it sits exactly on the row "
+                  f"check-agents-budget recorded for it — a reviewed shortening, so the sync proceeds "
+                  f"(issue #6357).")
     written: list[str] = []
     # Captured BEFORE the copy: after it every file exists and matches, so asking then answers "no change"
     # for every run — an instrument reporting a property it did not check.

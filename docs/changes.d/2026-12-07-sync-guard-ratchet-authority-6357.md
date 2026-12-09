@@ -1,0 +1,1 @@
+| 2026-12-07 | `make sync-agent-profile` treats a tree copy sitting exactly on its row in `data/agents-budget-baseline.json` as a reviewed compression instead of a truncation, so a compressed SOUL syncs byte for byte instead of being refused (issue #6357) | [2026-12-07-sync-guard-ratchet-authority-6357.md](agent-wiki/2026-12-07-sync-guard-ratchet-authority-6357.md) | #6357 |
