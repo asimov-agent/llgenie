@@ -90,9 +90,9 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-fleet-entity-pages",  # added by issue #6215 (the roster must point at the pages)
     "make fleet-docs-freshness-report",  # added by issue #6217 (the fleet-doc census; prints, never fails)
     "make check-fleet-docs-freshness",  # added by issue #6217 (the fleet-doc freshness gate)
+    "make check-pr-proofs",  # added by issue #6556 (a rebase leaves proven clauses citing a dead sha)
     "make lane-scope-report",  # added by issue #6563 (the lane-scope census; prints, never fails)
     "make check-lane-scope",  # added by issue #6563 (a lane must not commit its own scratch)
-    "make check-pr-proofs",  # added by issue #6556 (a rebase leaves proven clauses citing a dead sha)
     "make check-dispatch-forms",
     "make check-pr-hygiene",
     "make check-report-hygiene",

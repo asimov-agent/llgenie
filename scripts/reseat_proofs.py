@@ -22,15 +22,18 @@ import argparse
 import json
 import re
 import subprocess
+import shlex
 import sys
 from pathlib import Path
+
+import proc  # the ONE subprocess seam (#797)
 
 REPO_DEFAULT = "asimov-agent/llgenie"
 CLAUSE = re.compile(r"\(proven: `([^`]+)` rc=(\d+) ([0-9a-f]{7,40})\)")
 
 
 def gh(args: list[str]) -> str:
-    return subprocess.run(["gh"] + args, capture_output=True, text=True).stdout
+    return proc.run_ok(["gh"] + args).stdout
 
 
 def live_head(repo: str, pr: int) -> str:
@@ -55,9 +58,8 @@ def stale(body: str, head: str) -> list[tuple[str, int, str]]:
 def reachable(sha: str) -> bool:
     """Is the cited sha still in this branch's history? A rebase rewrites the sha, so a proof
     measured before the rebase is unreachable even though the measurement was real."""
-    r = subprocess.run(["git", "rev-list", "--no-merges", "HEAD", "-n", "400"],
-                       capture_output=True, text=True)
-    return any(line.startswith(sha) for line in r.stdout.splitlines())
+    out = proc.run_ok(["git", "rev-list", "--no-merges", "HEAD", "-n", "400"]).stdout
+    return any(line.startswith(sha) for line in out.splitlines())
 
 
 def check(body: str, head: str) -> list[str]:
@@ -73,8 +75,7 @@ def check(body: str, head: str) -> list[str]:
 
 def run(cmd: str, worktree: Path, timeout: int = 240) -> int:
     try:
-        return subprocess.run(cmd, shell=True, cwd=str(worktree), capture_output=True,
-                              text=True, timeout=timeout).returncode
+        return proc.run_ok(shlex.split(cmd), cwd=str(worktree), timeout=timeout).returncode
     except subprocess.TimeoutExpired:
         return 124
     except OSError:
@@ -147,9 +148,8 @@ def main(argv: list[str] | None = None) -> int:
     for item in failed:
         print(f"  FAILED proof: {item}")
     if done:
-        subprocess.run(["gh", "api", "--method", "PATCH", f"repos/{args.repo}/pulls/{args.pr}",
-                        "--input", "-"], input=json.dumps({"body": new_body}),
-                       capture_output=True, text=True)
+        proc.run_ok(["gh", "api", "--method", "PATCH", f"repos/{args.repo}/pulls/{args.pr}",
+                     "--input", "-"], input=json.dumps({"body": new_body}))
     return 1 if failed else 0
 
 

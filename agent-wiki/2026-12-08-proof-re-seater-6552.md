@@ -15,3 +15,14 @@ to rewrite a clause it cannot reproduce and exits 1 instead.
 ## Status
 
 Landed on `feat/proof-reseat-6552`; the ledger row `proven-clause-sha-drift` points at this target.
+
+## Mistakes this lane made, so the next one does not
+
+- `check-proc-gate` counts every `subprocess.run` in `scripts/`, including a one-line `gh api`
+  write-back. The seam's `run_ok(cmd, cwd=..., timeout=..., input=...)` covers argv, cwd, timeout
+  and stdin — a shell string has to be `shlex.split` before it reaches the seam.
+- A new scripts module must be placed in a group of `scripts/package-layers.json`; an unplaced
+  module has "no border to respect" and the gate fails.
+- Two lanes shipped the same capability (`scripts/reseat_proofs.py` in #6557 and #6576): a lane
+  must check the board for an existing implementation before adding a file with the same name,
+  or the merge lane lands two copies of the same seam.
