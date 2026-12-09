@@ -1,7 +1,7 @@
 {
-  "nodes": 1286,
-  "edges": 1489,
-  "linked_nodes": 1285,
+  "nodes": 1287,
+  "edges": 1492,
+  "linked_nodes": 1286,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2253,
+  "issues": 2256,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -8932,6 +8932,7 @@
         "2026-11-05-docs-maintainer-change-note-locate-by-issue",
         "2026-11-20-orphan-commit-guard-442",
         "2026-12-07-pr-body-wiki-line-6378",
+        "2026-12-09-lane-derived-artifacts-6589",
         "index"
       ]
     },
@@ -9054,6 +9055,7 @@
       "note": "2026-12-07-wiki-graph-stem-only-6344",
       "out": [],
       "in": [
+        "2026-12-09-lane-derived-artifacts-6589",
         "index"
       ]
     },
@@ -9083,6 +9085,16 @@
       "out": [
         "2026-10-30-trend-list-matrix-hub-snapshot",
         "2026-10-30-trend-list-matrix-network-seam"
+      ],
+      "in": [
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-09-lane-derived-artifacts-6589",
+      "out": [
+        "2026-12-06-wiki-graph-nodes-and-gate",
+        "2026-12-07-wiki-graph-stem-only-6344"
       ],
       "in": [
         "index"
@@ -10368,6 +10380,7 @@
         "2026-12-08-base-line-malformed-stamp-6508",
         "2026-12-08-conflict-marker-indent-scan-6512",
         "2026-12-08-hub-replay-per-module-6514",
+        "2026-12-09-lane-derived-artifacts-6589",
         "llgenie-architect",
         "llgenie-business-analyst",
         "llgenie-ci-pipelines-maintainer",

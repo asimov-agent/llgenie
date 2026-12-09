@@ -302,6 +302,20 @@ check-wiki-graph: ## CI: fail when a [[wikilink]] resolves to no note, a frontma
 	python3 scripts/wiki_graph.py check
 .PHONY: check-wiki-graph
 
+lane-derived-render: ## Render this tree's derived artifacts in the ONE canonical order — change index, wiki index, wiki graph, bot-target table — stopping at the first failure so a half-rendered tree is never committed (issue #6589)
+	python3 scripts/lane_derived.py render
+.PHONY: lane-derived-render
+
+lane-derived-rebase: ## Rebase a lane onto the upstream tip, resolving a conflict only when every conflicted file is a derived artifact and naming (never guessing) the ones that are not (BRANCH=<b> [BASE=<ref>]: issue #6589)
+	@test -n "$(BRANCH)" || { echo "Usage: make lane-derived-rebase BRANCH=<branch> [BASE=<ref>]"; exit 1; }
+	python3 scripts/lane_derived.py rebase --branch "$(BRANCH)" --base "$(if $(BASE),$(BASE),origin/main)"
+.PHONY: lane-derived-rebase
+
+lane-derived-setup: ## Cut or attach a lane worktree at the fetched upstream tip and render its derived artifacts there, so a lane never begins stale (BRANCH=<b> ROOT=<dir> [BASE=<ref>] [REPO=<remote>]: issue #6589)
+	@test -n "$(BRANCH)" && test -n "$(ROOT)" || { echo "Usage: make lane-derived-setup BRANCH=<branch> ROOT=<dir> [BASE=<ref>] [REPO=<remote>]"; exit 1; }
+	python3 scripts/lane_derived.py setup --branch "$(BRANCH)" --root "$(ROOT)" --base "$(if $(BASE),$(BASE),origin/main)" $(if $(REPO),--repo "$(REPO)",)
+.PHONY: lane-derived-setup
+
 check-pr-closing: ## CI: fail when a claimed issue lacks an adjacent closes/fixes/resolves #N in the joined commit messages and, when the body is supplied, in the PR body, or when an agent/* body names an issue with no adjacent keyword (issues #1329, #1417)
 	python3 scripts/check_pr_closing.py check $(if $(PR_BODY),--body-file "$(PR_BODY)",) $(if $(PR_BRANCH),--head "$(PR_BRANCH)",) --base "$(PR_BASE)" --rev HEAD
 

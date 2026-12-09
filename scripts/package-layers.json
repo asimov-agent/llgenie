@@ -206,6 +206,7 @@
       "issue_implementer",
       "issue_refiner",
       "jev_preflight_tracker",
+      "lane_derived",
       "memory_bootstrap",
       "monitor_triage_sweep",
       "nerve_profile_check",
@@ -745,6 +746,11 @@
       "from": "check_context_policy",
       "to": "context_policy",
       "reason": "the gate is the CLI for the policy module it checks: it reads the skills through engine_skills and reports what context_policy.py decides (issue #244)."
+    },
+    {
+      "from": "lane_derived",
+      "to": "proc",
+      "reason": "scripts/lane_derived.py drives make/git through the ONE subprocess policy seam (issue #797); it never calls subprocess directly."
     }
   ]
 }
