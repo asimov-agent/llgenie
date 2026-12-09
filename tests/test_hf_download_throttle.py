@@ -18,8 +18,18 @@ from __future__ import annotations
 import os, subprocess, sys, time
 from pathlib import Path
 
+import pytest
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+# The longest wait any case here names is the 2-second throttle; a few retries of 0.1s
+# pauses add well under a second. 30s is ~15x that, so a real downloader bug still fails
+# while a stalled child is reported as such instead of as a throttle regression (issue #748).
+CHILD_BUDGET_SECONDS = 30
+# argv[5] of hf_download.py: naming the size up front skips the size lookup, which is a REAL
+# call to huggingface.co (30s timeout) that this hermetic suite must never make. That lookup,
+# not the throttle logic, is what ate the budget on a slow runner (issue #748).
+FAKE_EXPECTED_BYTES = "4096"
 HF_DL = ROOT / "scripts" / "hf_download.py"
 FAKE_HF = HERE / "fixtures" / "fake_hf.py"
 
@@ -37,9 +47,17 @@ def _run(tmp: Path, mode: str, filename: str = "model.gguf", *,
     env.pop("HF_TOKEN", None)              # hermetic: never reach the Hub
     env.update(env_extra or {})
     t0 = time.time()
-    proc = subprocess.run([sys.executable, str(HF_DL), "fake/repo", filename, str(dest), label],
-                          env=env, capture_output=True, text=True, timeout=120)
     log = dest / f"{label}.progress.log"
+    try:
+        proc = subprocess.run([sys.executable, str(HF_DL), "fake/repo", filename, str(dest), label,
+                                      "0", FAKE_EXPECTED_BYTES],
+                              env=env, capture_output=True, text=True,
+                              timeout=CHILD_BUDGET_SECONDS)
+    except subprocess.TimeoutExpired:
+        seen = log.read_text() if log.exists() else ""
+        pytest.fail(f"STALLED CHILD, not a throttle regression: hf_download.py ({mode}) ran "
+                    f"{time.time() - t0:.1f}s against a {CHILD_BUDGET_SECONDS}s budget "
+                    f"after {seen.count('=== attempt ')} attempt(s); the runner stalled it.\n{seen}")
     return {"rc": proc.returncode, "stdout": proc.stdout, "elapsed": time.time() - t0,
             "dest": dest, "log_text": log.read_text() if log.exists() else "",
             "attempts": (log.read_text().count("=== attempt ")) if log.exists() else 0}
@@ -110,3 +128,20 @@ def test_an_existing_snapshot_is_not_refetched(tmp_path):
 
     assert second["rc"] == 0, second["log_text"] + second["stdout"]
     assert second["attempts"] == 0, second["log_text"]
+
+
+def test_a_stalled_child_is_named_not_blamed_on_the_throttle(tmp_path, monkeypatch):
+    """A child that outlives the budget is reported as a stalled child (issue #748).
+
+    # Given a harness budget of 1 second,
+    # And  a fake `hf` that throttles for far longer than that,
+    # When the harness runs the real downloader,
+    # Then the failure names a stalled child with its elapsed time, budget and attempts.
+    """
+    monkeypatch.setattr(sys.modules[__name__], "CHILD_BUDGET_SECONDS", 1)
+
+    with pytest.raises(pytest.fail.Exception) as raised:
+        _run(tmp_path, "throttle-once", env_extra={"HF_RETRY_PAUSE": "30"})
+
+    assert "STALLED CHILD, not a throttle regression" in str(raised.value)
+    assert "1s budget" in str(raised.value)

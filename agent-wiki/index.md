@@ -1142,8 +1142,9 @@
 - [The JEV signal must not overstate itself, and the docs must match the armed gate (#284)](2026-10-15-jev-annotation-truth.md) — 2026-10-15 — #284
 - [Top-tier dry-run budget](2026-10-12-top-tier-dry-run-budget.md) — 2026-10-12 — #180
 
-## Tests and verification (27 page(s))
+## Tests and verification (28 page(s))
 
+- [2026-12-09 — the throttle test suite stops calling the Hub (#748)](2026-12-09-hf-throttle-timeout-748.md) — 2026-12-09 — #748
 - [The tick audit reads proof, not punctuation (#3425)](2026-12-05-audit-ticks-proof-scope-3425.md) — 2026-12-05 — #2288, #2631, #2665, #3358, #3425, #5900
 - [The scanner-deferral record belongs to the run (#5893)](2026-12-04-scan-fixture-deferral-state-5893.md) — 2026-12-04 — #2609, #5893
 - [2026-11-30 — no-fix coverage, deferred scan red and finding ownership (#3319)](2026-11-30-nofix-ownership-admission-cause-3319.md) — 2026-11-30 — #2829, #2967, #3319, #3455, #3456, #738
