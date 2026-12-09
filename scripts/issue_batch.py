@@ -18,20 +18,18 @@ code stays honest.
 from __future__ import annotations
 
 import json
-import subprocess
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import issue_body  # noqa: E402  (the one issue shape, #745)
+import proc
+
+import issue_body  # the one issue shape (#745), a sibling in the scripts tree
 
 
 def _default_gh(args: list[str], input: str | None = None) -> str:
     """The transport a leg does not supply: plain `gh`."""
-    r = subprocess.run(["gh", *args], input=input, capture_output=True, text=True)
-    if r.returncode:
-        raise RuntimeError(f"gh {' '.join(args)} failed ({r.returncode}): {r.stderr.strip()}")
-    return r.stdout
+    try:
+        return proc.run_checked(["gh", *args], input=input)
+    except proc.ProcError as exc:
+        raise RuntimeError(str(exc)) from exc
 
 
 def _search(gh, repo: str, marker: str, state: str) -> list[dict]:

@@ -9,8 +9,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
-import issue_producer_survey as survey  # noqa: E402
+from scripts import issue_producer_survey as survey  # noqa: E402
 
 
 def test_the_survey_records_every_producer_with_its_measured_shape():

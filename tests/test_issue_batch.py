@@ -11,17 +11,18 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
-import issue_batch  # noqa: E402 - the scripts tree is the producer package
+from scripts import issue_batch  # noqa: E402 - the scripts tree is the producer package
 
-ORIGINAL_RUN = issue_batch.subprocess.run
+# the fake stands in at the seam the leg calls through (#797): issue_batch.proc is the module object
+# issue_batch itself resolves, so patching it is patching the real call site
+ORIGINAL_RUN_CHECKED = issue_batch.proc.run_checked
 
 
 def teardown_module(module) -> None:
     """The fake replaces the module's `subprocess.run`; a leaked fake would break every later test
     sharing the process, so the real one is restored when this module finishes."""
-    issue_batch.subprocess.run = ORIGINAL_RUN
+    issue_batch.proc.run_checked = ORIGINAL_RUN_CHECKED
 
 
 class FakeGh:
@@ -29,30 +30,30 @@ class FakeGh:
         self.issues = issues
         self.next_number = max(issues) + 1 if issues else 100
 
-    def run(self, cmd, input=None, **kw):  # noqa: ANN001 - fake gh
+    def run_checked(self, cmd, input=None, **kw):  # noqa: ANN001 - fake gh
         if cmd[0] != "gh":
             raise AssertionError(f"unexpected command: {cmd}")
         if cmd[1] == "issue" and cmd[2] == "list":
             raw = cmd[cmd.index("--search") + 1]
             marker = raw.split('"')[1] if '"' in raw else raw
-            return subprocess.CompletedProcess(cmd, 0, json.dumps(
-                [{"number": n, "body": b} for n, b in self.issues.items() if marker in b]), "")
+            return json.dumps([{"number": n, "body": b}
+                              for n, b in self.issues.items() if marker in b])
         if cmd[1] == "api" and cmd[2].endswith("/issues"):
             body = json.loads(input or "{}")["body"]
             self.issues[self.next_number] = body
-            return subprocess.CompletedProcess(cmd, 0, str(self.next_number) + "\n", "")
+            return str(self.next_number) + "\n"
         if cmd[1] == "api" and "--method" in cmd:
             n = int(next(c for c in cmd if "/issues/" in c).rsplit("/", 1)[1])
             self.issues[n] = json.loads(input)["body"]
-            return subprocess.CompletedProcess(cmd, 0, str(n) + "\n", "")
+            return str(n) + "\n"
         if cmd[1] == "api":
             n = int(cmd[2].rsplit("/", 1)[1])
-            return subprocess.CompletedProcess(cmd, 0, self.issues.get(n, "") + "\n", "")
+            return self.issues.get(n, "") + "\n"
         raise AssertionError(f"unexpected command: {cmd}")
 
 
 def install(fake: FakeGh):
-    issue_batch.subprocess.run = fake.run
+    issue_batch.proc.run_checked = fake.run_checked
 
 
 PROBLEM, WHY, HOW, BENEFIT = ("one scan wrote one issue per event", "the board fills with noise",
@@ -106,10 +107,10 @@ def test_a_write_failure_is_a_reason_not_a_silent_skip():
 
     def failing(cmd, input=None, **kw):  # noqa: ANN001
         if cmd[1] == "api" and cmd[2].endswith("/issues"):
-            return subprocess.CompletedProcess(cmd, 1, "", "token lacks issues write")
-        return fake.run(cmd, input=input, **kw)
+            raise issue_batch.proc.ProcError(cmd, 1, "", "token lacks issues write")
+        return fake.run_checked(cmd, input=input, **kw)
 
-    issue_batch.subprocess.run = failing
+    issue_batch.proc.run_checked = failing
     reason, on_record = call("o/r", [{"marker": "<!-- e -->", "line": "- e"}])
     assert "could not create the umbrella issue" in reason
     assert on_record == []

@@ -30,3 +30,17 @@ ticking an old scan's body would rewrite the mirrors against a commit the PR doe
 `scripts/architecture_bot.py` now routes through `scripts/issue_batch.py`;
 `data/issue-producer-baseline.json` is empty and `make check-issue-producer-survey` reports OK. See
 [[2026-12-08-issue-producer-batching-6549]] for the pattern this lane copies.
+
+## Mistakes this lane made, so the next one does not
+
+- Adding `import proc` to a scripts module is a cross-group import: `scripts/package-layers.json`
+  must state the edge (`issue_batch -> proc`, with its reason) in the SAME commit, or
+  `check-package-layers` reddens with `[cross-group]`. Every leg that joins the proc seam needs
+  its edge stated before the gate runs.
+- A test that patches the seam must patch the module object the producer resolves
+  (`issue_batch.proc.run_checked`), not a separately imported `proc`: `import proc` and
+  `from scripts import proc` are two module objects, so the fake never reached the call site and
+  the test really called `gh` (404 against a test repo).
+- A rebased lane that touches derived artifacts (fleet-doc stamps, wiki graph, gate roster) must
+  re-render them (`make -s bots-targets-index`, `make -s wiki-graph`, `make -s wiki-index-build`)
+  before the preflight, or the freshness gates report a count the tree no longer has.
