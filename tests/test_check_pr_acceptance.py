@@ -1060,8 +1060,6 @@ def test_tick_with_green_run_at_another_head_is_red():
         _issue(ticked=[1], total=1), _pr("closes #1000"), 1000,
         run_lookup=lambda rid: ("completed", "success", _ELSEWHERE), rev_sha="f" * 40)
     assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"] for f in findings)
-    assert any("at patch <id>" in f["evidence"] and "make lane-patch-id" in f["evidence"]
-               for f in findings if f["key"] == "tick-stale-head-unflagged")
 
 
 def test_tick_with_green_run_at_the_measured_head_is_clean():
@@ -1671,6 +1669,8 @@ def test_a_patch_proof_goes_stale_when_the_change_itself_moves(tmp_path):
         ancestor_lookup=lambda c, h: g._proof_head_current(c, h, repo))
 
     assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"] for f in findings)
+    assert any("at patch <id>" in f["evidence"] and "make lane-patch-id" in f["evidence"]
+               for f in findings if f["key"] == "tick-stale-head-unflagged")
 
 
 def test_a_short_patch_token_never_binds_a_proof(tmp_path):
