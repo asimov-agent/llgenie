@@ -84,7 +84,51 @@ def test_a_setext_heading_is_not_a_conflict(tmp_path):
 
 
 def test_an_indented_marker_is_content_not_a_finding(tmp_path):
+    # A marker must BE the line: quoted, trailing-comma list entries contain the characters but are
+    # not unresolved merges (issue #5040), and the widened rule (issue #6512) keeps that intact.
     build(tmp_path, {"tests/test_gate.py": "CASES = [\n    '<<<<<<< HEAD',\n    '>>>>>>> main',\n]\n"})
+    assert gate.check() == 0
+
+
+def test_an_indented_marker_in_a_recipe_is_a_finding(tmp_path):
+    # The class #6512 closes: a half-resolved conflict wedged into a recipe, indented by a tab.
+    build(tmp_path, {
+        "mk/bots.mk": (
+            "verify-closure: ## Prove a merged PR closed what its body claims\n"
+            "\t@test -n \"$(PR)\"\n"
+            "\t>>>>>>> 1c88475ea (feat(bots): wire the verdict claim cycle to make targets)\n"
+        )
+    })
+    rc, out = run_check()
+    assert rc == 1
+    assert "mk/bots.mk" in out and "line(s) 3" in out
+
+
+def test_a_marker_inside_a_fenced_block_is_a_finding(tmp_path):
+    build(tmp_path, {
+        "docs/GUIDE.md": "## Resolving a conflict\n\n"
+        "```text\n    <<<<<<< HEAD\n    ours\n    =======\n    theirs\n    >>>>>>> main\n```\n"
+    })
+    rc, out = run_check()
+    assert rc == 1
+    assert "docs/GUIDE.md" in out and "line(s) 4" in out
+
+
+def test_prose_containing_chevrons_is_not_a_finding(tmp_path):
+    build(tmp_path, {"docs/NOTE.md": "A lone <<<<<<< in prose is not a merge conflict.\n"})
+    assert gate.check() == 0
+
+
+def test_a_full_conflict_block_lists_every_marker_line(tmp_path):
+    build(tmp_path, {"agent-wiki/log.md": "line\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> main\n"})
+    rc, out = run_check()
+    assert rc == 1
+    assert "line(s) 2, 4, 6" in out
+
+
+def test_a_setext_heading_under_a_blank_line_is_still_not_a_conflict(tmp_path):
+    # No chevron anywhere: the seven-equals line cannot be an unresolved merge on its own.
+    build(tmp_path, {"docs/NOTE.md": "\n=======\n\nprose\n"})
     assert gate.check() == 0
 
 
@@ -178,6 +222,18 @@ def test_an_indented_marker_in_a_diff_is_content(tmp_path):
         "@@ -1,1 +1,2 @@\n CASES = [\n+    '<<<<<<< HEAD',\n"
     )
     assert rc == 0
+
+
+def test_a_recipe_marker_added_in_a_diff_is_refused(tmp_path):
+    # issue #6512: the marker is the whole line, indented by a tab, so it is an unresolved merge.
+    build(tmp_path, {})
+    rc, out = run_diff(
+        "diff --git a/mk/bots.mk b/mk/bots.mk\n"
+        "--- a/mk/bots.mk\n+++ b/mk/bots.mk\n"
+        "@@ -418,3 +418,4 @@\n verify-closure: ## Prove a merged PR closed what its body claims\n+    >>>>>>> 1c88475ea (feat(bots): wire the verdict claim cycle)\n \n"
+    )
+    assert rc == 1
+    assert "mk/bots.mk" in out and "line(s) 419" in out
 
 
 def test_an_allowlisted_file_may_add_its_marker(tmp_path):

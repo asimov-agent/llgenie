@@ -1,7 +1,7 @@
 {
-  "nodes": 1283,
-  "edges": 1484,
-  "linked_nodes": 1282,
+  "nodes": 1284,
+  "edges": 1485,
+  "linked_nodes": 1283,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2246,
+  "issues": 2249,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -9053,6 +9053,13 @@
       ]
     },
     {
+      "note": "2026-12-08-conflict-marker-indent-scan-6512",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-08-hub-replay-per-module-6514",
       "out": [
         "2026-10-30-trend-list-matrix-hub-snapshot",
@@ -10338,6 +10345,7 @@
         "2026-12-07-trend-matrix-repin-6383",
         "2026-12-07-wiki-graph-stem-only-6344",
         "2026-12-08-base-line-malformed-stamp-6508",
+        "2026-12-08-conflict-marker-indent-scan-6512",
         "2026-12-08-hub-replay-per-module-6514",
         "llgenie-architect",
         "llgenie-business-analyst",

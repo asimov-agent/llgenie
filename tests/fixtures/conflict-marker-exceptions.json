@@ -1,4 +1,11 @@
 {
   "_note": "Dated allowlist for the conflict-marker gate (scripts/check_conflict_markers.py, issue #5040). A file may legitimately carry a conflict marker only if it is recorded here with a reason, a date and the issue that decided it. An entry whose file no longer carries a marker is STALE and fails the gate.",
-  "exceptions": []
+  "exceptions": [
+    {
+      "path": "openspec/changes/bots-mk-conflict-marker/proposal.md",
+      "reason": "the proposal quotes the exact stray marker line it removed from mk/bots.mk, inside a fenced code block; the quotation is the evidence the gate is about (issue #6512)",
+      "date": "2026-12-08",
+      "issue": "#6512"
+    }
+  ]
 }

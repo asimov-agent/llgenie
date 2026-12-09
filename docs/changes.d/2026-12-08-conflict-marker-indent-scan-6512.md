@@ -1,0 +1,1 @@
+| 2026-12-08 | `scripts/check_conflict_markers.py` reads a conflict marker at any indentation: the column-0 rule missed `openspec/changes/bots-mk-conflict-marker/proposal.md:10`, and the quoted marker is now a dated allowlist exception | [2026-12-08-conflict-marker-indent-scan-6512.md](agent-wiki/2026-12-08-conflict-marker-indent-scan-6512.md) | #6512 |
