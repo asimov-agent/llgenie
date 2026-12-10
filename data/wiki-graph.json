@@ -1,7 +1,7 @@
 {
-  "nodes": 1288,
-  "edges": 1494,
-  "linked_nodes": 1287,
+  "nodes": 1289,
+  "edges": 1495,
+  "linked_nodes": 1288,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2261,
+  "issues": 2262,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -9111,6 +9111,13 @@
       ]
     },
     {
+      "note": "2026-12-09-proof-patch-id-6586",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "SCHEMA",
       "out": [],
       "in": [
@@ -10392,6 +10399,7 @@
         "2026-12-08-hub-replay-per-module-6514",
         "2026-12-08-lane-scope-gate-6563",
         "2026-12-09-lane-derived-artifacts-6589",
+        "2026-12-09-proof-patch-id-6586",
         "llgenie-architect",
         "llgenie-business-analyst",
         "llgenie-ci-pipelines-maintainer",
