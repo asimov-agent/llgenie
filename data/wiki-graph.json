@@ -1,7 +1,7 @@
 {
-  "nodes": 1289,
-  "edges": 1495,
-  "linked_nodes": 1288,
+  "nodes": 1290,
+  "edges": 1498,
+  "linked_nodes": 1289,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2262,
+  "issues": 2263,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -1450,6 +1450,7 @@
       "note": "2026-10-27-scanner-images",
       "out": [],
       "in": [
+        "2026-12-08-scanner-publish-credential-5006",
         "index"
       ]
     },
@@ -1485,6 +1486,7 @@
       "note": "2026-10-27-security-scan-workflow",
       "out": [],
       "in": [
+        "2026-12-08-scanner-publish-credential-5006",
         "index"
       ]
     },
@@ -9101,6 +9103,16 @@
       ]
     },
     {
+      "note": "2026-12-08-scanner-publish-credential-5006",
+      "out": [
+        "2026-10-27-scanner-images",
+        "2026-10-27-security-scan-workflow"
+      ],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-09-lane-derived-artifacts-6589",
       "out": [
         "2026-12-06-wiki-graph-nodes-and-gate",
@@ -10398,6 +10410,7 @@
         "2026-12-08-conflict-marker-indent-scan-6512",
         "2026-12-08-hub-replay-per-module-6514",
         "2026-12-08-lane-scope-gate-6563",
+        "2026-12-08-scanner-publish-credential-5006",
         "2026-12-09-lane-derived-artifacts-6589",
         "2026-12-09-proof-patch-id-6586",
         "llgenie-architect",

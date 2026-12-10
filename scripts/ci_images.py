@@ -638,7 +638,11 @@ def pushcheck(name: str) -> int:
     and fails.
     """
     base, path = package(name)
-    secret = os.environ.get("GHCR_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    # Which env var supplied it, so a refusal names the principal that was refused (issue #5006):
+    # the Actions job token can write packages it already created but is denied
+    # `permission_denied: write_package` on a package that does not exist yet.
+    source = next((var for var in ("GHCR_TOKEN", "GITHUB_TOKEN") if os.environ.get(var)), "")
+    secret = os.environ.get(source)
     if not secret:
         print("[ci-images] push-check: no credential — set GHCR_TOKEN to the token the publish logs "
               "in with (publish-agent-image.yml uses secrets.GITHUB_TOKEN, packages: write — issue #413)",
@@ -669,11 +673,11 @@ def pushcheck(name: str) -> int:
     status, body = _request("POST", f"{base}/v2/{path}/blobs/uploads/",
                             {"Authorization": f"Bearer {token}", "Content-Length": "0"})
     if 200 <= status < 300:
-        print(f"[ci-images] push-check {path}: the credential may push — empty upload accepted "
-              f"({status})", flush=True)
+        print(f"[ci-images] push-check {path}: the credential from {source} may push — empty upload "
+              f"accepted ({status})", flush=True)
         return 0
     if status:
-        print(f"[ci-images] push-check {path}: the credential CANNOT push ({status}): "
+        print(f"[ci-images] push-check {path}: the credential from {source} CANNOT push ({status}): "
               f"{body.strip()[:400]}", file=sys.stderr)
     else:
         print(f"[ci-images] push-check {path}: the upload could not reach {base}: "
