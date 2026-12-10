@@ -1,7 +1,7 @@
 {
-  "nodes": 1291,
-  "edges": 1501,
-  "linked_nodes": 1290,
+  "nodes": 1292,
+  "edges": 1502,
+  "linked_nodes": 1291,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2264,
+  "issues": 2266,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -9115,6 +9115,13 @@
       ]
     },
     {
+      "note": "2026-12-09-ghcr-publish-credential-6564",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-09-hf-throttle-timeout-748",
       "out": [
         "2026-10-16-hub-probe-retry",
@@ -10423,6 +10430,7 @@
         "2026-12-08-hub-replay-per-module-6514",
         "2026-12-08-lane-scope-gate-6563",
         "2026-12-08-scanner-publish-credential-5006",
+        "2026-12-09-ghcr-publish-credential-6564",
         "2026-12-09-hf-throttle-timeout-748",
         "2026-12-09-lane-derived-artifacts-6589",
         "2026-12-09-proof-patch-id-6586",
