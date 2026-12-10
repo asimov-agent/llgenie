@@ -10,7 +10,7 @@ The catalog of make targets, secrets, and CI legs stays in
 `agents/`, not a private edit of `~/.hermes/profiles/`.
 
 Measured 2026-12-10 against `origin/main` `353013b6dcb889cca6eccf4a4cce7b68192f7cd0`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=525 -->
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=526 -->
 
 Re-measure with `make check-tick-prompt` and `make check-cron-drift`. A later main
 moves the sha; the jobs and the order below are the contract.
