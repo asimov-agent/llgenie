@@ -21,6 +21,7 @@ commit, so that commit — not `HEAD` — is the referent (issue #1053):
 Usage:
     python3 scripts/check_architecture_census.py check     # exit 0 = OK, 1 = census defect, 2 = unreadable
     python3 scripts/check_architecture_census.py report    # print the census, exit 0 always
+    python3 scripts/check_architecture_census.py render    # rewrite the census prose from the tree at the pointer (issue #6554)
 
 Exit codes for `check` are part of the contract (issue #1141): 0 = the census matches the tree at
 the `measured at <sha>` pointer, 1 = the document is wrong (a stale number, an absent pointer, or a
@@ -238,6 +239,42 @@ def claims(m: dict[str, int]) -> list[tuple[str, str]]:
     ]
 
 
+
+def render() -> int:
+    """Rewrite every census token in `docs/ARCHITECTURE.md` from the tree at the pointer sha (issue #6554).
+
+    The prose beside the `measured at <sha>` pointer is the part a lane hand-edits and gets wrong:
+    the document states "The tree is N tracked files" and one number per content dir, and each of
+    them must equal `measure(<pointer sha>)`. Rendering them from the same `measure()` the gate
+    reads makes the sentence and the check the same computation, so a lane that re-stamps the
+    pointer cannot leave the sentence behind it.
+    """
+    path = REPO_ROOT / "docs" / "ARCHITECTURE.md"
+    text = path.read_text(encoding="utf-8")
+    ref = doc_measured_sha() or "HEAD"
+    if not commit_is_real(ref):
+        print(f"[census-render] the pointer names {ref}, which is not a commit here - nothing rendered")
+        return 1
+    m = measure(ref)
+    out, changed = text, 0
+    for label, pattern in CLAIM_SPELLINGS.items():
+        want = dict(claims(m)).get(label)
+        if want is None:
+            continue
+        new = re.sub(pattern, want, out, count=1)
+        if new != out:
+            changed += 1
+        out = new
+    dirs = sum(m[k] for k in ("data", "skills", "containers", "tests", "scripts", "openspec",
+                              "agent-wiki", "docs"))
+    out = re.sub(r"named content dirs sum to (\d+)", f"named content dirs sum to {dirs}", out, count=1)
+    out = re.sub(r"the remaining (\d+) tracked files", f"the remaining {m['tracked'] - dirs} tracked files", out, count=1)
+    if out != text:
+        path.write_text(out, encoding="utf-8")
+    print(f"[census-render] rewrote {changed} census claim(s) against {short_sha(ref)}")
+    return 0
+
+
 def short_sha(ref: str = "HEAD") -> str:
     return _git("rev-parse", "--short", ref).stdout.strip()
 
@@ -392,14 +429,16 @@ def check() -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="gate the ARCHITECTURE census (issues #896, #1053)")
-    ap.add_argument("cmd", choices=("check", "report"))
+    ap = argparse.ArgumentParser(description="gate the ARCHITECTURE census (issues #896, #1053, #6554)")
+    ap.add_argument("cmd", choices=("check", "report", "render"))
     args = ap.parse_args()
     if args.cmd == "report":
         m = measure()
         print(f"measured at {short_sha()}: " + ", ".join(f"{k}={v}" for k, v in m.items()))
         print(f"doc pointer: {doc_measured_sha() or '(none)'}")
         return 0
+    if args.cmd == "render":
+        return render()
     return check()
 
 

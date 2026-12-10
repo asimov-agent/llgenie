@@ -802,6 +802,8 @@ make check-docs             # CI gate: an undocumented target, a stale decision,
                             # to this README fails it
 make changes-index           # re-render CHANGES.md from docs/changes.d/ (the rows are one file each)
 make changes-index-report    # the fragment census, and how many rows CHANGES.md is behind
+make census-render           # rewrite the census sentences in docs/ARCHITECTURE.md from the tree at
+                             # the sha the document names, so prose and the gate agree (issue #6554)
 make wiki-graph-report       # the agent-wiki graph census: notes, edges, linked notes, orphans,
                              # components, dangling links (issue #6186)
 make wiki-graph              # rebuild data/wiki-graph.json and data/wiki-graph-baseline.json from
