@@ -46,6 +46,7 @@ The make targets this lane's instruction files name that the Makefile defines:
 
 - [index](../index.md)
 - [2026-12-07-trend-matrix-repin-6383](../2026-12-07-trend-matrix-repin-6383.md)
+- [2026-12-07-soul-names-its-targets-6221](../2026-12-07-soul-names-its-targets-6221.md)
 - [2026-11-29-arch-sync-direction-fold-3280](../2026-11-29-arch-sync-direction-fold-3280.md)
 - [2026-11-27-architecture-cron-table-3091](../2026-11-27-architecture-cron-table-3091.md)
 - [2026-11-17-docs-audit-tracker-1645](../2026-11-17-docs-audit-tracker-1645.md)
@@ -53,5 +54,4 @@ The make targets this lane's instruction files name that the Makefile defines:
 - [2026-11-14-supply-vs-starvation-verdict-2655](../2026-11-14-supply-vs-starvation-verdict-2655.md)
 - [2026-11-09-docs-maintainer-2171-remaining-drift-fold](../2026-11-09-docs-maintainer-2171-remaining-drift-fold.md)
 - [2026-11-08-refuse-unrunnable-task-shape-2123](../2026-11-08-refuse-unrunnable-task-shape-2123.md)
-- [2026-11-08-docs-lane-fold-live-drift-2132](../2026-11-08-docs-lane-fold-live-drift-2132.md)
-- ... and 22 more records that mention this lane
+- ... and 23 more records that mention this lane
