@@ -1296,8 +1296,6 @@ def check_actor_guards(root: Path = REPO_ROOT) -> list[dict]:
 #: Workflows allowed to log in to GHCR with the Actions job token, each with the reason (issue #6564).
 GHCR_JOB_TOKEN_EXEMPT: dict[str, str] = {
     "ci.yml": "the same-repo pull_request push policy relies on the job token's scope (issue #155)",
-    "security-images.yml": "its switch to the owner PAT is carried by PR #6567 (issue #5006); "
-                           "delete this entry when that lands",
 }
 GHCR_LOGIN = re.compile(r'echo\s+"(?P<tok>[^"]+)"\s*\|\s*docker login ghcr\.io')
 GHCR_PUBLISH_SECRET = "BUMP_TOKEN"

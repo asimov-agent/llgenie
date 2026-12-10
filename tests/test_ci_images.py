@@ -1507,8 +1507,8 @@ def test_the_agent_publish_logs_in_with_the_credential_its_push_check_proves():
     check = next(st for st in steps if "make agent-image-push-check" in (st.get("run", "") or ""))
 
     # When  the secret each one names is read
-    login_secret = "BUMP_TOKEN" if "${BUMP_TOKEN}" in login["run"] and \
-        login["env"]["BUMP_TOKEN"] == "${{ secrets.BUMP_TOKEN }}" else "?"
+    login_secret = "BUMP_TOKEN" if "${GHCR_LOGIN_TOKEN}" in login["run"] and \
+        login["env"]["GHCR_LOGIN_TOKEN"] == "${{ secrets.BUMP_TOKEN }}" else "?"
     check_secret = re.search(r"\$\{\{\s*secrets\.([A-Z_]+)\s*\}\}", check["env"]["GHCR_TOKEN"]).group(1)
 
     # Then  the login and the check agree, and it is the owner PAT (the job token cannot create a package)
