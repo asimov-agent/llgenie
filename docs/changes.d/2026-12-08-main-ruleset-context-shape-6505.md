@@ -1,0 +1,1 @@
+| 2026-12-08 | the main-ruleset guard reads required contexts from `parameters.required_status_checks` (the shape GitHub returns) instead of `parameters.contexts`, and `make main-ruleset-apply` emits that same shape so the add-only PUT is accepted (issue #6505) | [2026-12-08-main-ruleset-context-shape-6505.md](agent-wiki/2026-12-08-main-ruleset-context-shape-6505.md) | #6505 |

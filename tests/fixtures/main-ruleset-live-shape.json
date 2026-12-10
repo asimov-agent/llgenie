@@ -1,0 +1,73 @@
+{
+  "id": 24862727,
+  "name": "main",
+  "target": "branch",
+  "source_type": "Repository",
+  "source": "asimov-agent/llgenie",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "exclude": [],
+      "include": [
+        "~DEFAULT_BRANCH"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "type": "deletion"
+    },
+    {
+      "type": "non_fast_forward"
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": false,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          {
+            "context": "guard"
+          },
+          {
+            "context": "ci-images"
+          },
+          {
+            "context": "linux / agents-read"
+          },
+          {
+            "context": "linux / cpu-health"
+          },
+          {
+            "context": "linux / install"
+          },
+          {
+            "context": "linux / lint"
+          },
+          {
+            "context": "linux / openspec"
+          },
+          {
+            "context": "linux / unit"
+          },
+          {
+            "context": "ci-verdict"
+          }
+        ]
+      }
+    }
+  ],
+  "node_id": "RRS_lACqUmVwb3NpdG9yec5QKaI2zgF7YAc",
+  "created_at": "2026-10-11T04:04:02.382+02:00",
+  "updated_at": "2026-12-08T00:35:13.170+01:00",
+  "bypass_actors": [],
+  "current_user_can_bypass": "never",
+  "_links": {
+    "self": {
+      "href": "https://api.github.com/repos/asimov-agent/llgenie/rulesets/24862727"
+    },
+    "html": {
+      "href": "https://github.com/asimov-agent/llgenie/rules/24862727"
+    }
+  }
+}

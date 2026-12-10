@@ -94,11 +94,20 @@ def _rule_type(rule: dict) -> str:
 
 
 def required_contexts(rs: dict):
-    """The contexts of the ruleset's `required_status_checks` rule, or None when that rule is absent."""
+    """The contexts of the ruleset's `required_status_checks` rule, or None when that rule is absent.
+
+    A ruleset spells the contexts as `parameters.required_status_checks`, an array of `{context: ...}`
+    entries (measured live on ruleset id 24862727, issue #6505). The legacy branch-protection spelling
+    `parameters.contexts` is still accepted so an older fixture or an org-level ruleset parses.
+    """
     for rule in rs.get("rules", []):
         if _rule_type(rule) == "required_status_checks":
             params = rule.get("parameters") or {}
-            return list(params.get("contexts", []) or [])
+            entries = params.get("required_status_checks")
+            if entries is None:
+                entries = params.get("contexts", []) or []
+            return [e.get("context") if isinstance(e, dict) else str(e)
+                    for e in entries if e]
     return None
 
 
@@ -159,7 +168,11 @@ def apply_body(rs: dict) -> dict:
     }
     body["rules"].append({
         "type": "required_status_checks",
-        "parameters": {"contexts": list(REQUIRED_CONTEXTS)},
+        "parameters": {
+            "do_not_enforce_on_create": False,
+            "required_status_checks": [{"context": c} for c in REQUIRED_CONTEXTS],
+            "strict_required_status_checks_policy": False,
+        },
     })
     return body
 

@@ -47,6 +47,46 @@ def test_covered_ruleset_is_green():
     assert findings == []
 
 
+def test_live_shape_fixture_is_green():
+    """The ruleset GitHub actually returns — contexts in the array — is green (issue #6505)."""
+
+    # Given the fixture copied byte-for-byte from the live main ruleset id 24862727
+    ruleset = _load("main-ruleset-live-shape.json")
+
+    # When  the guard checks it
+    findings = rs.check(ruleset)
+
+    # Then  there are no findings, and every pinned context is read from the array
+    assert findings == []
+    assert set(rs.required_contexts(ruleset)) == set(rs.REQUIRED_CONTEXTS)
+
+
+def test_legacy_contexts_key_still_parses():
+    """The branch-protection spelling of the same rule still yields the same contexts."""
+
+    # Given a ruleset whose contexts live under `parameters.contexts`
+    legacy = _load("main-ruleset-covered.json")
+    array = _load("main-ruleset-live-shape.json")
+
+    # When  required_contexts reads both
+    # Then  they agree, so an older fixture or org ruleset is not misread as unprotected
+    assert set(rs.required_contexts(legacy)) == set(rs.required_contexts(array))
+
+
+def test_empty_array_rule_is_still_red():
+    """A required_status_checks rule with no entries protects nothing and is a finding."""
+
+    # Given a ruleset carrying the rule with an empty required_status_checks array
+    ruleset = _load("main-ruleset-empty-array.json")
+
+    # When  the guard checks it
+    findings = rs.check(ruleset)
+
+    # Then  every pinned context is named as not listed
+    assert len(findings) == len(rs.REQUIRED_CONTEXTS)
+    assert all("is not listed" in f for f in findings)
+
+
 def test_partial_rule_names_each_missing_context():
     """A required_status_checks rule missing one pinned context names exactly it."""
 
@@ -88,7 +128,9 @@ def test_apply_body_is_add_only():
     #       and re-running on an already-covered ruleset is idempotent
     types = [r["type"] for r in body["rules"]]
     assert types == ["deletion", "non_fast_forward", "required_status_checks"]
-    assert body["rules"][2]["parameters"]["contexts"] == list(rs.REQUIRED_CONTEXTS)
+    params = body["rules"][2]["parameters"]
+    assert [c["context"] for c in params["required_status_checks"]] == list(rs.REQUIRED_CONTEXTS)
+    assert "contexts" not in params
     assert body["name"] == "main" and body["enforcement"] == "active"
     again = rs.apply_body(_load("main-ruleset-covered.json"))
     assert [r["type"] for r in again["rules"]].count("required_status_checks") == 1
