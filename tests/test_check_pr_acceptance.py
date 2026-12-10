@@ -1587,3 +1587,104 @@ def test_cli_body_gate_passes_a_green_run_at_the_measured_head(tmp_path, monkeyp
     body = tmp_path / "pr.md"
     body.write_text(_body_checklist([1], 1).replace("closes #1000", "pure chore, closes nothing"))
     assert run_cli(["body", "--body-file", str(body), "--rev", _MEASURED]) == 0
+
+
+# --- a proof bound to the lane's CONTENT survives a rebase (issue #6586) ------------------------
+
+def _rebased_lane(tmp_path):
+    """A real history: main M0, a lane L on it, then main moves to M1 and the lane is rebased to L2."""
+    repo = tmp_path / "lane"
+    repo.mkdir()
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=repo, check=True,
+                              capture_output=True, text=True).stdout.strip()
+    git("init", "-q", "-b", "main")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    (repo / "base.txt").write_text("base\n")
+    git("add", "base.txt")
+    git("commit", "-qm", "base")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("checkout", "-qb", "lane")
+    (repo / "lane.txt").write_text("the lane's change\n")
+    git("add", "lane.txt")
+    git("commit", "-qm", "lane")
+    before = git("rev-parse", "HEAD")
+    git("checkout", "-q", "main")
+    (repo / "other.txt").write_text("another lane merged\n")
+    git("add", "other.txt")
+    git("commit", "-qm", "main moves")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("checkout", "-q", "lane")
+    git("rebase", "-q", "main")
+    after = git("rev-parse", "HEAD")
+    return repo, before, after
+
+
+def _patch_proof_body(pid: str) -> str:
+    return _issue(ticked=[1], total=1).replace(
+        "reviewer=llgenie-pr-reviever comment=1 head=abc1234 run=42191377162",
+        f"python3 -m pytest tests/test_x.py -q rc=0 at patch {pid}")
+
+
+def test_a_patch_bound_proof_survives_a_rebase_of_the_same_change(tmp_path):
+    """The behind-main case: every sha is rewritten, the change is not (issue #6586).
+
+    # Given a lane whose proof binds to its patch-id,
+    # And  main moved and the lane was rebased, so the lane's commit sha changed,
+    # When the acceptance verdict judges the proof at the rebased head,
+    # Then the proof is current and no stale-head finding is reported.
+    """
+    repo, before, after = _rebased_lane(tmp_path)
+    assert before != after
+    pid = g._lane_patch_id(after, repo)
+    assert pid and pid == g._lane_patch_id(before, repo)
+
+    findings = g.acceptance_verdict(
+        _patch_proof_body(pid), _pr("closes #1000"), 1000, rev_sha=after,
+        ancestor_lookup=lambda c, h: g._proof_head_current(c, h, repo))
+
+    assert findings == [], [f["key"] for f in findings]
+
+
+def test_a_sha_proof_from_before_the_rebase_is_current_while_the_object_exists(tmp_path):
+    """The old commit is still in the object store: its change is the live change."""
+    repo, before, after = _rebased_lane(tmp_path)
+
+    assert g._proof_head_current(before, after, repo) is True
+
+
+def test_a_patch_proof_goes_stale_when_the_change_itself_moves(tmp_path):
+    """Negative control: edit the lane's change and the bound proof must go red (issue #6586)."""
+    repo, _before, after = _rebased_lane(tmp_path)
+    pid = g._lane_patch_id(after, repo)
+    (repo / "lane.txt").write_text("the change was edited after the proof\n")
+    subprocess.run(["git", "commit", "-qam", "edit"], cwd=repo, check=True, capture_output=True)
+    edited = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True,
+                            capture_output=True, text=True).stdout.strip()
+
+    findings = g.acceptance_verdict(
+        _patch_proof_body(pid), _pr("closes #1000"), 1000, rev_sha=edited,
+        ancestor_lookup=lambda c, h: g._proof_head_current(c, h, repo))
+
+    assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"] for f in findings)
+    assert any("at patch <id>" in f["evidence"] and "make lane-patch-id" in f["evidence"]
+               for f in findings if f["key"] == "tick-stale-head-unflagged")
+
+
+def test_a_short_patch_token_never_binds_a_proof(tmp_path):
+    """A prefix under MIN_PATCH_ID_CHARS collides too easily to be evidence."""
+    repo, _before, after = _rebased_lane(tmp_path)
+    pid = g._lane_patch_id(after, repo)
+
+    assert g._proof_head_current(pid[: g.MIN_PATCH_ID_CHARS - 1], after, repo) is False
+
+
+def test_the_cli_prints_the_patch_id_a_clause_binds(tmp_path, capsys):
+    repo, _before, after = _rebased_lane(tmp_path)
+
+    rc = run_cli(["patch-id", "--rev", after, "--cwd", str(repo)])
+
+    assert rc == 0
+    assert capsys.readouterr().out.strip() == g._lane_patch_id(after, repo)
