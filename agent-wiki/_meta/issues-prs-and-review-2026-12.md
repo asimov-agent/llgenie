@@ -1,8 +1,9 @@
 # Issues, PRs and review — 2026-12
 
-<!-- Derived by `make wiki-index-build` from 62 page(s) (issue #6376). Do not hand-edit. -->
+<!-- Derived by `make wiki-index-build` from 63 page(s) (issue #6376). Do not hand-edit. -->
 
 - [The lane's derived artifacts now have one owner: render order, conflict rule, setup (issue #6589, PR #pending)](../2026-12-09-lane-derived-artifacts-6589.md) — 2026-12-09 — #3166, #6584, #6587, #6589, #797
+- [Publishing legs log in to GHCR with the owner PAT (issue #6564)](../2026-12-09-ghcr-publish-credential-6564.md) — 2026-12-09 — #155, #413, #5006, #6564, #6567
 - [The scanner publish uses the credential that can create a package (issue #5006)](../2026-12-08-scanner-publish-credential-5006.md) — 2026-12-08 — #5006
 - [A lane cannot commit the scratch its own sweep wrote (issue #6563)](../2026-12-08-lane-scope-gate-6563.md) — 2026-12-08 — #1509, #475, #6555, #6557, #6560, #6562, #6563
 - [The Hub replay was per-module, so the committed-matrix guard read the live Hub (issue #6514, PR #pending)](../2026-12-08-hub-replay-per-module-6514.md) — 2026-12-08 — #1080, #2901, #6514

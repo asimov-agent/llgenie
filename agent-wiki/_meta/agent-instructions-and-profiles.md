@@ -1,7 +1,8 @@
 # Agent instructions and profiles
 
-<!-- Derived by `make wiki-index-build` from 138 page(s) (issue #6376). Do not hand-edit. -->
+<!-- Derived by `make wiki-index-build` from 139 page(s) (issue #6376). Do not hand-edit. -->
 
+- [The owning SOUL names the targets its lane runs (issues #6221, #6226, #6229)](../2026-12-07-soul-names-its-targets-6221.md) — 2026-12-07 — #6194, #6205, #6221, #6225, #6226, #6229
 - [Fleet documents carry their measurement, and a gate re-derives it](../2026-12-07-fleet-docs-freshness-6217.md) — 2026-12-07 — #6217
 - [Wiki entity pages for the fleet lanes (issue #6215)](../2026-12-06-wiki-entity-pages-6215.md) — 2026-12-06 — #6215
 - [The fleet SOP becomes a document the gates can read (issue #6212)](../2026-12-06-fleet-sop-6212.md) — 2026-12-06 — #3106, #6212

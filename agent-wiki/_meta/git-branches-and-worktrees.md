@@ -1,8 +1,9 @@
 # Git, branches and worktrees
 
-<!-- Derived by `make wiki-index-build` from 49 page(s) (issue #6376). Do not hand-edit. -->
+<!-- Derived by `make wiki-index-build` from 50 page(s) (issue #6376). Do not hand-edit. -->
 
 - [2026-12-09 — a proof binds to the lane's change, not to a sha a rebase rewrites (#6586)](../2026-12-09-proof-patch-id-6586.md) — 2026-12-09 — #2288, #3108, #6586
+- [The main-ruleset guard reads a key GitHub never returns](../2026-12-08-main-ruleset-context-shape-6505.md) — 2026-12-08 — #6505
 - [Conflict-marker gate — a stray `>>>>>>>` in mk/bots.mk and the gate that now refuses it](../2026-12-03-bots-mk-conflict-marker.md) — 2026-12-03 — #475, #5040, #5041
 - [Worktree-prune documentation names the SKIP decision — 2026-11-30](../2026-11-30-worktree-prune-skip-decision-docs-3460.md) — 2026-11-30 — #1123, #3334, #3340, #3460, #934
 - [Rebase lane: version three sweep-script measurement pitfalls (#3500)](../2026-11-30-sweep-measurement-pitfalls-3500.md) — 2026-11-30 — #3500

@@ -1,7 +1,8 @@
 # Gates and Makefile contract
 
-<!-- Derived by `make wiki-index-build` from 30 page(s) (issue #6376). Do not hand-edit. -->
+<!-- Derived by `make wiki-index-build` from 31 page(s) (issue #6376). Do not hand-edit. -->
 
+- [The census sentence is rendered from the same measure the gate reads (#6554)](../2026-12-08-census-prose-renderer-6554.md) — 2026-12-08 — #6554
 - [2026-12-06 — the agent-wiki page contract, gated by `make check-wiki-schema`](../2026-12-06-wiki-schema-contract-6193.md) — 2026-12-06 — #6192, #6193
 - [Every make step that reaches `gh` names its credential (#5884)](../2026-12-04-gh-credential-roster-5884.md) — 2026-12-04 — #3165, #493, #5884
 - [The verdict-release target carries its run token — `make bot-verdict-done … RUN=<id>`](../2026-12-03-bot-verdict-run-token.md) — 2026-12-03 — #5030, #5034, #5043
