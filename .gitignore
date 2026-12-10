@@ -105,3 +105,9 @@ audit-out/
 
 # per-run bot preflight record (make bot-preflight); names the commit that run measured
 /preflight.txt
+
+# --- agent scratch (issue #6563) -------------------------------------------
+# A sweep writes its working state next to the lane it is running. It is not repo content:
+# four lane heads each carried 71 such files, and `make lint` reddens on the JSON caches.
+.review-records/
+cache/acceptwave/

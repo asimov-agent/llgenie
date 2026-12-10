@@ -1,7 +1,7 @@
 {
   "orphans": 1,
-  "edges": 1492,
-  "notes": 1287,
+  "edges": 1494,
+  "notes": 1288,
   "rule": "shrink-only: a new orphan or a removed edge is a finding, retiring one lowers this number",
   "issue": 6186
 }
