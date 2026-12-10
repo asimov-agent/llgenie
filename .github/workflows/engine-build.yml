@@ -287,7 +287,15 @@ jobs:
         if: ${{ matrix.engine != 'none' }}
       - name: Log in to GHCR (owner-guarded dispatch — every cell holds packages:write and may write the shared registry cache; the env comment at LLGENIE_CACHE_WRITE matches this, issue #1843)
         if: ${{ matrix.engine != 'none' }}
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+        env:
+          GHCR_LOGIN_TOKEN: "${{ secrets.BUMP_TOKEN }}"  # through env:, never run: text (#361)
+        run: |
+          set -euo pipefail
+          if [ -z "${GHCR_LOGIN_TOKEN}" ]; then
+            echo "::error::secrets.BUMP_TOKEN is empty - this lane cannot publish to GHCR"
+            exit 1
+          fi
+          echo "$GHCR_LOGIN_TOKEN" | docker login ghcr.io -u "${{ github.repository_owner }}" --password-stdin
       - name: make build-engine ENGINE=${{ matrix.engine }} ARCH=${{ matrix.variant }} (the committed params -> Dockerfile + params.json; FORCE=1 rebuilds with --no-cache)
         if: ${{ matrix.engine != 'none' }}
         env:

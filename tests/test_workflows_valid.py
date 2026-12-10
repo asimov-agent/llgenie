@@ -1131,3 +1131,79 @@ def test_the_load_bearing_queue_key_survives_the_cleanup():
     A 'make actionlint quiet' edit that deletes it would pass every other gate; this pins it."""
     eb = (REPO / ".github" / "workflows" / "engine-build.yml").read_text(encoding="utf-8")
     assert re.search(r"^concurrency:\n(?:[^\n]*\n)*?\s{2}queue: max(?:\s*#.*)?$", eb, re.M), eb
+
+
+_JOB_TOKEN_LOGIN = """
+name: x
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+"""
+_PAT_LOGIN = _JOB_TOKEN_LOGIN.replace("secrets.GITHUB_TOKEN", "secrets.BUMP_TOKEN")
+_ENV_LOGIN = """
+name: x
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GHCR_LOGIN_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+        run: |
+          echo "$GHCR_LOGIN_TOKEN" | docker login ghcr.io -u me --password-stdin
+"""
+
+
+def test_a_publish_leg_on_the_job_token_is_a_violation(tmp_path):
+    """A GHCR login with the Actions job token reds the gate (issue #6564)."""
+
+    # Given a workflow that logs in to GHCR with secrets.GITHUB_TOKEN, directly and through an env var
+    root = _tree(tmp_path, direct=_JOB_TOKEN_LOGIN, viaenv=_ENV_LOGIN)
+
+    # When the credential gate reads it
+    items = cw.check_ghcr_publish_credential(root)
+
+    # Then both legs are findings naming the secret they use
+    assert sorted(i["key"] for i in items) == ["ghcr-credential/direct.yml", "ghcr-credential/viaenv.yml"]
+    assert all("GITHUB_TOKEN" in i["title"] for i in items), items
+
+
+def test_a_leg_on_the_owner_pat_passes(tmp_path):
+    """The owner PAT is the one accepted publish credential."""
+
+    # Given a workflow logging in with secrets.BUMP_TOKEN
+    root = _tree(tmp_path, ok=_PAT_LOGIN)
+
+    # When the gate reads it
+    # Then it has no finding
+    assert cw.check_ghcr_publish_credential(root) == []
+
+
+def test_a_recorded_exemption_passes_and_a_stale_one_fails(tmp_path, monkeypatch):
+    """An exemption names its reason, and goes red once its workflow already uses the PAT."""
+
+    # Given ci.yml-style exemption on the job token, and another exempt workflow already on the PAT
+    monkeypatch.setattr(cw, "GHCR_JOB_TOKEN_EXEMPT", {"jt.yml": "why", "pat.yml": "why"})
+    root = _tree(tmp_path, jt=_JOB_TOKEN_LOGIN, pat=_PAT_LOGIN)
+
+    # When the gate reads them
+    items = cw.check_ghcr_publish_credential(root)
+
+    # Then only the stale exemption is reported
+    assert [i["key"] for i in items] == ["ghcr-credential-exemption/pat.yml"], items
+
+
+def test_every_ghcr_login_in_this_repository_is_the_owner_pat_or_recorded():
+    """The shipped tree: every GHCR login is on the PAT or a recorded exemption (issue #6564)."""
+
+    # Given the committed workflows
+    # When the gate reads them
+    items = cw.check_ghcr_publish_credential()
+
+    # Then it is clean, and the three lanes of the issue log in with the PAT
+    assert items == [], items
+    pat = {n for n, _l, c in cw.ghcr_credentials() if c == "BUMP_TOKEN"}
+    assert {"publish-agent-image.yml", "engine-build.yml", "registry-liveness.yml"} <= pat
