@@ -1,7 +1,7 @@
 {
-  "nodes": 1290,
-  "edges": 1498,
-  "linked_nodes": 1289,
+  "nodes": 1291,
+  "edges": 1501,
+  "linked_nodes": 1290,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2263,
+  "issues": 2264,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -511,6 +511,7 @@
       "note": "2026-10-16-hub-probe-retry",
       "out": [],
       "in": [
+        "2026-12-09-hf-throttle-timeout-748",
         "index"
       ]
     },
@@ -610,6 +611,7 @@
       "note": "2026-10-19-engine-smoke-throttle",
       "out": [],
       "in": [
+        "2026-12-09-hf-throttle-timeout-748",
         "index"
       ]
     },
@@ -9113,6 +9115,16 @@
       ]
     },
     {
+      "note": "2026-12-09-hf-throttle-timeout-748",
+      "out": [
+        "2026-10-16-hub-probe-retry",
+        "2026-10-19-engine-smoke-throttle"
+      ],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-09-lane-derived-artifacts-6589",
       "out": [
         "2026-12-06-wiki-graph-nodes-and-gate",
@@ -10411,6 +10423,7 @@
         "2026-12-08-hub-replay-per-module-6514",
         "2026-12-08-lane-scope-gate-6563",
         "2026-12-08-scanner-publish-credential-5006",
+        "2026-12-09-hf-throttle-timeout-748",
         "2026-12-09-lane-derived-artifacts-6589",
         "2026-12-09-proof-patch-id-6586",
         "llgenie-architect",
