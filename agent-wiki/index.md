@@ -500,6 +500,7 @@
 - [A bump moves a release-URL wheel's pin-exception record with it (issue #6544)](2026-12-09-bump-pin-exception-6544.md) — 2026-12-09 — #6544
 - [The scanner publish uses the credential that can create a package (issue #5006)](2026-12-08-scanner-publish-credential-5006.md) — 2026-12-08 — #5006
 - [A lane cannot commit the scratch its own sweep wrote (issue #6563)](2026-12-08-lane-scope-gate-6563.md) — 2026-12-08 — #1509, #475, #6555, #6557, #6560, #6562, #6563
+- [Reporting legs filed one issue per event, so one scan filed 27 (issue #6549)](2026-12-08-issue-producer-batching-6549.md) — 2026-12-08 — #6549, #6558, #6559
 - [The Hub replay was per-module, so the committed-matrix guard read the live Hub (issue #6514, PR #pending)](2026-12-08-hub-replay-per-module-6514.md) — 2026-12-08 — #1080, #2901, #6514
 - [The conflict-marker gate now reads a marker at any indentation (issue #6512)](2026-12-08-conflict-marker-indent-scan-6512.md) — 2026-12-08 — #6512, #6513
 - [2026-12-08: the BASE-line gate now says what a malformed stamp actually is (#6508, PR #6509)](2026-12-08-base-line-malformed-stamp-6508.md) — 2026-12-08 — #2050, #2131, #3350, #6243, #6346, #6354, #6363, #6379, #6382, #6384, #6385, #6386, #6387, #6389, #6391, #6498, #6508, #6509, #845
