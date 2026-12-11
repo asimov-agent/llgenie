@@ -1,6 +1,6 @@
 {
   "nodes": 1298,
-  "edges": 1515,
+  "edges": 1517,
   "linked_nodes": 1297,
   "orphans": 1,
   "orphan_notes": [
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2278,
+  "issues": 2277,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -1941,6 +1941,7 @@
       "note": "2026-10-30-lane-preflight",
       "out": [],
       "in": [
+        "2026-12-09-wiki-lookup-worktree-6572",
         "index"
       ]
     },
@@ -8948,6 +8949,7 @@
       "note": "2026-12-06-wiki-index-render",
       "out": [],
       "in": [
+        "2026-12-09-wiki-lookup-worktree-6572",
         "index"
       ]
     },
@@ -9076,6 +9078,7 @@
       "out": [],
       "in": [
         "2026-12-09-lane-derived-artifacts-6589",
+        "2026-12-09-wiki-lookup-worktree-6572",
         "index"
       ]
     },
@@ -9188,9 +9191,11 @@
       ]
     },
     {
-      "note": "2026-12-11-lane-derived-exhaustive-rebase-6592",
+      "note": "2026-12-09-wiki-lookup-worktree-6572",
       "out": [
-        "SCHEMA"
+        "2026-10-30-lane-preflight",
+        "2026-12-06-wiki-index-render",
+        "2026-12-07-wiki-graph-stem-only-6344"
       ],
       "in": [
         "index"
@@ -9210,8 +9215,7 @@
       "note": "SCHEMA",
       "out": [],
       "in": [
-        "2026-12-07-trend-matrix-repin-6383",
-        "2026-12-11-lane-derived-exhaustive-rebase-6592"
+        "2026-12-07-trend-matrix-repin-6383"
       ]
     },
     {
@@ -10497,7 +10501,7 @@
         "2026-12-09-hf-throttle-timeout-748",
         "2026-12-09-lane-derived-artifacts-6589",
         "2026-12-09-proof-patch-id-6586",
-        "2026-12-11-lane-derived-exhaustive-rebase-6592",
+        "2026-12-09-wiki-lookup-worktree-6572",
         "2026-12-11-rebase-treadmill-false-reds-6677",
         "llgenie-architect",
         "llgenie-business-analyst",
