@@ -74,7 +74,8 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     # `make check-fleet-sop`; and `make check-wiki-entities` +
     # `make check-fleet-entity-pages` (issue #6215), inserted directly after
     # `make check-fleet-map`; and `make lane-scope-report`, `make check-lane-scope` (issue #6563), inserted directly
-    # after `make check-fleet-docs-freshness`.
+    # after `make check-fleet-docs-freshness`; and `make check-wiki-orient` (issue #6370), inserted directly
+    # after `make check-wiki-index`.
     # `make check-fleet-sop`; and `make check-wiki-graph` (issue #6186), inserted directly
     # after `make check-wiki-schema`.
     assert base[0] == "make test-unit" and len(base) == 51
@@ -93,6 +94,7 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make check-docs") + 1, "make check-wiki-schema")  # added by this lane
     expected.insert(expected.index("make check-wiki-schema") + 1, "make check-wiki-graph")  # added by this lane
     expected.insert(expected.index("make check-wiki-graph") + 1, "make check-wiki-index")  # added by this lane
+    expected.insert(expected.index("make check-wiki-index") + 1, "make check-wiki-orient")  # added by issue #6370 (the orientation brief must be producible from a current corpus)
     expected.insert(expected.index("make check-file-hygiene") + 1, "make check-conflict-markers")  # added by this lane
     expected.insert(expected.index("make check-architecture-census") + 1, "make fleet-sop-report")  # added by this lane
     expected.insert(expected.index("make fleet-sop-report") + 1, "make check-fleet-sop")  # added by this lane
@@ -109,6 +111,7 @@ def test_the_sequence_is_the_base_recipes_51_commands_byte_for_byte():
     expected.insert(expected.index("make lane-scope-report") + 1, "make check-lane-scope")  # issue #6563 the check-lane-scope step
     expected.insert(expected.index("make check-agent-profiles-ratchet") + 1, "make agents-budget-report")  # added by this lane
     expected.insert(expected.index("make agents-budget-report") + 1, "make check-agents-budget")  # added by this lane
+    assert list(ci_unit.MAKE_SEQUENCE) == expected
 
 
 def test_sequence_targets_are_the_gate_roster_the_consumers_read():
@@ -119,11 +122,11 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
     # gate-classification-usable
     # #5040, #4984, #242, #244, #6193, #6212, #6194, #6205, #6213, #6240, #6186 and #6217
     # additions, plus the #6230 strata build-stamp pair, gate-classification-usable
-    assert len(targets) == 81
+    assert len(targets) == 82
     assert targets[0] == "test-unit"
     for gate in ("check-wiring", "check-ci-discipline", "check-gh-json-fields",
                  "check-engine-capabilities", "check-engine-docs", "check-docs",
-                 "check-wiki-schema", "check-wiki-index", "check-wiki-graph",
+                 "check-wiki-schema", "check-wiki-index", "check-wiki-orient", "check-wiki-graph",
                  "fleet-sop-report", "check-fleet-sop",
                  "fleet-map-report", "check-fleet-map",
                  "fleet-docs-freshness-report", "check-fleet-docs-freshness",
@@ -167,9 +170,10 @@ def test_dry_run_prints_all_planned_commands_and_executes_nothing(monkeypatch, c
     # the #4984 distro-refresh gate and the #6230 strata build-stamp pair) are printed,
     # none executed
     assert rc == 0
-    assert len(out) == 81
+    assert len(out) == 82
     # And the distro-refresh check sits directly after the base pins it supplements
     assert out.index("make check-engine-distro-refresh") == out.index("make check-base-pins") + 1
+    assert out.index("make check-wiki-orient") == out.index("make check-wiki-index") + 1
     assert out[0].endswith("test-unit")
 
 

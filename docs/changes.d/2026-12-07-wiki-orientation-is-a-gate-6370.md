@@ -1,0 +1,1 @@
+| 2026-12-07 | `make wiki-orient`, `make wiki-context` and `make check-wiki-orient` turn Karpathy's orientation protocol into a gate: BM25 over the corpus, one hop of the note graph, fused with reciprocal rank fusion, run before a PR opens and rostered in `ci-unit` | [note](agent-wiki/2026-12-07-wiki-orientation-is-a-gate-6370.md) | #6364, #6370, #6369 |

@@ -247,6 +247,29 @@ fleet-architecture-publish: ## File ONE deduped refined issue from the suggestio
 .PHONY: fleet-architecture-brief fleet-architecture-suggest _fleet-architecture-suggest fleet-architecture-publish
 .PHONY: verify-bot-outcome
 
+WIKI_PLAN ?= agent-wiki/_meta/maintenance-plan.md
+
+wiki-maintain-agent: ## The Karpathy wiki leg: orient on agent-wiki/SCHEMA.md + index.md + log.md, run the stages, write the plan to $(WIKI_PLAN) (NOUS_API_KEY; runs INSIDE the agent image; the transcript is REDACTED before it prints; issues #6370, #6192, #6364)
+	@python3 scripts/require_env.py NOUS_API_KEY
+	@$(MAKE) --no-print-directory wiki-maintain
+	$(call scrubbed_run,$(RUNTIME) run --rm --init -v "$(CURDIR):/repo" -w /repo \
+	  -e NOUS_API_KEY \
+	  -e HERMES_REASONING \
+	  -e REPO \
+	  -e GH_REPO \
+	  -e GITHUB_TOKEN \
+	  -e REDACT_PATTERN="$(REDACT_PATTERN)" \
+	  -e TYPESAFE_API_KEY \
+	  -e HERMES_NERVE_PROVIDER -e NERVE_REQUIRE \
+	  $(AGENT_SHELL_FORWARD) $(AGENT_BOT_MARKER) \
+	  $(AGENT_IMAGE) bash -lc 'make _wiki-maintain-agent')
+
+_wiki-maintain-agent: # (internal) the host recipe the agent image runs: the plan, not the code
+	$(MAKE) --no-print-directory _agent-jev-preflight
+	leg_start=$$(date +%s); hermes -z "Follow the preloaded skill wiki-maintainer. Orient with make wiki-orient, run make wiki-maintain, and write the findings to $(WIKI_PLAN). Do not edit any other file: no code, no workflow, no gate, no SOUL.md. If the corpus is clean, write 'WIKI-PLAN: 0 finding(s)'." -s wiki-maintainer,bot-unattended -p llgenie-documentation-maintainer --reasoning $(HERMES_REASONING) --yolo; rc=$$?; python3 scripts/hermes_model_route.py --lane llgenie-documentation-maintainer --since $$leg_start; exit $$rc
+
+.PHONY: wiki-maintain-agent _wiki-maintain-agent
+
 audit-ticks: ## Re-measure the acceptance-tick corpus over all closed issues; exit 0 only when zero unsuperseded stale ticks and zero vehicle-red closing PRs remain (issue #2631, vehicle leg #5911, head cache #5912, durable cache across lanes #5918)
 	python3 scripts/audit_acceptance_ticks.py audit --repo "$(GH_REPO)" --roster "$(AUDIT_OUT)/roster.json"
 

@@ -223,7 +223,7 @@ DISPATCH_ONLY_SAMPLE = "issue-dedupe.yml"
 def test_the_dispatch_only_roster_covers_the_seven_deactivated_lanes_and_the_files_exist():
     gate = (REPO / "scripts" / "check_ci_discipline.py").read_text()
     roster = [l for l in gate.splitlines() if l.startswith('    "') and '": "keep-' in l]
-    assert len(roster) == 7, roster
+    assert len(roster) == 8, roster
     for lane in ("architecture-bot.yml", "issue-bot.yml", "issue-dedupe.yml",
                  "issue-refiner.yml", "registry-sync-review.yml", "search-smoke.yml",
                  "rebase-bot.yml"):
@@ -265,7 +265,7 @@ def test_report_lists_the_dispatch_only_classification(tmp_path):
     proc = _run(root, "report")
     assert proc.returncode == 0
     out = proc.stdout
-    assert "dispatch-only classifications (issue #2703): 7" in out
+    assert "dispatch-only classifications (issue #2703): 8" in out
     for lane in ("architecture-bot.yml", "rebase-bot.yml", "search-smoke.yml"):
         assert lane in out.split("dispatch-only classifications")[1]
 

@@ -46,6 +46,8 @@ NON_CREDENTIAL_ENV = {
     "HERMES_NERVE_PROVIDER", "NERVE_REQUIRE", "NERVE_GATE_SKIP_PROVIDER",
     # the fetch leg's inputs (#362): a URL, an output path and a byte budget — knobs, not secrets
     "URL", "OUT", "BUDGET",
+    # the wiki leg's inputs (#6370): a repo name and a redaction regex - knobs, not secrets
+    "GH_REPO", "REDACT_PATTERN",
 }
 #: The half that stays HAND-NAMED (#908): the key set each bot job PROVES through the
 #: composite's `shell_keys` input. That is a claim about what the job proves, not about what a
