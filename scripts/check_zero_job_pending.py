@@ -68,7 +68,8 @@ this monitor carries (andyholst collaborator and `github.token` alike), so the p
 list forever. Without retirement the gate is PERMANENTLY RED and every scan re-faces the same
 zombies — the mechanism that produced the #2584–#2588 issue spam. Retirement: a fix-mode cancel
 refused with `already completed` confirms the run CONCLUDED and records it with the marker
-`<!-- zero-job-zombie-retired: run N -->` in a deduped retirement issue; every later scan (read or
+`<!-- zero-job-zombie-retired: run N -->` as a row of ONE batch retirement issue (issue #6547: one scan
+filed 27 issues, one run each, the shape issue #2600 was written to stop); every later scan (read or
 fix mode) reads the markers (issues open OR closed) and reports matching candidates as
 zombie-retired — named, never counted, never cancelled, never filed, never forced RED. A run that
 is still genuinely queued/in_progress with zero jobs, or cancelled/skipped at cancel time, stays a
@@ -91,6 +92,8 @@ from proc import run_ok  # noqa: E402  the subprocess policy seam (issue #797)
 
 MARKER = "zero-job-pending"
 ZOMBIE_MARKER = "zero-job-zombie-retired"
+#: One issue per retirement class (issue #6547): the batch body carries every run's marker.
+BATCH_MARKER = "zero-job-retirement-batch"
 
 
 def _run_marker(run_id: int) -> str:
@@ -446,67 +449,98 @@ def force_red_verdict(repo: str, r: dict) -> str:
     return ""
 
 
-def file_retirement_issue(repo: str, r: dict) -> str:
-    """Record a CONFIRMED-concluded phantom once (issue #2600); "" when recorded or already on file.
+def _retirement_row(r: dict) -> str:
+    """One retired run as a `## Technical` bullet carrying its permanent dedupe marker (issue #6547)."""
+    return (f"run {r['run']} — `{r['workflow']}` on `{r['branch']}`, head {r['head']}, created "
+            f"{r['created']}: cancel answers `Cannot cancel a workflow run that is completed` "
+            f"{_zombie_marker(r['run'])}")
 
-    The evidence is GitHub's own refusal — the cancel answers `already completed` while the run
-    list row says `queued` forever. DELETE /actions/runs/{id} (GitHub's designed cleanup for runs
-    pending > 24 h with no jobs) is admin-only and 403 for every identity this monitor carries, so
-    the record persists in an issue marker `<!-- zero-job-zombie-retired: run N -->` that every
-    later scan reads (issues open OR closed) to retire the run from its findings. Dedupe is by the
-    retirement marker; returns the failure reason otherwise, so delivery stays loud (#294).
-    """
-    rid = r["run"]
-    marker = _zombie_marker(rid)
+
+def batch_retirement_issue(repo: str) -> dict | None:
+    """The open batch retirement issue (issue #6547), or None when no batch exists yet."""
     try:
-        found = json.loads(_gh(["issue", "list", "--repo", repo, "--state", "all", "--limit", "300",
-                                "--search", f"\"{marker}\" in:body", "--json", "body"]) or "[]")
+        found = json.loads(_gh(["issue", "list", "--repo", repo, "--state", "open", "--limit", "300",
+                                "--search", f"\"{BATCH_MARKER}\" in:body",
+                                "--json", "number,body"]) or "[]")
     except (RuntimeError, ValueError):
-        found = []
-    if any(marker in (i.get("body") or "") for i in found):
-        return ""
+        return None
+    return found[0] if found else None
+
+
+def file_retirement_batch(repo: str, rows: list[dict]) -> tuple[str, int]:
+    """Record every CONFIRMED-concluded phantom in ONE issue (issue #6547, mechanism #2600).
+
+    The evidence is GitHub's own refusal — the cancel answers `already completed` while the run list
+    row says `queued` forever. DELETE /actions/runs/{id} (GitHub's designed cleanup for runs pending
+    > 24 h with no jobs) is admin-only and 403 for every identity this monitor carries, so the record
+    persists in issue markers `<!-- zero-job-zombie-retired: run N -->` that every later scan reads
+    (issues open OR closed) to retire a run from its findings.
+
+    One issue per retirement CLASS, not per run: 27 single-run records filed by one scan (issue
+    #6547) made the board unreadable, the exact shape issue #2600 was filed to stop. Dedupe is the
+    per-run markers inside the batch body; returns `(failure reason, runs on record after the call)`.
+    """
+    if not rows:
+        return "", 0
+    batch = batch_retirement_issue(repo)
+    if batch:
+        body = batch.get("body") or ""
+        new = [r for r in rows if _zombie_marker(r["run"]) not in body]
+        if not new:
+            return "", len(rows)  # every run is already on record in this batch
+        updated = body.rstrip("\n") + "\n" + "\n".join(_retirement_row(r) for r in new) + "\n"
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
+            json.dump({"body": updated}, fh)
+            path = fh.name
+        rq = run_ok(["gh", "api", f"repos/{repo}/issues/{batch['number']}", "--method", "PATCH",
+                     "--input", path])
+        Path(path).unlink(missing_ok=True)
+        if rq.returncode != 0:
+            return (f"retirement batch issue {batch['number']} update failed "
+                    f"({rq.returncode}): {rq.stderr.strip()}"), 0
+        return "", len(new)
     text = issue_body.render(
+        marker=f"<!-- {BATCH_MARKER} -->",
         problem=(
-            f"run {rid} (workflow `{r['workflow']}`, branch `{r['branch']}`, head {r['head']}, "
-            f"created {r['created']}) is still listed `queued` with zero jobs, while GitHub's "
-            "cancel endpoint answers `Cannot cancel a workflow run that is completed`: the run "
-            "record is a phantom — REST says queued, GitHub's own execution state says concluded."
+            "each confirmed-concluded phantom run was filed as its own issue: 27 open issues "
+            "(#6516-#6542) one run each, all produced by a single scan of the queue. A board where "
+            "every retirement is an issue cannot be read — the real defects are buried under the "
+            "records."
         ),
         why=(
-            "the alarm re-faces the same phantoms on every scan and can never clear: the gate "
-            "stays permanently red and each confirmation cycle re-files issues (the #2584–#2588 "
-            "spam; issue #2600 names the mechanism and the five measured runs)."
+            "the alarm re-faces the same phantoms on every scan and can never clear (the #2584–#2588 "
+            "spam, issue #2600), and the open-issue count stops meaning anything when a scan can "
+            "add dozens of one-line issues to it in a pass."
         ),
         how=[
-            f"this record retires run {rid}: the marker below makes every later scan report it as "
-            "zombie-retired — named once, never counted, never cancelled, never filed, never "
-            "forced RED",
-            "deleting the phantom row itself is admin-only (403 for every identity the monitor "
-            "carries) and is tracked as its own linked issue",
+            "one issue per retirement class carries every retired run as a row in its `Technical` "
+            "section, each row keeping the run's `zero-job-zombie-retired: run N` marker",
+            "the batch is reused: a scan appends only the runs its body does not already record",
+            "the per-run markers keep the dedupe exact — a run named in the batch is never re-filed, "
+            "re-cancelled or forced RED",
         ],
         benefit=(
-            "the zero-job gate can report zero findings on a board full of confirmed phantoms, so "
-            "the only thing that reddens it is real starvation."
+            "the board shows the defect, not 27 copies of it, and the monitor's memory of which "
+            "runs are retired lives in one body it can read in a single search."
         ),
         acceptance=[
-            f"run {rid} is retired by this marker: a later scan names it zombie-retired and counts "
-            "no finding",
+            "a scan that confirms N phantoms files or updates one issue, not N",
+            "every run listed here carries its marker and a later scan counts it retired with no finding",
         ],
         technical=[
-            "producer: scripts/check_zero_job_pending.py (file_retirement_issue + "
-            "zero-job-zombie-retired marker; spec openspec/changes/zombie-run-retire/)",
-            f"measured: gh run cancel {rid} -> `Cannot cancel a workflow run that is completed`",
-            f"measured: gh api -X DELETE repos/{repo}/actions/runs/{rid} -> HTTP 403 "
-            "(permission-level identity)",
+            "producer: scripts/check_zero_job_pending.py (file_retirement_batch + "
+            "zero-job-retirement-batch marker; spec openspec/changes/zombie-retirement-batch/)",
+            "measured 2026-12-08: 27 open issues titled `ci: run <id> confirmed concluded per the "
+            "cancel API — zombie-retired`, one run id each",
+            *[f"retired: {_retirement_row(r)}" for r in rows],
         ],
     )
-    title = (f"ci: run {rid} confirmed concluded per the cancel API — zombie-retired, "
-             "never counted again")
-    rq = run_ok(["gh", "issue", "create", "--repo", repo, "--title", title,
-                 "--body", f"{text}\n\n{marker}"])
+    title = ("ci: confirmed-concluded phantom runs are batch-retired — one record here, "
+             "one row per run")
+    rq = run_ok(["gh", "issue", "create", "--repo", repo, "--title", title, "--body", text])
     if rq.returncode != 0:
-        return f"retirement record for run {rid} failed ({rq.returncode}): {rq.stderr.strip()}"
-    return ""
+        return f"retirement batch issue failed ({rq.returncode}): {rq.stderr.strip()}", 0
+    return "", len(rows)
 
 
 def cancel_stranded(repo: str, r: dict) -> tuple[str, str]:
@@ -709,6 +743,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.file or args.cancel_stranded:
         failures: list[str] = []
         skipped: list[str] = []
+        to_retire: list[dict] = []
         n_filed = n_red = 0
         n_cancelled = n_skipped = n_already = n_retired = 0
         for r in rows:
@@ -735,11 +770,7 @@ def main(argv: list[str] | None = None) -> int:
                 # GitHub's own cancel answer confirms this candidate concluded: a phantom list row,
                 # not starvation (issue #2600). A retirement record is what later scans retire it
                 # from — no stranded filing, no forced RED, no repeated cancel spam.
-                why_retire = file_retirement_issue(args.repo, r)
-                if why_retire:
-                    failures.append(why_retire)
-                else:
-                    n_retired += 1
+                to_retire.append(r)
                 continue
             # Named once: a run already reported (its marker in an open issue) is not delivered a
             # second time — neither re-filed nor re-forced RED. A fresh stranded run gets exactly one
@@ -755,6 +786,15 @@ def main(argv: list[str] | None = None) -> int:
                 for why in (why_red, why_file):
                     if why:
                         failures.append(why)
+        # One issue for the whole retirement class (issue #6547): every run the scan confirmed
+        # concluded is recorded in the batch in a single call, so a scan that finds 27 phantoms
+        # writes 27 rows, not 27 issues.
+        if to_retire:
+            why_batch, on_record = file_retirement_batch(args.repo, to_retire)
+            if why_batch:
+                failures.append(why_batch)
+            else:
+                n_retired += on_record
         if failures:
             for why in failures:
                 print(f"[{MARKER}] DELIVERY FAILED: {why}", file=sys.stderr)
