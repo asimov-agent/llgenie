@@ -29,8 +29,8 @@ def test_a_tag_outside_the_committed_matrix_is_superseded():
 
 
 def test_a_dead_tag_is_kept_while_its_replacement_has_not_been_built(monkeypatch):
-    # Given a branch whose params moved to 7f6ead10-74ac2c01-cuda, and nothing published for it
-    allowed = {"7f6ead10-74ac2c01-cuda", "7f6ead10-74ac2c01-cuda-buildcache"}
+    # Given a branch whose params moved to 5c28615b-74ac2c01-cuda, and nothing published for it
+    allowed = {"5c28615b-74ac2c01-cuda", "5c28615b-74ac2c01-cuda-buildcache"}
     previous = _version(["779b413a-19bb47da-cuda"], 3)
     # When the candidate rule runs against the registry as it stands
     # Then the only cuda image in the cell is kept: pruning it would empty the cell

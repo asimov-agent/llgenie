@@ -1519,11 +1519,11 @@ def test_the_package_of_a_registry_ref_is_read_whole():
     every cell — the census then reports nothing at all (issue #5873)."""
     assert cpp._ref_package("ghcr.io/asimov-agent/llgenie/ollama:e0e73013-d4d8a223-cpu") == \
         ("asimov-agent", "llgenie/ollama", "e0e73013-d4d8a223-cpu")
-    assert cpp._ref_package("https://ghcr.io/asimov-agent/llgenie/llama.cpp:7f6ead10-cpu") == \
-        ("asimov-agent", "llgenie/llama.cpp", "7f6ead10-cpu")
+    assert cpp._ref_package("https://ghcr.io/asimov-agent/llgenie/llama.cpp:5c28615b-cpu") == \
+        ("asimov-agent", "llgenie/llama.cpp", "5c28615b-cpu")
     owner, package, tag = cpp._ref_package(
-        "ghcr.io/asimov-agent/llgenie/llama-cpp:7f6ead10-810aa922-rocm")
-    assert "llama-cpp" in package and tag == "7f6ead10-810aa922-rocm"
+        "ghcr.io/asimov-agent/llgenie/llama-cpp:5c28615b-810aa922-rocm")
+    assert "llama-cpp" in package and tag == "5c28615b-810aa922-rocm"
     assert urllib.parse.quote(package, safe="") == "llgenie%2Fllama-cpp"
 
 
