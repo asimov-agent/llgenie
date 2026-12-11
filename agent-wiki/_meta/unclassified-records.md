@@ -1,0 +1,82 @@
+# Unclassified records
+
+<!-- Derived by `make wiki-index-build` from 78 page(s) (issue #6376). Do not hand-edit. -->
+
+- [2026-12-06 — every chain hop carries the identity the Nous Portal requires](../2026-12-06-portal-user-tag-6240.md) — 2026-12-06 — #6238, #6240
+- [The notes and post legs read the vehicle head cache (#5919)](../2026-12-05-vehicle-cache-notes-post-5919.md) — 2026-12-05 — #5912, #5919
+- [The head cache now outlives the lane that wrote it (#5918)](../2026-12-05-vehicle-cache-durable-5918.md) — 2026-12-05 — #5912, #5918
+- [2026-12-05: the guard retries a throttled permission read (#6156)](../2026-12-05-guard-permission-retry-6156.md) — 2026-12-05 — #295, #6152, #6156
+- [Acceptance ticks are now guarded by the vehicle they ride on (#3528)](../2026-12-05-acceptance-tick-green-vehicle-3528.md) — 2026-12-05 — #2288, #3422, #3434, #3528
+- [2026-12-05 acceptance-reeval-head (#3472)](../2026-12-05-acceptance-reeval-head-3472.md) — 2026-12-05 — #3438, #3472
+- [Probe blips are inconclusive, never a publish gap (#5015)](../2026-12-02-probe-blip-classification-5015.md) — 2026-12-02 — #2892, #2973, #3080, #5014, #5015, #5017, #5018, #893
+- [Each llgenie lane may run 10 workers (#3391)](../2026-11-29-worker-cap-per-lane.md) — 2026-11-29 — #3391
+- [2026-11-29 — verdict write-back publishes a machine-readable claim (#3272)](../2026-11-29-verdict-writeback-claim-3272.md) — 2026-11-29 — #3262, #3270, #3271, #3272
+- [Claim-reader `--repo` exemption is scoped to the probe's own call (#3313)](../2026-11-29-claim-repo-exemption-scope-3313.md) — 2026-11-29 — #291, #292, #3313
+- [2026-11-29 — #2836 umbrella closed: its whole scope shipped and published](../2026-11-29-2836-umbrella-completion-audit.md) — 2026-11-29 — #2803, #2836, #2837, #2838, #406
+- [Unit heartbeat: a slow suite is not a wedged run (#3128)](../2026-11-28-unit-heartbeat-3128.md) — 2026-11-28 — #3125, #3128
+- [Paired-head outcome guard cannot be overridden by a bare wire (#3124 follow-up)](../2026-11-28-bot-outcome-paired-head-wire-3124.md) — 2026-11-28 — #3124, #3126, #3139
+- [2026-11-17-agent-fold-issse-bulk-2877](../2026-11-17-agent-fold-issse-bulk-2877.md) — 2026-11-17 — #2090, #2238, #2327, #2836, #2877, #2878, #791
+- [Filer marker search window (2026-11-16)](../2026-11-16-filer-marker-search-window-2848.md) — 2026-11-16 — #2659, #2673, #2738, #2845, #2847, #2848, #2849, #724
+- [planner cron store restore — orchestrator tick re-armed after the 2026-11-11 wipe](../2026-11-14-planner-cron-store-restore-2653.md) — 2026-11-14 — #2354, #2653, #2654
+- [Vendored contract resync after the upstream attribution edit (2026-11-13)](../2026-11-13-resync-vendored-contract-2646.md) — 2026-11-13 — #2503, #2646, #652
+- [tick-board-base-truncation: staleness measured independent of short-sha truncation (#2450, #2496)](../2026-11-11-tick-board-base-truncation-2450.md) — 2026-11-11 — #2159, #2363, #2365, #2438, #2448, #2450, #2496
+- [Failure-tracker acceptance names a cause class and a negative control (#2220)](../2026-11-09-failure-tracker-acceptance-causality.md) — 2026-11-09 — #2156, #2157, #2160, #2164, #2184, #2185, #2220
+- [The dirty-watch detector must resolve `gh` itself, and live in the tree](../2026-11-08-dirty-watch-gh-path-and-versioning.md) — 2026-11-08 — #2125
+- [census-scripts-map-bidirectional](../2026-11-07-census-scripts-map-bidirectional.md) — 2026-11-07 — #2015
+- [Status-keeper acceptance-criteria form contract (#1796 #1) via #791](../2026-11-05-status-keeper-acceptance-form-contract-1812.md) — 2026-11-05 — #1123, #1724, #1796, #1804, #1810, #1812, #745, #791
+- [Repository-layout census refreshed to the live tree (#1767)](../2026-11-05-repo-census-1767.md) — 2026-11-05 — #1767
+- [Planner-lane guard: stale-loop vehicles and real-on-live verification (#1689)](../2026-11-05-planner-guard-stale-loop-vehicles.md) — 2026-11-05 — #1689, #1696, #1720, #1723, #1726, #1732, #791
+- [Acceptance write-back lenient heading match (#1802)](../2026-11-05-acceptance-writeback-lenient-heading-1802.md) — 2026-11-05 — #1644, #1792, #1800, #1802, #745
+- [Universal acceptance-criteria form rule versioned in-tree (#1798)](../2026-11-05-acceptance-form-rule-1798.md) — 2026-11-05 — #1644, #1777, #1792, #1796, #1798, #791
+- [Per-owner high+lower top-tier pick is strictly size-descending (#1723)](../2026-11-04-per-owner-top-tier-strict-order-1723.md) — 2026-11-04 — #1713, #1723
+- [Run-attempt-aware supersession (#1422, #1250 Finding A)](../2026-11-02-run-attempt-supersession.md) — 2026-11-02 — #1250, #1422
+- [The bot-verdict producer is CALLED, never definition-only (#1550)](../2026-11-02-bot-verdict-caller-1550.md) — 2026-11-02 — #1550, #1551, #852
+- [arch-census-referent-membership](../2026-11-02-arch-census-referent-membership.md) — 2026-11-02 — #1029, #1526, #1548, #844
+- [2026-11-02-agents-planner-per-tick-sweep-1529](../2026-11-02-agents-planner-per-tick-sweep-1529.md) — 2026-11-02 — #1515, #1529
+- [sglang/cuda prebuilt vs the guards that still demand install steps (#1306)](../2026-11-01-sglang-cuda-prebuilt-guards.md) — 2026-11-01 — #1250, #1306, #615, #673
+- [fix(reactor): route a run-level `timed_out` conclusion like `failure` (#1465)](../2026-11-01-reactor-timed-out-routing.md) — 2026-11-01 — #1250, #1465, #843
+- [Fold remaining planner reference drift into the tree: 1 new + 11 tree-truncated refs, byte-identical (#1301)](../2026-11-01-planner-orchestration-references-1301.md) — 2026-11-01 — #1224, #1229, #1273, #1299, #1300, #1301, #791
+- [Version 12 live-only planner orchestration references into the tree (byte-identical) (#1299)](../2026-11-01-planner-orchestration-references-1299.md) — 2026-11-01 — #1123, #1224, #1229, #1299, #791
+- [agents(planner): fold the ten live-only bot-orchestration references live→tree — bundle standard #1273](../2026-11-01-agents-planner-ten-refs-fold-1373.md) — 2026-11-01 — #1123, #1273, #1374
+- [2026-11-01 — planner-lane residual live→tree fold, tracker #1402](../2026-11-01-agents-planner-residual-fold-repost-1402.md) — 2026-11-01 — #1387, #1394, #1399, #1402, #851
+- [2026-11-01-agents-planner-residual-fold-1446](../2026-11-01-agents-planner-residual-fold-1446.md) — 2026-11-01 — #1060, #1402, #1446, #1447, #1449, #1452, #1454, #1455, #1456, #1457
+- [2026-11-01-agents-planner-residual-fold-1419](../2026-11-01-agents-planner-residual-fold-1419.md) — 2026-11-01 — #1273, #1402, #1411, #1419
+- [agents(planner): fold residual live-longer drift in 4 bot-orchestration references — #1392 accepted on a stale snapshot (#1394)](../2026-11-01-agents-planner-ref-residual-fold-1394.md) — 2026-11-01 — #1273, #1390, #1392, #1394
+- [agents(planner): fold unversioned live drift — 4 live-longer + 4 absent-from-tree planner files (#1390)](../2026-11-01-agents-planner-live-drift-fold-1390.md) — 2026-11-01 — #1123, #1273, #1388, #1390, #791
+- [2026-11-01-agents-planner-fold-settled-run-void-1452](../2026-11-01-agents-planner-fold-settled-run-void-1452.md) — 2026-11-01 — #1452
+- [2026-11-01-agents-planner-fold-byte-identity-1452](../2026-11-01-agents-planner-fold-byte-identity-1452.md) — 2026-11-01 — #1452
+- [2026-11-01-agents-planner-fold-board-state-1452](../2026-11-01-agents-planner-fold-board-state-1452.md) — 2026-11-01 — #1452
+- [2026-10-31 — the no-skip guard states ONE contract, and it fails the run](../2026-10-31-no-skip-guard-one-contract.md) — 2026-10-31 — #1110, #1121, #1143
+- [The malformed-fragment diagnostic names the rule, not just the shape](../2026-10-31-malformed-fragment-diagnostic.md) — 2026-10-31 — #1123, #1127, #1129, #1133, #123
+- [A line number is a property of a sha, and an identifier match is not a record match](../2026-10-31-line-number-belongs-to-a-sha.md) — 2026-10-31 — #1116, #1117
+- [changes-resolve-helper](../2026-10-31-changes-resolve-helper.md) — 2026-10-31 — #1063, #1103, #934
+- [Implementer remote/ref measurement lessons (2026-10-29)](../2026-10-29-implementer-remote-ref-lessons.md) — 2026-10-29 — #919
+- [bound-unit-network-waits — 2026-10-29](../2026-10-29-bound-unit-network-waits.md) — 2026-10-29 — #1002, #163, #339, #549, #797, #872, #882
+- [bot-verdict-legible — 2026-10-29](../2026-10-29-bot-verdict-legible.md) — 2026-10-29 — #852, #874
+- [author-identity-seam — 2026-10-29](../2026-10-29-author-identity-seam.md) — 2026-10-29 — #1139, #840
+- [An allowlisted email is the identity; its alias names are the spellings it may carry (#971)](../2026-10-29-author-alias-emails.md) — 2026-10-29 — #919, #971
+- [2026-10-26 — a dry run that outlives its deadline is retried, not raised out of the seam](../2026-10-26-top-tier-timeout-retry.md) — 2026-10-26 — #399, #661, #676
+- [2026-10-26 — gh gets the repo slug, not the checkout path](../2026-10-26-repo-slug-default.md) — 2026-10-26 — #343, #434
+- [2026-10-26 — the rename guard reads live files, not the raw tree](../2026-10-26-rename-guard-tracked.md) — 2026-10-26 — #350
+- [2026-10-26 — a dry refiner pick writes nothing](../2026-10-26-refiner-dry-no-write.md) — 2026-10-26 — #352
+- [2026-10-23 — a top-tier dry run survives one transient Hub failure](../2026-10-23-top-tier-dry-run-transient-retry.md) — 2026-10-23 — #396, #399, #549
+- [2026-10-23 — the run-failure reactor files only work that is still work (#565)](../2026-10-23-reactor-superseded.md) — 2026-10-23 — #349, #506, #507, #533, #537, #539, #542, #548, #551, #554, #557, #563, #564, #565
+- [2026-10-23 — a read-phase Hub timeout is retried, not fatal](../2026-10-23-hf-get-read-timeout.md) — 2026-10-23 — #339, #435, #549, #550
+- [2026-10-23 — the fix-bot is woken by the failure it repairs (#538)](../2026-10-23-fix-bot-retrigger.md) — 2026-10-23 — #533, #538
+- [2026-10-23 — unattended agents never ask (#543)](../2026-10-23-agents-never-ask.md) — 2026-10-23 — #202, #543
+- [The guard admits the repository's own bot on a same-repo head](../2026-10-22-guard-repo-bot-same-repo-head.md) — 2026-10-22 — #412, #479, #480, #481, #495, #510, #511
+- [`hermes-smoke` runs first and judges the store it created](../2026-10-21-hermes-smoke-fresh-store.md) — 2026-10-21 — #358, #359, #471, #472
+- [The bots' run inputs are ignored by construction, not by a denylist](../2026-10-21-bot-scratch-ignored.md) — 2026-10-21 — #407, #424, #426, #427, #428
+- [The bot's implementer edits the mounted tree in place](../2026-10-21-bot-implement-in-place.md) — 2026-10-21 — #426, #428
+- ["Implemented" is measured from the tree, not from the exit code](../2026-10-21-bot-changed-from-tree.md) — 2026-10-21 — #407, #424, #427, #428
+- [The masked web reach is deployed: a bot leg uses it, and the URLs are checked](../2026-10-20-web-reach-deploy.md) — 2026-10-20 — #350, #357, #362, #380, #402
+- [2026-10-19 — every bot leg refuses to start on a missing key (#363)](../2026-10-19-require-env-guard.md) — 2026-10-19 — #301, #349, #357, #363, #364, #369, #370
+- [2026-10-19 — the agent's masked web reach (#362)](../2026-10-19-agent-web-reach.md) — 2026-10-19 — #357, #358, #362, #363, #364, #365, #369
+- [2026-10-16 — inline-check-all-steps (#305)](../2026-10-16-inline-check-all-steps.md) — 2026-10-16 — #293, #296, #299, #305, #317, #322
+- [One live-Hub probe, with a bounded retry and a legible cause (#256)](../2026-10-16-hub-probe-retry.md) — 2026-10-16 — #122, #256, #305, #306, #339
+- [The write-level guard rule reads the `case` arm (#306, from #300 / #295)](../2026-10-16-guard-write-level-arm.md) — 2026-10-16 — #122, #295, #300, #306
+- [The inline-script check was per step block, so a `gh` step could hide a script call (#296)](../2026-10-15-inline-check-per-line.md) — 2026-10-15 — #293, #295, #296, #305, #317, #322, #326
+- [A claim now carries its own terms, and a dead run releases it (#291, #292)](../2026-10-15-claim-lifecycle.md) — 2026-10-15 — #279, #285, #289, #291, #292, #293, #294, #295, #296
+- [Bots sync with upstream `main` before they start work](../2026-10-15-bot-sync-before-work.md) — 2026-10-15 — #246, #303
+- [2026-10-11 Hub tree listing over IPv4](../2026-10-11-hub-tree-ipv4.md) — 2026-10-11 — #154, #161
+- [2026-09-07 — project overview snapshot (full-repo survey)](../2026-09-07-project-overview-snapshot.md) — 2026-09-07 — #25, #27, #37, #49, #51, #53, #55, #56, #58

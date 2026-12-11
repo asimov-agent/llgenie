@@ -45,7 +45,6 @@ The make targets this lane's instruction files name that the Makefile defines:
 
 ## Sources
 
-- [index](../index.md)
 - [2026-12-04-agent-profile-tree-fold-3537](../2026-12-04-agent-profile-tree-fold-3537.md)
 - [2026-11-30-sweep-measurement-pitfalls-3500](../2026-11-30-sweep-measurement-pitfalls-3500.md)
 - [2026-11-29-rebase-when-behind](../2026-11-29-rebase-when-behind.md)
@@ -55,4 +54,5 @@ The make targets this lane's instruction files name that the Makefile defines:
 - [2026-11-29-agent-image-pip-pm-digest-3161](../2026-11-29-agent-image-pip-pm-digest-3161.md)
 - [2026-11-28-three-lane-skill-fold-3148](../2026-11-28-three-lane-skill-fold-3148.md)
 - [2026-11-17-agent-test-controls-2883](../2026-11-17-agent-test-controls-2883.md)
-- ... and 36 more records that mention this lane
+- [2026-11-17-agent-fold-prrebase-2090](../2026-11-17-agent-fold-prrebase-2090.md)
+- ... and 35 more records that mention this lane

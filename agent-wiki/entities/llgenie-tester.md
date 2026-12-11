@@ -42,7 +42,6 @@ The make targets this lane's instruction files name that the Makefile defines:
 
 ## Sources
 
-- [index](../index.md)
 - [2026-11-28-three-lane-skill-fold-3148](../2026-11-28-three-lane-skill-fold-3148.md)
 - [2026-11-27-fleet-roster-gate-3106](../2026-11-27-fleet-roster-gate-3106.md)
 - [2026-11-16-agent-profiles-rule-scope-2330](../2026-11-16-agent-profiles-rule-scope-2330.md)
@@ -52,4 +51,5 @@ The make targets this lane's instruction files name that the Makefile defines:
 - [2026-11-08-bots-host-lane-precedence-2122](../2026-11-08-bots-host-lane-precedence-2122.md)
 - [2026-11-07-tester-acceptance-criteria-audit-1857](../2026-11-07-tester-acceptance-criteria-audit-1857.md)
 - [2026-11-02-tester-live-round16](../2026-11-02-tester-live-round16.md)
-- ... and 20 more records that mention this lane
+- [2026-11-02-tester-live-round15](../2026-11-02-tester-live-round15.md)
+- ... and 19 more records that mention this lane

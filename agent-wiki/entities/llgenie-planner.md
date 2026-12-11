@@ -52,7 +52,6 @@ The make targets this lane's instruction files name that the Makefile defines:
 
 ## Sources
 
-- [index](../index.md)
 - [2026-12-04-agent-profile-tree-fold-3537](../2026-12-04-agent-profile-tree-fold-3537.md)
 - [2026-11-30-tick-board-delegated-db-fallback-3421](../2026-11-30-tick-board-delegated-db-fallback-3421.md)
 - [2026-11-30-pipeline-card-stays-on-lane](../2026-11-30-pipeline-card-stays-on-lane.md)
@@ -62,4 +61,5 @@ The make targets this lane's instruction files name that the Makefile defines:
 - [2026-11-29-ci-monitor-pr3180-dirty-dispatch](../2026-11-29-ci-monitor-pr3180-dirty-dispatch.md)
 - [2026-11-28-agent-image-checkout-skills-3132](../2026-11-28-agent-image-checkout-skills-3132.md)
 - [2026-11-27-planner-waiting-is-not-an-outcome-3109](../2026-11-27-planner-waiting-is-not-an-outcome-3109.md)
-- ... and 81 more records that mention this lane
+- [2026-11-27-architecture-four-merges-reaudit-3095](../2026-11-27-architecture-four-merges-reaudit-3095.md)
+- ... and 80 more records that mention this lane

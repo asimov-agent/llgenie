@@ -1,0 +1,120 @@
+# Issues, PRs and review — 2026-11 w45
+
+<!-- Derived by `make wiki-index-build` from 116 page(s) (issue #6376). Do not hand-edit. -->
+
+- [Verify the lane behavioural contract (issue #2260)](../2026-11-08-verify-lane-contract-behaviour.md) — 2026-11-08 — #2260
+- [the verdict names a red it did not judge (issue #2116) — 2026-11-08](../2026-11-08-verdict-judged-roster-2116.md) — 2026-11-08 — #1111, #1386, #1633, #1982, #2024, #2059, #2069, #2116, #349
+- [The trivy misconfig IaC class is now requested by the security-scan gate (issue #2234)](../2026-11-08-trivy-misconfig-iac-scan-2234.md) — 2026-11-08 — #2234, #738
+- [Tick-board measurement pass: the orchestrator tick is a procedure, not prose (issue #2159)](../2026-11-08-tick-board-measurement-pass.md) — 2026-11-08 — #2136, #2159
+- [2026-11-08 — the tick arms auto-merge (issue #2182)](../2026-11-08-tick-arms-automerge.md) — 2026-11-08 — #1088, #2069, #2101, #2156, #2159, #2182, #964
+- [The tick arms auto-merge and reports arm state (issue #2182)](../2026-11-08-tick-arm-state-2182.md) — 2026-11-08 — #2069, #2159, #2182, #964
+- [Semgrep rule pack got a recency floor and a negative control (issue #2283)](../2026-11-08-semgrep-rule-pack-recency-freshness-2283.md) — 2026-11-08 — #1252, #1262, #2283, #2315
+- [the scripts/ layering as data, and the gate that holds it (issue #795) — 2026-11-08](../2026-11-08-scripts-package-layers-795.md) — 2026-11-08 — #2015, #2022, #475, #795, #796, #830
+- [refuse an unrunnable task shape at the moment it is authored (issue #2123)](../2026-11-08-refuse-unrunnable-task-shape-2123.md) — 2026-11-08 — #2089, #2123
+- [The orchestrator's recall step gets a real fallback (issue #2186)](../2026-11-08-recall-step-fallback-2186.md) — 2026-11-08 — #1110, #2186
+- [The rebase sweep now measures staleness instead of reading a label (issue #2071)](../2026-11-08-rebase-bot-measures-staleness.md) — 2026-11-08 — #1696, #1982, #2049, #2051, #2065, #2069, #2071, #453, #457, #801, #845
+- [run-failure reactor routes a filed issue to the lane that owns the fix (issue #2076)](../2026-11-08-reactor-route-b-lane-2076.md) — 2026-11-08 — #1990, #2055, #2056, #2067, #2070, #2076
+- [check 11 stops firing on every correct code edit — it now uses the branch's own diff (issue #2099) — 2026-11-08](../2026-11-08-post-rebase-check11-fork-diff.md) — 2026-11-08 — #1015, #2069, #2085, #2099
+- [run-failure-reactor + fix-bot become manual-only (issue #2293) — 2026-11-08](../2026-11-08-manual-only-red-reaction-2293.md) — 2026-11-08 — #2293, #2298, #295
+- [hermes_smoke names a lost or truncated tool-result envelope instead of an un-tracked empty success (issue #2269)](../2026-11-08-hermes-smoke-envelope-kind.md) — 2026-11-08 — #2269
+- [guard body-red does not hide the code fan-out; ci-scope names the gate that blocked it (issue #2285) — 2026-11-08](../2026-11-08-guard-body-red-does-not-hide-code-fanout-2285.md) — 2026-11-08 — #1111, #2061, #2156, #2248, #2274, #2279, #2285
+- [2026-11-08 — pin the gitleaks admission scanner by digest (issue #2235, PR #2255)](../2026-11-08-gitleaks-pin.md) — 2026-11-08 — #1252, #1262, #2235, #2255, #810
+- [ci-verdict restores the gate contract: a cancelled/neutral unjudged row blocks again (issue #2237) — 2026-11-08](../2026-11-08-ci-verdict-unjudged-red-blocker-2237.md) — 2026-11-08 — #2116, #2221, #2231, #2237
+- [The ci-verdict gate contract names the settled-row refusal (issue #2146)](../2026-11-08-ci-verdict-settled-row-2146.md) — 2026-11-08 — #2017, #2051, #2146
+- [2026-11-08 — ci-verdict RED names its failing jobs (issue #2061, PR #2279)](../2026-11-08-ci-verdict-red-names-failing-jobs-2061.md) — 2026-11-08 — #1111, #2061, #2279
+- [ci-verdict reads every check-run on a busy head — a 100-row page is not a refusal (issue #2156) — 2026-11-08](../2026-11-08-ci-verdict-paginate-check-runs-2156.md) — 2026-11-08 — #1582, #1610, #1617, #1990, #2115, #2116, #2120, #2133, #2150, #2153, #2154, #2156
+- [ci-verdict stops redding a green main head on its own rows and on other workflows' transients (issue #2221) — 2026-11-08](../2026-11-08-ci-verdict-own-surface-2221.md) — 2026-11-08 — #1386, #1871, #2116, #2156, #2161, #2221
+- [ci-requeue treats GitHub's "cannot be retried" as a decision, not a fatal error (issue #2295) — 2026-11-08](../2026-11-08-ci-requeue-nonretryable-2295.md) — 2026-11-08 — #2295
+- [check-pr-base must not call a merely-behind branch's own commit foreign](../2026-11-08-check-pr-base-behind-vs-foreign.md) — 2026-11-08 — #2138, #2169
+- [docs/BOTS.md: the rollout-lane hold never applies to a PR or a closed issue (#2128)](../2026-11-08-bots-rollout-lane-refinement-2128.md) — 2026-11-08 — #1694, #1696, #1859, #2088, #2095, #2128
+- [2026-11-08 — a bot PR carries the AGENTS/BASE pair at OPEN (#2050)](../2026-11-08-bot-pr-body-stamp-at-open.md) — 2026-11-08 — #1696, #1788, #1790, #1982, #2039, #2043, #2046, #2049, #2050, #2051, #792, #845
+- [The merge retry no longer depends on a scheduler that fires 4x/day (issue #2101)](../2026-11-08-auto-merge-retry-without-scheduler.md) — 2026-11-08 — #1386, #1551, #2069, #2101
+- [a merge GitHub refuses at the instant of `gh pr merge` defers or succeeds, never dies red (issue #2236) — 2026-11-08](../2026-11-08-auto-merge-refusal-deferral-2236.md) — 2026-11-08 — #2102, #2236, #934
+- [the acceptance gate names "proven, awaiting the verdict-writer" (issue #2187) — 2026-11-08](../2026-11-08-acceptance-proven-awaiting-writer-2187.md) — 2026-11-08 — #1088, #1644, #1792, #1808, #2167, #2183, #2187, #2188, #745, #852
+- [A pull request is not a rollout lane (#2088)](../2026-11-08-acceptance-gate-pr-not-a-lane.md) — 2026-11-08 — #1558, #1694, #1696, #1792, #1815, #1859, #2051, #2088, #2094
+- [A refused fix dispatch is posted on the PR, not swallowed (#2086)](../2026-11-08-2086-refused-dispatch-surface.md) — 2026-11-08 — #1571, #2072, #2076, #2086, #2091
+- [VRAM-range scope filter (issue #227) — 2026-11-07](../2026-11-07-vram-range-scope-filter-227.md) — 2026-11-07 — #227
+- [Verify-after-merge: #1848 AC-2 re-measure + routing (issue #1875)](../2026-11-07-verify-after-merge-1848.md) — 2026-11-07 — #1558, #1694, #1843, #1848, #1875, #1899
+- [The daily stale-branch cleanup reds on a body-suppressed branch-list read (issue #1968)](../2026-11-07-stale-branch-silent-suppresses-1968.md) — 2026-11-07 — #1361, #1514, #1602, #1968
+- [Security lane: the semgrep scan excludes its own rule pack (issue #2105)](../2026-11-07-semgrep-excludes-own-pack-2105.md) — 2026-11-07 — #1284, #2082, #2105
+- [run-fixer dedupe survives a quoted workflow name (issue #1990)](../2026-11-07-run-fixer-dedupe-marker-quote-1990.md) — 2026-11-07 — #1990
+- [2026-11-07 — rebase-bot push-time re-read fails 3/3 rc=1: a permanent argument error (issue #1965)](../2026-11-07-rebase-bot-push-reread-field-1965.md) — 2026-11-07 — #1733, #1901, #1926, #1952, #1953, #1965, #42
+- [2026-11-07 — rebase-bot robust to transient fork-head fetch and push-time read faults (issue #1952)](../2026-11-07-rebase-bot-fork-head-robustness-1952.md) — 2026-11-07 — #1602, #1603, #1733, #1901, #1926, #1952
+- [pick VRAM-band offer-or-skip invariant (issue #2047) — 2026-11-07](../2026-11-07-pick-vram-band-offer-or-skip.md) — 2026-11-07 — #1000, #1969, #2047, #2048, #227, #438, #669
+- [2026-11-07 — orchestrator-tick dispatch reads claim liveness from run status, not the marker TTL (issue #1959)](../2026-11-07-orchestrator-tick-claim-liveness-1959.md) — 2026-11-07 — #1901, #1926, #1959, #799
+- [2026-11-07 check-pr-base attributes a stale-but-clean PR to its stale base (issue #2016)](../2026-11-07-ci-check-pr-base-stale-clean-attribution.md) — 2026-11-07 — #1933, #1969, #1976, #2016, #845
+- [ci.yml gates `check-pr-base` to pull_request (#1867)](../2026-11-07-ci-check-pr-base-pull-request-1867.md) — 2026-11-07 — #1867, #845
+- [`check-pr-base` exempts an ancestor-of-live-main head (push-to-main race) (#1867, #1906..#1909)](../2026-11-07-ci-check-pr-base-ancestor-push-exempt.md) — 2026-11-07 — #1804, #1867, #1874, #1896, #1906, #1909, #845
+- [bot-verdict run= slot is gated to a concluded-green run (issue #2035)](../2026-11-07-bot-verdict-green-run-2035.md) — 2026-11-07 — #1551, #2035
+- [auto-merge recheck sweeps a green head whose deferral marker is stale-by-move (#1910)](../2026-11-07-auto-merge-recheck-stale-head.md) — 2026-11-07 — #1804, #1817, #1896, #1910, #545
+- [2026-11-06 zero-job-pending job-count read made truthful (issue #1824)](../2026-11-06-zero-job-job-count-read.md) — 2026-11-06 — #1704, #1709, #1822, #1823, #1824
+- [The close-set gate is now completeness-aware (issues #1629, #1273)](../2026-11-06-close-set-completeness-1629.md) — 2026-11-06 — #1273, #1556, #1582, #1617, #1619, #1628, #1629
+- [`ci-verdict` names its judging job `judge`, not `verdict`, so GitHub's auto job check-run stops masquerading as the tip's verdict (issue #1871)](../2026-11-06-ci-verdict-judge-job-key-1871.md) — 2026-11-06 — #1111, #1862, #1864, #1870, #1871
+- [2026-11-06 ci-verdict attributes the judged run, not its wrapper (issue #1862)](../2026-11-06-ci-verdict-attributes-judged-run-1862.md) — 2026-11-06 — #1862
+- [check-pr-acceptance failure output names the linked issue number (issue #1841)](../2026-11-06-check-pr-acceptance-issue-number-1841.md) — 2026-11-06 — #1791, #1840, #1841
+- [Acceptance ticks must name replayable evidence (issue #1858)](../2026-11-06-acceptance-tick-provability.md) — 2026-11-06 — #1644, #1784, #1819, #1857, #1858, #745, #791
+- [`check-pr-acceptance` gained the found-headings canary the #1644 seam already had (#1811)](../2026-11-06-acceptance-gate-heading-canary-1811.md) — 2026-11-06 — #1644, #1800, #1802, #1807, #1811, #745
+- [Reviewer finalize is idempotent and verification-first (#1808)](../2026-11-05-review-finalize-idempotent-1808.md) — 2026-11-05 — #1644, #1806, #1808
+- [2026-11-05 report-header guard — the full status header or nothing (issue #1615)](../2026-11-05-report-header-guard.md) — 2026-11-05 — #1292, #1615
+- [Refiner flags a hand-authored issue without the acceptance form (#1805)](../2026-11-05-refiner-acceptance-form-1805.md) — 2026-11-05 — #1123, #1796, #1804, #1805
+- [LLGenie PR Rebase Conflicts: empty-queue own-domain audit clause (owner 2026-11-01, #1245, #1776)](../2026-11-05-pr-merge-conflict-idle-audit-1776.md) — 2026-11-05 — #1088, #1123, #1245, #1278, #1776, #791
+- [pr-merge-conflict lane lands the #1796 acceptance-criteria form contract (#791 / #1812)](../2026-11-05-pr-merge-conflict-acceptance-form-contract-1812.md) — 2026-11-05 — #1123, #1796, #1804, #1810, #1812, #745, #791
+- [A merged PR must close an issue whose own acceptance criteria are checked (issue #1792)](../2026-11-05-pr-acceptance-gate.md) — 2026-11-05 — #1589, #1644, #1792, #491, #745
+- [A bot PR's body carries its own `## Acceptance criteria` `- [ ]` checklist (issue #1796)](../2026-11-05-pr-acceptance-form.md) — 2026-11-05 — #1088, #1589, #1644, #1792, #1796, #745
+- [Fold the change-note audit "locate by issue number, never by guessed stem" lesson (own-domain-audit.md)](../2026-11-05-docs-maintainer-change-note-locate-by-issue.md) — 2026-11-05 — #1060, #6186, #791
+- [2026-11-05 dead-vehicle guard — no force-push onto a merged/closed PR (issue #1733)](../2026-11-05-dead-vehicle-guard.md) — 2026-11-05 — #1733, #1749, #1751
+- [Dead-close guard: a merged PR's `closes #N` never clears a scan-evidence box](../2026-11-05-dead-close-guard-1693.md) — 2026-11-05 — #1646, #1693
+- [ci-verdict: a post-merge straggler goes neutral, never red](../2026-11-05-ci-verdict-skip-merged-pr-straggler.md) — 2026-11-05 — #1737
+- [2026-11-05-check-pr-sync-line-merge-base](../2026-11-05-check-pr-sync-line-merge-base.md) — 2026-11-05 — #1527, #1724, #1751
+- [check-pr-base measures against freshly-fetched main (issue #1734)](../2026-11-05-check-pr-base-fresh-main-measure.md) — 2026-11-05 — #1734, #1752, #845
+- [`make bot-preflight` now surfaces the #1724 SYNC-line obligation before a lane pushes (issue #1782)](../2026-11-05-bot-preflight-sync-line.md) — 2026-11-05 — #1724, #1778, #1779, #1780, #1782
+- [`make bot-preflight` now surfaces the `AGENTS:`/`BASE:` body obligation before a lane pushes (issue #1790)](../2026-11-05-bot-preflight-agents-base.md) — 2026-11-05 — #1782, #1788, #1790, #792, #845
+- [Acceptance write-back: a review verdict ticks the issue's boxes (#1644)](../2026-11-05-acceptance-writeback-1644.md) — 2026-11-05 — #1088, #1594, #1622, #1633, #1634, #1638, #1640, #1644, #745
+- [Read the failing job's actual log before any dispatch or green/reviewable claim (#1721)](../2026-11-04-read-the-failing-job-log-before-any-claim.md) — 2026-11-04 — #1719, #1721, #873
+- [check-pr-closing in the unit job reads the PR body live (#1711)](../2026-11-04-live-pr-body-unit-job.md) — 2026-11-04 — #1589, #1705, #1711
+- [The sync rehydrates the counters and the footprint rows the 2026-10-31 store no longer carries inline (issue #687)](../2026-11-03-sync-rehydrates-posts.md) — 2026-11-03 — #1178, #1634, #1649, #1654, #1678, #225, #229, #687
+- [Closing the #1646 merge-close scan-evidence round-trip — 2026-11-03](../2026-11-03-security-1646-clearing-evidence.md) — 2026-11-03 — #1646, #1655
+- [PR/comment body must be prose, never a serialized `gh pr create` payload (issue #1638)](../2026-11-03-pr-hygiene-json-body.md) — 2026-11-03 — #1637, #1638
+- [`linux / openspec` pulls or builds the OpenSpec CLI image — not a strict pull (issue #1673)](../2026-11-03-openspec-pipeline-pull-or-build.md) — 2026-11-03 — #1655, #1673
+- [OpenSpec image drops to a non-root default user (issue #1646)](../2026-11-03-openspec-nonroot-user.md) — 2026-11-03 — #1646
+- [An openspec-image change must run `ci-images`, not skip `ci.yml` (issue #1657)](../2026-11-03-openspec-image-scope-class.md) — 2026-11-03 — #1657
+- [hermes_smoke reads the newest unseen session with a constant query, not a formatted IN-clause (issue #1648)](../2026-11-03-hermes-smoke-constant-query.md) — 2026-11-03 — #1648
+- [A fork PR's `ci-images` publish skips the write GitHub will never grant (issue #1673)](../2026-11-03-ci-images-fork-publish-skip.md) — 2026-11-03 — #155, #1673
+- [The #792 AGENTS-preflight gate is now wired into CI (issue #1675)](../2026-11-03-agents-preflight-wired.md) — 2026-11-03 — #1589, #1673, #1675, #792, #845
+- [#713 completion audit: dual security pipelines already implemented and merged (issue #713)](../2026-11-03-713-security-pipelines-audit.md) — 2026-11-03 — #1088, #1282, #1284, #1375, #1598, #713, #714, #715, #716, #717, #718, #719, #721, #722, #725, #729, #738
+- [2026-11-02 zero-job-pending trigger re-pointed (issue #1442)](../2026-11-02-zero-job-pending-trigger.md) — 2026-11-02 — #1410, #1412, #1442, #275, #301
+- [A worktree is cut from origin/main, not the primary checkout's parked branch (issue #845)](../2026-11-02-worktree-base-origin-main.md) — 2026-11-02 — #1527, #792, #794, #813, #842, #845
+- [agents(llgenie-tester): round-10 live fold — issue #1327](../2026-11-02-tester-live-round10.md) — 2026-11-02 — #1273, #1324, #1326, #1327
+- [2026-11-02 sweep self-freshness clamp (issue #1291)](../2026-11-02-sweep-self-freshness-clamp.md) — 2026-11-02 — #1285, #1291
+- [The rebase sweep reads `mergeable`, not just `mergeStateStatus` (issue #1566)](../2026-11-02-sweep-mergeable.md) — 2026-11-02 — #1015, #1088, #1566, #536
+- [The daily stale-branch cleanup retries a transient empty branch-list read (issue #1602)](../2026-11-02-stale-branch-read-retry-1602.md) — 2026-11-02 — #1514, #1602
+- [The stale-branch cleanup reds on a branch-list read failure (issue #1514)](../2026-11-02-stale-branch-read-failure-reds-1514.md) — 2026-11-02 — #1514
+- [LLGenie Security Officer: semgrep SAST findings reach the verdict / issues / bumps](../2026-11-02-semgrep-verdict-1554.md) — 2026-11-02 — #1282, #1283, #1284, #1375, #1554, #738
+- [2026-11-02 — run-shell-injection false-positive class knocked out at 8 sites (issue #1595)](../2026-11-02-semgrep-rescope-1595.md) — 2026-11-02 — #1282, #1284, #1595
+- [2026-11-02 security-issues labels with the run's own write token, not the owner PAT (issue #1598)](../2026-11-02-security-issues-label-token-1598.md) — 2026-11-02 — #136, #1597, #1598
+- [2026-11-02 — daily security-scan yaml triage: real least-privilege defects vs a false-positive class](../2026-11-02-scan-yaml-triage.md) — 2026-11-02 — #1088, #1282, #1284, #1594, #1595, #1596, #1597, #1598, #724, #781
+- [review-verdict's record job checks out before make bot-verdict (#1565)](../2026-11-02-review-verdict-checkout-1565.md) — 2026-11-02 — #1550, #1562, #1563, #1565, #852
+- [2026-11-02 report-hygiene guard — evidence-or-silence (issue #1292)](../2026-11-02-report-hygiene-guard.md) — 2026-11-02 — #1292, #1293
+- [Rebase lane: stale-head disambiguation — state==MERGED-first + mtime-vs-mergedAt guards (#1464)](../2026-11-02-rebase-lane-stale-head-guards-1464.md) — 2026-11-02 — #1015, #1411, #1464
+- [card-gate RAM-floor precedence (issue #1089)](../2026-11-02-ram-floor-precedence-1089.md) — 2026-11-02 — #1061, #1072, #1089
+- [2026-11-02 pr_watch monitor vendored in-tree (issue #1577, closes #1037)](../2026-11-02-pr-watch-vendored.md) — 2026-11-02 — #1037, #1062, #1577, #791
+- [A pin-bump PR may not merge until its image is published (issue #1622)](../2026-11-02-pin-publish-gate.md) — 2026-11-02 — #1027, #1365, #1517, #1587, #1622, #169, #925
+- [2026-11-02 check-pr-closing reads the PR body live (issue #1589)](../2026-11-02-live-pr-body-1589.md) — 2026-11-02 — #1123, #1581, #1589
+- [2026-11-02 — issue #1081: lint_linefeeds reports both failing classes before returning](../2026-11-02-lint-linefeeds-both-classes.md) — 2026-11-02 — #1081
+- [2026-11-02 — issue #1583: a host /tmp headroom preflight, codified not habit](../2026-11-02-host-space-preflight-gate.md) — 2026-11-02 — #1583, #791
+- [2026-11-02 — issue #1590: the planner's failure monitor now covers its own main-branch gate reds](../2026-11-02-failure-monitor-main-reds.md) — 2026-11-02 — #1590, #791
+- [The claim protocol's run-liveness reader is ONE place (issue #799)](../2026-11-02-claim-reader-dedup.md) — 2026-11-02 — #1088, #1620, #261, #263, #279, #285, #291, #797, #799
+- [`ci-verdict` paginates the `main` run listing so the truncation guard stays a real guard (issue #1617)](../2026-11-02-ci-verdict-pagination.md) — 2026-11-02 — #1088, #1111, #1582, #1610, #1617
+- [2026-11-02 — non-root runtime user for the CI variant image (issues #1593/#1597)](../2026-11-02-ci-variant-user-1593.md) — 2026-11-02 — #1593, #1597, #824
+- [2026-11-02 CI fresh instance is the ground truth (issue #1585)](../2026-11-02-ci-fresh-instance-ground-truth-1585.md) — 2026-11-02 — #1584, #1585, #791
+- [check-pr-closing anchors the squash range at the live merge-base (issue #1527)](../2026-11-02-check-pr-closing-live-merge-base-1527.md) — 2026-11-02 — #1365, #1453, #1465, #1467, #1468, #1469, #1470, #1471, #1472, #1506, #1507, #1508, #1511, #1527
+- [check-pr-closing: an `agent/*` PR must close its issue in the body (#1329)](../2026-11-02-check-pr-closing-1329.md) — 2026-11-02 — #1322, #1326, #1327, #1328, #1329
+- [census generator pins a main-reachable ancestor, not the working/PR head (#1236)](../2026-11-02-census-ancestor-referent-1236.md) — 2026-11-02 — #1217, #1221, #1222, #1224, #1229, #1236
+- [Auto-merge: a bot verdict names the run that proved it, and the head must be verified (#1551)](../2026-11-02-bot-verdict-run-and-concluded-green-1551.md) — 2026-11-02 — #1551
+- [2026-11-02 auto-merge refuses a stacked base and reports hand merges into one (issue #963)](../2026-11-02-auto-merge-skip-stacked-base-963.md) — 2026-11-02 — #880, #958, #963
+- [LLGenie Pipeline Maintainer: a landed/closed-PR head ends the auto-merge run green (#897)](../2026-11-02-auto-merge-landed-head-green.md) — 2026-11-02 — #1128, #897, #898
+- [auto-merge APPROVED review body now carries a citable verdict: run id + head sha (issue #1619)](../2026-11-02-auto-merge-citable-approval-1619.md) — 2026-11-02 — #1088, #1210, #1247, #1259, #1273, #1294, #1555, #1619, #491
+- [2026-11-02 auto-merge channel query uses the raw URL-string form (issue #1311)](../2026-11-02-auto-merge-channel-raw-url-1311.md) — 2026-11-02 — #1088, #1311
+- [Auto-merge treats cancelled/neutral as non-green (#1423, #1250 Finding B)](../2026-11-02-auto-merge-cancelled-neutral-red.md) — 2026-11-02 — #1250, #1385, #1423
+- [2026-11-02-agents-planner-issue-filing-fold-1472](../2026-11-02-agents-planner-issue-filing-fold-1472.md) — 2026-11-02 — #1449, #1472
+- [Agent image runs as a non-root user (issue #1576)](../2026-11-02-agent-run-nonroot.md) — 2026-11-02 — #1576

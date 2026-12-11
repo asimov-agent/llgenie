@@ -48,7 +48,6 @@ The make targets this lane's instruction files name that the Makefile defines:
 
 ## Sources
 
-- [index](../index.md)
 - [2026-11-29-ci-monitor-pr3180-dirty-dispatch](../2026-11-29-ci-monitor-pr3180-dirty-dispatch.md)
 - [2026-11-28-merged-branch-push-guard-3146](../2026-11-28-merged-branch-push-guard-3146.md)
 - [2026-11-19-hermes-model-chain-2929](../2026-11-19-hermes-model-chain-2929.md)
@@ -58,4 +57,5 @@ The make targets this lane's instruction files name that the Makefile defines:
 - [2026-11-16-agent-profiles-rule-scope-2330](../2026-11-16-agent-profiles-rule-scope-2330.md)
 - [2026-11-09-agent-profile-fold-2173](../2026-11-09-agent-profile-fold-2173.md)
 - [2026-11-08-refuse-unrunnable-task-shape-2123](../2026-11-08-refuse-unrunnable-task-shape-2123.md)
-- ... and 26 more records that mention this lane
+- [2026-11-08-issse-implementer-home-portability](../2026-11-08-issse-implementer-home-portability.md)
+- ... and 25 more records that mention this lane

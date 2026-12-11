@@ -1,0 +1,52 @@
+# Issues, PRs and review — 2026-11 w47
+
+<!-- Derived by `make wiki-index-build` from 48 page(s) (issue #6376). Do not hand-edit. -->
+
+- [Bounded retry before a dead-probe verdict (issue #3007)](../2026-11-22-probe-retry-3007.md) — 2026-11-22 — #3007, #418
+- [Host CI monitor cron for the pipeline board (issue #3013)](../2026-11-22-host-ci-monitor-cron-3013.md) — 2026-11-22 — #3013
+- [The alias-heal fetch seam must capture: run_live streamed the manifest and the byte gate hashed the empty string (issue #3010)](../2026-11-22-alias-move-fetch-3010.md) — 2026-11-22 — #3004, #3006, #3009, #3010
+- [2026-11-21 — a trigger-green merge sweep clears the verdict lane's own stale artifact row (issue #2991)](../2026-11-21-verdict-artifact-skip-2991.md) — 2026-11-21 — #1386, #2221, #2885, #2990, #2991, #2992, #2993, #2994
+- [2026-11-21 — stalled-run cancel policy (issue #2997)](../2026-11-21-stalled-run-cancel-2997.md) — 2026-11-21 — #1250, #1410, #1822, #1823, #2992, #2997, #2998
+- [2026-11-21 — stalled-job watchdog (issue #2992)](../2026-11-21-stalled-job-watchdog-2992.md) — 2026-11-21 — #1410, #2990, #2992
+- [2026-11-21 — a green default-branch run never posts a red ci-verdict row (issue #2993, PR #<TBD>)](../2026-11-21-ci-verdict-default-branch-neutral-2993.md) — 2026-11-21 — #2116, #2885, #2991, #2992, #2993
+- [2026-11-21 — alias-lag manifest heal (issue #2996)](../2026-11-21-alias-lag-manifest-heal-2996.md) — 2026-11-21 — #1843, #2592, #2987, #2989, #2996
+- [2026-11-21 — agents-pacing-2999 (issue #2999, PR #TBD)](../2026-11-21-agents-pacing-2999.md) — 2026-11-21 — #2999
+- [2026-11-20 — the auto-merge sweep records its own pass on the tracker (issue #2652, PR #<TBD>)](../2026-11-20-sweep-record-2652.md) — 2026-11-20 — #2652
+- [2026-11-20 — scanner publish is push-checked before it builds (issue #2960)](../2026-11-20-scanner-image-push-check-2960.md) — 2026-11-20 — #2960, #312, #335
+- [2026-11-20 — Code-review bot skips findings an open PR already fixes (issue #293, PR pending)](../2026-11-20-reviewer-finding-dedupe-293.md) — 2026-11-20 — #270, #277, #293, #312
+- [2026-11-20 — the rebase sweep records its own pass on the tracker (issue #2950, PR #<TBD>)](../2026-11-20-rebase-sweep-record-2950.md) — 2026-11-20 — #2652, #2950, #312
+- [2026-11-20 — Orphan-commit guard names commits stranded on merged PR branches (issue #442)](../2026-11-20-orphan-commit-guard-442.md) — 2026-11-20 — #2874, #2964, #2965, #312, #442, #6186
+- [The OpenSpec CLI seam writes as the invoking user (issue #433 closed)](../2026-11-20-openspec-seam-uid-map-433.md) — 2026-11-20 — #1646, #2477, #2563, #433
+- [2026-11-20 — live comparisons run through one snapshot pass; findings name it (issue #2979)](../2026-11-20-live-snapshot-compare-2979.md) — 2026-11-20 — #2972, #2979, #2980
+- [gh-json-field-guard — the #513 class guarded structurally (issue #515)](../2026-11-20-gh-json-field-guard-515.md) — 2026-11-20 — #513, #515
+- [2026-11-20 — fake-gh field refusal: every bot fake answers --json like real gh (issue #2975)](../2026-11-20-fake-gh-field-refusal-2975.md) — 2026-11-20 — #1101, #2975, #513, #515
+- [2026-11-20 — The leg-key rule is derived from the tree, not a hand-kept roster (issue #908)](../2026-11-20-derive-leg-key-roster-908.md) — 2026-11-20 — #364, #908
+- [ci-scope base-ref fallback: pin the behaviour, not the spelling (issue #857)](../2026-11-20-ci-scope-base-ref-behavior-857.md) — 2026-11-20 — #857
+- [ci-hf-live pin patience: a mid-push manifest is a wait, not a red (issue #2973)](../2026-11-20-ci-hf-live-pin-patience-2973.md) — 2026-11-20 — #1622, #178, #2561, #2973
+- [2026-11-20 — the auto-merge sweep record posts with an issue-capable token (issue #2953, PR #<TBD>)](../2026-11-20-auto-merge-record-token-2953.md) — 2026-11-20 — #2652, #2951, #2953, #2954, #874
+- [The agent image carries its tree's source hash; a stale published :latest is named at preflight (issue #2968)](../2026-11-20-agent-image-source-stamp-2968.md) — 2026-11-20 — #2935, #2968
+- [The agent image verifies the Hermes installer before running it (issue #2958)](../2026-11-20-agent-image-install-sha-2958.md) — 2026-11-20 — #2958
+- [2026-11-20 — the agent Dockerfile drops the literal `USER root` (issue #2970, PR #<TBD>)](../2026-11-20-agent-dockerfile-user-zero-2970.md) — 2026-11-20 — #2504, #2970
+- [2026-11-19 — Syft has its own scanner image (issue #746)](../2026-11-19-syft-scanner-image-746.md) — 2026-11-19 — #746
+- [Hermes version pin: the agent image installs a named release (issue #2929 side, #2932)](../2026-11-19-hermes-version-pin-2932.md) — 2026-11-19 — #2836, #2929, #2932, #2933
+- [2026-11-19: ci-scope wildcards the Makefile split (issue #2942, PR #)](../2026-11-19-ci-scope-mk-wildcard-2942.md) — 2026-11-19 — #2931, #2941, #2942
+- [Chain-replacement decision path in the catalog drift issue (#2939)](../2026-11-19-chain-replacement-decision-path-2939.md) — 2026-11-19 — #2939, #2940
+- [2026-11-19 — the reconcile trigger carries its own PR-state re-read (issue #1749, PR #<TBD>)](../2026-11-19-board-read-path-phantoms-1749.md) — 2026-11-19 — #1644, #1742, #1743, #1744, #1749, #2444, #897
+- [2026-11-19 — name the agent's GitHub identity and gate its access policy (issue #2923, PR #<TBD>)](../2026-11-19-agent-access-policy-2923.md) — 2026-11-19 — #2254, #2837, #2914, #2923, #880
+- [2026-11-18 — post-merge live verification landing read (#2900)](../2026-11-18-post-merge-live-verify-2900.md) — 2026-11-18 — #2900, #2901, #2902, #2903, #2904, #2905
+- [ci-images helper cache refs keyed to image content (issue #2911)](../2026-11-18-ci-images-cache-namespace-2911.md) — 2026-11-18 — #178, #2891, #2911, #2912
+- [Trigger wait budget vs congested FIFO (issue #2892)](../2026-11-17-trigger-wait-budget-2892.md) — 2026-11-17 — #2840, #2892
+- [Issue-bot close→hold: an OPEN implementing PR keeps its issue open (#2869)](../2026-11-17-issue-bot-leave-open-2869.md) — 2026-11-17 — #2048, #2701, #2863, #2869
+- [2026-11-17 — the docs lane's audit records get a named durable home (issue #1645)](../2026-11-17-docs-audit-tracker-1645.md) — 2026-11-17 — #1645, #2090, #2652, #2861, #791
+- [2026-11-17 — ci-verdict/auto-merge supersede collapse (issue #2885)](../2026-11-17-ci-verdict-superseded-rows-2885.md) — 2026-11-17 — #2878, #2882, #2884, #2885
+- [2026-11-17 — agent-test-controls-2883 (issue #2883)](../2026-11-17-agent-test-controls-2883.md) — 2026-11-17 — #2878, #2880, #2882, #2883
+- [2026-11-17 — agent-fold-prrebase-2090: zero-loss fold of the pr-rebase lane's live-only rules](../2026-11-17-agent-fold-prrebase-2090.md) — 2026-11-17 — #2090, #2118, #2853, #2878, #2879, #2880, #2881
+- [agent-fold-drift-2090 — reconciling the last four flagged lanes (issue #2090, decision on #1079)](../2026-11-17-agent-fold-drift-2090.md) — 2026-11-17 — #1079, #2084, #2090, #2702, #2836, #2878, #2882, #2884, #2895
+- [2026-11-16 — workflow shellcheck cleanup + full-ruleset actionlint gate (issue #329)](../2026-11-16-workflow-shellcheck-clean-329.md) — 2026-11-16 — #2235, #2294, #329
+- [SYNC-BLOCKED: the honest input for the sync-line gate (issue #2097, PR #2864)](../2026-11-16-sync-blocked-line-2097.md) — 2026-11-16 — #2084, #2090, #2097, #2864
+- [2026-11-16 — re-home the deactivated bot lanes as event/dispatch-only (issue #2703)](../2026-11-16-rehome-dispatch-lanes-2703.md) — 2026-11-16 — #2701, #2703, #2718
+- [Pick hermetic coverage: offer-or-skip + band semantics in CI-unit (issue #2048)](../2026-11-16-pick-hermetic-coverage-2048.md) — 2026-11-16 — #2047, #2048, #227, #438, #669
+- [Paginated open-issue scan for the pairwise dedupe bots (#2849)](../2026-11-16-paginate-open-issue-scan.md) — 2026-11-16 — #2659, #2847, #2848, #2849
+- [Fix-bot body-write guard (issue #2131)](../2026-11-16-fix-bot-body-write-guard-2131.md) — 2026-11-16 — #2050, #2113, #2131, #2430
+- [2026-11-16 — `issue-dedup-pick DRY=1` previews the pair and writes nothing (issue #564)](../2026-11-16-dedup-pick-dry-no-write-564.md) — 2026-11-16 — #352, #564
+- [2026-11-16 — refresh the agent image chain against its 91 HIGH findings (issue #2836)](../2026-11-16-agent-image-finding-refresh-2836.md) — 2026-11-16 — #2680, #2803, #2836

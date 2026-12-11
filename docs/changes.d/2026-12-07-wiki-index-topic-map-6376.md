@@ -1,0 +1,1 @@
+| 2026-12-07 | `agent-wiki/index.md` is a topic map now: 23 lines / 2,043 bytes linking 24 derived slices under `agent-wiki/_meta/`, with `make check-wiki-index` reddening a map over 80 lines/10 KB or a slice over 250 pages/45 KB (issue #6376) | [2026-12-07-wiki-index-topic-map-6376.md](agent-wiki/2026-12-07-wiki-index-topic-map-6376.md) | #6376 |

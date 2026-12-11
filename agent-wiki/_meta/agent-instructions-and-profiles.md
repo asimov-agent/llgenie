@@ -1,0 +1,143 @@
+# Agent instructions and profiles
+
+<!-- Derived by `make wiki-index-build` from 139 page(s) (issue #6376). Do not hand-edit. -->
+
+- [The owning SOUL names the targets its lane runs (issues #6221, #6226, #6229)](../2026-12-07-soul-names-its-targets-6221.md) — 2026-12-07 — #6194, #6205, #6221, #6225, #6226, #6229
+- [Fleet documents carry their measurement, and a gate re-derives it](../2026-12-07-fleet-docs-freshness-6217.md) — 2026-12-07 — #6217
+- [Wiki entity pages for the fleet lanes (issue #6215)](../2026-12-06-wiki-entity-pages-6215.md) — 2026-12-06 — #6215
+- [The fleet SOP becomes a document the gates can read (issue #6212)](../2026-12-06-fleet-sop-6212.md) — 2026-12-06 — #3106, #6212
+- [The fleet ownership map is derived from the tree (issue #6213)](../2026-12-06-fleet-map-gate.md) — 2026-12-06 — #6213
+- [The instruction corpus gets a budget, and the budget ratchets (issue #6205)](../2026-12-06-agents-budget-6205.md) — 2026-12-06 — #475, #6193, #6203, #6204, #6205, #6206, #6208
+- [2026-12-05 — SOUL-over-skill authority written into the agents contract (issue #3488)](../2026-12-05-soul-skill-authority-3488.md) — 2026-12-05 — #3488, #3489
+- [2026-12-04 — the fleet gate stopped sweeping, and published cells started ageing](../2026-12-04-publish-age-sweep-5873.md) — 2026-12-04 — #2190, #2561, #2579, #2592, #3157, #5866, #5867, #5868, #5873, #797
+- [Live profile behaviour folded back into the tree (#3537, #3540, #3541)](../2026-12-04-agent-profile-tree-fold-3537.md) — 2026-12-04 — #1015, #3314, #3376, #3537, #3540, #3541, #5899
+- [2026-11-30 — unlistable profiles home skips loudly under root](../2026-11-30-unlistable-profiles-home-skip.md) — 2026-11-30 — #3447, #923
+- [The planner skill dispatches each concluded red (#3398)](../2026-11-30-per-pr-skill-dispatch.md) — 2026-11-30 — #3392, #3398
+- [Fleet-sync-tick OpenSpec fallback now names the resolved canonical remote — 2026-11-30](../2026-11-30-fleet-sync-tick-3463.md) — 2026-11-30 — #1123, #3452, #3462, #3463, #3464, #934
+- [2026-11-30 — fleet sync fallback reads the canonical remote (issue #3452)](../2026-11-30-fleet-sync-canonical-fallback-3452.md) — 2026-11-30 — #3452
+- [How the thirteen llgenie lanes work together (issue #3470)](../2026-11-30-bot-fleet-together.md) — 2026-11-30 — #3430, #3431, #3470
+- [2026-11-30 — the unlistable-base test now skips under root too](../2026-11-30-agent-profiles-skip-root-3443.md) — 2026-11-30 — #3378, #3385, #3443, #923
+- [2026-11-29 — claim-before-write-back versioned in the tree (#3282)](../2026-11-29-soul-claim-version-3282.md) — 2026-11-29 — #1644, #3270, #3271, #3272, #3282
+- [Rebase lane: version three live-only SKILL lines into the tree (#3320)](../2026-11-29-rebase-skill-live-lines-3320.md) — 2026-11-29 — #1245, #1724, #2145, #3320
+- [2026-11-29 — fleet sync tick (issue #3361)](../2026-11-29-fleet-sync-tick.md) — 2026-11-29 — #3361
+- [2026-11-29 — fleet sync runner (issue #3365)](../2026-11-29-fleet-sync-runner.md) — 2026-11-29 — #2701, #3365
+- [Fleet-memory stub no longer publishes an empty port sentinel (#3261)](../2026-11-29-fleet-memory-stub-port-race-3261.md) — 2026-11-29 — #3169, #3261
+- [Fold three live-ahead skill files into the tree (#3148)](../2026-11-28-three-lane-skill-fold-3148.md) — 2026-11-28 — #2145, #3148
+- [Reviewer: version two live-only settled-wire rules into the tree (#3135)](../2026-11-28-reviewer-skill-live-ahead-versioning-3135.md) — 2026-11-28 — #2145, #3135, #791
+- [Agent image resolves checkout skills for bot legs (#3132)](../2026-11-28-agent-image-checkout-skills-3132.md) — 2026-11-28 — #3132
+- [The documented bot fleet now has a roster gate and a weekly review — issue #3106](../2026-11-27-fleet-roster-gate-3106.md) — 2026-11-27 — #2293, #2701, #3106, #791
+- [2026-11-20 — live-profile findings carry their measurement stamps (issue #2972)](../2026-11-20-live-profile-mtime-stamp-2972.md) — 2026-11-20 — #2972, #923, #924
+- [AGENTS.md carries the host-side task-pacing rule + the #2526 gate bullet](../2026-11-20-agents-md-task-pacing-2956.md) — 2026-11-20 — #2526, #2527, #2945, #2956
+- [agent-profiles live-root probe: an unreadable answer is an answer, not an exception (issue #923)](../2026-11-20-agent-profiles-live-root-probe-923.md) — 2026-11-20 — #923
+- [2026-11-17 — planner live-side fold (#2897, completes #2090's fleet-zero item)](../2026-11-17-planner-fold-live-2897.md) — 2026-11-17 — #2084, #2090, #2897
+- [Fleet memory gate: render / check / status (issue #2058)](../2026-11-17-fleet-memory-gate-2058.md) — 2026-11-17 — #2057, #2058, #2063, #2068
+- [2026-11-16 — skill-size trio slimmed under the 100,000-char cap (issue #2114)](../2026-11-16-skill-size-trio-over-cap-2114.md) — 2026-11-16 — #1079, #1724, #2084, #2090, #2114, #928
+- [2026-11-16 — the lane profiles reference links the fleet-memory doc (issue #2064)](../2026-11-16-fleet-memory-pointer-2064.md) — 2026-11-16 — #1724, #2057, #2063, #2064
+- [Bot body-write seam extended to the whole fleet (issue #2852)](../2026-11-16-bot-body-write-seam-fleet-2852.md) — 2026-11-16 — #2131, #2852
+- [2026-11-16 — test(agent-profiles): rule-scoped leak check (issue #2330)](../2026-11-16-agent-profiles-rule-scope-2330.md) — 2026-11-16 — #2330
+- [Tick prompt STEP 7 sub-labels renumbered 6a/6b/6d -> 7a/7b/7c (#2666)](../2026-11-15-tick-prompt-step7-sublabels-2666.md) — 2026-11-15 — #2653, #2666, #2669, #2679, #2687, #2690, #791
+- [Reconcile lane skill drift (issue #2679)](../2026-11-14-reconcile-lane-skill-drift-2679.md) — 2026-11-14 — #1505, #2502, #2510, #2635, #2679, #2687
+- [force-phrase-instruction-drift: the whole agent instruction surface now qualifies `--force-if-includes` (#2502)](../2026-11-11-force-phrase-instruction-drift-2502.md) — 2026-11-11 — #1960, #2451, #2498, #2502
+- [Tester lane: the live-only `scripts/fold-live-profile.py` is versioned (closes #2475)](../2026-11-10-tester-fold-live-profile-2475.md) — 2026-11-10 — #1316, #2338, #2388, #2391, #2475
+- [2026-11-10-planner-skill-fold-2365](../2026-11-10-planner-skill-fold-2365.md) — 2026-11-10 — #2229, #2262, #2365
+- [The orchestrator tick prompt gains an AC8 STATUS SELF-AUDIT sub-step — versioned live→tree (issue #2366, closes #2136-family)](../2026-11-09-tick-prompt-status-self-audit-2366.md) — 2026-11-09 — #2083, #2136, #2141, #2358, #2366
+- [Versioning the tick prompt's LOAD-20-TO-TRIAGE step 6d (issue #2136, #2328)](../2026-11-09-tick-prompt-load20-triage-6d-2136.md) — 2026-11-09 — #1088, #2073, #2136, #2141, #2260, #2262, #2270, #2328, #794
+- [agents/llgenie-tester — #2180: fold the live profile into the tree](../2026-11-09-tester-fold-live-2180.md) — 2026-11-09 — #1724, #2180, #791
+- [LLGenie status-keeper — fold live profile into the tree (issue #2179)](../2026-11-09-status-keeper-fold-live-2179.md) — 2026-11-09 — #1088, #1123, #1582, #1724, #2084, #2179, #791
+- [2026-11-09: versioned the 38 live-only earned skill lessons (issue #2062)](../2026-11-09-skill-versioning-live-only-lessons-2062.md) — 2026-11-09 — #1060, #1123, #1741, #1862, #2062
+- [Fold live → tree for llgenie-ci-pipelines-maintainer's committed profile (issue #2170)](../2026-11-09-pipelines-maintainer-fold-2170.md) — 2026-11-09 — #2114, #2135, #2165, #2170, #2293, #791
+- [llgenie-security — #2178: live→tree profile fold](../2026-11-09-llgenie-security-profile-fold-2178.md) — 2026-11-09 — #1060, #1791, #1849, #1855, #2090, #2165, #2178
+- [LLGenie llgenie-pr-merge-conflict — fold live profile into the tree (issue #2175)](../2026-11-09-llgenie-pr-merge-conflict-fold-live-2175.md) — 2026-11-09 — #1088, #1123, #1807, #2175, #2179, #791
+- [llgenie-planner — #2174: live→tree profile fold](../2026-11-09-llgenie-planner-profile-fold-2174.md) — 2026-11-09 — #1079, #2090, #2118, #2145, #2165, #2174
+- [Documentation lane: fold remaining live→tree drift for 4 skill files (#2171)](../2026-11-09-docs-maintainer-2171-remaining-drift-fold.md) — 2026-11-09 — #2090, #2132, #2147, #2165, #2171, #791
+- [AGENTS.md: xfail is a skip — the authoritative file now says it (issue #1143)](../2026-11-09-agents-md-xfail-is-a-skip-1143.md) — 2026-11-09 — #1143
+- [agents/llgenie-product-manager — #2177: live→tree profile fold](../2026-11-09-agent-profile-fold-2177.md) — 2026-11-09 — #2084, #2177, #791
+- [agents/llgenie-pr-reviever — #2176: live→tree profile fold](../2026-11-09-agent-profile-fold-2176.md) — 2026-11-09 — #1060, #1724, #2084, #2135, #2173, #2176
+- [agents/llgenie-issse-implementer — #2173 (re-open): live→tree profile fold of new drift](../2026-11-09-agent-profile-fold-2173.md) — 2026-11-09 — #2173, #2238
+- [agents/llgenie-business-analyst — #2169: live→tree profile fold (SKILL.md), rebuild-parity proof](../2026-11-09-agent-profile-fold-2169.md) — 2026-11-09 — #1572, #2165, #2169, #791
+- [llgenie-tester — `$HOME` portability in the lane SOUL/skills](../2026-11-08-tester-home-portability.md) — 2026-11-08 — #791
+- [Provision agent profiles at setup time (issue #2165)](../2026-11-08-provision-agent-profiles.md) — 2026-11-08 — #2090, #2135, #2165, #928
+- [Planner SOUL: host-lane precedence + recall-before-classify (#2112)](../2026-11-08-planner-soul-precedence-recall-2112.md) — 2026-11-08 — #1706, #1889, #1891, #2073, #2077, #2084, #2112, #2117, #2144, #2145, #791
+- [The orchestrator tick prompt is a versioned, refreshable repo artifact (issue #2136)](../2026-11-08-orchestrator-tick-prompt-versioned-2136.md) — 2026-11-08 — #2073, #2136, #2159, #2162, #2262, #2270
+- [llgenie-bot-orchestration SKILL.md back under the skill-writer cap, tree-based and zero-loss (#2084)](../2026-11-08-orchestration-skill-size-2084.md) — 2026-11-08 — #1079, #2062, #2073, #2084, #2114, #928
+- [llgenie-issse-implementer — `$HOME` paths in the issue-to-pr skill (#2145)](../2026-11-08-issse-implementer-home-portability.md) — 2026-11-08 — #1123, #2145, #2152
+- [Fleet memory topology documented (#2057)](../2026-11-08-fleet-memory-topology-2057.md) — 2026-11-08 — #2057, #2064, #791
+- [Install, bootstrap and verify the fleet's Hindsight memory wiring (#2068)](../2026-11-08-fleet-memory-bootstrap-2068.md) — 2026-11-08 — #2057, #2058, #2063, #2068, #2092, #611
+- [Documentation lane: fold live→tree drift for 10 skill files (#2132)](../2026-11-08-docs-lane-fold-live-drift-2132.md) — 2026-11-08 — #1245, #2019, #2090, #2132, #791
+- [agents/llgenie-issse-implementer — #2173: live→tree profile fold](../2026-11-08-agent-profile-fold-2173.md) — 2026-11-08 — #1060, #1724, #2084, #2135, #2173
+- [Agent image carries the llgenie lane profiles (issue #2181)](../2026-11-08-agent-image-lane-profiles.md) — 2026-11-08 — #2181
+- [Skill↔code parity gate (issue #1924)](../2026-11-07-skill-code-parity-gate.md) — 2026-11-07 — #1088, #1910, #1914, #1924
+- [#1891: durable fleet rule — rebase at worktree start is a mandatory first-edit pre-flight for every lane](../2026-11-07-rebase-at-worktree-start-1891.md) — 2026-11-07 — #1696, #1877, #1878, #1886, #1887, #1891, #824, #840, #873
+- [lane-vehicle hygiene: fleet-witness + per-lane SYNC rule (#1854)](../2026-11-07-lane-vehicle-hygiene-1854.md) — 2026-11-07 — #1724, #1850, #1854
+- [Docs-maintainer: fold live→tree skill drift at main 6cec9d8d](../2026-11-07-docs-maintainer-2019-skill-fold.md) — 2026-11-07 — #1060, #1645, #1801, #1889, #1891, #2014, #2019, #791
+- [Bot-fleet restore: make the #902 measurement runnable and re-enable in recorded order (issue #1879)](../2026-11-07-bot-restore.md) — 2026-11-07 — #1879, #817, #902
+- [2026-11-06 — security lane: failing-job-log-read pointer on the skill surface (#1849 / #1791-AC3)](../2026-11-06-security-read-the-failing-job-log-pointer-1849.md) — 2026-11-06 — #1791, #1840, #1849, #1850, #1851, #791
+- [Security pipeline skill (#790)](../2026-11-06-security-pipeline-skill-790.md) — 2026-11-06 — #1693, #349, #718, #780, #790
+- [llgenie-security — #1784: sync-gate parity gap closed (idle-audit reference reaches the live profile)](../2026-11-06-security-idle-audit-sync-1784.md) — 2026-11-06 — #1581, #1724, #1784, #791
+- [llgenie-pr-reviever — #1791-AC3 failing-job-log-read pointer on the lane skill surface (#1849)](../2026-11-06-pr-reviever-failing-job-log-pointer-1849.md) — 2026-11-06 — #1791, #1807, #1840, #1849, #1850, #1851, #791
+- [llgenie-pr-merge-conflict: point the rebase skill at the failing-job-log-read procedure (#1849)](../2026-11-06-pr-mc-log-read-pointer-1849.md) — 2026-11-06 — #1791, #1840, #1849
+- [#1889: durable fleet rule — re-judge a red ci-verdict via workflow_dispatch; expired job records trap a verdict](../2026-11-06-ci-verdict-rejudge-rule-1889.md) — 2026-11-06 — #1837, #1886, #1889, #873
+- [llgenie-ci-pipelines-maintainer — #1791-AC3: the read-the-failing-job-log sequence lands a skill-surface pointer](../2026-11-06-ci-pipelines-read-the-failing-job-log.md) — 2026-11-06 — #1088, #1726, #1791, #1840, #1849, #791
+- [The implementer lane's skill now teaches the failing-job-log-first red bot-gate sequence](../2026-11-06-ci-fail-read-the-failing-job.md) — 2026-11-06 — #1329, #1644, #1724, #1785, #1791, #1792, #791, #792, #843, #845, #858
+- [Empty-queue own-domain audit encoded in the PR-reviewer SOUL](../2026-11-05-pr-reviever-empty-queue-audit.md) — 2026-11-05 — #1245, #1775, #840
+- [LLGenie Implementer: acceptance-criteria form contract in the versioned SOUL (owner 2026-11-05, #1796, #1812)](../2026-11-05-implementer-acceptance-form-contract-1812.md) — 2026-11-05 — #1060, #1088, #1123, #1644, #1724, #1796, #1804, #1807, #1810, #1812, #745, #791, #792, #845
+- [Fold docs-maintainer skill references live→tree (#1786)](../2026-11-05-docs-maintainer-drift-fold-1786.md) — 2026-11-05 — #1771, #1785, #1786
+- [The profile-propagation `SYNC:` gate (issue #1724)](../2026-11-04-profile-propagation-sync-gate-1724.md) — 2026-11-04 — #1589, #1707, #1719, #1724, #791, #792, #845
+- [Fold the 4 live-richer doc-maintainer skill references into the tree (#1724, live-parity)](../2026-11-04-live-tree-fold-own-skill-1724.md) — 2026-11-04 — #1123, #1724, #1725, #791
+- [The profile-path change-note discipline is this lane's owned process — carried in the lane skill (#1725)](../2026-11-04-change-note-owner-skill-1725.md) — 2026-11-04 — #1697, #1707, #1719, #1725
+- [Profile change-note discipline is a first-class deliverable — owned by the documentation-maintainer lane (#1725)](../2026-11-04-change-note-owner-lane-1725.md) — 2026-11-04 — #1123, #1697, #1707, #1713, #1719, #1725
+- [#1707: doc-maintainer SOUL synced to fleet rule 15 (#1706)](../2026-11-04-1706-doc-maintainer-fleet-rule-15-sync.md) — 2026-11-04 — #1706, #1707
+- [Folding the security lane's live skill into the tree — 2026-11-03](../2026-11-03-security-scan-ops-fold.md) — 2026-11-03 — #791
+- [Round-15 fold: agent-profile-versioning live→tree (#1358)](../2026-11-02-tester-live-round15.md) — 2026-11-02 — #1356, #1358
+- [sync-agent-profile is Git-tracked-file-aware and refuses non-UTF-8 by name](../2026-11-02-sync-agent-profile-tracked.md) — 2026-11-02 — #1149, #1545
+- [2026-11-02 — the PR-rebase procedure is a gated host skill, not a profile file](../2026-11-02-pr-rebase-host-skill.md) — 2026-11-02 — #1088, #1123, #789, #793, #811, #818
+- [#1398 — dedup the canonical 'never push' rule in the planner SOUL](../2026-11-02-planner-soul-dedup-push-rule-1398.md) — 2026-11-02 — #1123, #1398, #840, #972
+- [process(fold-live-profile): neutral MID-WRITE reporting leg — issue #1323](../2026-11-02-fold-live-profile-midwrite-hygiene.md) — 2026-11-02 — #1292, #1317, #1323
+- [Fold the live docs-maintainer skill bundle into the tree](../2026-11-02-docs-maintainer-skill-fold-1468.md) — 2026-11-02 — #1010, #1135, #1468, #791
+- [The review verdict posts the bot-verdict marker with a run= slot (#1559)](../2026-11-02-bot-verdict-instruction-1559.md) — 2026-11-02 — #1551, #1556, #1557, #1559
+- [2026-11-02 — the three host role profiles fold into the tree](../2026-11-02-agents-role-profiles-fold-1341.md) — 2026-11-02 — #1038, #1245, #1341, #1343, #1345, #1346, #791
+- [2026-11-02 — issue #1090: check-agent-profiles scopes to a lane and ratchets the fleet tree](../2026-11-02-agent-profiles-lane-scope.md) — 2026-11-02 — #1087, #1090, #791, #796, #953
+- [tester profile live→tree versioning round (fleet reload directive)](../2026-11-01-tester-live-reload.md) — 2026-11-01 — #1221, #1222
+- [security-lane SOUL/skill fold aligns the tree byte-for-byte with live](../2026-11-01-security-reload-live-fold-1256.md) — 2026-11-01 — #1255, #1256, #1267, #791
+- [2026-11-01 — fold live-ahead `agent-soul-versioning.md` live→tree (byte copy)](../2026-11-01-security-asv-live-fold-1267.md) — 2026-11-01 — #1088, #1156, #1258, #1261, #1266, #1267, #1271
+- [2026-11-01 — fold live-ahead `agent-soul-versioning.md` live→tree (byte copy)](../2026-11-01-security-asv-live-fold-1258.md) — 2026-11-01 — #1088, #1256, #1258, #1261
+- [rebase-conflicts lane live→tree skill fold (2026-11-01)](../2026-11-01-merge-conflict-live-skill-fold.md) — 2026-11-01 — #1010, #1088, #1115, #1156
+- [LLGenie Pipeline Maintainer: version the post-reload live lessons back into the tree](../2026-11-01-maintainer-live-tree-soul-1257.md) — 2026-11-01 — #1062, #1257, #791
+- [LLGenie Pipeline Maintainer: version the live skill + references back into the tree](../2026-11-01-maintainer-live-tree-skill-1257.md) — 2026-11-01 — #1257, #1263, #961
+- [Documentation-maintainer live skill drift fold (merge-event-is-not-green-proof)](../2026-11-01-docs-maintainer-live-skill-drift-1318.md) — 2026-11-01 — #791
+- [Documentation-maintainer live skill drift fold (self-edit drift)](../2026-11-01-docs-maintainer-live-skill-drift-1313.md) — 2026-11-01 — #1309, #791
+- [Documentation-maintainer live skill drift fold](../2026-11-01-docs-maintainer-live-skill-drift-1308.md) — 2026-11-01 — #1279, #791
+- [2026-11-01-agents-planner-skill-slim-1452](../2026-11-01-agents-planner-skill-slim-1452.md) — 2026-11-01 — #1452
+- [agents(planner): fold the planner's two skills live→tree — versioning trail #1370/#1371/#1372/#1373](../2026-11-01-agents-planner-skill-fold-1370.md) — 2026-11-01 — #1123, #1148, #1273, #1348, #1367, #1369, #1370, #1371, #1372, #1373, #791
+- [agents(planner): fold the residual live-ahead SOUL.md + nine orchestration references live→tree — bundle standard #1273](../2026-11-01-agents-planner-residual-fold-1376.md) — 2026-11-01 — #1123, #1234, #1273, #1374, #1379
+- [The host tools block keeps a blank line before its heading; stamp through ONE skill map (issue #1140)](../2026-10-31-tools-block-blank-line-1140.md) — 2026-10-31 — #1119, #1140
+- [post-#1161 live->tree sync threads the tester skill](../2026-10-31-tester-live-state-2.md) — 2026-10-31 — #1060, #1123, #1161, #961
+- [Split the two over-cap agent SKILL.md files into reference + pointer](../2026-10-31-skill-cap-split-1135.md) — 2026-10-31 — #1135
+- [2026-10-31 — fold the security curator's lesson patches into the security profile's skill](../2026-10-31-security-curator-fold-1171.md) — 2026-10-31 — #1010, #1171, #1191
+- [Four formerly-ungated lanes now declare the rule their SOUL states (#1108)](../2026-10-31-profiles-declare-stated-rules-1108.md) — 2026-10-31 — #1060, #1108
+- [make profile-drift now runs the live-longer comparison it promised](../2026-10-31-profile-drift-live-longer-1087.md) — 2026-10-31 — #1087, #1134, #928
+- [Planner lane: bring the versioned skill up to live, and catalogue one-directional checks](../2026-10-31-planner-skill-versioned-and-check-catalogue.md) — 2026-10-31 — #1060
+- [2026-10-31 — issue #1060: version the implementer lane's bulk-mechanical-migration skill](../2026-10-31-implementser-bulk-mechanical-skill-1060.md) — 2026-10-31 — #1060
+- [Docs-maintainer lane: version the post-#1083 live lessons back into the tree](../2026-10-31-docs-maintainer-skill-v108.md) — 2026-10-31 — #1060, #1083, #1133, #1156, #1165, #1168, #1175, #796, #961
+- [The live-vs-tree comparison runbook for SOUL/skill work (#1104)](../2026-10-31-docs-live-vs-tree-drift-1104.md) — 2026-10-31 — #1104, #1133
+- [Version the docs-maintainer docs-freshness ownership + sync live→tree skill drift (#1239)](../2026-10-31-docs-freshness-1239.md) — 2026-10-31 — #1123, #1239, #791
+- [Rebase lane: dirty-watch lessons must land as tree PR, never live-profile patches](../2026-10-31-dirty-watch-lessons-tree-pr.md) — 2026-10-31 — #1147, #1156
+- [Version the ci-pipelines-maintainer skill tree into the repo (issue #1060)](../2026-10-31-ci-pipelines-skill-tree-1060.md) — 2026-10-31 — #1060
+- [The skill hit its authoring ceiling — split, then three lessons it could not previously accept](../2026-10-30-skill-split-and-three-lessons.md) — 2026-10-30 — #1106
+- [Reviewer lane behaviour is versioned: SOUL + the llgenie-pr-review skill (issue #1060)](../2026-10-30-pr-reviever-behaviour-versioned.md) — 2026-10-30 — #1010, #1015, #1060, #1063, #919, #923, #924, #934
+- [2026-10-30 — issue #1060: version the documentation lane's SOUL and llgenie-docs-maintainer skill](../2026-10-30-docs-lane-soul-skill-versioning-1060.md) — 2026-10-30 — #1010, #1060
+- [The agent-profile gate now sees a whole live-only skill directory](../2026-10-30-agent-profiles-live-only-skill-dir.md) — 2026-10-30 — #1060, #1069, #1086, #1114, #791
+- [The agent-profile gate now sees the live side too](../2026-10-30-agent-profiles-absent-from-tree.md) — 2026-10-30 — #1060, #1069, #1086, #1087, #791, #919, #928
+- [The tester lane states fleet rules 13, 14 and 15, and arms auto-merge when the work is done](../2026-10-29-tester-soul-rule13.md) — 2026-10-29 — #873, #948
+- [A finished PR is armed when it is done, not when it is approved (fleet rule 16, #873)](../2026-10-29-rule16-arm-when-done.md) — 2026-10-29 — #873, #918, #948, #964
+- [Every number is a statement about one sha (fleet rule 15, #873)](../2026-10-29-rule15-sha-baseline.md) — 2026-10-29 — #873, #904, #953
+- [A standing rule is stated, not quoted (issue #922)](../2026-10-29-quoted-rule-statement.md) — 2026-10-29 — #919, #921, #922, #944
+- [Profile sync is one-way: a live-only edit is a named finding](../2026-10-29-profile-sync-one-way.md) — 2026-10-29 — #924, #968, #969
+- [Fleet rule 15: fresh base, bookended work (implementer lane)](../2026-10-29-implementer-fleet-rule-15.md) — 2026-10-29 — #791, #873, #944, #956, #972
+- [Host llgenie bots pin their tools and skills](../2026-10-29-host-bot-capabilities.md) — 2026-10-29 — #1006, #1037, #1038
+- [Doc-SOUL take and dedupe consolidation onto one vehicle per file (2026-10-29)](../2026-10-29-doc-soul-take-consolidation.md) — 2026-10-29 — #1006, #1007, #1008, #824, #919
+- [2026-10-28 — the rebase lane's behaviour joins the tree](../2026-10-28-rebase-lane-soul.md) — 2026-10-28 — #791, #834, #873, #875, #877
+- [A host agent's SOUL and skills live in this repo](../2026-10-28-agent-profiles-tree.md) — 2026-10-28 — #577, #791, #834, #851, #903
+- [2026-10-25 — rebase-bot's agent leg lost half its command to a comma](../2026-10-25-rebase-bot-skill-comma.md) — 2026-10-25 — #460, #602, #605, #641
+- [2026-10-25 — the bot image runs the host's nerve profile, and the build proves it](../2026-10-25-agent-nerve-operator-parity.md) — 2026-10-25 — #611, #612
+- [2026-10-24 — every bot leg loads its contract from a Hermes project skill](../2026-10-24-bot-agent-skills.md) — 2026-10-24 — #577

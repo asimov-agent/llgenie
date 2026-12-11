@@ -25,6 +25,5 @@ The make targets this lane's instruction files name that the Makefile defines:
 
 ## Sources
 
-- [index](../index.md)
 - [2026-11-09-agent-profile-fold-2169](../2026-11-09-agent-profile-fold-2169.md)
 - [2026-11-02-agents-role-profiles-fold-1341](../2026-11-02-agents-role-profiles-fold-1341.md)

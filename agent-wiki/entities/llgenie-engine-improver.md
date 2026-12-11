@@ -43,7 +43,6 @@ The make targets this lane's instruction files name that the Makefile defines:
 
 ## Sources
 
-- [index](../index.md)
 - [2026-12-06-fleet-sop-6212](../2026-12-06-fleet-sop-6212.md)
 - [2026-11-30-engine-arm-rule-3484](../2026-11-30-engine-arm-rule-3484.md)
 - [2026-11-29-host-launcher-serving-drift-3172](../2026-11-29-host-launcher-serving-drift-3172.md)
@@ -53,4 +52,5 @@ The make targets this lane's instruction files name that the Makefile defines:
 - [2026-11-09-agent-profile-fold-2172](../2026-11-09-agent-profile-fold-2172.md)
 - [2026-11-08-reactor-route-b-lane-2076](../2026-11-08-reactor-route-b-lane-2076.md)
 - [2026-11-08-orchestration-skill-size-2084](../2026-11-08-orchestration-skill-size-2084.md)
-- ... and 18 more records that mention this lane
+- [2026-11-08-bots-host-lane-precedence-2122](../2026-11-08-bots-host-lane-precedence-2122.md)
+- ... and 17 more records that mention this lane

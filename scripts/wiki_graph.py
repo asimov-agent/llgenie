@@ -65,8 +65,12 @@ def _notes(root: Path) -> list[Path]:
     #: The vault is the whole `agent-wiki/` tree, not just its top level. Entity pages and archived
     #: records are pages a note can link to, so a graph that only reads the top level reads every
     #: link to them as dangling (issue #6223).
+    #:
+    #: `agent-wiki/_meta/` holds the topic-map slices (issue #6376). They are vault pages a reader
+    #: opens from the entry point, and they carry the page lists the entry point no longer holds —
+    #: so if the graph ignored them, every note the map filed under a topic would read as an orphan.
     pages = list((root / WIKI_DIR).glob("*.md"))
-    for sub in ("entities", "_archive"):
+    for sub in ("entities", "_archive", "_meta"):
         pages.extend((root / WIKI_DIR / sub).glob("*.md"))
     return sorted(pages)
 

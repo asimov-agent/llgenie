@@ -1,0 +1,76 @@
+# Issues, PRs and review — 2026-11 w46
+
+<!-- Derived by `make wiki-index-build` from 72 page(s) (issue #6376). Do not hand-edit. -->
+
+- [2026-11-15 — sync-change-issue body edits move to REST (issue #2673)](../2026-11-15-sync-change-issue-rest-body-2673.md) — 2026-11-15 — #2659, #2673, #2691, #2692, #775, #819, #826
+- [2026-11-15 — Published-image scan coverage (issue #2706)](../2026-11-15-security-image-scan-2706.md) — 2026-11-15 — #2609, #2706
+- [Scanner pin refresh + baked-syft freshness record (issues #2707, #2708)](../2026-11-15-scanner-pin-refresh-syft-baseline-2707.md) — 2026-11-15 — #2707, #2708
+- [2026-11-15 — rules-capture provenance (issue #2713)](../2026-11-15-rules-capture-provenance-2713.md) — 2026-11-15 — #1284, #2283, #2707, #2713
+- [2026-11-15 — retire the ci-requeue re-rerun lane (issue #2702)](../2026-11-15-retire-ci-requeue-2702.md) — 2026-11-15 — #2701, #2702, #2703, #2704
+- [Recipe extraction: the five longest recipes move behind scripts/ entry points (issue #2675, branch feat/2675-recipe-extraction)](../2026-11-15-recipe-extraction-2675.md) — 2026-11-15 — #2675, #2700, #681, #800
+- [2026-11-15 — mlx whole-repo pick plans answer from the catalog (issue #2719)](../2026-11-15-mlx-plan-catalog-seam-2719.md) — 2026-11-15 — #2719, #2722
+- [Makefile test-suite domain move to mk/tests.mk (issue #2677, PR #2695)](../2026-11-15-makefile-tests-mk-2677.md) — 2026-11-15 — #2456, #2461, #2675, #2677, #2678, #2695, #800
+- [Makefile split guard: duplicate-target detector + line budget (issue #2674, PR #2694)](../2026-11-15-makefile-split-guard-2674.md) — 2026-11-15 — #2674, #2694, #460, #800
+- [Makefile images-domain split: mk/images.mk (issue #2678, PR #PRNUM)](../2026-11-15-makefile-images-mk-2678.md) — 2026-11-15 — #2456, #2461, #2674, #2675, #2676, #2677, #2678, #800
+- [Makefile agents-domain split — mk/agents.mk (issue #2676, PR via branch `feat/2676-makefile-agents-mk`)](../2026-11-15-makefile-agents-mk-2676.md) — 2026-11-15 — #2456, #2461, #2674, #2676, #2678, #2697, #800
+- [Live scanner freshness: pins judged against the Wolfi index (issue #2709)](../2026-11-15-live-scanner-freshness-2709.md) — 2026-11-15 — #2283, #2661, #2707, #2708, #2709
+- [CI dispatch roster (issue #2718)](../2026-11-15-ci-dispatch-roster-2718.md) — 2026-11-15 — #2702, #2704, #2717, #2718, #2721
+- [CI discipline gate: clocks off the bot lanes, allow-lists in a gate (issue #2701)](../2026-11-15-ci-discipline-gate-2701.md) — 2026-11-15 — #2701, #2702, #2703
+- [Supply-vs-starvation: a queue is not a verdict (issue #2655)](../2026-11-14-supply-vs-starvation-verdict-2655.md) — 2026-11-14 — #2073, #2270, #2655, #2656, #817, #825
+- [2026-11-14 — rebase-bot dispatch can be aimed at one PR (#2446)](../2026-11-14-rebase-bot-dispatch-pr-input-2446.md) — 2026-11-14 — #2446, #2686
+- [2026-11-14 — llgenie-pr-reviever review-process audit at fc39b4180 (issue #2660)](../2026-11-14-pr-reviever-review-audit-2660.md) — 2026-11-14 — #1088, #1245, #1775, #1807, #2652, #2654, #2655, #2656, #2657, #2658, #2660
+- [2026-11-14 — the issue-bot pick refuses issues whose lane branch exists (#2671)](../2026-11-14-issue-bot-pick-branch-guard.md) — 2026-11-14 — #11, #2606, #2671, #744
+- [2026-11-14 — the queued-alarm classifies and names the ghost-run squat (issue #2656, PR #PRNUM)](../2026-11-14-ci-queued-squat-classify-2656.md) — 2026-11-14 — #1410, #1704, #1837, #1889, #2600, #2656
+- [zero-job zombie retirement (issue #2600, PR #2607)](../2026-11-13-zero-job-zombie-retirement-2600.md) — 2026-11-13 — #1410, #2584, #2588, #2600, #2607
+- [Test-image user fold: the last DS-0002 closes (issue #2563, PR #TODO)](../2026-11-13-test-image-user-fold-2563.md) — 2026-11-13 — #2504, #2517, #2518, #2563, #2576
+- [2026-11-13 — semgrep spawn-shell-true cleared in the planner relay (issue #2577)](../2026-11-13-semgrep-spawn-shell-2577.md) — 2026-11-13 — #2577
+- [Restoring the `# UNSUPPORTED=<file>` comment above `UNSUPPORTED ?=` (issue #2639)](../2026-11-13-restore-unsupported-comment-2639.md) — 2026-11-13 — #229, #2459, #2637, #2639, #2643
+- [security-issues reconcile: reopen via `gh issue reopen`, not `gh issue edit --state`](../2026-11-13-reconcile-reopen-flags-2621.md) — 2026-11-13 — #2467, #2608, #2610, #2617, #2621, #2622
+- [2026-11-13 — Makefile split: security domain into mk/security.mk (issue #2459)](../2026-11-13-makefile-domain-security-2459.md) — 2026-11-13 — #2454, #2456, #2457, #2458, #2459, #2460, #2461, #2635, #2636, #800
+- [2026-11-13 — Makefile split: host-install domain into mk/install.mk (issue #2461)](../2026-11-13-makefile-domain-install-2461.md) — 2026-11-13 — #2454, #2456, #2457, #2458, #2459, #2460, #2461, #2635, #2636, #2637, #2641, #800
+- [Splitting the CI domain out of the Makefile into mk/ci.mk (issue #2458)](../2026-11-13-makefile-domain-ci-2458.md) — 2026-11-13 — #117, #2454, #2456, #2457, #2458, #2459, #2461, #2635, #800
+- [Splitting the bot domain out of the Makefile into mk/bots.mk (issue #2460)](../2026-11-13-makefile-domain-bots-2460.md) — 2026-11-13 — #2454, #2456, #2457, #2458, #2459, #2460, #2461, #2638, #2643, #800
+- [acceptance-tick supersession sweep (issue #2631)](../2026-11-13-audit-tick-supersession-2631.md) — 2026-11-13 — #2288, #2472, #2630, #2631
+- [Arms gate queue semantics — issue #2378](../2026-11-13-arms-gate-queue-semantics-2378.md) — 2026-11-13 — #2378
+- [Agent image base has no `:latest` default (issue #2617)](../2026-11-13-agent-image-base-pinned-2617.md) — 2026-11-13 — #2617, #2618
+- [acceptance evidence honesty: ticks are judged by live run conclusions (issue #2288)](../2026-11-13-acceptance-evidence-honesty-2288.md) — 2026-11-13 — #1644, #2288
+- [Tag-identity re-pin gate — a Dockerfile-only retag can no longer merge unpublished (#2559)](../2026-11-12-tag-identity-repin-gate-2559.md) — 2026-11-12 — #1622, #2517, #2559
+- [2026-11-12 — PR-trigger cell detection (issue #2590)](../2026-11-12-pr-trigger-cell-detection-2590.md) — 2026-11-12 — #2553, #2582, #2590
+- [Merge-lane checkbox parity — commit text must carry the ticked acceptance mirror (#2519)](../2026-11-12-merge-checkbox-parity-2519.md) — 2026-11-12 — #1589, #2509, #2519, #2529
+- [2026-11-12 — liveness-dispatch-coalescing (#2579 / PR #2580)](../2026-11-12-liveness-dispatch-coalescing-2579.md) — 2026-11-12 — #2259, #2561, #2567, #2570, #2579, #2580
+- [2026-11-12 — dispatch-observability (#2578 + folded #2583 / PR #2589)](../2026-11-12-dispatch-observability-2578.md) — 2026-11-12 — #2567, #2570, #2578, #2579, #2583, #2589
+- [CI-image publish deferral in `pull_request` runs (issue #2518)](../2026-11-12-ci-image-publish-order-lane-2518.md) — 2026-11-12 — #155, #1673, #1738, #1849, #1856, #2504, #2517, #2518, #2529, #2562, #2563, #2564
+- [Semgrep refresh ships a parseable cron; workflow-cron gate (issue #2472, PR #2500)](../2026-11-11-semgrep-refresh-invalid-cron-2472.md) — 2026-11-11 — #2472, #2500
+- [Retiring the four run-shell-injection sites by env-passing (issue #2505)](../2026-11-11-run-shell-injection-env-passing-2505.md) — 2026-11-11 — #1972, #2468, #2469, #2471, #2491, #2504, #2505
+- [Revert-detector harness names its own base branch (issue #2497)](../2026-11-11-revert-detector-branch-deterministic-2497.md) — 2026-11-11 — #2497
+- [Retire the orphan reusable agent-leg workflow (issue #2443, PR #)](../2026-11-11-retire-orphan-reusable-leg-2443.md) — 2026-11-11 — #2443, #798
+- [Planner live parity: the 48-file resolution for issue #2479 (lane of #2174)](../2026-11-11-planner-live-parity-2479.md) — 2026-11-11 — #2174, #2365, #2389, #2391, #2447, #2479
+- [Splitting the gates domain out of the 2,083-line Makefile (issue #2457)](../2026-11-11-gates-makefile-split.md) — 2026-11-11 — #2454, #2457, #800
+- [2026-11-11 — cleanup-ownership-rule (issue #2478)](../2026-11-11-cleanup-ownership-rule-2478.md) — 2026-11-11 — #1624, #2389, #2478
+- [2026-11-11 — the scanner images get their own pipeline (issue #744)](../2026-11-11-ci-security-images.md) — 2026-11-11 — #275, #713, #738, #740, #744
+- [2026-11-11 — acceptance-body-parity: the closing PR body's checklist must not lag its issue (#2511)](../2026-11-11-acceptance-body-parity-2511.md) — 2026-11-11 — #2490, #2496, #2498, #2507, #2511, #2512
+- [The tick measures board ownership and mis-profiling instead of trusting its view of the board (issue #2353)](../2026-11-10-tick-board-ownership-2353.md) — 2026-11-10 — #1644, #2353
+- [Scanner publish re-pushed an already-published immutable tag and reds main (issue #2453, PR #2455)](../2026-11-10-scanner-image-publish-idempotence-2453.md) — 2026-11-10 — #2082, #2452, #2453, #2455
+- [A PR whose own acceptance checklist is the SOLE vehicle merged with all four boxes unticked (issue #2352)](../2026-11-10-pr-body-acceptance-gate-2352.md) — 2026-11-10 — #1589, #1644, #1792, #1796, #1858, #2263, #2267, #2268, #2352
+- [The $HOME rule now bites executed shell lines in agent scripts too (issue #2436)](../2026-11-10-home-paths-gate-dot-sh-2436.md) — 2026-11-10 — #2145, #2436, #2441
+- [worktree-prune two-path eligibility: PR-merged OR ancestry-merged, held by any open PR/issue (#2262)](../2026-11-09-worktree-prune-two-path-2262.md) — 2026-11-09 — #2141, #2262, #2272, #791, #794
+- [verify_lane_contract's roster derives from agents/manifest.json (issue #2316)](../2026-11-09-verify-lane-contract-manifest-roster.md) — 2026-11-09 — #2316
+- [stall_reclaim log axis samples the lane agent.log + API-call delta over two consecutive verdicts (issue #2155)](../2026-11-09-stall-reclaim-log-axis.md) — 2026-11-09 — #2155, #2364, #41, #44
+- [run-failure-reactor manual-dispatch verification recorded (issue #1498)](../2026-11-09-run-failure-reactor-verify-1498.md) — 2026-11-09 — #1498, #1571, #2086, #2091, #2293, #2378, #2394, #412
+- [2026-11-09 — the six agent legs share one reusable preflight (issue #798)](../2026-11-09-reuse-agent-leg.md) — 2026-11-09 — #238, #358, #359, #407, #798, #882
+- [Restating the rebase-bot's narrowed fix-bot coexist rule after #2078 (issue #2232)](../2026-11-09-rebase-bot-fixbot-coexist-rule-2232.md) — 2026-11-09 — #2071, #2078, #2232
+- [Reactor-filed issue bodies carry the run id, not the commit title (#2072)](../2026-11-09-reactor-run-id-field.md) — 2026-11-09 — #2056, #2067, #2070, #2072, #745
+- [Versioning the two new planner crons (issue #2359)](../2026-11-09-planner-crons-versioned-2359.md) — 2026-11-09 — #1088, #2101, #2136, #2359, #791
+- [The orchestrator tick's cadence statements tell the measured truth (issue #2126)](../2026-11-09-orchestrator-cadence-measured-truth-2126.md) — 2026-11-09 — #2126, #2136, #2272, #2340
+- [2026-11-09 — issue #1624: /tmp inode-utilisation WARNING + owner decision point](../2026-11-09-inode-usage-warning-1624.md) — 2026-11-09 — #1583, #1624
+- [agents + docs: `$HOME`, never `/home/<user>` (issue #2145)](../2026-11-09-home-dollar-in-agents-2145.md) — 2026-11-09 — #2145
+- [Versioning the gh-issue-to-kanban-triage reference (issue #2328)](../2026-11-09-gh-issue-to-kanban-triage-2328.md) — 2026-11-09 — #1088, #2073, #2136, #2270, #2328, #791
+- [Reword the standing force-push rule to name `--force-with-lease` for a rebase (issue #1960)](../2026-11-09-force-push-rule-1960.md) — 2026-11-09 — #1960
+- [2026-11-09 — fix-bot "nothing to fix" no-PR dispatch is a clean skip (issue #2430)](../2026-11-09-fix-bot-nopr-guard.md) — 2026-11-09 — #2430, #798
+- [Fix the stale fix-bot trigger description in BOTS.md (issue #2322)](../2026-11-09-docs-fixbot-trigger-contradiction-2322.md) — 2026-11-09 — #2293, #2321, #2322, #2334
+- [The two new planner crons need a drift gate before they can stay versioned (issue #2359)](../2026-11-09-cron-drift-gate-2359.md) — 2026-11-09 — #1088, #2084, #2101, #2136, #2359
+- [2026-11-09 — ci-verdict's OWN final line says RED, never "no verdict" (issue #2222)](../2026-11-09-ci-verdict-final-red-names-verdict-2222.md) — 2026-11-09 — #1111, #2061, #2222, #2279
+- [`check-pr-base` docs state its three-verdict contract, not the pre-#2023 all-or-nothing rule (issue #2299)](../2026-11-09-check-pr-base-stale-doc-contract-2299.md) — 2026-11-09 — #1734, #1867, #1906, #1909, #2016, #2023, #2183, #2299, #845
+- [docs(bots): document the inode-utilisation preflight WARNING and OWNER DECISION POINT in the BOTS.md Preflight runbook (issue #1624)](../2026-11-09-bots-inode-usage-preflight-1624.md) — 2026-11-09 — #1583, #1624, #2389
+- [review-verdict names the true review author — approver != merger (issue #2244) — 2026-11-09](../2026-11-09-approver-merger-guard-2244.md) — 2026-11-09 — #1088, #2187, #2239, #2244, #2372
+- [the acceptance gate classifies a self-gating criterion as gate-circular (issue #2094) — 2026-11-09](../2026-11-09-acceptance-gate-circular-2094.md) — 2026-11-09 — #1644, #1792, #1858, #2046, #2051, #2094, #745

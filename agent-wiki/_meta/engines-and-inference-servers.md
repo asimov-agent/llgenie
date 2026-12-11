@@ -1,0 +1,218 @@
+# Engines and inference servers
+
+<!-- Derived by `make wiki-index-build` from 214 page(s) (issue #6376). Do not hand-edit. -->
+
+- [2026-12-07 surogate engine bump (re-pin `v1.5.18@b8d9ed05`)](../2026-12-07-surogate-bump.md) — 2026-12-07 — #107, #2865
+- [Per-cell headroom for the engine producers (#6341, PR #6350)](../2026-12-07-engine-cell-headroom-6341.md) — 2026-12-07 — #1893, #1915, #6341, #6350
+- [2026-12-07 — the engine bump writes the frontmatter key it owns (#6501, PR #6502)](../2026-12-07-engine-bump-frontmatter-ownership-6501.md) — 2026-12-07 — #6496, #6497, #6499, #6501, #6502
+- [2026-12-06 — the strata verify probe fails loudly on a missing build stamp (issue #6231)](../2026-12-06-strata-probe-loud-failure.md) — 2026-12-06 — #6230, #6231
+- [2026-12-06 — a strata cell that never stamped its engine now fails the build (issue #6230)](../2026-12-06-strata-build-stamp.md) — 2026-12-06 — #6230
+- [The stall holder is scoped to the engine it actually holds (issue #6180)](../2026-12-06-stall-holder-scoped-to-engine.md) — 2026-12-06 — #5044, #5045, #6179, #6180, #6181, #6182
+- [2026-12-06 — a bump wave is bounded by its engine chain (#6178)](../2026-12-06-engine-build-wave-chain-bound.md) — 2026-12-06 — #3066, #6152, #6178, #6179
+- [2026-12-06 — engine-build publish runs serialise per engine (issue #6179)](../2026-12-06-engine-build-push-group-per-engine.md) — 2026-12-06 — #2294, #6152, #6178, #6179, #6180, #621, #917
+- [2026-12-05 tensorfold engine bump (re-pin `v1.3.10@8702fea0`)](../2026-12-05-tensorfold-bump.md) — 2026-12-05 — #107, #2865
+- [2026-12-05 surogate engine bump (re-pin `v1.5.17@831ea8aa`)](../2026-12-05-surogate-bump.md) — 2026-12-05 — #107, #2865
+- [Strata's skill rewritten for the terminal/ layout its pin actually has (issue #3543)](../2026-12-05-strata-terminal-layout-3543.md) — 2026-12-05 — #10, #1633, #3066, #3530, #3543, #580, #5932, #5944, #625, #7754
+- [Strata's residency flags are derived, not exempted (issue #5931)](../2026-12-05-strata-residency-5931.md) — 2026-12-05 — #245, #496, #5931
+- [Strata's cache and window are derived from the card and the host RAM (issue #245)](../2026-12-05-strata-launch-params-245.md) — 2026-12-05 — #242, #243, #244, #245, #247, #5933
+- [Strata's model map now carries each family's context window (issue #243, PR #5907)](../2026-12-05-strata-context-window-243.md) — 2026-12-05 — #243, #244, #245, #5907
+- [2026-12-05 sglang engine bump (re-pin `v1.0.0@c7703591`)](../2026-12-05-sglang-bump.md) — 2026-12-05 — #107, #2865
+- [2026-12-05 ollama engine bump (re-pin `v0.40.21@e0e73013`)](../2026-12-05-ollama-bump.md) — 2026-12-05 — #107, #2865
+- [2026-12-05 llama.cpp-prism engine bump (re-pin `prism@ba8becbe`)](../2026-12-05-llama.cpp-prism-bump.md) — 2026-12-05 — #107, #2865
+- [2026-12-05 llama.cpp engine bump (re-pin `master@7f6ead10`)](../2026-12-05-llama.cpp-bump.md) — 2026-12-05 — #107, #2865
+- [2026-12-05 litert engine bump (re-pin `v0.20.1@12e5b654`)](../2026-12-05-litert-bump.md) — 2026-12-05 — #107, #2865
+- [2026-12-05 freetoken engine bump (re-pin `v0.2.4@8e670eee`)](../2026-12-05-freetoken-bump.md) — 2026-12-05 — #107, #2865
+- [2026-12-05 fleet base and engine bump (CUDA 13.5.0 / ROCm 7.2.4-complete, 10 engine pins)](../2026-12-05-fleet-base-engine-bump.md) — 2026-12-05 — #2914, #5944, #6148, #6149, #6150, #6151, #6152, #6166, #746
+- [2026-12-05 — engine skills must keep the launch flags they document (issue #242)](../2026-12-05-engine-skill-flag-coverage-242.md) — 2026-12-05 — #242, #245
+- [Engine context policy (issue #244)](../2026-12-05-engine-context-policy-244.md) — 2026-12-05 — #244, #245, #247, #795
+- [A throttled engine-build dispatch is retried, not reported as a missing variant (issue #6155)](../2026-12-05-engine-build-dispatch-retry-6155.md) — 2026-12-05 — #2089, #6152, #6155
+- [2026-12-05 edge0 engine bump (re-pin `main@4d83fa7a`)](../2026-12-05-edge0-bump.md) — 2026-12-05 — #107, #2865
+- [Git-ref engine pin reachability (issue #3529)](../2026-12-04-gitref-pin-reachability-3529.md) — 2026-12-04 — #3529
+- [Weekly engine lane sweeps the whole matrix (issue #5875)](../2026-12-04-engine-bump-whole-matrix-5875.md) — 2026-12-04 — #2259, #2317, #2570, #2579, #5867, #5873, #5875
+- [The trigger's 404 fallback pages the engine-build run list (#5044)](../2026-12-03-trigger-run-list-pagination.md) — 2026-12-03 — #2059, #5013, #5044, #5045, #917
+- [Dispatch discovery and the push-group holder page the engine-build run list (#5045)](../2026-12-03-trigger-discovery-pagination.md) — 2026-12-03 — #1410, #1704, #5013, #5044, #5045, #5047
+- [The engine-build trigger awaits the wave its own head already queued (issue #5060)](../2026-12-03-engine-build-trigger-wave-idempotence.md) — 2026-12-03 — #1102, #1794, #1831, #5013, #5048, #5053, #5060, #917
+- [Engine base tags are internal stages, not registry artifacts (#5022)](../2026-12-03-engine-base-tags-internal-only.md) — 2026-12-03 — #2839, #2891, #3051, #5022
+- [2026-11-30 tensorfold engine bump (re-pin `v1.3.7@7ad9c145`)](../2026-11-30-tensorfold-bump.md) — 2026-11-30 — #107, #2865
+- [2026-11-30 surogate engine bump (re-pin `v1.5.16@3b8d8789`)](../2026-11-30-surogate-bump.md) — 2026-11-30 — #107, #2865
+- [2026-11-30 ollama engine bump (re-pin `v0.40.19@8ae8acb8`)](../2026-11-30-ollama-bump.md) — 2026-11-30 — #107, #2865
+- [2026-11-30 llama.cpp-prism engine bump (re-pin `prism@43f31f40`)](../2026-11-30-llama.cpp-prism-bump.md) — 2026-11-30 — #107, #2865
+- [2026-11-30 llama.cpp engine bump (re-pin `master@779b413a`)](../2026-11-30-llama.cpp-bump.md) — 2026-11-30 — #107, #2865
+- [2026-11-30 litert engine bump (re-pin `v0.20.0@95df4c2a`)](../2026-11-30-litert-bump.md) — 2026-11-30 — #107, #2865
+- [2026-11-30 freetoken engine bump (re-pin `v0.2.3@94938a6a`)](../2026-11-30-freetoken-bump.md) — 2026-11-30 — #107, #2865
+- [Engine pin-validity + serving-drift re-audit at `d9fd94f36` (audit home #1245 / #1774)](../2026-11-30-engine-pins-serving-audit-d9fd94f36.md) — 2026-11-30 — #103, #1245, #1774, #1962, #2270, #2429, #2553, #3277, #3335, #615
+- [Engine pin-validity + serving-drift audit at `72702332e` (audit home #1245 / #1774, routing family #2270)](../2026-11-30-engine-pins-serving-audit-72702332e.md) — 2026-11-30 — #103, #1245, #1774, #1962, #2270, #2384, #2429, #2553, #3043, #3277, #3343, #615
+- [2026-11-30 — the engine-pin gate now classifies prefixed installers, not just bare ones](../2026-11-30-engine-install-line-coverage-3494.md) — 2026-11-30 — #3268, #3277, #3319, #3485, #3494
+- [2026-11-30 — engine docs coverage (#3444)](../2026-11-30-engine-docs-coverage-3444.md) — 2026-11-30 — #3444
+- [Engine HOST skill arm rule matches SOUL.md (#3484, #3486)](../2026-11-30-engine-arm-rule-3484.md) — 2026-11-30 — #1076, #3484, #3486
+- [2026-11-30 edge0 engine bump (re-pin `main@31cd70cf`)](../2026-11-30-edge0-bump.md) — 2026-11-30 — #107, #2865
+- [2026-11-29 — published-engine-image scan reports now reach the tracker (#3157)](../2026-11-29-published-image-scan-coverage-3157.md) — 2026-11-29 — #3036, #3157
+- [Engine pins, serving drift and mock-grid completeness at `1acfd50fe` (dispatch #228; audit home #1245 / #1774)](../2026-11-29-engine-pins-serving-grid-audit-1acfd50fe.md) — 2026-11-29 — #1245, #1774, #1962, #2270, #228, #3267, #615
+- [Engine pin-validity + serving-drift re-audit at `a560253b4f` (audit home #1245 / #1774)](../2026-11-29-engine-pins-serving-audit-a560253b4f.md) — 2026-11-29 — #103, #1245, #1774, #1962, #2270, #2429, #2553, #3267, #3269, #3293, #615
+- [Engine pin-validity + serving-drift audit at `a08421b97` (audit home #1245 / #1774)](../2026-11-29-engine-pins-serving-audit-a08421b9.md) — 2026-11-29 — #1245, #1774, #1962, #2270, #2429, #2553, #3267, #615
+- [Engine pin-validity + serving-drift re-audit at `3dbc890bd` (audit home #1245 / #1774)](../2026-11-29-engine-pins-serving-audit-3dbc890b.md) — 2026-11-29 — #103, #1245, #1774, #1962, #2270, #2429, #2553, #3172, #3267, #615
+- [Engine pin-validity + serving-drift audit at `1acfd50fe` (harness task t_d662b3ac, dispatch #1684 / tick #3294)](../2026-11-29-engine-pins-serving-audit-1acfd50fe.md) — 2026-11-29 — #103, #1245, #1684, #1774, #1962, #2429, #2553, #3267, #3294, #3296, #3328, #615
+- [Engine pin-validity + serving-drift re-audit at `8d638b4c6` (issue #1245 / #1774)](../2026-11-29-engine-pins-serving-audit-1245.md) — 2026-11-29 — #1245, #1774, #1962, #2270, #2429, #2553, #615
+- [Engine pin-validity + serving-drift audit at `05d98213f` (dispatch #3294; audit home #1245 / #1774)](../2026-11-29-engine-pins-serving-audit-05d98213f.md) — 2026-11-29 — #103, #1245, #1774, #1962, #2270, #2429, #2553, #3267, #3293, #3294, #615
+- [2026-11-29 — every engine install line is now inventoried or declared, not silently skipped (#3268)](../2026-11-29-engine-install-line-coverage-3268.md) — 2026-11-29 — #3268
+- [2026-11-28 — Strata's model map is resolved at root or terminal/ (#3044)](../2026-11-28-strata-terminal-setup-path-3044.md) — 2026-11-28 — #3044, #519
+- [Engine-bump commit text restamp (issue #3076)](../2026-11-27-engine-bump-commit-restamp-3076.md) — 2026-11-27 — #2288, #3076
+- [2026-11-26 — the bump trigger fans out its variant wave and names the variant it lost (issue #3066)](../2026-11-26-engine-bump-vulkan-fanout-3066.md) — 2026-11-26 — #1860, #1931, #1994, #2059, #2089, #2590, #2892, #3033, #3066, #3073, #917, #964
+- [2026-11-26 — engine-bump final generation gate: a bump can no longer commit a binaries manifest that lags its own skill (issue #3065)](../2026-11-26-engine-bump-final-regen-3065.md) — 2026-11-26 — #3029, #3065
+- [Alias heal now covers the canonical engine's `:latest` tag (#3080)](../2026-11-26-alias-move-latest-canonical-3080.md) — 2026-11-26 — #2988, #3003, #3080
+- [2026-11-25 — engine-bump re-stamp leg: the 2026-11-23 wave's 7 open bump PRs, read and classified (issue #3054)](../2026-11-25-engine-bump-restamp-3054.md) — 2026-11-25 — #2131, #3029, #3030, #3031, #3032, #3033, #3034, #3035, #3050, #3051, #3054, #3062, #3065, #3066, #3071
+- [Engine-bump PR bodies now render through one seam the PR gates accept (issue #3050)](../2026-11-24-engine-bump-pr-body-3050.md) — 2026-11-24 — #1101, #144, #2519, #3029, #3030, #3035, #3050, #3053, #3058, #583
+- [2026-11-23 vllm engine bump (re-pin `v0.34.0@0c57b419`)](../2026-11-23-vllm-bump.md) — 2026-11-23 — #107, #2865
+- [2026-11-23 tensorrt-llm engine bump (re-pin `v1.3.0@c66df86d`)](../2026-11-23-tensorrt-llm-bump.md) — 2026-11-23 — #107, #2865
+- [2026-11-23 tensorfold engine bump (re-pin `v1.3.4@950c50fe`)](../2026-11-23-tensorfold-bump.md) — 2026-11-23 — #107, #2865
+- [2026-11-23 ollama engine bump (re-pin `v0.40.17@23b94a2d`)](../2026-11-23-ollama-bump.md) — 2026-11-23 — #107, #2865
+- [2026-11-23 llama.cpp-prism engine bump (re-pin `prism@d12ca13b`)](../2026-11-23-llama.cpp-prism-bump.md) — 2026-11-23 — #107, #2865
+- [2026-11-23 llama.cpp engine bump (re-pin `master@23924232`)](../2026-11-23-llama.cpp-bump.md) — 2026-11-23 — #107, #2865
+- [2026-11-23 edge0 engine bump (re-pin `main@2e5d2849`)](../2026-11-23-edge0-bump.md) — 2026-11-23 — #107, #2865
+- [Engine `:latest` alias digest gated by the pin check (issue #2988)](../2026-11-21-latest-alias-digest-2988.md) — 2026-11-21 — #2579, #2987, #2988, #2990, #638
+- [Engine alias digest gate: lag selects the moving push (#2987)](../2026-11-20-engine-alias-select-2987.md) — 2026-11-20 — #178, #2561, #2567, #2579, #2973, #2987, #2988, #2989
+- [Strata model-map check made hermetic: committed vendor + manifest (issue #519, PR #TBD)](../2026-11-19-strata-check-hermetic-519.md) — 2026-11-19 — #437, #519
+- [2026-11-19 — engine-gap ownership routing (#2270, #2946)](../2026-11-19-engine-gap-ownership-routing-2270.md) — 2026-11-19 — #2073, #2270, #2902, #2905, #2946
+- [2026-11-18 — ship the edge0 engine as a pack-format model (issue #2918, PR #<TBD>)](../2026-11-18-ship-edge0-engine-2918.md) — 2026-11-18 — #2909, #2918, #2919, #2922
+- [2026-11-18 — engine tag publish scoping (issue #178, PR #<PR>)](../2026-11-18-engine-tag-publish-178.md) — 2026-11-18 — #178, #2288, #2921
+- [2026-11-18 — engine-skill-decision-edge0-2903 (issue #2903, PR #<TBD>)](../2026-11-18-engine-skill-decision-edge0-2903.md) — 2026-11-18 — #229, #2903, #2906, #2909, #2910, #988
+- [Engine buildx cache namespaces keyed to content hashes (issue #2891)](../2026-11-18-engine-cache-namespace-2891.md) — 2026-11-18 — #155, #1694, #1842, #1880, #1915, #2891, #2912, #638
+- [2026-11-17 — engine-skill-tensorfold-2867 (issue #2867, PR #<TBD>)](../2026-11-17-engine-skill-tensorfold-2867.md) — 2026-11-17 — #2856, #2865, #2866, #2867, #2870
+- [2026-11-17 — strata engine skill re-pin v0.2.11 → v0.2.15 (#2868)](../2026-11-17-engine-skill-strata-2868.md) — 2026-11-17 — #2859, #2868
+- [2026-11-17 — engine-skill-ollama-2866 (ollama re-derived at v0.40.16, companions complete)](../2026-11-17-engine-skill-ollama-2866.md) — 2026-11-17 — #2855, #2865, #2866, #2867, #2868
+- [Engine base buildx cache keyed by content (2026-11-17)](../2026-11-17-engine-base-cache-keyed-by-content.md) — 2026-11-17 — #178, #2891, #2892
+- [Engine-bump runs now carry their own companions (#2865)](../2026-11-16-engine-bump-companions-2865.md) — 2026-11-16 — #2855, #2859, #2865, #934
+- [Engine base security upgrade (#2839)](../2026-11-16-engine-base-security-upgrade-2839.md) — 2026-11-16 — #2706, #2738, #2747, #2752, #2796, #2797, #2825, #2826, #2836, #2838, #2839
+- [Splitting the engine domain out of the Makefile into mk/engines.mk (issue #2456)](../2026-11-13-makefile-domain-engines-2456.md) — 2026-11-13 — #2454, #2456, #2457, #2458, #2460, #2461, #800
+- [Engine × arch non-root sweep proof (issue #2529)](../2026-11-13-engine-build-sweep-2529.md) — 2026-11-13 — #2397, #2401, #2405, #2428, #2464, #2467, #2504, #2517, #2518, #2529, #2576, #2608, #2619
+- [engine-build shell-injection fix (#2622)](../2026-11-13-engine-build-shell-injection-2622.md) — 2026-11-13 — #2578, #2608, #2610, #2611, #2621, #2622, #2624, #330
+- [2026-11-12 — vllm-rocm-base-access (#2553 / PR pending)](../2026-11-12-vllm-rocm-base-access-2553.md) — 2026-11-12 — #2553, #2559, #2560, #2590, #664
+- [Engine binary smoke probes the documented flags (#2573)](../2026-11-12-engine-smoke-documented-flags-2573.md) — 2026-11-12 — #1717, #2319, #2529, #2573, #2575, #645
+- [Engine selection canonical — a scoped build dispatch must name its cell or die (#2561)](../2026-11-12-engine-selection-canonical-2561.md) — 2026-11-12 — #2529, #2559, #2561, #2562
+- [Engine-bump regen guard: judge the delta, not the cumulative tree (#2506)](../2026-11-11-engine-bump-regen-guard-2506.md) — 2026-11-11 — #2506
+- [2026-11-10 tensorfold engine bump](../2026-11-10-tensorfold-bump.md) — 2026-11-10 — #107, #2440
+- [2026-11-10 strata engine bump](../2026-11-10-strata-bump.md) — 2026-11-10 — #107, #2266, #2486, #5473
+- [2026-11-10 freetoken engine bump](../2026-11-10-freetoken-bump.md) — 2026-11-10 — #107, #2438
+- [vLLM cuda cell is a THIN image over vLLM's official CUDA serving base (#2386)](../2026-11-09-vllm-cuda-wheel.md) — 2026-11-09 — #1558, #2274, #2386, #2429, #615, #937
+- [Scheduled engine/registry maintenance jobs get bounded ceilings + a gate (#2317)](../2026-11-09-scheduled-engine-timeouts-2317.md) — 2026-11-09 — #2317, #882
+- [The run-failure reactor's engine-build acceptance criterion names the dispatch run, never a local build (issue #2109)](../2026-11-09-run-reactor-engine-acceptance-not-local-build.md) — 2026-11-09 — #2109
+- [Input-contract workflow_dispatch for review-verdict and engine-build-pr-trigger (issue #2381, PR #2382)](../2026-11-09-input-contract-dispatch-2381.md) — 2026-11-09 — #1505, #1571, #2381, #2382, #295
+- [engine-bump-rebase compares against the LIVE main head, not a stale recorded base (issue #2383)](../2026-11-09-engine-bump-rebase-behind-live-main-2383.md) — 2026-11-09 — #1484, #1733, #2266, #2383, #279, #285
+- [engine-build: binary-only gate, serving host-only (#2319)](../2026-11-09-engine-build-binary-only-2319.md) — 2026-11-09 — #2319
+- [engines class re-includes the linux/unit security battery (issues #2227, PR #2348)](../2026-11-09-ci-scope-engines-units-battery.md) — 2026-11-09 — #2227, #2348
+- [agents/llgenie-engine-improver — #2172: live→tree profile fold](../2026-11-09-agent-profile-fold-2172.md) — 2026-11-09 — #2135, #2165, #2172
+- [vLLM rocm cell is a THIN image over AMD's official rocm/vllm base — plus local-verify disk-save routing (#1558)](../2026-11-08-vllm-rocm-thin.md) — 2026-11-08 — #1306, #1558, #1915, #2274, #2290, #2386, #2429
+- [security #2241 — hoist github context out of the engine-build-pr-trigger run step](../2026-11-08-security-2241-env-hoist.md) — 2026-11-08 — #2241, #2271
+- [docs/ENGINES.md: a served engine that never becomes ready prints its own log (#2129)](../2026-11-08-engines-serve-log-on-failure-2129.md) — 2026-11-08 — #1696, #2065, #2129
+- [A served engine that never becomes ready must print its own log (issue #2080)](../2026-11-08-engine-image-serve-log-on-failure.md) — 2026-11-08 — #1696, #2080
+- [A dispatched producer's 404 is a poll race, not a verdict (issue #2059)](../2026-11-08-engine-build-trigger-404-list-reresolution.md) — 2026-11-08 — #1982, #2059
+- [2026-11-08 — engine-build push runs queue FIFO instead of cancelling (issue #2301, #2294)](../2026-11-08-engine-build-push-queue-fifo-2301.md) — 2026-11-08 — #2294, #2301, #2304, #917
+- [2026-11-08 — engine-build: a local build pays the container driver's export only when it exports a cache (issue #1915)](../2026-11-08-engine-build-local-build-driver.md) — 2026-11-08 — #12, #1747, #1893, #1915, #1933
+- [A repin PR must actually dispatch, and a cold compile must show its progress (issue #2089)](../2026-11-08-engine-build-dispatch-and-live-log.md) — 2026-11-08 — #1696, #1982, #2089
+- [Engine pin-validity + serving-drift audit at 7b8bc3e8 (engine-improver lane, own-domain, #2294/#1774)](../2026-11-08-engine-audit-2294.md) — 2026-11-08 — #1774, #2263, #2264, #2265, #2266, #2267, #2268, #2294, #2301, #2308, #2309
+- [2026-11-08 — committed-set engine-cell pin validity guard (issue #2190)](../2026-11-08-committed-set-pin-validity.md) — 2026-11-08 — #1000, #1519, #1622, #2190
+- [check-engine-launchers: the sweep's exit code now agrees with its stated contract (issue #2296) — 2026-11-08](../2026-11-08-check-engine-launchers-contract-2296.md) — 2026-11-08 — #2294, #2296
+- [engines: ship Surogate as a cuda engine skill — #1962](../2026-11-07-surogate-engine-skill-1962.md) — 2026-11-07 — #1696, #1962, #1982
+- [Security lane: the semgrep rule set is pinned and the scanner engines are floored (issue #1284)](../2026-11-07-rule-set-freshness-pin-1284.md) — 2026-11-07 — #1284, #2082
+- [Fix-engine-build-trigger-path-filter: pin-bump trigger never finds its producer (issue #2041)](../2026-11-07-fix-engine-build-trigger-path-filter.md) — 2026-11-07 — #1088, #1633, #1982, #2041
+- [Engine pin-validity + serving-drift re-audit at 23cb793c (engine-improver lane, own-domain, #1845)](../2026-11-07-engine-pin-serv-drift-reaudit-1845.md) — 2026-11-07 — #1245, #1282, #1558, #1684, #1696, #1845, #1846, #791
+- [2026-11-07 — engine-host: cold-model first /v1/chat/completions gets the full warm-up window (issue #1894)](../2026-11-07-engine-host-mlx-cold-warmup.md) — 2026-11-07 — #1894, #1896
+- [2026-11-07 — engine-build-pr-trigger concludes on a SUCCESS producer (#1994)](../2026-11-07-engine-build-trigger-success-conclude.md) — 2026-11-07 — #1931, #1936, #1994
+- [2026-11-07 — engine-build-pr-trigger terminates on a cancelled/skipped producer (#1931)](../2026-11-07-engine-build-trigger-cancelled.md) — 2026-11-07 — #1696, #1860, #1931
+- [engine-build: GHCR login for every owner-guarded cell (issue #1843)](../2026-11-07-engine-build-ghcr-login-gate.md) — 2026-11-07 — #1694, #1843
+- [2026-11-07 — engine-build: fail-fast disk-headroom gate for oversized CUDA/ROCm cells (issue #1893)](../2026-11-07-engine-build-disk-headroom.md) — 2026-11-07 — #1893, #1895
+- [engine-build: cache write tolerates an engine not yet on GHCR (#1880)](../2026-11-07-engine-build-cache-write-tolerates-missing-package-1880.md) — 2026-11-07 — #1558, #1796, #1832, #1842, #1880, #1881, #1888, #745
+- [engine-build: tensorfold-cuda's flag probe honours the version-only binary (#1888)](../2026-11-07-engine-binary-probe-version-policy.md) — 2026-11-07 — #1685, #1690, #1880, #1888, #1892, #625
+- [2026-11-06 — bound `engine-build-pr-trigger` subprocesses (issue #1838)](../2026-11-06-trigger-subprocess-deadline-bound.md) — 2026-11-06 — #1696, #1832, #1836, #1838
+- [Security lane: the engine install-string pins join the scan (issue #1282)](../2026-11-06-security-engine-pins-in-scan-1282.md) — 2026-11-06 — #1010, #1088, #1262, #1282
+- [vllm-cuda base-stage-hermetic regression guard (#1832)](../2026-11-06-engine-vllm-cuda-base-stage-hermetic-1832.md) — 2026-11-06 — #1696, #1753, #1832
+- [Engine pin-validity + serving-drift audit at a5b535c4 (engine-improver lane, own-domain, #1845)](../2026-11-06-engine-pin-serv-drift-audit-1845.md) — 2026-11-06 — #103, #1245, #1282, #1365, #1519, #1652, #1845, #1846, #791
+- [Failing-job-log-read pointer in the engine-improver skill (#1791-AC3)](../2026-11-06-engine-improver-failing-job-log-pointer-1849.md) — 2026-11-06 — #1726, #1791, #1840, #1849, #791
+- [Default vllm build is CPU-only; GPU cells build only on explicit ARCH= (#1836)](../2026-11-06-engine-build-vllm-cpu-only-default-1836.md) — 2026-11-06 — #1836
+- [A never-seeded registry cache builds cold, not red](../2026-11-06-engine-build-tolerate-missing-cache.md) — 2026-11-06 — #1796, #1836, #1837, #1842
+- [2026-11-06 an engine/build step is never unbounded (issue #1865)](../2026-11-06-engine-build-step-bound-contract-1865.md) — 2026-11-06 — #1250, #1696, #1818, #1860, #1863, #1865, #791
+- [engine-build stall holder naming in engine_build_trigger (#1860)](../2026-11-06-engine-build-stall-holder-1860.md) — 2026-11-06 — #1696, #1860, #621, #917
+- [engine-build-pr-trigger head-SHA concurrency scoping (#1831)](../2026-11-06-engine-build-pr-trigger-head-sha-1831.md) — 2026-11-06 — #1102, #1696, #1831, #917
+- [engine-build matrix timeout is matrix-aware (rocm ~360 / other 240)](../2026-11-06-engine-build-matrix-timeout.md) — 2026-11-06 — #1088, #1609, #1694, #1696, #1818
+- [2026-11-05-engine-serve-vs-flags-capability](../2026-11-05-engine-serve-vs-flags-capability.md) — 2026-11-05 — #1214, #1717, #1748
+- [the cuda install-leg #1240 skip is a real gate, not a printed line](../2026-11-05-engine-install-leg-cuda-skip-gate-1760.md) — 2026-11-05 — #1240, #1753, #1760, #1761
+- [Fold 4 drifted engine-improver reference files live→tree (#1740, #1732 follow-up)](../2026-11-05-engine-improver-live-ref-fold-1740.md) — 2026-11-05 — #1060, #1724, #1732, #1740, #791
+- [engine-improver lane encodes the empty-queue own-domain audit](../2026-11-05-engine-empty-queue-audit.md) — 2026-11-05 — #1123, #1245, #1252, #1262, #1774, #791
+- [engine-build cache write stays on the docker-container builder](../2026-11-05-engine-cache-write-container-builder.md) — 2026-11-05 — #1696
+- [a failed `make build-engine` cell is a five-step closed loop the lane is OWED](../2026-11-05-engine-build-closed-loop.md) — 2026-11-05 — #1123, #1745, #1772
+- [derived engine images build their base as an internal stage so FROM resolves on the container driver](../2026-11-05-engine-base-internal-stage.md) — 2026-11-05 — #1747, #1753
+- [2026-11-04 — engine-lane fix(engines) PRs branch on the canonical repo, not the fork (#1698)](../2026-11-04-engine-lane-fix-engines-canonical-repo.md) — 2026-11-04 — #1568, #1696, #1697, #1698
+- [Fold 34 live-only engine-improver skill references + scripts into the tree (#1724, live-parity)](../2026-11-04-engine-improver-live-tree-fold.md) — 2026-11-04 — #1060, #1724, #791
+- [2026-11-04 engine-build cache write-back (#1694)](../2026-11-04-engine-build-cache-write-back.md) — 2026-11-04 — #155, #1568, #1694, #1696, #638
+- [2026-11-04 — engine builds gate on the engine binary; serving is the --serve tier (#1717)](../2026-11-04-engine-binary-smoke.md) — 2026-11-04 — #106, #1717, #1719
+- [tensorfold/cuda honest per-backend flag set (#1685)](../2026-11-03-tensorfold-honest-cuda-flags.md) — 2026-11-03 — #1685, #687
+- [2026-11-03 model_engine_pick prism-fork gate](../2026-11-03-model-engine-pick-prism-gate.md) — 2026-11-03 — #1092, #1639, #1642, #225
+- [An engine container dies when the test that started it exits (issue #1669)](../2026-11-03-engine-dies-with-test-1669.md) — 2026-11-03 — #1669
+- [engine-build cell timeout is tiny by matrix (rocm ~360 / other 240)](../2026-11-03-engine-build-timeout.md) — 2026-11-03 — #1123, #1568, #1694, #1696, #1818, #1820, #1826
+- [2026-11-03 — a pin-bump PR triggers the engine-build producer (issue #1633)](../2026-11-03-engine-build-pr-trigger.md) — 2026-11-03 — #1571, #1622, #1631, #1633, #510, #917, #964
+- [2026-11-02 vllm bump-fix: preinstall torch==2.14.0 to match the sha's cpu.txt/cuda.txt (issue #1544)](../2026-11-02-vllm-bump-torch-pin-1544.md) — 2026-11-02 — #1520, #1544
+- [2026-11-02 vllm engine bump](../2026-11-02-vllm-bump.md) — 2026-11-02 — #107, #1520
+- [2026-11-02 vllm image-build fix: vendored Rust frontend + rocm/cpu CMake (issue #1365)](../2026-11-02-vllm-build-fix-1365.md) — 2026-11-02 — #1000, #1004, #1088, #1328, #1365, #1378, #1465, #1467, #1468, #1469, #1470, #1471, #1472, #1506, #1507, #1508, #1511, #1513, #1527
+- [`make test-engine-host` parameterized: ENGINE/ARCH/MODEL, a parallel CI matrix, sequential host (issue #1322 refinement)](../2026-11-02-test-engine-host-refine-1322.md) — 2026-11-02 — #1240, #1322, #1326
+- [host-side engine serve loop `make test-engine-host` (issue #1322)](../2026-11-02-test-engine-host-1322.md) — 2026-11-02 — #1240, #1322
+- [2026-11-02 tensorfold engine bump (re-pin `v1.2.4@a6720bed`)](../2026-11-02-tensorfold-bump.md) — 2026-11-02 — #107, #1519, #2268
+- [2026-11-02 strata engine bump](../2026-11-02-strata-bump.md) — 2026-11-02 — #107, #1518
+- [2026-11-02 sglang engine bump](../2026-11-02-sglang-bump.md) — 2026-11-02 — #107, #1515
+- [2026-11-02 repoint dead `published.yml` refs to `engine-build.yml`](../2026-11-02-repoint-published-yml-1580.md) — 2026-11-02 — #1027, #1029, #1123, #1580, #844
+- [#1634 — llgenie's registry sync follows the producer's #689 contract (`supported_engines`)](../2026-11-02-registry-sync-supported-engines.md) — 2026-11-02 — #1632, #1634, #689, #695
+- [2026-11-02 ollama engine bump (re-pin v0.40.15 @ 02480ca2)](../2026-11-02-ollama-bump.md) — 2026-11-02 — #107, #1521, #2263
+- [2026-11-02 llama.cpp-prism engine bump (re-pin `prism@6447906b`)](../2026-11-02-llama.cpp-prism-bump.md) — 2026-11-02 — #107, #1516, #2264
+- [2026-11-02 llama.cpp engine bump (re-pin `master@7d7f0287`)](../2026-11-02-llama.cpp-bump.md) — 2026-11-02 — #107, #1588, #2267
+- [2026-11-02 litert engine bump (re-pin `v0.19.1@7a03724c`)](../2026-11-02-litert-bump.md) — 2026-11-02 — #107, #1517, #2265
+- [Engine build changes open a follower at PR time (issue #1085)](../2026-11-02-engine-build-follower.md) — 2026-11-02 — #1027, #1075, #1085
+- [ci: engine-bump commit must not claim issue #107 (generated-template fix, #1588)](../2026-11-02-ci-engine-bump-commit-closing-1588.md) — 2026-11-02 — #107, #1329, #1417, #1588
+- [Registry-liveness monitor: an unpublished engine pin is named to the board (#1396, #1397)](../2026-11-01-registry-liveness.md) — 2026-11-01 — #1365, #1396, #1397
+- [Version engine-improver live→tree drift (#1268)](../2026-11-01-engine-improver-live-tree-versioning-1268.md) — 2026-11-01 — #1027, #1156, #1220, #1268, #964
+- [engine(arch): ternary/prism routing (#1092) — change record](../2026-11-01-engine-arch-sync-1092.md) — 2026-11-01 — #1073, #1092, #1099
+- [vllm/cpu build-engine fails — the pinned torch needs the pytorch cpu index (#1241)](../2026-10-31-vllm-cpu-index-pin.md) — 2026-10-31 — #1241
+- [trend_rows now serves the same engine rank_engines picks (matrix == ranking)](../2026-10-31-trend-rank-divergence-1124.md) — 2026-10-31 — #1124
+- [SGLang/cuda build-engine fails — the pip steps run through the cuda base's uv (#1242)](../2026-10-31-sglang-cuda-pip-bootstrap.md) — 2026-10-31 — #1196, #1240, #1241, #1242
+- [Coupling an engine params/arch change to the trend-list-matrix re-pin (#1232)](../2026-10-31-freshness-seam-param-repin-1232.md) — 2026-10-31 — #1080, #1232
+- [2026-10-31 — the engine-build producer install-leg is product-agnostic (#1196)](../2026-10-31-fix-1196-product-agnostic-install-leg.md) — 2026-10-31 — #1027, #1196
+- [2026-10-31 — test-engine-install installs the launcher, not a host skill install (#1027, fixes #1092)](../2026-10-31-fix-1092-install-leg-container.md) — 2026-10-31 — #1027, #1092, #1093
+- [2026-10-31 — The engine lane's skill is versioned; and what "measured_on" cannot tell you](../2026-10-31-engine-skill-versioning.md) — 2026-10-31 — #1073, #1099, #1109, #1115, #1124, #1137
+- [Engine skill live-sync, second pass (skill grows after its first merge)](../2026-10-31-engine-skill-live-sync-2.md) — 2026-10-31 — #1097, #1115, #1152
+- [engine-improver live skill second-pass sync (#1204)](../2026-10-31-engine-live-skill-second-pass.md) — 2026-10-31 — #1097, #1115, #1123, #1190, #1204
+- [Engine capacity mapper: the docs-cited sync guard-rail (issue #1214)](../2026-10-31-engine-capacity-mapper-1214.md) — 2026-10-31 — #1214, #475
+- [vLLM builds from the pinned source, not the PyPI wheel (#937)](../2026-10-30-vllm-source-build.md) — 2026-10-30 — #614, #615, #936, #937, #938, #939
+- [The engine arch → build → offer → sync loop (issue #1092)](../2026-10-30-engine-arch-build-sync.md) — 2026-10-30 — #103, #1073, #1092, #1093, #1099, #1107, #1109, #1115, #1121, #1124, #625
+- [Every engine × arch cell that claims a source build must have one (#615)](../2026-10-29-engine-source-cells.md) — 2026-10-29 — #615, #936, #937, #938, #939
+- [engine-bump-live-on-bump — 2026-10-29](../2026-10-29-engine-bump-live-on-bump.md) — 2026-10-29 — #995, #996
+- [A scaffolded engine skill derives `os:` from its own backend evidence](../2026-10-28-engine-skill-scaffold-os.md) — 2026-10-28 — #229, #757, #760, #772
+- [2026-10-28 — the spawned engine-skill issue is queued through the REST label API](../2026-10-28-engine-skill-gap-label-api.md) — 2026-10-28 — #229, #710, #724, #749, #757, #773, #774, #775, #781, #784, #785, #786, #819, #826
+- [2026-10-28 — a launcher that lags a pin is now a red gate, not a silent old engine](../2026-10-28-engine-launcher-freshness.md) — 2026-10-28 — #178, #203, #663, #842
+- [2026-10-28 — a shipped engine that CI never builds is now red, in the right order](../2026-10-28-engine-ci-coverage.md) — 2026-10-28 — #103, #475, #771, #776
+- [The per-engine spawn runs even when the sync's gate is red](../2026-10-27-registry-sync-spawn-always.md) — 2026-10-27 — #758
+- [2026-10-27 — the pick gates on the measured minimum, and the suite asserts rules](../2026-10-27-pick-gate-engine.md) — 2026-10-27 — #669, #673, #693, #730, #731, #732
+- [2026-10-27 — a new registry engine now reaches a bot with a file to write](../2026-10-27-engine-skill-automation.md) — 2026-10-27 — #229, #686, #710, #724, #749, #757, #760, #769
+- [2026-10-26 — the registry sync carries a new engine instead of dying on it](../2026-10-26-registry-sync-carries-new-engines.md) — 2026-10-26 — #319, #671, #683, #685, #686
+- [2026-10-26 — a fork PR's engine publish is a loud skip, not a red job](../2026-10-26-fork-pr-no-publish.md) — 2026-10-26 — #155, #651, #675
+- [strata: the family SHAPE is the invariant, not v0.1.43's membership](../2026-10-25-strata-family-shape-invariant.md) — 2026-10-25 — #416, #605, #641, #642, #643
+- [2026-10-25 — an engine row decides through one function, with its cell's identity](../2026-10-25-engine-row-cell-identity.md) — 2026-10-25 — #625, #632, #633, #634, #637
+- [2026-10-25 — a green engine row must mean the binary answered](../2026-10-25-engine-gate-strict.md) — 2026-10-25 — #625, #626
+- [2026-10-25 — FORCE=1 really rebuilds, and a publish carries hash + arch + latest](../2026-10-25-engine-force-rebuild.md) — 2026-10-25 — #103, #614, #615, #638
+- [2026-10-25 — a dispatched sweep that builds every engine at its pin](../2026-10-25-engine-build-dispatch.md) — 2026-10-25 — #614, #615
+- [2026-10-24 — an engine bump's derived params are reviewed against the engine's own docs (#583)](../2026-10-24-engine-params-review.md) — 2026-10-24 — #427, #580, #583
+- [2026-10-24 — every engine-binary flag must answer, not just one (#580)](../2026-10-24-engine-binary-flags.md) — 2026-10-24 — #580, #583
+- [2026-10-22 — Strata's live download checks leave the hermetic unit gate (#437)](../2026-10-22-strata-download-live-target.md) — 2026-10-22 — #437, #438, #519
+- [The TensorFold suites stop assuming the skill pip-installs itself (issue #389)](../2026-10-20-tensorfold-kind-tests.md) — 2026-10-20 — #373, #386, #388, #389
+- [The Strata bump stopped dying on a family that has no Hub URL](../2026-10-20-strata-family-without-hub.md) — 2026-10-20 — #416
+- [A release-archive install tracks {prefix}/current so the native state can be outdated (#386)](../2026-10-19-tensorfold-archive-current.md) — 2026-10-19 — #114, #373, #386
+- [The engine smoke fetches its model through the one downloader (issue #385)](../2026-10-19-engine-smoke-throttle.md) — 2026-10-19 — #339, #372, #374, #385
+- [2026-10-17 card-aware engine ranking (issue #225)](../2026-10-17-card-aware-engine-rank.md) — 2026-10-17 — #225, #227, #337, #354
+- [2026-10-14 — the unskilled-engine gap (issue #229)](../2026-10-14-engine-skill-gap.md) — 2026-10-14 — #103, #219, #223, #228, #229
+- [2026-10-13 registry-sync engine identity (issue #223, merged PR #224)](../2026-10-13-registry-sync-engine-identity.md) — 2026-10-13 — #223, #224, #225, #226, #227, #228, #229
+- [engine-bump-rebase import](../2026-10-13-engine-bump-rebase-import.md) — 2026-10-13 — #214
+- [engine-bump-rebase guard](../2026-10-13-engine-bump-rebase-guard.md) — 2026-10-13 — #212
+- [Engine push requires the binary](../2026-10-12-engine-push-requires-binary.md) — 2026-10-12 — #106, #204
+- [Engine bump regen is real](../2026-10-12-engine-bump-regen-is-real.md) — 2026-10-12 — #192
+- [2026-10-12 engine bump destination release](../2026-10-12-engine-bump-destination-release.md) — 2026-10-12 — #165, #166, #167, #168, #171
+- [Engine bump dependencies](../2026-10-12-engine-bump-dependencies.md) — 2026-10-12 — #186, #187
+- [2026-10-11 — bump PR body newlines, pin-assert rewrite, damaged-GGUF refetch](../2026-10-11-fix-engine-bump-pr-body.md) — 2026-10-11 — #144, #145
+- [2026-10-11 engine bump install kind](../2026-10-11-engine-bump-install-kind.md) — 2026-10-11 — #151, #152
+- [2026-10-05 — engine skills (issue #98)](../2026-10-05-issue98-engine-skills.md) — 2026-10-05 — #98

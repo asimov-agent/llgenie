@@ -1,0 +1,59 @@
+# Issues, PRs and review — 2026-11 w48
+
+<!-- Derived by `make wiki-index-build` from 55 page(s) (issue #6376). Do not hand-edit. -->
+
+- [2026-11-29 — rebase the worktree, push, then fix the red (issue #3385)](../2026-11-29-worktree-rebase-fix.md) — 2026-11-29 — #3385
+- [2026-11-29 — sweeper stay enabled (issue #3372)](../2026-11-29-sweeper-stay-enabled.md) — 2026-11-29 — #3372
+- [A stale-behind PR with no landing plan is now reported, not rebased (issue #3316)](../2026-11-29-stale-behind-readout-3316.md) — 2026-11-29 — #1015, #3285, #3300, #3316
+- [Semgrep rule-pack refresh — 2026-11-29 (issue #3295)](../2026-11-29-semgrep-rules-refresh.md) — 2026-11-29 — #1123, #2283, #3295
+- [Semgrep refresh re-pin must satisfy check-docs (issue #3295)](../2026-11-29-semgrep-refresh-docs-3295.md) — 2026-11-29 — #1123, #2283, #2711, #3256, #3295
+- [Semgrep refresh attempts have their own write path — 2026-11-29 (issue #3321)](../2026-11-29-semgrep-refresh-attempt-write-path-3321.md) — 2026-11-29 — #2711, #3295, #3321
+- [check-security-scan now asserts its own enforcement path (#3347, PR #3362)](../2026-11-29-security-scan-enforcement-path-3347.md) — 2026-11-29 — #1088, #3347, #3362, #738
+- [One published verdict per scope gate (issue #3354)](../2026-11-29-scope-per-gate-verdicts-3354.md) — 2026-11-29 — #3340, #3352, #3354
+- [2026-11-29 — rebase when behind (issue #3376)](../2026-11-29-rebase-when-behind.md) — 2026-11-29 — #1015, #3376
+- [2026-11-29 — rebase-bot stands down for an in-flight reviewer verdict (issue #3271)](../2026-11-29-rebase-sweep-verdict-claim-3271.md) — 2026-11-29 — #2652, #3257, #3262, #3270, #3271, #3276, #799
+- [2026-11-29 — in-flight rebase deferrals are named, durable and recorded (issue #3257)](../2026-11-29-rebase-sweep-inflight-deferred-3257.md) — 2026-11-29 — #1245, #2652, #2701, #2703, #3178, #3188, #3257
+- [2026-11-29 — push a behind rebase during a live run (issue #3383)](../2026-11-29-rebase-push-live.md) — 2026-11-29 — #3383
+- [Force-with-lease the rebased head onto the pull request remote](../2026-11-29-rebase-push-head-remote.md) — 2026-11-29 — #3388
+- [2026-11-29 — the rebase conflict leg can write its checkout, and its verified resolution is no longer discarded (issue #3258)](../2026-11-29-rebase-conflict-writable-checkout-3258.md) — 2026-11-29 — #3169, #3177, #3178, #3188, #3252, #3257, #3258
+- [2026-11-29 — rebase-bot records its sweep with an issue-capable job token (issue #3163)](../2026-11-29-rebase-bot-issues-write-3163.md) — 2026-11-29 — #2652, #2953, #2954, #3163
+- [Machine-readable retraction of a trusted bot verdict (issue #3314)](../2026-11-29-pr-reviever-verdict-retraction-3314.md) — 2026-11-29 — #1245, #3314
+- [2026-11-29 — planner orchestration references state rebase-when-behind (issue #3380)](../2026-11-29-planner-rebase-references-3380.md) — 2026-11-29 — #1015, #3376, #3378, #3380
+- [Negated close keywords are real closes; reconcile auto-closed issues (#3315)](../2026-11-29-negated-close-guard-reconcile.md) — 2026-11-29 — #1693, #3175, #3268, #3277, #3295, #3306, #3312, #3315
+- [The claim record can carry an in-flight reviewer verdict (issue #3270)](../2026-11-29-inflight-verdict-claim.md) — 2026-11-29 — #3257, #3262, #3270
+- [Grype baked-Syft pin coherence (issue #3292)](../2026-11-29-grype-baked-syft-coherence-3292.md) — 2026-11-29 — #2708, #3292, #3299, #746
+- [2026-11-29 — bound the environment handed to bot subprocesses so one leaked value cannot E2BIG every later write (issue #3166)](../2026-11-29-gh-subprocess-env-bound-3166.md) — 2026-11-29 — #2395, #3166, #430
+- [Scoped issue-bot force dispatch to explicit triggers (#3185, PR #3187)](../2026-11-29-force-issue-label-scope-3185.md) — 2026-11-29 — #3116, #3121, #3179, #3181, #3182, #3183, #3185, #3187
+- [2026-11-29 — the write-scope gate derives its writer roster (issue #3165)](../2026-11-29-derived-write-scope-roster-3165.md) — 2026-11-29 — #2950, #3152, #3153, #3161, #3163, #3164, #3165
+- [CI monitor: three GraphQL 504s abort triage; reds root-caused and dispatched (issue #3254)](../2026-11-29-ci-monitor-triage-gql504.md) — 2026-11-29 — #2073, #3019, #3048, #3168, #3180, #3254, #3280, #3285, #3296, #3297, #3300, #3303, #3305, #3306, #3308, #3309, #3311
+- [CI monitor triage: three main-tip reds reduce to two pipeline defects (issues #3161, #3162)](../2026-11-29-ci-monitor-triage-3161.md) — 2026-11-29 — #3019, #3156, #3161, #3162
+- [CI monitor: PR #3180 DIRTY triaged to a rebase dispatch (issue #3166)](../2026-11-29-ci-monitor-pr3180-dirty-dispatch.md) — 2026-11-29 — #2073, #3019, #3048, #3166, #3180
+- [Bot claims accept kanban run ids in `run=` — 2026-11-29 (issue #3358)](../2026-11-29-bot-claims-run-token-3358.md) — 2026-11-29 — #3270, #3272, #3282, #3326, #3358
+- [Auto-merge verdicts cite the run that judged the head (#3174)](../2026-11-29-approval-verdict-deciding-run-3174.md) — 2026-11-29 — #1273, #1619, #3153, #3174
+- [2026-11-29 — agent rule sync (issue #3377)](../2026-11-29-agent-rule-sync.md) — 2026-11-29 — #3377
+- [2026-11-29 — patching pip's vendored msgpack in the agent image (issue #2832)](../2026-11-29-agent-msgpack-guard-2832.md) — 2026-11-29 — #2706, #2832
+- [Bound proof heads, not prose shas (issue #3265)](../2026-11-29-acceptance-provenance-bound-head-3265.md) — 2026-11-29 — #1644, #2288, #3108, #3188, #3265
+- [2026-11-29 — acceptance head flag (issue #3374)](../2026-11-29-acceptance-head-flag.md) — 2026-11-29 — #1015, #3357, #3374
+- [Push-time refusal for already-merged PR branches (#3146)](../2026-11-28-merged-branch-push-guard-3146.md) — 2026-11-28 — #3145, #3146
+- [Frozen reaper reclaims orphaned PR runs (#3142)](../2026-11-28-frozen-reaper-orphan-3142.md) — 2026-11-28 — #3142
+- [2026-11-28 — fix-bot must check the LIVE PR body (#3123)](../2026-11-28-fix-bot-live-pr-body-3123.md) — 2026-11-28 — #3122, #3123
+- [Bot outcome changed-path backstop (issue #3124)](../2026-11-28-bot-outcome-changed-path-3124.md) — 2026-11-28 — #1088, #1644, #3120, #3121, #3123, #3124
+- [Audit-dispatch counts must carry their command (issue #3120)](../2026-11-27-unmeasured-dispatch-counts-3120.md) — 2026-11-27 — #2371, #3120
+- [Reviewer: version the post-merge write-back verdict reference (issue #3111)](../2026-11-27-reviewer-postmerge-writeback-verdict-3111.md) — 2026-11-27 — #1088, #1123, #1644, #2145, #3080, #3088, #3111, #3112
+- [Product manager: carry acceptance wording verbatim (issue #3111)](../2026-11-27-product-manager-verbatim-acceptance-3111.md) — 2026-11-27 — #1088, #1123, #1644, #2145, #3087, #3111, #791, #928
+- [Planner: waiting is a report, never an outcome (issue #3109)](../2026-11-27-planner-waiting-is-not-an-outcome-3109.md) — 2026-11-27 — #1088, #1123, #1644, #3109, #791, #824, #928
+- [Head-stable acceptance provenance (issue #3108)](../2026-11-27-head-stable-acceptance-provenance-3108.md) — 2026-11-27 — #1088, #1644, #3096, #3105, #3108
+- [Grype pin refresh to 0.122.1-r0 (issue #3096)](../2026-11-27-grype-pin-refresh-3096.md) — 2026-11-27 — #1123, #1644, #3096, #3105
+- [2026-11-26 — planner drops the non-existent human approval gate (issue #3084, PR #<TBD>)](../2026-11-26-planner-no-approval-gate-3084.md) — 2026-11-26 — #3030, #3079, #3084
+- [2026-11-26 — ci-monitor triage test no longer ages with the wall clock (#3081)](../2026-11-26-ci-monitor-clock-freeze-3081.md) — 2026-11-26 — #3030, #3079, #3081
+- [2026-11-26 — acceptance-tick readers refuse draft-stub proof clauses (issue #3075)](../2026-11-26-acceptance-tick-draft-stub-3075.md) — 2026-11-26 — #3035, #3054, #3075, #3076
+- [2026-11-25 — the pins gate awaits the image producer its own lane started (issue #3051)](../2026-11-25-pins-gate-ordering-3051.md) — 2026-11-25 — #178, #2288, #2891, #3030, #3050, #3051, #3061, #797, #893
+- [2026-11-24 — issue pointers: `## Not covered` names its issue as a full URL (issue #3055)](../2026-11-24-umbrella-cite-renderer-3055.md) — 2026-11-24 — #1234, #3013, #3050, #3053, #3055, #3056, #669
+- [Monitor triage backfill: `make monitor-triage-sweep` re-reads the reactor's past filings (issue #3049)](../2026-11-24-monitor-triage-backfill-3049.md) — 2026-11-24 — #2254, #3042, #3043, #3044, #3045, #3046, #3047, #3048, #3049
+- [2026-11-24 — PR-checks triage: a routing per failing check bucket, not per historical red run (issue #3047)](../2026-11-24-ci-monitor-pr-checks-dedupe-3047.md) — 2026-11-24 — #3029, #3030, #3031, #3032, #3033, #3035, #3047, #3048, #3052, #3058
+- [A finding inside a published image is attributed to its digest and owner, not to a dependency pin (issue #3036)](../2026-11-23-security-image-finding-attribution-3036.md) — 2026-11-23 — #3025, #3036
+- [2026-11-23 — monitor wrapper: a failed clone refresh is now its own alarm (issue #3016)](../2026-11-23-monitor-clone-refresh-detect-3016.md) — 2026-11-23 — #3014, #3016, #3023
+- [CI monitor triage: failed main/PR pipelines file issues automatically (issue #3019)](../2026-11-23-ci-monitor-triage-3019.md) — 2026-11-23 — #3019, #3020, #3021, #3022
+- [2026-11-23 — monitor incidents: a superseded main red stops being an incident (issue #3048)](../2026-11-23-ci-monitor-superseded-reds-3048.md) — 2026-11-23 — #3042, #3046, #3047, #3048, #3049, #3050, #3051
+- [Cache-write probe asks the package, not the cache ref, so buildcache namespaces can seed (issue #3017)](../2026-11-23-cache-write-package-probe-3017.md) — 2026-11-23 — #1796, #1842, #1880, #2891, #2912, #3004, #3007, #3017
+- [2026-11-23 — agent-shell-keys check: an unreadable Hermes candidate is skipped, not fatal (issue #3020)](../2026-11-23-agent-shell-keys-root-eacces-3020.md) — 2026-11-23 — #3020, #3027
