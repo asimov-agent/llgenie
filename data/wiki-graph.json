@@ -1,7 +1,7 @@
 {
-  "nodes": 1297,
-  "edges": 1513,
-  "linked_nodes": 1296,
+  "nodes": 1298,
+  "edges": 1514,
+  "linked_nodes": 1297,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2276,
+  "issues": 2278,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -483,6 +483,7 @@
       "note": "2026-10-16-agent-image-push-check",
       "out": [],
       "in": [
+        "2026-12-07-agent-image-pin-cadence",
         "index"
       ]
     },
@@ -8971,6 +8972,13 @@
       "in": [
         "index"
       ]
+    },
+    {
+      "note": "2026-12-07-agent-image-pin-cadence",
+      "out": [
+        "2026-10-16-agent-image-push-check"
+      ],
+      "in": []
     },
     {
       "note": "2026-12-07-agent-model-chain-collapse",

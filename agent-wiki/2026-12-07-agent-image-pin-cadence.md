@@ -22,3 +22,5 @@ Implemented in `scripts/fleet_docs_freshness.py` (`installer_pin`, `pin_findings
 proven by `tests/test_fleet_docs_freshness.py` (four new cases: young pin GREEN, unstamped pin RED,
 30-day-old pin report-only finding, missing pin RED); targeted pytest 10 passed rc=0. Filed against
 issue #6444 and shipped through PR #6494.
+
+Related record: [[2026-10-16-agent-image-push-check]]
