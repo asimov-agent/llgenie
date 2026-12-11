@@ -295,6 +295,11 @@
     },
     {
       "from": "agent_profile_sync",
+      "to": "agents_budget",
+      "reason": "the sync guard must not refuse a shrink the budget ratchet has already authorised, so it reads the ratchet's own baseline rows (load_baseline/measure) instead of restating the ceiling or its measured values (issue #6357)."
+    },
+    {
+      "from": "agent_profile_sync",
       "to": "check_agent_profiles",
       "reason": "the sync writes a profile tree the validator defines: it reuses that module's reader/writer rather than restating the shape."
     },
