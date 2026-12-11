@@ -17,3 +17,5 @@ target that fixes them. Stamping inside the gate would have mutated documents du
 ## Status
 
 Landed on `feat/fleet-stamp-renderer-6548`; the fleet census moves with the tree from here on.
+
+Related record: [[2026-11-29-fleet-sync-runner]]
