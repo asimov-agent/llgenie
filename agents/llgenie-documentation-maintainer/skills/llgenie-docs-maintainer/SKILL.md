@@ -478,10 +478,10 @@ fragments by `make changes-index` (`scripts/changes_index.py`). Rules that follo
   blind spot.** The change-record rule was gated note→fragment but never change→note, so a
   behavioural change with no `agent-wiki/` note merged green. Close the silent direction; assert the
   surface set additively, never a pinned list. Full rule: `references/changes-index-maintenance.md`.
-- **The wiki page contract is a Makefile lane, not a hand-edit (issue #6193).** `agent-wiki/SCHEMA.md`
-  states the page types and shapes, `scripts/wiki_schema.py` is its only reader, and the lane runs
-  through `make wiki-maintain` / `make wiki-schema-report` / `make check-wiki-schema` /
-  `make wiki-schema-baseline`. Rules: `references/wiki-schema-contract.md`.
+- **The wiki corpus is a Makefile lane, not a hand-edit (issues #6193, #6196).** `agent-wiki/SCHEMA.md`
+  states the page shapes, `scripts/wiki_schema.py` is its only reader, `make wiki-links-report` prints
+  the link-density census, and `make check-wiki-schema` / `make check-wiki-graph` gate it.
+  Rules: `references/wiki-schema-contract.md`.
 - **The instruction corpus has a ceiling and a ratchet (issue #6205).** `make agents-budget-report`
   prints the census, `make check-agents-budget` reddens a file over 20,000 bytes / 40 lines /
   100,000 chars or past its row in `data/agents-budget-baseline.json`. See

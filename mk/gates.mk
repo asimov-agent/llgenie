@@ -306,7 +306,7 @@ check-orphan-commits: ## CI: fail when a same-repo remote branch is the source o
 	python3 scripts/check_orphan_commits.py
 .PHONY: check-orphan-commits
 
-wiki-graph: ## Rebuild the wiki graph: every agent-wiki/ note is a node, every [[wikilink]] an edge; writes data/wiki-graph.json and the orphan baseline (issue #6186)
+wiki-graph: ## Rebuild the wiki graph: every agent-wiki/ note is a node, every [[wikilink]] an edge; writes data/wiki-graph.json, the orphan and link-density baseline, and the census line in agent-wiki/log.md (issues #6186, #6196)
 	python3 scripts/wiki_graph.py write
 .PHONY: wiki-graph
 
@@ -314,7 +314,11 @@ wiki-graph-report: ## Print the wiki graph census: nodes, edges, linked notes, o
 	python3 scripts/wiki_graph.py report
 .PHONY: wiki-graph-report
 
-check-wiki-graph: ## CI: fail when a [[wikilink]] resolves to no note, a frontmatter key/type/status/date is off-schema, the committed data/wiki-graph.json no longer matches the tree, or the orphan count grows past the recorded baseline (shrink-only ratchet, issue #6186)
+wiki-links-report: ## Print the link-density census: the outbound-link floor, every page below it, the orphan count against the recorded baseline (issue #6196)
+	python3 scripts/wiki_graph.py links-report
+.PHONY: wiki-links-report
+
+check-wiki-graph: ## CI: fail when a [[wikilink]] resolves to no note, a frontmatter key/type/status/date is off-schema, the committed data/wiki-graph.json no longer matches the tree, the orphan count grows past the recorded baseline, or the count of pages below the link floor grows past it (shrink-only ratchet, issues #6186, #6196)
 	python3 scripts/wiki_graph.py check
 .PHONY: check-wiki-graph
 

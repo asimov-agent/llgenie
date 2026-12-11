@@ -13,10 +13,12 @@ a node per note, an edge per `[[link]]` (body or frontmatter `related:`), frontm
 the node queryable, and a census that names what is disconnected.
 
     wiki_graph.py report   print the census: nodes, edges, orphans, dangling links, components
+    wiki_graph.py links-report  print the density census: pages below the outbound-link floor
     wiki_graph.py check    exit 1 on a dangling link, a self-edge, a malformed frontmatter, a
-                           stale committed graph, or an orphan count above the recorded baseline
-    wiki_graph.py write    write the committed graph (data/wiki-graph.json) and the orphan
-                           baseline (data/wiki-graph-baseline.json) from the tree
+                           stale committed graph, an orphan count above the recorded baseline, or
+                           a sparse-page count above the recorded baseline
+    wiki_graph.py write    write the committed graph (data/wiki-graph.json) and the orphan and
+                           link-density baseline (data/wiki-graph-baseline.json) from the tree
 
 Why a ratchet instead of a hard rule: the corpus predates the convention, so a gate that
 demanded connectivity would fail on 1191 legacy notes and be ignored. A SHRINK-ONLY ratchet (the
@@ -48,6 +50,11 @@ BASELINE_RELPATH = "data/wiki-graph-baseline.json"
 #: regenerated graph does not redden on the corpus that predates the contract.
 NODE_TYPES = PAGE_TYPES | {"concept", "source", "synthesis", "decision", "incident", "tooling"}
 NODE_STATUSES = PAGE_STATUSES
+
+#: A page a reader can follow onward from carries at least this many links to other notes. The
+#: corpus predates the convention, so the floor is a shrink-only ratchet, not a hard rule: the
+#: count of pages below it may fall, never rise (issue #6196).
+MIN_OUTBOUND_LINKS = 2
 
 LINK_RE = re.compile(r"\[\[([^\]\n]+)\]\]")
 #: A plain markdown link inside a note is a link too - Obsidian reads it as a vault link,
@@ -328,6 +335,18 @@ def findings(root: Path) -> list[str]:
             problems.append(
                 f"the graph lost edges: {baseline.get('edges')} recorded, {graph['edges']} in the tree - "
                 "a wikilink was removed without replacing the connection (issue #6186)")
+        floor = baseline.get("link_floor", MIN_OUTBOUND_LINKS)
+        recorded = baseline.get("sparse_pages")
+        measured = density(root)
+        if recorded is None:
+            problems.append(
+                f"{BASELINE_RELPATH} records no sparse-page count - run `make wiki-graph` to record "
+                f"the link-density baseline (issue #6196)")
+        elif measured["count"] > recorded:
+            problems.append(
+                f"link-density: {recorded} page(s) below the {floor}-link floor are on record, the tree "
+                f"has {measured['count']}: {', '.join(p['path'] for p in measured['sparse'][:5])} - "
+                "every new note must carry at least two links onward (shrink-only ratchet, issue #6196)")
 
     return problems
 
@@ -359,6 +378,15 @@ def build_nodes_for_validation(root: Path) -> list[dict]:
     return nodes
 
 
+def density(root: Path) -> dict:
+    """Every page's outbound note links, and the pages below the floor (issue #6196)."""
+    sparse = [{"note": node["note"], "out": len(node["out"]),
+               "path": node["path"]} for node in build_nodes_for_validation(root)
+              if len(node["out"]) < MIN_OUTBOUND_LINKS]
+    sparse.sort(key=lambda page: (page["out"], page["note"]))
+    return {"floor": MIN_OUTBOUND_LINKS, "sparse": sparse, "count": len(sparse)}
+
+
 def cmd_report(root: Path) -> int:
     graph = build(root)
     print(f"[wiki-graph] {graph['nodes']} note(s) in {WIKI_DIR}/, {graph['edges']} edge(s), "
@@ -376,12 +404,34 @@ def cmd_report(root: Path) -> int:
     return 0
 
 
+def cmd_links_report(root: Path) -> int:
+    """The density census: which pages a reader cannot follow onward from (issue #6196)."""
+    graph = build(root)
+    measured = density(root)
+    baseline = load_json(root / BASELINE_RELPATH) or {}
+    print(f"[wiki-links] floor {measured['floor']} outbound link(s): "
+          f"{measured['count']} of {graph['nodes']} page(s) below it "
+          f"(baseline records {baseline.get('sparse_pages', 'none')})")
+    print(f"[wiki-links] {graph['nodes']} node(s), {graph['edges']} edge(s), "
+          f"{graph['linked_nodes']} linked, {graph['orphans']} orphan(s), "
+          f"{graph['components']} component(s)")
+    for page in measured["sparse"][:40]:
+        print(f"  SPARSE {page['path']} carries {page['out']} outbound link(s)")
+    if len(measured["sparse"]) > 40:
+        print(f"  ... and {len(measured['sparse']) - 40} more page(s) below the floor")
+    for edge in graph["dangling"]:
+        print(f"  UNRESOLVED {WIKI_DIR}/{edge['note']}.md -> {edge['target']}")
+    return 0
+
+
 def cmd_check(root: Path) -> int:
     problems = findings(root)
     graph = build(root)
     if not problems:
         print(f"[wiki-graph] OK: {graph['nodes']} nodes, {graph['edges']} edges, "
-              f"{graph['orphans']} orphan(s) at or below the recorded baseline (issue #6186)")
+              f"{graph['orphans']} orphan(s) and {density(root)['count']} page(s) below the "
+              f"{MIN_OUTBOUND_LINKS}-link floor, at or below the recorded baseline "
+              "(issues #6186, #6196)")
         return 0
     print(f"[wiki-graph] {len(problems)} finding(s):")
     for problem in problems[:40]:
@@ -393,28 +443,40 @@ def cmd_check(root: Path) -> int:
 
 def cmd_write(root: Path) -> int:
     graph = build(root)
+    measured = density(root)
     payload = {key: value for key, value in graph.items() if key != "edge_list"}
     (root / GRAPH_RELPATH).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     (root / BASELINE_RELPATH).write_text(
         json.dumps({"orphans": graph["orphans"], "edges": graph["edges"], "notes": graph["nodes"],
-                    "rule": "shrink-only: a new orphan or a removed edge is a finding, "
-                            "retiring one lowers this number",
-                    "issue": 6186}, indent=2) + "\n", encoding="utf-8")
+                    "sparse_pages": measured["count"], "link_floor": measured["floor"],
+                    "rule": "shrink-only: a new orphan, a removed edge, or a page below the "
+                            "link floor is a finding, retiring one lowers this number",
+                    "issue": 6186, "link_issue": 6196}, indent=2) + "\n", encoding="utf-8")
+    #: the corpus memory records what the run measured (issue #6196). The log is a node of the
+    #: graph, so it is only appended to when it already exists: seeding it here would make the
+    #: artifacts this same run just wrote stale against the tree.
+    from scripts.wiki_index import append as log_append
+    if (root / WIKI_DIR / "log.md").exists():
+        log_append(f"wiki-graph: {graph['nodes']} node(s), {graph['edges']} edge(s), "
+                   f"{graph['orphans']} orphan(s), {measured['count']} page(s) below the "
+                   f"{measured['floor']}-link floor", root)
     print(f"[wiki-graph] wrote {GRAPH_RELPATH} ({graph['nodes']} nodes, {graph['edges']} edges) "
-          f"and {BASELINE_RELPATH} ({graph['orphans']} orphan(s))")
+          f"and {BASELINE_RELPATH} ({graph['orphans']} orphan(s), "
+          f"{measured['count']} sparse page(s))")
     return 0
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("report", "check", "write"))
+    parser.add_argument("command", choices=("report", "links-report", "check", "write"))
     parser.add_argument("--root", default=str(REPO))
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
     if not (root / WIKI_DIR).is_dir():
         print(f"[wiki-graph] ERROR: {root / WIKI_DIR} is not a directory", file=sys.stderr)
         return 2
-    return {"report": cmd_report, "check": cmd_check, "write": cmd_write}[args.command](root)
+    return {"report": cmd_report, "links-report": cmd_links_report,
+           "check": cmd_check, "write": cmd_write}[args.command](root)
 
 
 if __name__ == "__main__":
