@@ -19,3 +19,5 @@ on PR #6499: the rebase left three unmerged DERIVED paths and printed `[rebase] 
   unmerged path, naming it; the failure message carries `git rebase --continue`'s stderr.
 - `tests/test_lane_derived.py` — drives a rebase stopping with several derived unmerged paths and asserts
   the loop resolves them and completes.
+
+See the wiki contract in [SCHEMA.md](agent-wiki/SCHEMA.md) for the page types this record follows.
