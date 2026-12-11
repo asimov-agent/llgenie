@@ -33,3 +33,5 @@ issues.
   row and moves on (AGENTS.md: no queue-pumping).
 - The batch body is appended with a REST `PATCH` rather than recreated, so a reviewer's edits to the
   umbrella survive a later scan.
+
+Related record: [[2026-12-04-zero-job-zombie-holder-5889]]
