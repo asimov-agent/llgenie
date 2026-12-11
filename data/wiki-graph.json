@@ -1,6 +1,6 @@
 {
   "nodes": 1299,
-  "edges": 1519,
+  "edges": 1517,
   "linked_nodes": 1298,
   "orphans": 1,
   "orphan_notes": [
@@ -1941,7 +1941,6 @@
       "note": "2026-10-30-lane-preflight",
       "out": [],
       "in": [
-        "2026-12-09-wiki-lookup-worktree-6572",
         "index"
       ]
     },
@@ -5925,6 +5924,7 @@
       "note": "2026-11-13-zero-job-zombie-retirement-2600",
       "out": [],
       "in": [
+        "2026-12-08-issue-producer-batching-6549",
         "2026-12-08-lane-scope-gate-6563",
         "index"
       ]
@@ -8949,7 +8949,6 @@
       "note": "2026-12-06-wiki-index-render",
       "out": [],
       "in": [
-        "2026-12-09-wiki-lookup-worktree-6572",
         "index"
       ]
     },
@@ -9078,7 +9077,15 @@
       "out": [],
       "in": [
         "2026-12-09-lane-derived-artifacts-6589",
-        "2026-12-09-wiki-lookup-worktree-6572",
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-08-architecture-workitem-umbrella-6559",
+      "out": [
+        "2026-12-08-issue-producer-batching-6549"
+      ],
+      "in": [
         "index"
       ]
     },
@@ -9117,6 +9124,16 @@
         "2026-10-30-trend-list-matrix-network-seam"
       ],
       "in": [
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-08-issue-producer-batching-6549",
+      "out": [
+        "2026-11-13-zero-job-zombie-retirement-2600"
+      ],
+      "in": [
+        "2026-12-08-architecture-workitem-umbrella-6559",
         "index"
       ]
     },
@@ -9191,26 +9208,6 @@
       ]
     },
     {
-      "note": "2026-12-09-wiki-lookup-worktree-6572",
-      "out": [
-        "2026-10-30-lane-preflight",
-        "2026-12-06-wiki-index-render",
-        "2026-12-07-wiki-graph-stem-only-6344"
-      ],
-      "in": [
-        "index"
-      ]
-    },
-    {
-      "note": "2026-12-11-lane-derived-exhaustive-rebase-6592",
-      "out": [
-        "SCHEMA"
-      ],
-      "in": [
-        "index"
-      ]
-    },
-    {
       "note": "2026-12-11-rebase-treadmill-false-reds-6677",
       "out": [
         "2026-10-31-rebase-lane-pitfalls-stale-base",
@@ -9224,8 +9221,7 @@
       "note": "SCHEMA",
       "out": [],
       "in": [
-        "2026-12-07-trend-matrix-repin-6383",
-        "2026-12-11-lane-derived-exhaustive-rebase-6592"
+        "2026-12-07-trend-matrix-repin-6383"
       ]
     },
     {
@@ -10498,11 +10494,13 @@
         "2026-12-07-top-tier-48gib-cell-6242",
         "2026-12-07-trend-matrix-repin-6383",
         "2026-12-07-wiki-graph-stem-only-6344",
+        "2026-12-08-architecture-workitem-umbrella-6559",
         "2026-12-08-auto-merge-comment-shape-6510",
         "2026-12-08-base-line-malformed-stamp-6508",
         "2026-12-08-census-prose-renderer-6554",
         "2026-12-08-conflict-marker-indent-scan-6512",
         "2026-12-08-hub-replay-per-module-6514",
+        "2026-12-08-issue-producer-batching-6549",
         "2026-12-08-lane-scope-gate-6563",
         "2026-12-08-main-ruleset-context-shape-6505",
         "2026-12-08-scanner-publish-credential-5006",
@@ -10511,8 +10509,6 @@
         "2026-12-09-hf-throttle-timeout-748",
         "2026-12-09-lane-derived-artifacts-6589",
         "2026-12-09-proof-patch-id-6586",
-        "2026-12-09-wiki-lookup-worktree-6572",
-        "2026-12-11-lane-derived-exhaustive-rebase-6592",
         "2026-12-11-rebase-treadmill-false-reds-6677",
         "llgenie-architect",
         "llgenie-business-analyst",
