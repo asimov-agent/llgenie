@@ -18,3 +18,5 @@
 - Proven by real-git tests (159 pass across both suites) and end-to-end on red PR #6581: the closing
   gate drops the phantom `#6581` and keeps the real `closes #6546`; the acceptance gate no longer
   reddens the moved-head sha proof. Spec: `openspec/changes/rebase-treadmill-false-reds`.
+
+Related: [the rebase lane's stale-head guards](2026-11-02-rebase-lane-stale-head-guards-1464.md), [the rebase lane's stale-base pitfalls](2026-10-31-rebase-lane-pitfalls-stale-base.md).

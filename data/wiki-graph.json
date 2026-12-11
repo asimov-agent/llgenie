@@ -1,7 +1,7 @@
 {
-  "nodes": 1295,
-  "edges": 1509,
-  "linked_nodes": 1294,
+  "nodes": 1296,
+  "edges": 1511,
+  "linked_nodes": 1295,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2271,
+  "issues": 2275,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -2357,6 +2357,7 @@
       "note": "2026-10-31-rebase-lane-pitfalls-stale-base",
       "out": [],
       "in": [
+        "2026-12-11-rebase-treadmill-false-reds-6677",
         "index"
       ]
     },
@@ -3253,6 +3254,7 @@
       "note": "2026-11-02-rebase-lane-stale-head-guards-1464",
       "out": [],
       "in": [
+        "2026-12-11-rebase-treadmill-false-reds-6677",
         "index"
       ]
     },
@@ -9177,6 +9179,14 @@
       "in": [
         "index"
       ]
+    },
+    {
+      "note": "2026-12-11-rebase-treadmill-false-reds-6677",
+      "out": [
+        "2026-10-31-rebase-lane-pitfalls-stale-base",
+        "2026-11-02-rebase-lane-stale-head-guards-1464"
+      ],
+      "in": []
     },
     {
       "note": "SCHEMA",
