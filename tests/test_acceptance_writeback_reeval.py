@@ -452,12 +452,16 @@ def _gate_via_make(cmd: list[str], *, cwd, env: dict) -> subprocess.CompletedPro
 ISSUE_UNTICKED = "## Acceptance criteria\n" \
                  "- [x] 1 the seam exists (proven: make lint rc=0 @HEAD)\n" \
                  "- [ ] 2 nobody ran it at this head\n"
-ISSUE_STALE_HEAD = "## Acceptance criteria\n" \
-                   "- [x] 1 the seam exists (proven: make lint rc=0 @HEAD)\n" \
-                   "- [x] 2 measured somewhere else (proven: make lint rc=0 @SIBLING)\n"
+ISSUE_SHA_PROVENANCE = "## Acceptance criteria\n" \
+                       "- [x] 1 the seam exists (proven: make lint rc=0 @HEAD)\n" \
+                       "- [x] 2 measured before the rebase (proven: make lint rc=0 @SIBLING)\n"
 ISSUE_PROVEN = "## Acceptance criteria\n" \
                "- [x] 1 the seam exists (proven: make lint rc=0 @HEAD)\n" \
                "- [x] 2 measured here (proven: make lint rc=0 @HEAD)\n"
+#: A proof bound to a patch-id the head does not carry: the change it measured is not the change
+#: at the head, so it is still a red (#6586/#6677).
+ISSUE_PATCH_STALE = "## Acceptance criteria\n" \
+                    "- [x] 1 the seam exists (proven: make lint rc=0 at patch 000000000000)\n"
 
 
 def test_a_matched_write_back_runs_the_unchanged_gate_at_the_cited_head(monkeypatch, tmp_path):
@@ -482,11 +486,18 @@ def test_a_matched_write_back_runs_the_unchanged_gate_at_the_cited_head(monkeypa
     assert red["conclusion"] == "failure", red["output"]["text"]
     assert "nobody ran it at this head" in red["output"]["text"]
 
-    # When   every box is ticked but a proof was measured at a non-ancestor head
-    red = run_write_back(ISSUE_STALE_HEAD.replace("@HEAD", head).replace("@SIBLING", sibling),
-                         tmp_path / "stale.json")
-    # Then   the gate says so: a proof from a sibling head is not a measurement at this head (#3108)
+    # When   every box is ticked and one proof names a head a rebase rewrote
+    provenance = run_write_back(ISSUE_SHA_PROVENANCE.replace("@HEAD", head).replace("@SIBLING", sibling),
+                                tmp_path / "provenance.json")
+    # Then   the gate is GREEN: a commit sha in a proof is historical provenance, never a stale
+    #        head — a lane is not reddened for being rebased (#6677)
+    assert provenance["conclusion"] == "success", provenance["output"]["text"]
+
+    # When   a proof is bound to a patch-id the head does not carry
+    red = run_write_back(ISSUE_PATCH_STALE, tmp_path / "patch-stale.json")
+    # Then   the patch-id currency check is the thing that reddens it, and the binding is named
     assert red["conclusion"] == "failure", red["output"]["text"]
+    assert "patch-id" in red["output"]["text"]
 
     # When   every box is ticked with a proof at the cited head
     green = run_write_back(ISSUE_PROVEN.replace("@HEAD", head), tmp_path / "green.json")
@@ -606,8 +617,8 @@ def test_a_write_back_at_a_head_the_checkout_lacks_verdicts_on_the_boxes(monkeyp
     red = verdict_for(ISSUE_UNTICKED.replace("@HEAD", head), 3327)
     assert red["conclusion"] == "failure", red["output"]["text"]
 
-    # And    a proof measured at a sibling head is still RED (#3108)
-    stale = verdict_for(ISSUE_STALE_HEAD.replace("@HEAD", head).replace("@SIBLING", sibling), 3327)
+    # And    a proof bound to a patch-id the head does not carry is still RED (#3108/#6677)
+    stale = verdict_for(ISSUE_PATCH_STALE, 3327)
     assert stale["conclusion"] == "failure", stale["output"]["text"]
 
 

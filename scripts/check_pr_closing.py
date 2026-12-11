@@ -10,7 +10,9 @@ A claim is an `Issue: #N` line, or a commit subject or pull-request title that e
 Each claim must be an adjacent close in the joined messages. When the workflow supplies the body,
 the body's adjacent-close set and the commit text's adjacent-close set are the same set. A change
 that claims nothing and closes nothing passes. A `#N` that is only prose, including a remainder
-under Not covered, is not a claim.
+under Not covered, is not a claim. The pull request's OWN number is never a claim (issue #6677):
+GitHub shares one number sequence across issues and pull requests, so a rebase/chore commit citing
+`#<this PR>` is housekeeping, not an unsatisfiable close promise.
 
 GitHub's keyword parser is NAIVE about negation and parses a comma list after the keyword: the
 body of #3312 said `It does not close #3295, #3268 or #3175` and the merge closed #3295 and #3268
@@ -157,14 +159,24 @@ def subject_claims(text: str) -> set[str]:
     return {match.group(1)} if match else set()
 
 
-def claims_in(messages: list[str], body: str | None, title: str) -> set[str]:
-    """Every claim the squash text, the optional body and the pull-request title make."""
+def claims_in(messages: list[str], body: str | None, title: str, pr_number: str = "") -> set[str]:
+    """Every claim the squash text, the optional body and the pull-request title make.
+
+    The pull request's OWN number is never an issue claim (issue #6677): GitHub shares one number
+    sequence across issues and pull requests, so `#<this PR>` is not an issue that exists to be
+    closed — a rebase/chore commit citing the PR's own number (`Issue: #<pr>`, a `(#<pr>)` subject)
+    is housekeeping context, not a promise to close. Dropping it removes the phantom self-claim that
+    reddened every rebased lane without it ever being satisfiable. Every OTHER claim is kept.
+    """
     found: set[str] = set(subject_claims(title))
     for message in messages:
         found |= issue_line_claims(message)
         found |= subject_claims(message)
     if body is not None:
         found |= issue_line_claims(body)
+    pr = str(pr_number or "").strip()
+    if pr:
+        found.discard(pr)
     return found
 
 
@@ -209,15 +221,18 @@ def check_completeness(text: str) -> list[dict]:
     return out
 
 
-def check_squash(messages: list[str], body: str | None = None, title: str = "") -> list[dict]:
+def check_squash(messages: list[str], body: str | None = None, title: str = "",
+                 pr_number: str = "") -> list[dict]:
     """The joined commit messages are the squash body GitHub will write.
 
     `body is None` means the workflow did not supply a pull request body (a push to main, or a
     local run). The claim check still runs on the commit text. When `body` is a string, including
-    an empty one, the two adjacent-close sets must match.
+    an empty one, the two adjacent-close sets must match. `pr_number` is the pull request's own
+    number: it is discarded from the claim set (issue #6677), so a rebase commit citing it is not
+    an unsatisfiable claim.
     """
     joined = "\n\n".join(messages)
-    claimed = claims_in(messages, body, title)
+    claimed = claims_in(messages, body, title, pr_number)
     commit_closed = set(closing_references(joined))
     out: list[dict] = []
     out.extend(check_completeness(joined))
@@ -394,11 +409,13 @@ def main(argv: list[str] | None = None) -> int:
         c.add_argument("--rev", default="HEAD", help="git rev of the PR head (default HEAD)")
         c.add_argument("--cwd", default=None, help="repository the range is read from")
         c.add_argument("--title", default=None, help="pull request title; defaults to the PR_TITLE environment variable")
+        c.add_argument("--pr", default=None, help="the pull request's own number; defaults to the PR_NUMBER environment variable. Its `#N` is never an issue claim (issue #6677)")
     args = p.parse_args(argv)
     head = args.head or os.environ.get("PR_BRANCH", "")
     body = Path(args.body_file) if args.body_file else Path("/dev/null")
     cwd = Path(args.cwd) if args.cwd else REPO_ROOT
     title = _resolved_title(args.title)
+    pr_number = str(args.pr or os.environ.get("PR_NUMBER", "")).strip()
     messages: list[str] = []
     range_error = ""
     if args.base:
@@ -421,7 +438,7 @@ def main(argv: list[str] | None = None) -> int:
                 joined = "\n\n".join(messages)
                 supplied = text if args.body_file else None
                 print(f"[check-pr-closing] squash closes: {_fmt(set(closing_references(joined)))}")
-                print(f"[check-pr-closing] claims: {_fmt(claims_in(messages, supplied, title))}")
+                print(f"[check-pr-closing] claims: {_fmt(claims_in(messages, supplied, title, pr_number))}")
         return 0
     items = check_body(body, head)
     if range_error:
@@ -433,7 +450,7 @@ def main(argv: list[str] | None = None) -> int:
         })
     elif args.base:
         supplied = body.read_text() if args.body_file and body.exists() else ("" if args.body_file else None)
-        items.extend(check_squash(messages, supplied, title))
+        items.extend(check_squash(messages, supplied, title, pr_number))
     print(render(items))
     return 1 if items else 0
 

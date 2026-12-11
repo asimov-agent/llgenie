@@ -1,0 +1,1 @@
+| 2026-12-11 | a commit sha in an acceptance proof is provenance, not currency — only `at patch <id>` is judged, and a PR's own number is never a closing claim, so a rebase no longer false-reds the board | [2026-12-11-rebase-treadmill-false-reds-6677](agent-wiki/2026-12-11-rebase-treadmill-false-reds-6677.md) | #6677 |

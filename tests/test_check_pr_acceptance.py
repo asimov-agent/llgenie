@@ -1053,13 +1053,14 @@ def test_tick_run_unreadable_is_red():
     assert any(f["key"] == "tick-run-unreadable" and f["blocking"] for f in findings)
 
 
-def test_tick_with_green_run_at_another_head_is_red():
-    """A green run at a head other than the measured one, with no ref token at the measured head,
-    is `tick-stale-head-unflagged`: proof measured at an old head does not survive a push."""
+def test_a_green_run_at_another_head_is_provenance_not_a_stale_head():
+    """A green run measured at a non-current head is provenance, not a stale head (issue #6677):
+    only an `at patch <id>` binding is a currency candidate, so a commit sha never reddens."""
+    body = _issue_at(ticked=[1, 2], total=2, head_token="abc1234")
     findings = g.acceptance_verdict(
-        _issue(ticked=[1], total=1), _pr("closes #1000"), 1000,
+        body, _pr("closes #1000"), 1000,
         run_lookup=lambda rid: ("completed", "success", _ELSEWHERE), rev_sha="f" * 40)
-    assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"] for f in findings)
+    assert not any(f["key"] == "tick-stale-head-unflagged" for f in findings), [f["key"] for f in findings]
 
 
 def test_tick_with_green_run_at_the_measured_head_is_clean():
@@ -1069,21 +1070,16 @@ def test_tick_with_green_run_at_the_measured_head_is_clean():
     assert findings == []
 
 
-def test_run_proof_relabelled_with_live_head_is_red():
-    """Negative control (#3357): a green run measured elsewhere cannot be relabelled clean.
-
-    Before the fix this test's predecessor asserted `findings == []` — the laundering the guard
-    now refuses. Restoring the pre-fix script makes this test fail with zero findings.
-    """
+def test_a_relabelled_green_run_does_not_create_a_stale_head():
+    """Issue #3357's negative control, re-scoped by issue #6677: a green run measured at another
+    head is provenance, and a `live_head=` label cannot relabel it into a stale proof. Only an
+    `at patch <id>` binding is currency-checked, so a commit sha never reddens."""
     body = _issue(ticked=[1], total=1).replace(
         "run=42191377162", f"run=42191377162 live_head={_MEASURED}")
     findings = g.acceptance_verdict(
         body, _pr("closes #1000"), 1000,
         run_lookup=lambda rid: ("completed", "success", _ELSEWHERE), rev_sha=_MEASURED)
-    stale = [f for f in findings if f["key"] == "tick-stale-head-unflagged" and f["blocking"]]
-    assert stale, [f["key"] for f in findings]
-    assert _ELSEWHERE[:12] in stale[0]["evidence"]
-    assert "`live_head=`" in stale[0]["evidence"]
+    assert not any(f["key"] == "tick-stale-head-unflagged" for f in findings), [f["key"] for f in findings]
 
 
 def test_run_proof_with_a_stale_label_but_green_at_live_head_is_clean():
@@ -1118,8 +1114,9 @@ def test_run_proof_with_an_explicit_remeasured_clause_is_clean():
     assert findings == [], [f["key"] for f in findings]
 
 
-def test_prose_live_sha_cannot_launder_a_stale_command_proof():
-    """#3265: a live sha in PROSE is not a live-head flag for a command+rc+sha proof."""
+def test_a_prose_live_sha_does_not_make_a_command_proof_stale():
+    """Issue #3265's shape, re-scoped by issue #6677: a command+rc proof naming shas in prose is
+    provenance, not currency-checked. No run and no `at patch` binding, so nothing goes stale."""
     old = "b" * 40
     body = _issue(ticked=[1], total=1).replace(
         "head=abc1234 run=42191377162",
@@ -1127,12 +1124,13 @@ def test_prose_live_sha_cannot_launder_a_stale_command_proof():
     findings = g.acceptance_verdict(
         body, _pr("closes #1000"), 1000, rev_sha=_MEASURED,
         ancestor_lookup=lambda c, h: c == _MEASURED)
-    assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"] for f in findings), \
-        [f["key"] for f in findings]
+    assert not any(f["key"] == "tick-stale-head-unflagged" for f in findings), [f["key"] for f in findings]
 
 
-def test_prose_live_sha_cannot_launder_a_green_run_at_another_head():
-    """#3265: the run's LIVE head is the evidence; a prose sha cannot replace it."""
+def test_a_prose_live_sha_does_not_relabel_a_green_run_into_a_stale_head():
+    """Issue #3265's second shape, re-scoped by issue #6677: the green run was measured at another
+    head and prose `head=<sha>` neither relabels it nor makes it currency-checked. No `at patch`
+    binding, so nothing goes stale."""
     old = "b" * 40
     body = _issue(ticked=[1], total=1).replace(
         "head=abc1234 run=42191377162",
@@ -1141,8 +1139,7 @@ def test_prose_live_sha_cannot_launder_a_green_run_at_another_head():
         body, _pr("closes #1000"), 1000,
         run_lookup=lambda rid: ("completed", "success", old), rev_sha=_MEASURED,
         ancestor_lookup=lambda c, h: c == _MEASURED)
-    assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"] for f in findings), \
-        [f["key"] for f in findings]
+    assert not any(f["key"] == "tick-stale-head-unflagged" for f in findings), [f["key"] for f in findings]
 
 
 def test_bound_at_head_and_rc_paired_sha_still_prove_the_live_head():
@@ -1163,11 +1160,12 @@ def test_bound_at_head_and_rc_paired_sha_still_prove_the_live_head():
         ancestor_lookup=lambda c, h: c == _MEASURED) == []
 
 
-def test_tick_without_a_run_citing_a_head_that_moved_is_red():
-    """No `run=` (a command/rc/sha tick): the pure head-token drift rule against rev_sha."""
+def test_a_command_tick_citing_a_head_that_moved_is_not_stale():
+    """Issue #6677: a command+rc proof naming a head that has moved is provenance, not a stale
+    head. No run and no `at patch` binding, so the tick is not currency-checked."""
     body = _issue(ticked=[1], total=1).replace("run=42191377162", "rc=0")
     findings = g.acceptance_verdict(body, _pr("closes #1000"), 1000, rev_sha=_MEASURED)
-    assert any(f["key"] == "tick-stale-head-unflagged" for f in findings)
+    assert not any(f["key"] == "tick-stale-head-unflagged" for f in findings), [f["key"] for f in findings]
 
 
 def _git_history(tmp_path):
@@ -1207,15 +1205,17 @@ def test_ancestor_proven_head_is_clean_after_a_push(tmp_path):
     assert findings == [], [f["key"] for f in findings]
 
 
-def test_unrelated_proven_head_still_reds(tmp_path):
-    """The sibling commit is not an ancestor: the stale-head finding must survive (#3108)."""
+def test_an_unrelated_proven_head_is_provenance_not_a_stale_head(tmp_path):
+    """Issue #6677: a green run measured at a sibling (non-ancestor) head is provenance. Only an
+    `at patch <id>` binding is currency-checked, so a commit sha — sibling or otherwise — never
+    reddens; the sibling commit's relationship is no longer a stale-head signal."""
     hist, _base, head, sibling = _git_history(tmp_path)
     body = _issue(ticked=[1], total=1).replace("head=abc1234", f"head={sibling}")
     findings = g.acceptance_verdict(
         body, _pr("closes #1000"), 1000,
         run_lookup=lambda rid: ("completed", "success", sibling), rev_sha=head,
         ancestor_lookup=lambda c, h: g._is_ancestor_sha(c, h, hist))
-    assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"] for f in findings)
+    assert not any(f["key"] == "tick-stale-head-unflagged" for f in findings), [f["key"] for f in findings]
 
 
 def _measured_marker(measured: str, label: str) -> str:
@@ -1232,13 +1232,14 @@ def test_proven_head_selection_uses_the_measured_clause_not_a_label():
     assert g._measured_heads(ref) == {_ELSEWHERE}
 
 
-def test_relabelled_command_tick_reds_the_non_ancestor_measurement(tmp_path):
+def test_a_relabelled_command_tick_is_not_stale_when_sha_is_provenance(tmp_path):
+    """Issue #6677: a command+rc tick measured at one head and labelled with another is provenance.
+    No `at patch <id>` binding, so nothing is currency-checked and nothing goes stale."""
     hist, _base, head, sibling = _git_history(tmp_path)
     findings = g.acceptance_verdict(
         _measured_marker(sibling, head), _pr("closes #1000"), 1000, rev_sha=head,
         ancestor_lookup=lambda c, h: g._is_ancestor_sha(c, h, hist))
-    assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"]
-               and sibling[:12] in f["evidence"] for f in findings), findings
+    assert not any(f["key"] == "tick-stale-head-unflagged" for f in findings), [f["key"] for f in findings]
 
 
 def test_relabelled_command_tick_measured_at_the_live_head_stays_clean():
@@ -1255,15 +1256,16 @@ def test_relabelled_command_tick_measured_at_an_ancestor_stays_clean(tmp_path):
     assert findings == [], [f["key"] for f in findings]
 
 
-def test_unresolvable_proven_head_still_reds(tmp_path):
-    """A missing object is never treated as an ancestor; an unreadable proof stays red (#3108)."""
+def test_an_unresolvable_proven_head_is_not_stale(tmp_path):
+    """Issue #6677: a command+rc proof naming a sha whose object is missing is provenance, not a
+    stale head. There is no run and no `at patch <id>` binding, so nothing is currency-checked."""
     hist, _base, head, _sibling = _git_history(tmp_path)
     body = _issue(ticked=[1], total=1).replace("head=abc1234", "head=" + "f" * 40)
     body = body.replace("run=42191377162", "rc=0")
     findings = g.acceptance_verdict(
         body, _pr("closes #1000"), 1000, rev_sha=head,
         ancestor_lookup=lambda c, h: g._is_ancestor_sha(c, h, hist))
-    assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"] for f in findings)
+    assert not any(f["key"] == "tick-stale-head-unflagged" for f in findings), [f["key"] for f in findings]
 
 
 def test_ancestor_proof_citing_a_red_run_still_reds(tmp_path):
@@ -1402,15 +1404,17 @@ def test_cli_tick_run_unreadable_is_red(tmp_path, monkeypatch):
     assert "cites a run the gate cannot read" in text
 
 
-def test_cli_tick_with_green_run_at_another_head_is_red(tmp_path, monkeypatch):
+def test_cli_green_run_at_another_head_is_clean(tmp_path, monkeypatch):
+    """Issue #6677, end-to-end through the CLI: a green run measured at another head is provenance,
+    so the tick is not currency-checked and the gate is green."""
     _fake_gh(tmp_path, _issue(ticked=[1, 2], total=2), monkeypatch,
              runs={"42191377162": {"status": "completed", "conclusion": "success",
                                    "head_sha": _ELSEWHERE}})
     pr = tmp_path / "pr.md"
     pr.write_text("closes #1000\n")
     rc, text = _cli_out(tmp_path, ["check", "--body-file", str(pr)])
-    assert rc != 0
-    assert "belongs to a head other than the current one" in text
+    assert rc == 0, text
+    assert "tick-stale-head-unflagged" not in text
 
 
 def test_cli_tick_citing_an_in_progress_run_stays_green_as_awaiting(tmp_path, monkeypatch):
@@ -1544,12 +1548,14 @@ def test_body_gate_reads_the_run_conclusion_live():
     assert not [f for f in green if f["blocking"]]
 
 
-def test_body_gate_flags_a_green_run_measured_at_an_unrelated_head():
+def test_body_gate_a_green_run_at_an_unrelated_head_is_not_stale():
+    """Issue #6677, body side: a green run measured at an unrelated head is provenance. Only an
+    `at patch <id>` binding is currency-checked, so nothing goes stale."""
     findings = g.pr_body_acceptance_findings(
         _body_checklist([1], 1), set(),
         run_lookup=lambda rid: ("completed", "success", _ELSEWHERE),
         rev_sha=_MEASURED)
-    assert any(f["key"] == "tick-stale-head-unflagged" and f["blocking"] for f in findings)
+    assert not any(f["key"] == "tick-stale-head-unflagged" for f in findings), [f["key"] for f in findings]
 
 
 def test_body_gate_flags_an_unreadable_run_citation():
@@ -1688,3 +1694,44 @@ def test_the_cli_prints_the_patch_id_a_clause_binds(tmp_path, capsys):
 
     assert rc == 0
     assert capsys.readouterr().out.strip() == g._lane_patch_id(after, repo)
+
+
+# --- a commit sha is provenance, never currency; only `at patch <id>` is judged (issue #6677) ----
+
+
+def test_a_sha_free_command_rc_proof_is_provable():
+    """Issue #6674 AC-1: a tick proved by a command + its exit code, with no sha and no run, is
+    provable. The measured sha was the treadmill — a rebase rewrites it — so it is no longer
+    required for a tick to carry evidence."""
+    assert g._is_provable_tick("(proven: make check rc=0)") is True
+    body = _issue(ticked=[1], total=1).replace(
+        "reviewer=llgenie-pr-reviever comment=1 head=abc1234 run=42191377162",
+        "make check rc=0")
+    findings = g.acceptance_verdict(body, _pr("closes #1000"), 1000, rev_sha="f" * 40)
+    assert findings == [], [f["key"] for f in findings]
+
+
+def test_only_an_at_patch_token_binds_a_currency_candidate():
+    """Issue #6677: `_patch_bound_ids` extracts ONLY `at patch <id>` tokens. A commit sha — an
+    `at head` token, an `rc=` paired sha, or a sha in prose — is provenance and is never a
+    currency candidate, so it can never redden a tick."""
+    assert g._patch_bound_ids("rc=0 at patch 0123456789abcdef") == {"0123456789abcdef"}
+    assert g._patch_bound_ids("rc=0 at head 0123456789abcdef") == set()
+    assert g._patch_bound_ids("rc=0 0123456789abcdef") == set()
+    assert g._patch_bound_ids("measured at head eeeeeeeeeeeeeeee") == set()
+    assert g._patch_bound_ids("no token here") == set()
+
+
+def test_a_sha_bound_proof_survives_a_rebase_without_a_patch_id(tmp_path):
+    """Issue #6677's treadmill fix, end-to-end on a real rebased lane: a proof pinned to the
+    pre-rebase commit sha is provenance, not currency. After the rebase the sha is rewritten — and
+    unreachable in a shallow CI checkout — but it never reddens, because only an `at patch <id>`
+    binding is judged. The change the proof measured is unchanged, so the tick stands."""
+    repo, before, after = _rebased_lane(tmp_path)
+    body = _issue(ticked=[1], total=1).replace(
+        "reviewer=llgenie-pr-reviever comment=1 head=abc1234 run=42191377162",
+        f"python3 -m pytest tests/test_x.py -q rc=0 at head {before}")
+    findings = g.acceptance_verdict(
+        body, _pr("closes #1000"), 1000, rev_sha=after,
+        ancestor_lookup=lambda c, h: g._proof_head_current(c, h, repo))
+    assert findings == [], [f["key"] for f in findings]
