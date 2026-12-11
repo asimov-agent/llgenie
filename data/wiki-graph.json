@@ -1,7 +1,7 @@
 {
-  "nodes": 1297,
-  "edges": 1513,
-  "linked_nodes": 1296,
+  "nodes": 1298,
+  "edges": 1514,
+  "linked_nodes": 1297,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2276,
+  "issues": 2279,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -5924,6 +5924,7 @@
       "note": "2026-11-13-zero-job-zombie-retirement-2600",
       "out": [],
       "in": [
+        "2026-12-08-issue-producer-batching-6549",
         "2026-12-08-lane-scope-gate-6563",
         "index"
       ]
@@ -9116,6 +9117,13 @@
       "in": [
         "index"
       ]
+    },
+    {
+      "note": "2026-12-08-issue-producer-batching-6549",
+      "out": [
+        "2026-11-13-zero-job-zombie-retirement-2600"
+      ],
+      "in": []
     },
     {
       "note": "2026-12-08-lane-scope-gate-6563",
