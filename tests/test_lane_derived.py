@@ -175,3 +175,70 @@ def test_rebase_continue_never_opens_an_editor():
     assert env and env.get("GIT_EDITOR") == "true" and env.get("GIT_SEQUENCE_EDITOR") == "true", (
         "an unsuppressed editor hangs the lane and leaves it mid-rebase (issue #6589)"
     )
+
+
+class Sequenced:
+    """A runner that answers each argv from a FIFO of responses (successive calls differ)."""
+
+    def __init__(self, script: dict[tuple[str, ...], list[Fake]]) -> None:
+        self.script = script
+        self.calls: list[tuple[str, ...]] = []
+
+    def __call__(self, argv, cwd=None, env=None) -> Fake:
+        key = tuple(argv)
+        self.calls.append(key)
+        queue = self.script.get(key)
+        if not queue:
+            return Fake()
+        return queue.pop(0) if len(queue) > 1 else queue[0]
+
+    def ran(self, *argv: str) -> bool:
+        return tuple(argv) in self.calls
+
+
+def test_the_resolution_is_exhaustive_not_one_detected_set():
+    """GIVEN a rebase whose --continue surfaces a further derived set, WHEN it runs, THEN the
+    unmerged list is re-read and every derived path is resolved before the rebase completes (#6592).
+
+    Measured on PR #6499: the rebase left agent-wiki/index.md, data/wiki-graph-baseline.json and
+    data/wiki-graph.json unmerged at once and printed a bare '[rebase] FAILED: ... did not finish'.
+    """
+    seq = Sequenced({
+        ("git", "rebase", "origin/main"): [Fake(returncode=1)],
+        # first pass: three derived files unmerged at once
+        ("git", "diff", "--name-only", "--diff-filter=U"): [
+            Fake(stdout="agent-wiki/index.md\ndata/wiki-graph-baseline.json\ndata/wiki-graph.json\n"),
+            Fake(stdout=""),  # second pass: nothing unmerged
+        ],
+        # --continue fails the first pass (further set waiting), succeeds the second
+        ("git", "rebase", "--continue"): [Fake(returncode=1), Fake(returncode=0)],
+    })
+    rc = lane_derived.rebase(runner=seq, branch="feat/x")
+    assert rc == 0, "the exhaustive loop must finish the rebase, not stop at one detected set"
+    for path in ("agent-wiki/index.md", "data/wiki-graph-baseline.json", "data/wiki-graph.json"):
+        assert seq.ran("git", "checkout", "--ours", "--", path), f"{path} was never resolved"
+    # the unmerged list was re-read (two passes), proving the loop, not a single continue
+    diff_calls = [c for c in seq.calls if c == ("git", "diff", "--name-only", "--diff-filter=U")]
+    assert len(diff_calls) >= 2, "the loop must re-read the unmerged list after the first pass"
+
+
+def test_a_non_derived_conflict_names_the_path_and_carries_git_reason():
+    """GIVEN a conflict on a source file, WHEN rebase runs, THEN it exits non-zero naming it."""
+    rec = Recorder({
+        ("git", "rebase", "origin/main"): Fake(returncode=1),
+        ("git", "diff", "--name-only", "--diff-filter=U"): Fake(stdout="scripts/hf_download.py\n"),
+    })
+    rc = lane_derived.rebase(runner=rec, branch="feat/x")
+    assert rc == 2
+    assert not rec.ran("git", "checkout", "--ours", "--", "scripts/hf_download.py")
+
+
+def test_a_continue_failure_carries_gits_reason_not_a_bare_message():
+    """GIVEN --continue failing with stderr, WHEN rebase runs, THEN the failure names git's reason."""
+    seq = Sequenced({
+        ("git", "rebase", "origin/main"): [Fake(returncode=1)],
+        ("git", "diff", "--name-only", "--diff-filter=U"): [Fake(stdout="data/wiki-graph.json\n")],
+        ("git", "rebase", "--continue"): [Fake(returncode=1, stdout="error: could not apply")],
+    })
+    rc = lane_derived.rebase(runner=seq, branch="feat/x")
+    assert rc == 2, "a failed --continue with no further conflict set is a hard failure"

@@ -42,6 +42,10 @@ DERIVED_FILES: frozenset[str] = frozenset({
     "data/wiki-graph-baseline.json",
 })
 
+#: The exhaustive-resolution loop is bounded so a pathological conflict chain fails loudly
+#: instead of spinning (#6592). A real lane converges in a handful of passes.
+_MAX_RESOLVE_PASSES: int = 12
+
 #: The canonical render order. The wiki graph comes AFTER the wiki index because the index render is
 #: what adds the graph's last edge; reversing them leaves the graph stale by construction (#6589).
 RENDER_ORDER: tuple[tuple[str, str], ...] = (
@@ -90,37 +94,65 @@ def _conflicted(runner: Runner, cwd: str | None) -> list[str]:
 
 def rebase(*, branch: str, base: str = "origin/main", runner: Runner = _default_runner,
            cwd: str | None = None) -> int:
-    """Rebase `branch` onto `base`, resolving derived-only conflicts and refusing to guess on others."""
+    """Rebase `branch` onto `base`, resolving derived-only conflicts EXHAUSTIVELY (#6592).
+
+    One detected set is not enough: a lane can stop with derived conflicts in several files at
+    once, and `git rebase --continue` can surface a further set from the next commit. After
+    resolving the detected conflicts the unmerged list is re-read and every remaining DERIVED path
+    is resolved, looping until nothing is unmerged. A non-derived unmerged path is the only hard
+    failure, and it is named; the failure message carries git's reason, not a bare 'did not finish'.
+    """
     res = runner(["git", "rebase", base], cwd)
     if int(getattr(res, "returncode", 1)) == 0:
         print(f"[rebase] clean: {branch} onto {base}")
         return 0
 
-    conflicts = _conflicted(runner, cwd)
-    if not conflicts:
-        print("[rebase] FAILED: the rebase stopped with no listed conflict — resolve by hand")
+    resolved: list[str] = []
+    for _ in range(_MAX_RESOLVE_PASSES):
+        conflicts = _conflicted(runner, cwd)
+        if not conflicts:
+            # Nothing unmerged, but the rebase may still be mid-way: finish it.
+            res = runner(["git", "rebase", "--continue"], cwd, NO_EDITOR)
+            if int(getattr(res, "returncode", 1)) == 0:
+                break
+            detail = _stderr_of(res)
+            print(f"[rebase] FAILED: `git rebase --continue` did not finish — {detail}")
+            return 2
+
+        foreign = sorted(path for path in conflicts if path not in DERIVED_FILES)
+        if foreign:
+            print("[rebase] REFUSED: these conflicts are not derived artifacts and are never guessed:\n  "
+                  + "\n  ".join(foreign))
+            print("[rebase] the tree is left as the rebase stopped it; resolve them, then re-run")
+            return 2
+
+        for path in conflicts:
+            runner(["git", "checkout", "--ours", "--", path], cwd)
+            resolved.append(path)
+        runner(["git", "add", "--", *conflicts], cwd)
+        res = runner(["git", "rebase", "--continue"], cwd, NO_EDITOR)
+        if int(getattr(res, "returncode", 1)) == 0:
+            break
+        # --continue failed: a further conflict set may be waiting; loop re-reads it.
+        continue
+    else:
+        print("[rebase] FAILED: resolution did not converge")
         return 2
 
-    foreign = sorted(path for path in conflicts if path not in DERIVED_FILES)
-    if foreign:
-        print("[rebase] REFUSED: these conflicts are not derived artifacts and are never guessed:\n  "
-              + "\n  ".join(foreign))
-        print("[rebase] the tree is left as the rebase stopped it; resolve them, then re-run")
-        return 2
-
-    for path in conflicts:
-        runner(["git", "checkout", "--ours", "--", path], cwd)
-    runner(["git", "add", "--", *conflicts], cwd)
-    res = runner(["git", "rebase", "--continue"], cwd, NO_EDITOR)
-    if int(getattr(res, "returncode", 1)) != 0:
-        print("[rebase] FAILED: `git rebase --continue` did not finish — resolve by hand")
-        return 2
-
-    print(f"[rebase] resolved {len(conflicts)} derived conflict(s) on the base side: "
-          + ", ".join(conflicts))
+    if resolved:
+        print("[rebase] resolved derived conflict(s) on the base side: " + ", ".join(resolved))
     rc = render(runner=runner, cwd=cwd)
     print("[rebase] OK" if rc == 0 else f"[rebase] rendered with rc={rc}")
     return rc
+
+
+def _stderr_of(res: object) -> str:
+    """The runner result's stderr (or stdout when the seam only carries stdout), stripped."""
+    for attr in ("stderr", "stdout"):
+        text = str(getattr(res, attr, "") or "").strip()
+        if text:
+            return text
+    return "no reason given"
 
 
 def setup(*, branch: str, base: str = "origin/main", root: str, repo: str | None = None,
