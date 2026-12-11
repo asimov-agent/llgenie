@@ -20,3 +20,5 @@ evidence is demanded only for a real truncation. Re-recording stays `make agents
 below the row, no row at all, the `check()` wording, the baseline re-record and growth past a shrunken
 row; `make check-agents-budget` is green at the head and the documentation-maintainer SOUL sits
 exactly on its recorded 180-line row.
+
+Related record: [[2026-12-06-agents-budget-6205]]

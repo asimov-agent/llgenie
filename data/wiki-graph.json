@@ -1,7 +1,7 @@
 {
-  "nodes": 1297,
-  "edges": 1513,
-  "linked_nodes": 1296,
+  "nodes": 1298,
+  "edges": 1514,
+  "linked_nodes": 1297,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2276,
+  "issues": 2279,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -8836,6 +8836,7 @@
         "2026-12-06-wiki-schema-contract-6193"
       ],
       "in": [
+        "2026-12-07-sync-guard-ratchet-authority-6357",
         "index"
       ]
     },
@@ -9050,6 +9051,13 @@
       "in": [
         "index"
       ]
+    },
+    {
+      "note": "2026-12-07-sync-guard-ratchet-authority-6357",
+      "out": [
+        "2026-12-06-agents-budget-6205"
+      ],
+      "in": []
     },
     {
       "note": "2026-12-07-top-tier-48gib-cell-6242",
