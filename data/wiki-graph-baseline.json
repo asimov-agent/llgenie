@@ -1,7 +1,10 @@
 {
   "orphans": 1,
-  "edges": 1513,
-  "notes": 1297,
-  "rule": "shrink-only: a new orphan or a removed edge is a finding, retiring one lowers this number",
-  "issue": 6186
+  "edges": 1517,
+  "notes": 1298,
+  "sparse_pages": 1269,
+  "link_floor": 2,
+  "rule": "shrink-only: a new orphan, a removed edge, or a page below the link floor is a finding, retiring one lowers this number",
+  "issue": 6186,
+  "link_issue": 6196
 }
