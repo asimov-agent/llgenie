@@ -138,3 +138,10 @@ on the wire. Both phrasings have shipped as confident fact and both were wrong.
 When the red was main's, the report is: the base sha, the gate's own error line, the ancestor check's
 answer, the issue filed, and the PR that closes it. "check-docs was red" without which-sha-and-why is a
 claim about time, and the next reader cannot tell it from a stale one.
+
+## The pure-base run is the discriminator for *any* gate
+
+An unrelated tree reds a gate too, so the pure-base run is what separates your diff from the tree: cut
+`git worktree add "$SCRATCH"/base origin/main`, run the one gate there, and quote both outputs. A red on
+the pure-main tree is an upstream defect with its own issue; it clears for every open PR the moment that
+fix lands. Do not disarm the PR, rebase-loop it, or hand-edit a pointer to force green.

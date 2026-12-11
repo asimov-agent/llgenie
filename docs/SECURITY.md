@@ -1,7 +1,8 @@
 # Security — supply chain
 
 This page is the reference for what this repository pins, how it is updated, and which gate
-keeps it true. It is linked from [`README.md`](../README.md).
+keeps it true. It is linked from [`README.md`](../README.md) and mapped in
+[`docs/ARCHITECTURE.md`](ARCHITECTURE.md) (issue #6214).
 
 ## GitHub Actions are pinned to a commit, never a tag
 

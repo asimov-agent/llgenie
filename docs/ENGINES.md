@@ -2,7 +2,7 @@
 
 One inference server per engine, each built, tested and published as a container image from a
 
-generated Dockerfile. `README.md` shows how to use them; `docs/ARCHITECTURE.md` maps the code.
+generated Dockerfile. `README.md` shows how to use them; [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) maps the code.
 
 The sections below cover the llama.cpp build rule, tree and backend selection, the install
 and verification targets, the CI matrix, the engine skills, on-demand builds and the container

@@ -102,6 +102,15 @@ check-docs: ## CI: fail when a user-facing (## help) make target is undocumented
 	python3 scripts/check_architecture_census.py check
 	$(MAKE) --no-print-directory check-fleet-roster
 
+docs-links-report: ## Print the docs/ link graph: every reference document, its inbound and outbound links, and every document unreachable from docs/ARCHITECTURE.md (issue #6214; a report prints and never blocks a merge)
+	python3 scripts/doc_graph.py report
+
+check-docs-links: ## CI: fail when a document under docs/ is unreachable from docs/ARCHITECTURE.md or a markdown link in a document resolves to a file the repository does not have (issue #6214)
+	python3 scripts/doc_graph.py check
+
+.PHONY: docs-links-report
+.PHONY: check-docs-links
+
 check-fleet-roster: ## CI: fail when a profile in agents/manifest.json is absent from docs/ARCHITECTURE.md's `## Host lane fleet` roster (SUBSET check, no live profiles in CI — issue #3106)
 	python3 scripts/check_fleet_roster.py check
 

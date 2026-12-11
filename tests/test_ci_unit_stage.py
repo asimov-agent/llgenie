@@ -121,6 +121,7 @@ def test_sequence_targets_are_the_gate_roster_the_consumers_read():
     # additions, plus the #6230 strata build-stamp pair, gate-classification-usable
     assert len(targets) == 81
     assert targets[0] == "test-unit"
+    assert targets.index("check-docs-links") == targets.index("check-docs") + 1
     for gate in ("check-wiring", "check-ci-discipline", "check-gh-json-fields",
                  "check-engine-capabilities", "check-engine-docs", "check-docs",
                  "check-wiki-schema", "check-wiki-index", "check-wiki-graph",

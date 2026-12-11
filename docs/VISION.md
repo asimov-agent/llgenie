@@ -1,6 +1,6 @@
 # Vision
 
-llgenie exists so a person can load a trending local model on the trending inference server they choose, on the machine they have, and get the highest tokens per second that machine can honestly deliver.
+llgenie exists so a person can load a trending local model on the trending inference server they choose, on the machine they have, and get the highest tokens per second that machine can honestly deliver. The code that delivers it is mapped in [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) (issue #6214).
 
 ## The experience
 

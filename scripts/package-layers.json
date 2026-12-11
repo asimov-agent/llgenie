@@ -72,6 +72,7 @@
       "check_cron_drift",
       "check_dispatch_forms",
       "check_docs",
+      "doc_graph",
       "check_empty_files",
       "check_engine_capabilities",
       "check_engine_distro_refresh",

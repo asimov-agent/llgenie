@@ -504,6 +504,7 @@
 - [2026-12-07 — the committed graph mirrors stems, not dated titles (#6344, PR #6353)](2026-12-07-wiki-graph-stem-only-6344.md) — 2026-12-07 — #6344, #6353
 - [Every card the mapping defines gets a CI cell (issue #6242)](2026-12-07-top-tier-48gib-cell-6242.md) — 2026-12-07 — #6242, #6243
 - [2026-12-07 — a bot PR body states which wiki pages it read (#6378, PR #6383)](2026-12-07-pr-body-wiki-line-6378.md) — 2026-12-07 — #6369, #6378, #6383
+- [The docs/ link graph is a gate now (issue #6214)](2026-12-07-docs-link-graph-6214.md) — 2026-12-07 — #6196, #6214
 - [The chain gate refuses a dead primary hop, not just a dead chain (issue #6380)](2026-12-07-chain-primary-hop-6380.md) — 2026-12-07 — #6238, #6240, #6361, #6380
 - [2026-12-07 — a full record tracker no longer reddens the auto-merge lane](2026-12-07-auto-merge-record-cap-6355.md) — 2026-12-07 — #2652, #6355, #6356
 - [The agent image's installer pin, re-measured on the day it landed (issue #6392)](2026-12-07-agent-image-installer-repin-6392.md) — 2026-12-07 — #6225, #6379, #6386, #6389, #6392

@@ -1,0 +1,1 @@
+| 2026-12-07 | `scripts/doc_graph.py` walks the `docs/` link graph from `docs/ARCHITECTURE.md`: `make docs-links-report` prints it, `make check-docs-links` fails when a reference document is unreachable from the map or a link — anchor included — resolves to nothing | [2026-12-07-docs-link-graph-6214.md](agent-wiki/2026-12-07-docs-link-graph-6214.md) | #6214 |

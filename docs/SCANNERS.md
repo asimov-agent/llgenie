@@ -3,6 +3,8 @@
 Every vulnerability scan in this repository runs from an image built here, from
 `containers/scanners/<id>/Dockerfile`. Nothing is installed at scan time: a scanner fetched during
 a scan is a mutable tool on a mutable base, with network access while it is judging the repository.
+The pipeline that runs them is [`docs/SCANS.md`](SCANS.md); the code map is
+[`docs/ARCHITECTURE.md`](ARCHITECTURE.md) (issue #6214).
 
 | Scanner | Image | What it does |
 |---|---|---|

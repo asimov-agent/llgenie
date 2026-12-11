@@ -28,12 +28,12 @@ The make targets this lane's instruction files name that the Makefile defines:
 - `make check-agents-budget`
 - `make check-architecture-census`
 - `make check-docs`
+- `make check-docs-links`
 - `make check-fleet-docs-freshness`
 - `make check-fleet-entity-pages`
 - `make check-fleet-map`
 - `make check-fleet-sop`
-- `make check-host-space`
-- ... and 30 more named in the lane's skill files
+- ... and 33 more named in the lane's skill files
 
 ## Lanes it works with
 
