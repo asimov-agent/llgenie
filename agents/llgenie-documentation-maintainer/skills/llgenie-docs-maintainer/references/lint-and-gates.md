@@ -62,3 +62,20 @@ under `scripts/`, the PR also owes the OpenSpec presence change and the change�
 
 The `scope` check runs a matrix; a single sub-step doing `make ci-lint` or `make check-docs` can
 fail while the others pass. Read the sub-job log that names the file/line, not the summary status.
+
+## `check-docs` green is not `ci-lint` green
+
+`make -s check-docs` rc 0 does NOT mean the docs surface is green — `make ci-lint` is a separate
+gate, and a committed JSON *fixture* can red it alone. The `tests/fixtures/*.json` files (notably
+`docs-exceptions.json`) must end in a newline; a merge that strips it reds `lint`/`ci-lint` on the
+trailing-newline rule while `check-docs` stays rc 0 and every doc still contains its rows. So when a
+dispatch names "undocumented targets" as the red, measure the two gates separately
+(`make -s check-docs`; `make -s ci-lint`) before cutting work — the premise can name the wrong defect
+(targets already documented, fixture newline missing), and the fix that clears `ci-lint` is a
+one-byte newline append (`printf '\n' >> <file>`, byte count rising by exactly one,
+`tail -c1 <file> | xxd` = `0a`), not a doc edit.
+
+The trailing-newline rule bites a newly ADDED `.md`, not only a stripped fixture: a reference folded
+byte-for-byte from a live source with no final newline reds `linux / lint` on the change that adds
+it. Append `\n` to BOTH the tree copy and the live source — fixing only the tree leaves tree≠live
+and the drift, fixing neither reds lint — then quote the new md5.

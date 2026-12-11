@@ -63,7 +63,7 @@ check-runs API (`status` + `conclusion` per run) and `--json mergeStateStatus` b
 sentence; if you already posted a wrong verdict, post a correction on the same thread naming the
 accurate state. **A merged PR is not a green merged result** — the merge triggers a separate push
 run that finishes minutes later; verify it job-level (the specific failing leg, not just the run
-verdict) before calling the merged result accepted. Mechanics and traps:
+verdict) before calling the merged result accepted. Mechanics, field names, worktree-cwd and lint-scope traps:
 `references/pr-merge-state-verification.md`.
 
 A doc gap is this lane's pull request, not an issue for `llgenie-issse-implementer`. Paths are `docs/**`, `agent-wiki/**`, `CHANGES.md`, and a doc-only refresh. Do not edit scripts, tests, or workflows. When the PR is up, `message_agent` to `llgenie-planner` with the PR number, the head sha, and what changed.
@@ -73,7 +73,7 @@ byte-identically, follow `references/live-fold-race.md` — it covers the author
 lane may be authoring that file as you fold, and a stale fold or a live truncation are both worse
 than filing nothing), the **corrective fold** for a file that merged stale, re-cutting the fold
 branch from a fresh `origin/main` instead of rebasing an old base, verifying each acceptance ref
-file-by-file against the tree, and folding to the measured live md5, not a quoted one.
+file-by-file against the tree, and folding to the *measured* current live md5 rather than a quoted one.
 
 ## When to Use
 
@@ -478,10 +478,11 @@ fragments by `make changes-index` (`scripts/changes_index.py`). Rules that follo
   blind spot.** The change-record rule was gated note→fragment but never change→note, so a
   behavioural change with no `agent-wiki/` note merged green. Close the silent direction; assert the
   surface set additively, never a pinned list. Full rule: `references/changes-index-maintenance.md`.
-- **The wiki page contract is a Makefile lane, not a hand-edit (issue #6193).** `agent-wiki/SCHEMA.md`
+- **The wiki page contract is a Makefile lane, not a hand-edit (issues #6193, #6196).** `agent-wiki/SCHEMA.md`
   states the page types and shapes, `scripts/wiki_schema.py` is its only reader, and the lane runs
   through `make wiki-maintain` / `make wiki-schema-report` / `make check-wiki-schema` /
-  `make wiki-schema-baseline`. Rules: `references/wiki-schema-contract.md`.
+  `make wiki-schema-baseline` / `make wiki-links-report` / `make check-wiki-graph`.
+  Rules: `references/wiki-schema-contract.md`.
 - **The instruction corpus has a ceiling and a ratchet (issue #6205).** `make agents-budget-report`
   prints the census, `make check-agents-budget` reddens a file over 20,000 bytes / 40 lines /
   100,000 chars or past its row in `data/agents-budget-baseline.json`. See
@@ -493,9 +494,9 @@ fragments by `make changes-index` (`scripts/changes_index.py`). Rules that follo
   prompt, and retrying another way is forbidden. When a change makes a rule in `AGENTS.md` stale,
   file the wording update as its own issue, link it from the PR's `Not covered`, and say so in the
   body rather than shipping a rulebook that contradicts the gate.
-- **Lane wiki records are generated:** `make wiki-entity-build` renders them,
-  `make check-wiki-entities` gates them, and a lane that changes its SOUL or targets rebuilds the
-  page in the same commit (#6215).
+- **The fleet's lanes have generated wiki records.** `make wiki-entity-build` renders them,
+  `make check-wiki-entities` and `make check-fleet-entity-pages` gate them, and a lane that changes
+  its SOUL, rules or targets re-runs the build in the same commit (issue #6215).
 - OpenSpec's CLI runs as root: `make openspec-new` leaves the change dir root-owned, so `write_file`
   fails. Fix without sudo:
   `docker run --rm -v "$PWD":/repo alpine chown -R "$(id -u):$(id -g)" /repo/openspec/changes/<name>`.
@@ -827,16 +828,10 @@ fragments by `make changes-index` (`scripts/changes_index.py`). Rules that follo
   job fails on a gate that reads `data/` or the network and your diff touches only `docs/**`,
   `agent-wiki/**`, `docs/changes.d/**` or `CHANGES.md`, run that one gate locally at the same head
   (`make -s check-trend-list-matrix`) and quote both outputs in a PR comment. Two reds on the same
-  live-data gate mean the fix is upstream, not a rerun loop: file it and keep the PR open rather than
+  live-data gate mean the fix is upstream, not a rerun loop: rerunning a failed run is queue-pumping
+  (forbidden, issue #2701), so file the drift, push the re-pin, and keep the PR open rather than
   landing behind a flaky green.
-- **`make -s check-docs` rc 0 does NOT mean the docs surface is green — `make ci-lint` is a separate gate, and a committed JSON *fixture* can red it alone.** The `tests/fixtures/*.json` files (notably `docs-exceptions.json`) must end in a newline; a merge that strips it reds `lint`/`ci-lint` on the trailing-newline rule while `check-docs` stays rc 0 and every doc still contains its rows. So when a dispatch names "undocumented targets" as the red, measure the two gates separately (`make -s check-docs`; `make -s ci-lint`) before cutting work — the premise can name the wrong defect (targets already documented, fixture newline missing), and the fix that clears `ci-lint` is a one-byte newline append (`printf '\n' >> <file>`, byte count rising by exactly one, `tail -c1 <file> | xxd` = `0a`), not a doc edit. `check-docs` reading green is not evidence the lane is green.
-  **The trailing-newline rule bites a newly ADDED `.md`, not only a stripped fixture** — a reference
-  file folded byte-for-byte from a live source that itself lacked a final newline reds `linux / lint`
-  on the change that adds it. Append `\n` to BOTH the tree copy and the live source, or the fold's own
-  byte-identity acceptance (`cmp` tree==live, md5 match) breaks the moment you fix only the tree: fixing
-  the tree alone makes tree≠live and the drift stays; fixing neither reds lint. Re-check the md5 after
-  and quote the new one — a reference folded "byte-identical" to a no-newline live file inherits the
-  red.
+- **`make -s check-docs` rc 0 does NOT mean the docs surface is green — `make ci-lint` is a separate gate, and a committed JSON *fixture* can red it alone.** Measure both gates separately before cutting work: the premise can name the wrong defect. Full rule, including the trailing-newline trap on a newly added `.md`: `references/lint-and-gates.md`.
   **When a dispatch claims "targets X and Y are undocumented", prove or refute it with the gate's OWN
   per-target census — `make -s docs-report` — not with grep on the doc files.** `docs-report` (rc 0)
   prints the authoritative line `[check-docs] N user-facing (## help) make targets, N documented in M

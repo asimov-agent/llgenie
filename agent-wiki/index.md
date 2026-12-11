@@ -352,6 +352,7 @@
 
 - [The owning SOUL names the targets its lane runs (issues #6221, #6226, #6229)](2026-12-07-soul-names-its-targets-6221.md) — 2026-12-07 — #6194, #6205, #6221, #6225, #6226, #6229
 - [Fleet documents carry their measurement, and a gate re-derives it](2026-12-07-fleet-docs-freshness-6217.md) — 2026-12-07 — #6217
+- [2026-12-07 — documentation lane fold: live prose into the tree (#6371)](2026-12-07-docs-profile-live-fold-6371.md) — 2026-12-07 — #2701, #6357, #6371, #791
 - [Wiki entity pages for the fleet lanes (issue #6215)](2026-12-06-wiki-entity-pages-6215.md) — 2026-12-06 — #6215
 - [The fleet SOP becomes a document the gates can read (issue #6212)](2026-12-06-fleet-sop-6212.md) — 2026-12-06 — #3106, #6212
 - [The fleet ownership map is derived from the tree (issue #6213)](2026-12-06-fleet-map-gate.md) — 2026-12-06 — #6213
