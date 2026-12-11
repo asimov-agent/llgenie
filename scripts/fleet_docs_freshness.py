@@ -29,6 +29,8 @@ import argparse
 import json
 import re
 import sys
+from proc import run_ok  # the subprocess policy seam (issue #797)
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -127,9 +129,43 @@ def findings(root: Path) -> list[str]:
             elif derived != asserted:
                 out.append(
                     f"stale-count: {entry['doc']} asserts {key}={asserted}, the tree says {derived} "
-                    f"(measured at {entry['sha'] or 'no sha named'})"
+                    f"(measured at {entry['sha'] or 'no sha named'}); repair: make fleet-docs-stamp"
                 )
     return out
+
+
+def stamp(root: Path, ref: str = "origin/main", sha: str | None = None) -> list[str]:
+    """Rewrite every fleet document's measurement line and claim block from the tree.
+
+    The gate's `check` can only say a number is stale; `stamp` is the repair that keeps a lane from
+    hand-editing four documents every time the census moves (issue #6362). Idempotent: stamping the
+    same tree twice writes the same bytes.
+    """
+    today = date.today().isoformat()
+    if sha is None:
+        sha = run_ok(["git", "-C", str(root), "rev-parse", "HEAD"]).stdout.strip() or "unknown"
+    census = " ".join(f"{key}={DERIVED[key](root)}" for key in DERIVED)
+    written: list[str] = []
+    for rel in FLEET_DOCS:
+        path = root / rel
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        line = f"Measured {today} against `{ref}` `{sha}`"
+        block = f"<!-- fleet-measure: {census} -->"
+        if MEASURE_RE.search(text):
+            text = MEASURE_RE.sub(line, text, count=1)
+        else:
+            # No measurement line at all: put it under the document's first heading so the gate finds it.
+            head, _, rest = text.partition("\n")
+            text = f"{head}\n\n{line}\n{block}\n{rest}"
+        if CLAIM_RE.search(text):
+            text = CLAIM_RE.sub(block, text, count=1)
+        elif not MEASURE_RE.search(text):
+            text = f"{text}\n{block}\n"
+        path.write_text(text, encoding="utf-8")
+        written.append(rel)
+    return written
 
 
 def report(root: Path) -> str:
@@ -152,10 +188,14 @@ def report(root: Path) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("check", "report"))
+    parser.add_argument("command", choices=("check", "report", "stamp"))
     parser.add_argument("--root", default=str(ROOT))
+    parser.add_argument("--ref", default="origin/main", help="the ref the stamp names (issue #6362)")
     args = parser.parse_args(argv)
     root = Path(args.root)
+    if args.command == "stamp":
+        written = stamp(root, ref=args.ref)
+        print(f"[fleet-docs-stamp] stamped {len(written)} fleet document(s): {', '.join(written)}")
     print(report(root))
     if args.command == "report":
         return 0

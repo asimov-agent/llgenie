@@ -89,6 +89,7 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-wiki-entities",  # added by issue #6215 (the fleet entity layer)
     "make check-fleet-entity-pages",  # added by issue #6215 (the roster must point at the pages)
     "make fleet-docs-freshness-report",  # added by issue #6217 (the fleet-doc census; prints, never fails)
+    "make fleet-docs-stamp",  # added by issue #6362 (stamp the census for the head being tested, so a merged lane never trips its own freshness gate)
     "make check-fleet-docs-freshness",  # added by issue #6217 (the fleet-doc freshness gate)
     "make lane-scope-report",  # added by issue #6563 (the lane-scope census; prints, never fails)
     "make check-lane-scope",  # added by issue #6563 (a lane must not commit its own scratch)

@@ -8,8 +8,8 @@ registry measures for that model on this hardware, then launches it through the 
 image. The one exception is Apple Silicon: Metal cannot be reached from a container, so the
 engines whose skill declares a native `metal` install run on the host.
 
-Measured 2026-12-08 against `origin/main` `2bd3162c3637c67291b8bf2adf948ea4cd187c67`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=523 -->
+Measured 2026-12-10 against `origin/main` `59f9f34ccfa75278a8e5c13b968d27d023ef0921`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=524 -->
 
 
 This document is the map of the shipped path and the machinery around it. The user guide is
@@ -172,7 +172,7 @@ The tree is 7790 tracked files: `data/` 28, `skills/` 19 (18 engine directories 
 `README.md`), `containers/` 67, `tests/` 397, `scripts/` 227, `openspec/` 3114, `agent-wiki/`
 1207, `docs/` 1218 and `agents/` 1421 (13 profile dirs plus `manifest.json`,
 `standing-rules.md`, `fleet-block-exemptions.json`, `hermes-base-config.yaml` and `README.md`). The nine
-named content dirs sum to 6277; the remaining 1513 tracked files are `.github/`, `.hermes/`, `tools/`,
+named content dirs sum to 7698; the remaining 92 tracked files are `.github/`, `.hermes/`, `tools/`,
 `docker-compose-files/`, `bots/`, `mk/` and the root-level files. (measured at `a55a452dfb64b2099fcc772c4a64555ebd4112af`)
 
 | Path | Role |
@@ -1260,7 +1260,7 @@ manifest profile appears as a standalone token in this subsection; the check is 
 | `llgenie-product-manager` | Sets priority, scope and acceptance on framed issues | Prioritized issues with acceptance criteria | Does not implement or merge | `llgenie-planner` |
 | `llgenie-status-keeper` | Records lane claims, TTLs and idle-capable lanes as a GitHub comment | Board-status comments | Does not dispatch or merge | `llgenie-planner` |
 
-Measured 2026-12-07 against `origin/main` `df72de66e39e3b5c44717503f70e4af5f30e402c`.
+Measured 2026-12-08 against `origin/main` `7027f48175355c674cd9451983d4bfa9a678ae69`.
 **Each lane has a compiled record in the wiki.** `agent-wiki/entities/<profile>.md` is rendered by
 `make wiki-entity-build` from `agents/manifest.json`, that lane's own SOUL and skills, and the
 `agent-wiki/` records that mention it; `make check-wiki-entities` reddens a page that no longer

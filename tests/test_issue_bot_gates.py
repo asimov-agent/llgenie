@@ -76,6 +76,21 @@ def test_the_real_tree_is_wired():
     assert issue_bot_gates.check(REPO) == []
 
 
+def test_the_stamp_verb_is_classified_deferred_with_a_reason():
+    """`make fleet-docs-stamp` enters `ci-unit` with this lane (issue #6362). An unclassified
+    `ci-unit` gate is exactly the #475 finding the real-tree check reports, so the roster must name
+    it and say why the bot does not re-run it before its own push.
+    # Given the roster the bot classifies against
+    # When  `fleet-docs-stamp` is looked up
+    # Then  it is DEFERRED, not missing, and its reason carries a number
+    """
+    assert "fleet-docs-stamp" in issue_bot_gates.DEFERRED
+    reason = issue_bot_gates.DEFERRED["fleet-docs-stamp"].strip()
+    assert reason, "fleet-docs-stamp is deferred with no reason — say why the bot skips it"
+    assert "#" in reason, reason
+    assert "fleet-docs-stamp" not in issue_bot_gates.FAST_GATES
+
+
 def test_check_agent_profiles_is_classified_deferred_with_a_reason():
     """`check-agent-profiles` reached ci-unit with no FAST/DEFERRED entry was #885's fifth finding, and reds
     every PR carrying the tree (the branch that added it to ci-unit failed its own gate). It is deferred in
