@@ -365,6 +365,40 @@ def test_a_prose_mention_is_not_a_claim():
     assert finding == []
 
 
+def test_a_self_reference_in_a_rebase_commit_is_not_a_claim():
+    """Issue #6677: a rebase/chore commit citing the pull request's OWN number is not an issue
+    claim, so it never forces an unsatisfiable adjacent close — while the real issue it implements
+    is still closed adjacently."""
+
+    # Given a rebase commit that closes the real issue (#6546) and ALSO cites the PR's own number
+    messages = ["feat: land the fix (#6546)\n\nIssue: #6546\n\ncloses #6546\n\n"
+                "Issue: #6581 (feat/x) was CONFLICTING/DIRTY against main.\n"]
+    body = "closes #6546\n"
+
+    # When the squash check runs with the PR's own number (#6581) known
+    finding = cpc.check_squash(messages, body, "feat: land the fix (#6546)", pr_number="6581")
+
+    # Then the self-reference is discarded, #6546 is closed adjacently, and the lane is green
+    assert finding == [], finding
+
+
+def test_a_self_reference_is_discarded_but_other_claims_are_kept():
+    """Issue #6677: discarding the PR's own number must not weaken the gate for a REAL issue — a
+    claim on a different issue that the squash text does not close is still red."""
+
+    # Given a commit that cites the PR's own number AND a real issue (#1417) it does not close
+    messages = ["ci: land it (#6581)\n\nIssue: #1417\n"]
+    body = ""
+
+    # When the squash check runs with the PR's own number (#6581) known
+    finding = cpc.check_squash(messages, body, "ci: land it (#6581)", pr_number="6581")
+
+    # Then #6581 is not a claim but #1417 still is, and its missing close is red
+    assert any(f["key"] == "squash-commit" for f in finding), finding
+    assert any("1417" in f["evidence"] for f in finding), finding
+    assert not any("6581" in f["evidence"] for f in finding), finding
+
+
 def test_markdown_between_the_keyword_and_the_ref_is_not_a_squash_close():
     """The #1328 miss applies to the commit text too."""
 
