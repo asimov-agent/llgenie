@@ -1,0 +1,1 @@
+| 2026-12-09 | The engine-bump producer reads `data/engine-pin-holds.json` and never picks a tag an engine's hold forbids; a held engine's bump PR body states the hold | [2026-12-09-engine-bump-pin-hold-6546.md](agent-wiki/2026-12-09-engine-bump-pin-hold-6546.md) | #6546 |

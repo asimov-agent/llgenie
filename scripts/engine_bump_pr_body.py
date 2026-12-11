@@ -37,6 +37,11 @@ import re
 import sys
 from pathlib import Path
 
+try:
+    from . import engine_pin_holds as holds
+except ImportError:  # pragma: no cover - script mode
+    import engine_pin_holds as holds
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -147,6 +152,9 @@ def render_body(
         ]
     )
     sections = [author.strip(), facts]
+    hold = holds.describe(engine)
+    if hold:
+        sections.append(hold)
     if hard_fail:
         sections.append(
             f"> ⚠️ **Manual review required:** a build parameter could not be auto-derived — "
