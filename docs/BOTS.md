@@ -1,7 +1,7 @@
 # Bots, CI and verification
 
-Measured 2026-12-08 against `origin/main` `2bd3162c3637c67291b8bf2adf948ea4cd187c67`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=523 -->
+Measured 2026-12-10 against `origin/main` `3e9bdfcfec94ddaf61577b9f9e9d9b61397b44ab`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=524 -->
 
 
 How llgenie's automation works: which bot does what, how a leg runs (Hermes project skills),
@@ -464,6 +464,7 @@ ends non-success instead of reporting a fix.
 | `make fleet-architecture-publish` | File ONE deduped refined issue from the suggestions file, nothing when empty or an open issue already exists (REPO=; FLEET_SUGGEST=; STAMP=; DRY=1 previews; never merges — #3106) |
 | `make fleet-architecture-suggest` | Hermes inside the agent image: read the brief and write ONLY the suggestions file (FLEET_BRIEF=/FLEET_SUGGEST=; never edits code — #3106) |
 | `make fleet-docs-freshness-report` | CI: print the fleet-document census — each of the four fleet docs' `Measured <date> against <sha>` line and its asserted counts, re-derived from the manifest, the workflows, the docs tree and the entity pages — without failing (issue #6217) |
+| `make fleet-docs-stamp` | Re-render every fleet document's `Measured <date> against <sha>` line and its `<!-- fleet-measure: ... -->` claim block from the live tree — the repair step `make check-fleet-docs-freshness` names when it reports a stale count, so no lane has to hand-edit a measurement (issue #6548) |
 | `make fleet-map-report` | CI: print the fleet ownership map derived from the tree — per lane its make entry points, the gates it owns, the scripts it produces, the CI legs naming it and the lanes it hands work to — without failing (issue #6213) |
 | `make fleet-map-table` | regenerate the SOP lane table's Entry point column from the derived fleet map, the repair step when make check-fleet-map names entry-point-drift (issue #6213) |
 | `make fleet-sop-report` | CI: print the fleet SOP census — sections, lane rows, cited make targets and findings — without failing, so a report never blocks a merge (issue #6212) |
@@ -702,6 +703,10 @@ prints, for each of `docs/ARCHITECTURE.md`, `docs/BOT-FLEET.md`, `docs/FLEET-SOP
 `agents/manifest.json`, `.github/workflows/*.yml` files, `docs/*.md` files, entity pages and the
 `make -qp` roster; `make check-fleet-docs-freshness` fails RED when a fleet document carries no
 measurement line, asserts no counts, or states a count the tree no longer supports.
+`make fleet-docs-stamp` re-renders those `Measured <date> against <sha>` stamps and their
+`<!-- fleet-measure: ... -->` claim blocks from the live tree — the repair step
+`make check-fleet-docs-freshness` names when it reports a stale count, so no lane hand-edits a
+measurement (issue #6548).
 
 A branch is checked the same way before it ships (issue #6563): `make lane-scope-report` prints the files the branch adds against its base and names the ones outside its scope, and `make check-lane-scope` fails when a branch commits agent scratch — a `.review-records/` or `cache/` file, or a script at the repository root.
 

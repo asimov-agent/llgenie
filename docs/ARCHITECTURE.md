@@ -8,8 +8,8 @@ registry measures for that model on this hardware, then launches it through the 
 image. The one exception is Apple Silicon: Metal cannot be reached from a container, so the
 engines whose skill declares a native `metal` install run on the host.
 
-Measured 2026-12-08 against `origin/main` `2bd3162c3637c67291b8bf2adf948ea4cd187c67`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=523 -->
+Measured 2026-12-10 against `origin/main` `3e9bdfcfec94ddaf61577b9f9e9d9b61397b44ab`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=524 -->
 
 
 This document is the map of the shipped path and the machinery around it. The user guide is
@@ -172,7 +172,7 @@ The tree is 7790 tracked files: `data/` 28, `skills/` 19 (18 engine directories 
 `README.md`), `containers/` 67, `tests/` 397, `scripts/` 227, `openspec/` 3114, `agent-wiki/`
 1207, `docs/` 1218 and `agents/` 1421 (13 profile dirs plus `manifest.json`,
 `standing-rules.md`, `fleet-block-exemptions.json`, `hermes-base-config.yaml` and `README.md`). The nine
-named content dirs sum to 6277; the remaining 1513 tracked files are `.github/`, `.hermes/`, `tools/`,
+named content dirs sum to 7698; the remaining 92 tracked files are `.github/`, `.hermes/`, `tools/`,
 `docker-compose-files/`, `bots/`, `mk/` and the root-level files. (measured at `a55a452dfb64b2099fcc772c4a64555ebd4112af`)
 
 | Path | Role |

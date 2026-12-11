@@ -1,0 +1,1 @@
+| 2026-12-08 | `make fleet-docs-stamp` re-renders every fleet document's measurement stamp from the tree, the repair step `make check-fleet-docs-freshness` names | [note](agent-wiki/2026-12-08-fleet-docs-stamp-6548.md) | #6548 |

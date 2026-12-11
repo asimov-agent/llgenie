@@ -166,7 +166,10 @@ fleet-docs-freshness-report: ## CI: print the fleet-document census — each of 
 check-fleet-docs-freshness: ## CI: fail when a fleet document carries no measurement line, or when a count it asserts no longer matches the tree (issue #6217)
 	python3 scripts/fleet_docs_freshness.py check
 
-.PHONY: fleet-docs-freshness-report check-fleet-docs-freshness
+fleet-docs-stamp: ## Re-render every fleet document's `Measured <date> against <sha>` line and its `<!-- fleet-measure: ... -->` claim block from the live tree — the repair step `make check-fleet-docs-freshness` names when it reports a stale count, so no lane has to hand-edit a measurement (issue #6548)
+	python3 scripts/fleet_docs_freshness.py stamp
+
+.PHONY: fleet-docs-freshness-report check-fleet-docs-freshness fleet-docs-stamp
 
 lane-scope-report: ## print the files a branch adds against its base and name the ones outside its scope (agent scratch: `.review-records/`, `cache/`, a root-level `.py`) without failing (issue #6563)
 	python3 scripts/check_lane_scope.py report

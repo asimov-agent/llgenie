@@ -22,12 +22,21 @@ host.
 
     python3 scripts/fleet_docs_freshness.py check    # exit 1 on any finding
     python3 scripts/fleet_docs_freshness.py report   # print the census, always exit 0
+    python3 scripts/fleet_docs_freshness.py stamp    # re-render the lines from the tree
+
+`stamp` is the renderer the gate has always implied but never had (issue #6548): a lane that adds a
+make target, a workflow or an entity page changes every denominator the fleet documents assert, so
+each lane re-wrote the stamp by hand and the hand-written stamp drifted from the counts beside it.
+One target re-derives the counts and rewrites both the `Measured <date> against <sha>` line and the
+`<!-- fleet-measure: ... -->` block in place, which is what makes `check` cheap to keep green.
 """
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -117,9 +126,9 @@ def findings(root: Path) -> list[str]:
     out: list[str] = []
     for entry in claims(root):
         if entry["missing"]:
-            out.append(f"missing-measurement: {entry['doc']} carries no `Measured <date> against <sha>` line (issue #6217)")
+            out.append(f"missing-measurement: {entry['doc']} carries no `Measured <date> against <sha>` line; run `make fleet-docs-stamp` (issue #6217, #6548)")
         if not entry["claims"]:
-            out.append(f"missing-claims: {entry['doc']} states no `<!-- fleet-measure: ... -->` counts to check (issue #6217)")
+            out.append(f"missing-claims: {entry['doc']} states no `<!-- fleet-measure: ... -->` counts to check; run `make fleet-docs-stamp` (issue #6217, #6548)")
         for key, asserted in entry["claims"].items():
             derived = DERIVED[key](root)
             if derived < 0:
@@ -127,9 +136,47 @@ def findings(root: Path) -> list[str]:
             elif derived != asserted:
                 out.append(
                     f"stale-count: {entry['doc']} asserts {key}={asserted}, the tree says {derived} "
-                    f"(measured at {entry['sha'] or 'no sha named'})"
+                    f"(measured at {entry['sha'] or 'no sha named'}); run `make fleet-docs-stamp`"
                 )
     return out
+
+
+def head_sha(root: Path) -> str:
+    """The commit the stamp describes. Falls back to the working tree when git is unavailable."""
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(root),
+                              capture_output=True, text=True).stdout.strip() or "uncommitted"
+    except Exception:
+        return "uncommitted"
+
+
+def stamp(root: Path, sha: str | None = None, when: str | None = None) -> list[str]:
+    """Re-render every fleet document's measurement line and claim block from the tree.
+
+    A renderer, not a gate: it never fails on a stale number, it makes the number fresh. Both the
+    human-readable `Measured <date> against <sha>` line and the machine-readable claim block are
+    rewritten in place, so `check` has nothing left to flag (issue #6548).
+    """
+    sha = sha or head_sha(root)
+    when = when or datetime.date.today().isoformat()
+    counts = " ".join(f"{key}={DERIVED[key](root)}" for key in DERIVED)
+    rewritten: list[str] = []
+    for rel in FLEET_DOCS:
+        path = root / rel
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if MEASURE_RE.search(text):
+            text = MEASURE_RE.sub(f"Measured {when} against `origin/main` `{sha}`", text, count=1)
+        else:
+            text = f"Measured {when} against `origin/main` `{sha}`\n\n" + text
+        if CLAIM_RE.search(text):
+            text = CLAIM_RE.sub(f"<!-- fleet-measure: {counts} -->", text, count=1)
+        else:
+            text = text.rstrip() + f"\n\n<!-- fleet-measure: {counts} -->\n"
+        path.write_text(text, encoding="utf-8")
+        rewritten.append(rel)
+    return rewritten
 
 
 def report(root: Path) -> str:
@@ -152,10 +199,18 @@ def report(root: Path) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("check", "report"))
+    parser.add_argument("command", choices=("check", "report", "stamp"))
     parser.add_argument("--root", default=str(ROOT))
+    parser.add_argument("--sha", default=None, help="the commit the stamp names (default: HEAD)")
+    parser.add_argument("--date", default=None, help="the stamp date (default: today)")
     args = parser.parse_args(argv)
     root = Path(args.root)
+    if args.command == "stamp":
+        rewritten = stamp(root, sha=args.sha, when=args.date)
+        counts = " ".join(f"{key}={DERIVED[key](root)}" for key in DERIVED)
+        print(f"[fleet-docs-stamp] re-stamped {len(rewritten)} document(s) to {counts} "
+              f"(measured {args.date or datetime.date.today().isoformat()} @ {(args.sha or head_sha(root))[:10]})")
+        return 0
     print(report(root))
     if args.command == "report":
         return 0
