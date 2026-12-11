@@ -1,7 +1,7 @@
 {
-  "nodes": 1297,
-  "edges": 1513,
-  "linked_nodes": 1296,
+  "nodes": 1299,
+  "edges": 1518,
+  "linked_nodes": 1298,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2276,
+  "issues": 2279,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -9108,6 +9108,13 @@
       ]
     },
     {
+      "note": "2026-12-08-error-ledger-6551",
+      "out": [],
+      "in": [
+        "error-ledger"
+      ]
+    },
+    {
       "note": "2026-12-08-hub-replay-per-module-6514",
       "out": [
         "2026-10-30-trend-list-matrix-hub-snapshot",
@@ -9203,6 +9210,17 @@
       "in": [
         "2026-12-07-trend-matrix-repin-6383"
       ]
+    },
+    {
+      "note": "error-ledger",
+      "out": [
+        "2026-12-08-error-ledger-6551",
+        "index",
+        "llgenie-ci-pipelines-maintainer",
+        "llgenie-documentation-maintainer",
+        "llgenie-planner"
+      ],
+      "in": []
     },
     {
       "note": "index",
@@ -10503,6 +10521,7 @@
         "llgenie-tester"
       ],
       "in": [
+        "error-ledger",
         "llgenie-architect",
         "llgenie-business-analyst",
         "llgenie-ci-pipelines-maintainer",
@@ -10577,6 +10596,7 @@
         "llgenie-pr-merge-conflict"
       ],
       "in": [
+        "error-ledger",
         "index",
         "llgenie-issse-implementer",
         "llgenie-planner",
@@ -10604,6 +10624,7 @@
       ],
       "in": [
         "2026-12-07-trend-matrix-repin-6383",
+        "error-ledger",
         "index",
         "llgenie-architect",
         "llgenie-issse-implementer",
@@ -10696,6 +10717,7 @@
         "llgenie-tester"
       ],
       "in": [
+        "error-ledger",
         "index",
         "llgenie-architect",
         "llgenie-business-analyst",
