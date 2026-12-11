@@ -33,7 +33,7 @@ The make targets this lane's instruction files name that the Makefile defines:
 - `make check-fleet-map`
 - `make check-fleet-sop`
 - `make check-host-space`
-- ... and 30 more named in the lane's skill files
+- ... and 35 more named in the lane's skill files
 
 ## Lanes it works with
 

@@ -2,7 +2,19 @@
  "note": "The deliberate EXCLUSIONS from the hermetic unit suite (issue #393) and the node de-selections inside it. `make test-unit` computes its files by discovery (`scripts/unit_tests.py`): every `tests/test_*.py` is in the gate UNLESS it is recorded here with a reason, the issue that decided it, the date and the target that runs it instead. This is the mirror of tests/fixtures/host-only-wiring.json: a file kept OUT of the gate has to be a dated decision, not an omission — and the record goes stale loudly when the file, the reason or the target stops being true. An entry whose `target` recipe does not name the file (directly, or through a script the recipe runs) is refused.",
  "decided_utc": "2026-10-20",
  "excluded": {
-  "tests/test_agents_read.py": {
+   "tests/test_obsidian_cli_live.py": {
+     "reason": "The real Obsidian CLI walk (issue #6345) launches the pinned Electron bundle and asks the app itself: a CI runner has no GUI and no Obsidian install (issue #239). The verb table is checked hermetically against the captured catalogue in tests/test_obsidian_cli_pins.py; the live answers are proven on the tick host by make test-obsidian-cli-live.",
+     "issue": 6345,
+     "decided": "2026-12-06",
+     "target": "test-obsidian-cli-live"
+   },
+   "tests/test_obsidian_skill_cli.py": {
+     "reason": "The Hermes preload proof for the obsidian skill (issue #6345) needs hermes-agent importable, which the llgenie/test image does not carry. It runs in the agents-read venv, in the same lane as tests/test_agent_skills_live.py (issue #577).",
+     "issue": 6345,
+     "decided": "2026-12-06",
+     "target": "test-agents-read"
+   },
+   "tests/test_agents_read.py": {
    "reason": "The AGENTS.md threat-pattern guard runs in its OWN Python 3.12 venv (`hermes-agent==0.19.0`, built by `make agents-read-venv`) because hermes-agent needs >= 3.11 while the test image pins 3.11 — it cannot run inside llgenie/test, and the guard would refuse a hermes module imported from the repo.",
    "issue": 356,
    "decided": "2026-10-20",

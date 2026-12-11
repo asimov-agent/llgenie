@@ -105,3 +105,38 @@ hf-cli-install: ## Provision the `hf` downloader the engine-build tiny-test-mode
 	test -n "$$spec" || { echo "[hf-cli-install] tools/requirements.in pins no huggingface_hub==<version>"; exit 1; }; \
 	echo "[hf-cli-install] uv tool install $$spec (from tools/requirements.in)"; \
 	uv tool install "$$spec"
+
+obsidian-cli-install: ## Put the Obsidian CLI on this host and point it at the agent-wiki vault (issue #6345): locate the binary, enable the CLI in the app config, register the vault. Idempotent. Host-only: CI has no GUI (issue #239)
+	@$(PY) scripts/obsidian_cli.py install
+
+obsidian-cli-start: ## Open Obsidian so the CLI has a live process to forward to (issue #6345). Host-only (issue #239)
+	@$(PY) scripts/obsidian_cli.py start
+
+obsidian-cli-report: ## Print the Obsidian CLI this host has, its version, whether the CLI is enabled and which vault is registered (issue #6345). Host-only (issue #239)
+	@$(PY) scripts/obsidian_cli.py report
+
+obsidian-cli-walk: ## Walk the agent-wiki through the Obsidian CLI: VERB=<verb> with NOTE=<note> or QUERY=<term>, e.g. VERB=graph, VERB=links NOTE=<note>, VERB=search QUERY=<term> (issue #6345). Host-only (issue #239)
+	@$(PY) scripts/obsidian_cli.py walk $(if $(VERB),verb=$(VERB),) $(if $(QUERY),query=$(QUERY),) $(if $(NOTE),note=$(NOTE),)
+
+obsidian-cli-census: ## Count the wiki vault's notes, orphans, dead ends and unresolved links with the Obsidian CLI (issue #6345). Host-only (issue #239)
+	@$(PY) scripts/obsidian_cli.py census
+
+obsidian-cli-verify: ## Hash every vendored Obsidian artefact against data/vendor/obsidian/manifest.json and fail RED on a mismatch (issue #6345). Runs in CI: hashing needs no GUI
+	@$(PY) scripts/obsidian_cli.py verify
+
+obsidian-cli-vendor: ## Fetch the pinned Obsidian core into build/obsidian and prove it matches data/vendor/obsidian/manifest.json (issue #6345). Host-only: CI has no GUI (issue #239)
+	@$(PY) scripts/obsidian_cli.py vendor
+
+obsidian-cli-daemon: ## Run the pinned, hash-verified Obsidian CLI as a background process so every walk answers in ~0.2 s (issue #6345). Host-only: CI has no GUI (issue #239)
+	@$(PY) scripts/obsidian_cli.py daemon
+
+obsidian-cli-daemon-stop: ## Stop the Obsidian CLI daemon this repo started (issue #6345). Host-only (issue #239)
+	@$(PY) scripts/obsidian_cli.py daemon-stop
+
+obsidian-cli-daemon-status: ## Report the pin, the daemon pid and whether every binary this lane runs matches its hash (issue #6345). Host-only (issue #239)
+	@$(PY) scripts/obsidian_cli.py daemon-status
+
+obsidian-cli-skill: ## Prove the llgenie-planner obsidian skill still speaks the verbs the connector offers (issue #6345). Runs in CI: it reads the skill and the pin, it needs no GUI
+	@$(PY) scripts/obsidian_cli.py skill
+
+.PHONY: obsidian-cli-install obsidian-cli-start obsidian-cli-report obsidian-cli-walk obsidian-cli-census obsidian-cli-verify obsidian-cli-vendor obsidian-cli-daemon obsidian-cli-daemon-stop obsidian-cli-daemon-status obsidian-cli-skill
