@@ -1,7 +1,7 @@
 # Bots, CI and verification
 
-Measured 2026-12-08 against `origin/main` `2bd3162c3637c67291b8bf2adf948ea4cd187c67`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=523 -->
+Measured 2026-12-10 against `origin/main` `353013b6dcb889cca6eccf4a4cce7b68192f7cd0`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=526 -->
 
 
 How llgenie's automation works: which bot does what, how a leg runs (Hermes project skills),
@@ -434,6 +434,7 @@ ends non-success instead of reporting a fix.
 | `make check-pr-heads` | Warn (never fail) when an open PR's head lives in another repository, naming it with the reason and the remedy (issue #910) |
 | `make check-pr-hygiene` | CI: fail when a producer's commit message or PR body is empty, a placeholder, a subject with no body, or when AGENTS.md lost the mandate (issue #313); also fail when a CHANGES.md row has no docs/changes.d/<stem>.md fragment or a note appears twice (issue #1063) |
 | `make check-pr-openspec-change` | CI: fail when an implementing bot PR's final diff adds no `openspec/changes/<name>/` file and its body names no ACTIVE change it implements against (`OPENSPEC: <name>`) — the presence half #1807 (AGENTS.md MANDATORY change-first; `ci-openspec` only iterates EXISTING changes, so an openspec-empty implementing PR is otherwise CI-green); the guard jobs call it with the LIVE PR body, never from a hermetic chain. Reuses the existing openspec gates (openspec-validate-all / openspec-tasks-check own structure and ticks) — never weakened |
+| `make check-pr-proofs` | CI: fail when a `(proven: <cmd> rc=<n> <sha>)` clause cites a sha the branch no longer carries — a rebase rewrites the head, so a proof measured before it cites a sha that no longer exists; the repair is `make pr-proof-reseat` (issue #6552, #6556) |
 | `make check-pr-sync-line` | CI: fail when a profile-editing bot PR (a diff under agents/<profile>/) does not report its live re-sync in a `SYNC:` line — the owner's profile-propagation rule (issue #1724); the guard jobs call it with the LIVE PR body, never from a hermetic chain |
 | `make check-pr-wiki-line` | CI: fail when a bot PR body carries no `Wiki:` line naming the agent-wiki pages the lane read (issue #6378) — the guard job calls it with the LIVE PR body, the same fetch as check-pr-agents-line |
 | `make check-report-header` | CI: fail when a reporting leg emits a status header missing one of the six fields (`BOT <name>` · `working on #<id>` · `branch <ref>` · `since <hh:mmZ>` · `blocked on <x\|none>` · `next <y>`) — a report without an id, a branch or a run id is not a report (issue #1615) |
@@ -701,6 +702,7 @@ prints, for each of `docs/ARCHITECTURE.md`, `docs/BOT-FLEET.md`, `docs/FLEET-SOP
 `<!-- fleet-measure: ... -->` block asserts, beside the values the tree actually has — profiles in
 `agents/manifest.json`, `.github/workflows/*.yml` files, `docs/*.md` files, entity pages and the
 `make -qp` roster; `make check-fleet-docs-freshness` fails RED when a fleet document carries no
+The proven clauses in a PR body are bound to the head they were measured on (issue #2288), so a rebase makes them all stale: `make pr-proof-report PR=<n>` prints which clauses cite another head and `make pr-proof-reseat PR=<n> WORKTREE=<path>` re-measures each command in the lane's worktree before re-citing it (issue #6552). `make check-pr-proofs` is the guard-job half: it fails RED when a clause cites a sha the branch no longer carries (issue #6556).
 measurement line, asserts no counts, or states a count the tree no longer supports.
 
 A branch is checked the same way before it ships (issue #6563): `make lane-scope-report` prints the files the branch adds against its base and names the ones outside its scope, and `make check-lane-scope` fails when a branch commits agent scratch — a `.review-records/` or `cache/` file, or a script at the repository root.
