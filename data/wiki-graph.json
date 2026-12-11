@@ -1,7 +1,7 @@
 {
-  "nodes": 1296,
-  "edges": 1512,
-  "linked_nodes": 1295,
+  "nodes": 1297,
+  "edges": 1513,
+  "linked_nodes": 1296,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2275,
+  "issues": 2276,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -9147,6 +9147,13 @@
       ]
     },
     {
+      "note": "2026-12-09-bump-pin-exception-6544",
+      "out": [],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-09-ghcr-publish-credential-6564",
       "out": [],
       "in": [
@@ -10475,6 +10482,7 @@
         "2026-12-08-lane-scope-gate-6563",
         "2026-12-08-main-ruleset-context-shape-6505",
         "2026-12-08-scanner-publish-credential-5006",
+        "2026-12-09-bump-pin-exception-6544",
         "2026-12-09-ghcr-publish-credential-6564",
         "2026-12-09-hf-throttle-timeout-748",
         "2026-12-09-lane-derived-artifacts-6589",

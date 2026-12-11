@@ -207,6 +207,62 @@ def write_inventory(reports: Path = REPORTS) -> int:
     return 0
 
 
+#: A wheel fetched from a GitHub release URL: no `==` pin, so it is declared instead (issue #6544).
+_RELEASE_URL_WHEEL = re.compile(r"https://github\.com/[^\s]+/releases/download/[^\s]+\.whl\b")
+RELEASE_URL_REASON = ("A wheel fetched from a GitHub release URL; its distribution/version is resolved "
+                      "by the URL at image build time, not pinned with ==")
+
+
+def _is_release_url_wheel(line: str) -> bool:
+    return is_installer_line(line) and not PIN.search(line) and bool(_RELEASE_URL_WHEEL.search(line))
+
+
+def declare_release_url_wheels(engine: str, path: Path | None = None,
+                              repo: Path | None = None) -> list[str]:
+    """Keep the declaration of every release-URL wheel line of `engine` in step with its params.
+
+    A bump that moves the URL leaves the old line declared and the new one not, which fails the
+    classification gate with 'undeclared unpinned lines' (issue #6544). For each cell of the engine:
+    a declared release-URL line the params no longer carry is rewritten to the new line (owner and
+    reason preserved); a new line with no record to rewrite gets one with the standard reason.
+    Returns the lines it wrote. Idempotent: a second run changes nothing.
+    """
+    repo = repo or REPO
+    path = path or repo / "containers" / "engines" / "pin_exceptions.json"
+    source = f"containers/engines/params/{engine}.json"
+    if not (repo / source).is_file() or not path.is_file():
+        return []  # nothing to declare for an engine with no frozen params
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    rows: list[dict] = doc["exceptions"]
+    params = json.loads((repo / source).read_text(encoding="utf-8"))
+    written: list[str] = []
+    removed = False
+    for variant_id, variant in (params.get("variants") or {}).items():
+        if not isinstance(variant, dict):
+            continue
+        current = [ln for ln in variant.get("install") or []
+                   if isinstance(ln, str) and _is_release_url_wheel(ln)]
+        cell = [r for r in rows if r["source"] == source and r["variant"] == variant_id]
+        have = {r["line"] for r in cell}
+        stale = [r for r in cell if _is_release_url_wheel(r["line"]) and r["line"] not in current]
+        for line in current:
+            if line in have:
+                continue
+            if stale:
+                stale.pop(0)["line"] = line
+            else:
+                rows.append({"line": line, "owner": f"{engine}/{variant_id} image",
+                             "reason": RELEASE_URL_REASON, "source": source, "variant": variant_id})
+            written.append(line)
+        for r in stale:  # a declared line the engine no longer installs
+            rows.remove(r)
+            removed = True
+    if written or removed:
+        path.write_text(json.dumps(doc, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+                        encoding="utf-8")
+    return written
+
+
 def check() -> int:
     """Fail when any engine install line is unclassified, when no pins are inventoried,
     when an engine install pin is dropped, or (when the SBOM exists) when an inventoried

@@ -45,6 +45,7 @@ except ImportError:  # pragma: no cover - script mode
 try:
     from . import engine_skills as es
     from . import engine_params_derive as epd
+    from . import engine_pins
     # Re-exported: the release-archive step moved out of this module so the
     # bump -> derive pipeline stops being a cycle (issue #795). Callers and the
     # tests keep reading it from here, but the ONE owner is
@@ -59,6 +60,7 @@ except ImportError:  # pragma: no cover - script mode
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import engine_skills as es
     import engine_params_derive as epd
+    import engine_pins
     from engine_release_archive import (  # noqa: F401
         _native_archives,
         _pip_install,
@@ -874,6 +876,10 @@ def bump(skill_id: str, dry: bool = False) -> list[dict]:
     # so no bump can commit a binaries manifest that names the old version.
     final_changed = _final_generation_gate(skill_id)
     changed = changed + [c for c in final_changed if c not in changed]
+    # Issue #6544: a moved release-URL wheel must move its pin-exception record in the same commit.
+    declared = engine_pins.declare_release_url_wheels(skill_id, repo=REPO_ROOT)
+    if declared:
+        changed.append("containers/engines/pin_exceptions.json")
     print(f"[engine-bump] {skill_id}: {row['old_sha'][:8]} -> {row['new_sha'][:8]} "
           f"({row['new_ref']}); applied: {', '.join(applied) or 'none'}; "
           f"asserts: {', '.join(rewritten) or 'none'}; "
