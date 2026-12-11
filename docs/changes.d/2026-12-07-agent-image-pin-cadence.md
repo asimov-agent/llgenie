@@ -1,0 +1,1 @@
+| 2026-12-07 | the fleet freshness report now reads the agent image's installer pin and its age, so an aged pin is named before a foreign lane trips on it | [note](agent-wiki/2026-12-07-agent-image-pin-cadence.md) | #6444 |
