@@ -26,3 +26,5 @@ Landed on `feat/proof-reseat-6552`; the ledger row `proven-clause-sha-drift` poi
 - Two lanes shipped the same capability (`scripts/reseat_proofs.py` in #6557 and #6576): a lane
   must check the board for an existing implementation before adding a file with the same name,
   or the merge lane lands two copies of the same seam.
+
+Related record: [[2026-11-01-bind-proof-1293]]
