@@ -1,6 +1,6 @@
 {
   "nodes": 1296,
-  "edges": 1511,
+  "edges": 1512,
   "linked_nodes": 1295,
   "orphans": 1,
   "orphan_notes": [
@@ -9186,7 +9186,9 @@
         "2026-10-31-rebase-lane-pitfalls-stale-base",
         "2026-11-02-rebase-lane-stale-head-guards-1464"
       ],
-      "in": []
+      "in": [
+        "index"
+      ]
     },
     {
       "note": "SCHEMA",
@@ -10477,6 +10479,7 @@
         "2026-12-09-hf-throttle-timeout-748",
         "2026-12-09-lane-derived-artifacts-6589",
         "2026-12-09-proof-patch-id-6586",
+        "2026-12-11-rebase-treadmill-false-reds-6677",
         "llgenie-architect",
         "llgenie-business-analyst",
         "llgenie-ci-pipelines-maintainer",
