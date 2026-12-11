@@ -49,3 +49,19 @@ and nobody has to trust a marker to disappear on its own. If a prerequisite is g
 answer is not a skip either: provision it (`make download-test-model`, `make install`, `LLAMA_SERVER`)
 or assert a behaviour that can run — for example the error message the code returns when it is
 missing.
+
+## Which interpreter a recipe runs (issue #6503)
+
+A make recipe that runs a `scripts/` module needs the interpreter that module's imports can satisfy.
+The project venv carries `yaml`; a bare `python3` on PATH does not, so a recipe written as
+`python3 scripts/check_ci_discipline.py` dies with `ModuleNotFoundError` on a host that has no
+pyyaml - the gate itself, not the code under test.
+
+- `make check-recipe-interpreter` reads every recipe that runs a script importing a third-party
+  module and reddens any line naming an interpreter that cannot satisfy those imports; it prints the
+  count of bare-interpreter recipe lines and the ones that name `$(PY)`.
+- `make recipe-interpreter-report` prints the same census without failing, for a reviewer who wants
+  the numbers rather than the verdict.
+
+Both are wired into `make lane-preflight` and `make ci-unit`, so a recipe cannot ship with an
+interpreter its own script rejects.

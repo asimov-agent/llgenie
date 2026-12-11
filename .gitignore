@@ -3,7 +3,9 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .eggs/
-build/
+# generated fleet brief/suggestions (make fleet-architecture-brief writes them in the tree root)
+/fleet-architecture-brief.md
+/fleet-architecture-suggestions.md
 dist/
 
 # Container build-time inputs copied from tools/ (see make test-image, make test-variant-image).
@@ -111,3 +113,7 @@ audit-out/
 # four lane heads each carried 71 such files, and `make lint` reddens on the JSON caches.
 .review-records/
 cache/acceptwave/
+
+# generated fleet brief/suggestions (make fleet-architecture-brief writes them in the tree root)
+/fleet-architecture-brief.md
+/fleet-architecture-suggestions.md

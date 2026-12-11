@@ -8,8 +8,8 @@ registry measures for that model on this hardware, then launches it through the 
 image. The one exception is Apple Silicon: Metal cannot be reached from a container, so the
 engines whose skill declares a native `metal` install run on the host.
 
-Measured 2026-12-08 against `origin/main` `2bd3162c3637c67291b8bf2adf948ea4cd187c67`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=523 -->
+Measured 2026-12-10 against `origin/main` `acbe27004aac29223caba106bde69215eccc8181`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=525 -->
 
 
 This document is the map of the shipped path and the machinery around it. The user guide is
@@ -1260,7 +1260,7 @@ manifest profile appears as a standalone token in this subsection; the check is 
 | `llgenie-product-manager` | Sets priority, scope and acceptance on framed issues | Prioritized issues with acceptance criteria | Does not implement or merge | `llgenie-planner` |
 | `llgenie-status-keeper` | Records lane claims, TTLs and idle-capable lanes as a GitHub comment | Board-status comments | Does not dispatch or merge | `llgenie-planner` |
 
-Measured 2026-12-07 against `origin/main` `df72de66e39e3b5c44717503f70e4af5f30e402c`.
+Measured 2026-12-10 against `origin/main` `acbe27004aac29223caba106bde69215eccc8181`.
 **Each lane has a compiled record in the wiki.** `agent-wiki/entities/<profile>.md` is rendered by
 `make wiki-entity-build` from `agents/manifest.json`, that lane's own SOUL and skills, and the
 `agent-wiki/` records that mention it; `make check-wiki-entities` reddens a page that no longer
