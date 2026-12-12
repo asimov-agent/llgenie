@@ -189,13 +189,8 @@ git merge-base --is-ancestor origin/main HEAD 2>/dev/null \
   reviewer has engaged, review fixes go on top as normal commits again (see "PR
   review comments"); never squash `main` or a branch someone else pushed to.
 
-1. **Before starting, add your own worktree off the latest `main`:**
-   ```bash
-   git fetch origin main
-   mkdir -p ../llgenie-wt
-   git worktree add -b feat/<kebab-name> ../llgenie-wt/<kebab-name> origin/main
-   cd ../llgenie-wt/<kebab-name>
-   ```
+1. **Add your own worktree off the latest `main`** with the `git worktree add -b`
+   command above; every edit, commit and gate runs inside it.
 2. **Do the work in that worktree** — create/update the OpenSpec change, write
    `proposal.md` + `specs/<cap>/spec.md` + `tasks.md`, implement the code, and
    tick each task as it's verified.
@@ -288,12 +283,8 @@ git merge-base --is-ancestor origin/main HEAD 2>/dev/null \
   background, the agent starts the next issue/PR on the board (fresh worktree,
   OpenSpec change first) instead of blocking on the previous pipeline.
 - **A pushed lane with CI in flight is DONE for scheduling (MANDATORY, durable;
-  issue #2999).** The moment a lane is pushed, the agent's next foreground
-  action is the next board issue — issue → OpenSpec change → worktree → gates →
-  PR — never an idle `sleep`/re-poll chain and never holding the board because
-  a CI verdict is pending. All CI re-polling lives in the background watcher
-  task; a turn that only polls a pending pipeline between two lane starts is a
-  pacing violation a reviewer can cite.
+  issue #2999).** A pushed lane never blocks the board: the next foreground action
+  is the next board issue, and CI re-polling lives only in the background watcher.
 - **Return to the board at the end.** Once all lanes are pushed, re-poll every
   PR until each is fully GREEN and armed (auto-merge/auto-approve; rebase onto
   the latest `origin/main` whenever `mergeStateStatus` is `BEHIND`/`DIRTY`).
@@ -657,12 +648,9 @@ python3 scripts/loop_harness.py
 - **`lint` stage (`make lint`) is mandatory:** every tracked text file must end
   with a trailing newline. `make lint-fix` appends the missing newlines
   reproducibly. (.editorconfig enforces this in-editor.)
-- **`health` stage (`make test-health`) is mandatory and end-to-end real:** it
-  launches the installed `~/bin/llgenie` with a lightweight model
-  (`~/models/Qwen/8GB/qwen2.5-0.5b-instruct-q4_0.gguf`, auto-fetched by
-  `make download-test-model`), waits for `/health`, POSTs `"hi"` to
-  `/v1/chat/completions`, and asserts a real text reply. This proves the host
-  install serves a model from ~/bin.
+- **`health` stage (`make test-health`) is mandatory and end-to-end real:** the
+  installed `~/bin/llgenie` serves the auto-fetched test model and the stage
+  asserts `/health` plus a real reply from `/v1/chat/completions`.
 - The hermetic gates (`make test-unit`) need no external dependency and MUST be
   green before any "done" claim.
 
@@ -964,6 +952,18 @@ and the native and published-image serve tests do not mock that call.
 Pointing `SKILLS_DIR` or `REPO_ROOT` at fixture files is not a mock: the
 real loader and the real git still run.
 
+### The test tiers: unit stubs the daemon, integration runs the engine for real (mandatory, durable)
+
+`make test-unit` runs in `llgenie/test`: no GPU, no built engine image. The ONLY thing stubbed there
+is the container daemon (`scripts/container_stub.py`'s shim on PATH, asserted through the argv it
+recorded); every other external call, Hugging Face downloads included, is real. Engine image builds
+and their CLI smokes (`build-engine`, `test-engine-stage`, `test-engine-install`, `test-engine`) are
+the integration tier: they run for real in the engine lane on `main`, never in `scripts/ci_unit.py`,
+and every smoke follows its build. `make check-test-tiers` (census: `make test-tiers-report`)
+reddens an unstubbed daemon exec, an engine build in the unit tier, an unwired integration target, an
+engine target in the unit job, a deferral with no target, or the loss of this section or of the gate
+in the owning profiles' SOUL. Long form: `docs/TESTING.md`.
+
 ### Tests address engines by id, never by index (mandatory, durable)
 
 A test that drives `model_engine_pick.offer()` / `rank_engines()` or the
@@ -1074,13 +1074,9 @@ is not done at "code written":
 3. **Monitor the pipeline the PR triggered** (`gh pr checks`), read the failing
    job's real output, and **fix the PR until the checks are green** — the agent
    owns its own PR's CI, including flaky-looking stages it can reproduce.
-4. **Merge is a squash merge with a proper Conventional Commit message** (the
-   PR title/body carry the issue reference), so history stays one commit per
-   change. The repo's `auto-merge` job owns the merge (rule 7 above, the shape
-   `trending-local-llms` uses in `qa-validate.yml`): the agent drives the PR to
-   green and lets that job land it. It never merges a red PR, a draft, or one with
-   unresolved review threads, and it never merges a PR a human reviewer is still
-   working on — `do-not-merge` is how a human says so.
+4. **Let CI land it.** The `auto-merge` job squash-merges a green, `CLEAN` PR
+   (rule 7 above); the agent drives the PR green and never merges a red, draft or
+   unreviewed PR by hand.
 
 ### EVERY spec scenario must have Given / When / Then (mandatory, durable)
 
@@ -1244,11 +1240,7 @@ selected file is by exact `--deselect file::test` node id, never a `-k`
 expression (`-k` matches substrings, so a new test whose name CONTAINS a
 deselected test's name would be silently dropped). `make check-wiring` asks the
 aggregator what it selects, so a discovered file is wired through the target
-that runs it. `scripts/unit_tests.py excluded` lists what is kept out of the
-suite and by which target, and `make test-unit` prints the selection before
-pytest runs. This
-mirrors the sibling repo `trending-local-llms`, whose unit entry is one
-aggregating call with the network/hardware checks in their own targets.
+that runs it. 
 
 A target that runs a SUBSET of the suite — the loop's fast stage, `make test` —
 does NOT name its files either. The subset is a **named group** in the same

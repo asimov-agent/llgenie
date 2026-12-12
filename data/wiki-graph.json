@@ -1,7 +1,7 @@
 {
-  "nodes": 1299,
-  "edges": 1519,
-  "linked_nodes": 1298,
+  "nodes": 1300,
+  "edges": 1524,
+  "linked_nodes": 1299,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2279,
+  "issues": 2281,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -738,6 +738,7 @@
       "note": "2026-10-20-unit-suite-aggregator",
       "out": [],
       "in": [
+        "2026-12-08-test-tier-contract-6569",
         "index"
       ]
     },
@@ -935,6 +936,7 @@
       "note": "2026-10-21-unit-gate-hermetic",
       "out": [],
       "in": [
+        "2026-12-08-test-tier-contract-6569",
         "index"
       ]
     },
@@ -1187,6 +1189,7 @@
       "note": "2026-10-25-engine-build-dispatch",
       "out": [],
       "in": [
+        "2026-12-08-test-tier-contract-6569",
         "index"
       ]
     },
@@ -2295,6 +2298,7 @@
       "note": "2026-10-31-no-skip-guard-one-contract",
       "out": [],
       "in": [
+        "2026-12-08-test-tier-contract-6569",
         "index"
       ]
     },
@@ -9150,6 +9154,18 @@
       ]
     },
     {
+      "note": "2026-12-08-test-tier-contract-6569",
+      "out": [
+        "2026-10-20-unit-suite-aggregator",
+        "2026-10-21-unit-gate-hermetic",
+        "2026-10-25-engine-build-dispatch",
+        "2026-10-31-no-skip-guard-one-contract"
+      ],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-09-bump-pin-exception-6544",
       "out": [],
       "in": [
@@ -10506,6 +10522,7 @@
         "2026-12-08-lane-scope-gate-6563",
         "2026-12-08-main-ruleset-context-shape-6505",
         "2026-12-08-scanner-publish-credential-5006",
+        "2026-12-08-test-tier-contract-6569",
         "2026-12-09-bump-pin-exception-6544",
         "2026-12-09-ghcr-publish-credential-6564",
         "2026-12-09-hf-throttle-timeout-748",

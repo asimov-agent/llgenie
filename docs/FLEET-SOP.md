@@ -1,7 +1,7 @@
 # The llgenie fleet: standard operating procedure
 
 Measured 2026-12-10 against `origin/main` `b30dd302e02e2305ec3409ce18e590c09208ffd8`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=527 -->
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=529 -->
 
 `make check-fleet-sop` re-reads this document against the tree: a lane in `agents/manifest.json` with no row here, a
 `make <target>` the Makefile does not define, a link to a file that is not there, or a reference
@@ -67,9 +67,9 @@ no longer matches the lanes' own instructions.
 | `llgenie-architect` | `make check-agent-profiles`, `make check-dispatch-forms`, `make check-docs`, `make ci-unit` (+3 more) | refactor and design issues | implement or merge | `llgenie-planner` |
 | `llgenie-security` | `make bot-preflight`, `make check-agent-profiles`, `make check-docs`, `make check-security-scan` (+8 more) | tagged finding issues | implement fixes or weaken a scan gate | `llgenie-planner` |
 | `llgenie-documentation-maintainer` | `make agent-profiles-report`, `make agents-budget-report`, `make chain-probe-report`, `make changes-index` (+27 more) | doc edits, index rows, wiki pages | change scripts, tests or workflows | `llgenie-planner` |
-| `llgenie-ci-pipelines-maintainer` | `make agent-image-installer-sha`, `make changes-index`, `make check-docs`, `make check-holds` (+10 more) | red-finding comments, pipeline fix PRs | merge, rebase another lane's branch, or weaken a gate | `llgenie-planner` |
+| `llgenie-ci-pipelines-maintainer` | `make agent-image-installer-sha`, `make changes-index`, `make check-docs`, `make check-holds` (+12 more) | red-finding comments, pipeline fix PRs | merge, rebase another lane's branch, or weaken a gate | `llgenie-planner` |
 | `llgenie-pr-reviever` | `make changes-index`, `make check-docs`, `make check-pr-acceptance`, `make ci-unit` (+2 more) | review comments with evidence | implement, approve or merge | `llgenie-planner` |
-| `llgenie-tester` | `make check-docs`, `make check-pr-acceptance`, `make check-report-hygiene`, `make ci-openspec` (+3 more) | test-evidence comments | take another lane's fix, or merge | `llgenie-planner` |
+| `llgenie-tester` | `make check-docs`, `make check-pr-acceptance`, `make check-report-hygiene`, `make check-test-tiers` (+4 more) | test-evidence comments | take another lane's fix, or merge | `llgenie-planner` |
 | `llgenie-engine-improver` | `make build-engine`, `make check-agent-skills`, `make check-engine-capabilities`, `make check-engine-skill-gap` (+12 more) | verification reports, param PRs | merge | `llgenie-planner` |
 | `llgenie-pr-merge-conflict` | `make changes-index`, `make check-docs`, `make check-import-roots`, `make check-registry` (+4 more) | rebased PR heads | review product scope, or merge | `llgenie-planner` |
 | `llgenie-business-analyst` | `make check-agent-skills`, `make check-fleet-map`, `make check-issue-bodies`, `make issue-bodies-report` | framed requirements issues | implement, prioritize or merge | `llgenie-planner` |

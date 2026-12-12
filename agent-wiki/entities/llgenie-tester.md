@@ -6,7 +6,7 @@ instruction files and the wiki records that mention it (issue #6215). Do not han
 
 ## What the lane is
 
-- Tree copy: `agents/llgenie-tester/` - SOUL.md (92 lines), 1 skill(s)
+- Tree copy: `agents/llgenie-tester/` - SOUL.md (91 lines), 1 skill(s)
 - Standing rules its SOUL must state: `never-merge`
 
 ## Entry points
@@ -23,6 +23,7 @@ The make targets this lane's instruction files name that the Makefile defines:
 - `make check-pr-authors`
 - `make check-pr-closing`
 - `make check-report-hygiene`
+- `make check-test-tiers`
 - `make ci-install`
 - `make ci-openspec`
 - `make ci-unit`
@@ -32,8 +33,7 @@ The make targets this lane's instruction files name that the Makefile defines:
 - `make openspec-validate`
 - `make sync-agent-profile`
 - `make sync-registry`
-- `make test-hub-live`
-- ... and 3 more named in the lane's skill files
+- ... and 4 more named in the lane's skill files
 
 ## Lanes it works with
 
