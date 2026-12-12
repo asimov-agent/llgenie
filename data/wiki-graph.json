@@ -1,7 +1,7 @@
 {
-  "nodes": 1299,
-  "edges": 1519,
-  "linked_nodes": 1298,
+  "nodes": 1301,
+  "edges": 1523,
+  "linked_nodes": 1300,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2279,
+  "issues": 2282,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -5925,6 +5925,7 @@
       "note": "2026-11-13-zero-job-zombie-retirement-2600",
       "out": [],
       "in": [
+        "2026-12-08-issue-producer-batching-6549",
         "2026-12-08-lane-scope-gate-6563",
         "index"
       ]
@@ -9083,6 +9084,15 @@
       ]
     },
     {
+      "note": "2026-12-08-architecture-workitem-umbrella-6559",
+      "out": [
+        "2026-12-08-issue-producer-batching-6549"
+      ],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-08-auto-merge-comment-shape-6510",
       "out": [],
       "in": [
@@ -9117,6 +9127,16 @@
         "2026-10-30-trend-list-matrix-network-seam"
       ],
       "in": [
+        "index"
+      ]
+    },
+    {
+      "note": "2026-12-08-issue-producer-batching-6549",
+      "out": [
+        "2026-11-13-zero-job-zombie-retirement-2600"
+      ],
+      "in": [
+        "2026-12-08-architecture-workitem-umbrella-6559",
         "index"
       ]
     },
@@ -10498,11 +10518,13 @@
         "2026-12-07-top-tier-48gib-cell-6242",
         "2026-12-07-trend-matrix-repin-6383",
         "2026-12-07-wiki-graph-stem-only-6344",
+        "2026-12-08-architecture-workitem-umbrella-6559",
         "2026-12-08-auto-merge-comment-shape-6510",
         "2026-12-08-base-line-malformed-stamp-6508",
         "2026-12-08-census-prose-renderer-6554",
         "2026-12-08-conflict-marker-indent-scan-6512",
         "2026-12-08-hub-replay-per-module-6514",
+        "2026-12-08-issue-producer-batching-6549",
         "2026-12-08-lane-scope-gate-6563",
         "2026-12-08-main-ruleset-context-shape-6505",
         "2026-12-08-scanner-publish-credential-5006",

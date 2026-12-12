@@ -49,6 +49,7 @@ import changes_index  # the note/row pair this bot owes every doc change renders
 import bot_preflight  # the ONE stamp authority for the AGENTS:/BASE: pair (issue #2050, #2110)
 import git_identity  # the ONE source of the commit identity (issue #840)
 import issue_body  # the one issue shape every producer renders through (issue #745)
+import issue_batch  # the shared umbrella pattern: one issue per leg, one row per scan (#6549)
 import module_name_guard  # the shared rename rule (#573): the same check `make test-unit` runs
 from proc import run_ok  # the subprocess policy seam (issue #797)
 
@@ -458,11 +459,37 @@ def render_commit_body(issue: int, d: dict, stamp: str, head: str, doc: str) -> 
     ]) + "\n"
 
 
+#: The class marker of the refresh umbrella (issue #6559). It carries NO per-scan value: a scan
+#: that finds drift appends a row to the umbrella that already exists instead of filing a new
+#: issue. The stamp lives in the ROW marker, which is what the leg's dedupe read searches for.
+UMBRELLA_MARKER = "<!-- architecture-bot-refresh -->"
+UMBRELLA_TITLE = "docs(architecture): the refresh backlog for docs/ARCHITECTURE.md"
+#: The per-scan marker, unchanged in shape so every existing read of it still matches.
+SCAN_MARKER = "<!-- architecture-bot:{stamp} -->"
+
+
+def _gh_call(gh: str):
+    """The `gh` transport `issue_batch.file_batch` speaks: args as a list, stdin as `input`."""
+    def call(args: list[str], input: str | None = None) -> str:
+        return _gh(gh, *args, stdin=input)
+    return call
+
+
+def scan_row(stamp: str, head: str, doc: str, d: dict) -> dict:
+    """One dated row per scan: what drifted, and the stamp marker that remembers it was filed."""
+    return {
+        "marker": SCAN_MARKER.format(stamp=stamp),
+        "line": (f"- {datetime.now(timezone.utc).strftime('%Y-%m-%d')} scan `{stamp}` at "
+                 f"`{head[:10]}`: {len(d['commits'])} commit(s), {len(d['paths'])} path(s) of "
+                 f"drift in `{doc}`"),
+    }
+
+
 def render_issue(d: dict, stamp: str, head: str, doc: str) -> str:
     """The refresh issue: the shape every issue in this repository carries (issue #745)."""
     paths = ", ".join(f"`{p.split(chr(9))[-1]}`" for p in d["paths"][:10]) or "(the doc has no history)"
     return issue_body.render(
-        marker=f"<!-- architecture-bot:{stamp} -->",
+        marker=UMBRELLA_MARKER,
         problem=(
             f"`{doc}` no longer matches the tree at `{head}`. Its last update was "
             f"`{d['doc_sha'][:12] or 'none'}` and {len(d['commits'])} commit(s) plus "
@@ -734,9 +761,29 @@ def publish(root: Path, repo: str, doc: str = DOC_DEFAULT, stamp: str = "",
     if dry:
         return result
 
-    issue_url = _gh(gh, "issue", "create", "--repo", repo, "--title", _title(stamp),
-                    "--body", issue_text)
-    issue_num = int(issue_url.rstrip("/").rsplit("/", 1)[-1])
+    # One umbrella per leg, one row per scan (issue #6559): the class marker keys the umbrella and
+    # the stamp keys the row. A scan that finds drift while a refresh issue is still open appends
+    # its row to that issue instead of filing a second one — the shape that let a failed PR create
+    # leave an open issue behind and the next run file a duplicate.
+    call = _gh_call(gh)
+    reason, on_record = issue_batch.file_batch(
+        repo, marker=UMBRELLA_MARKER, title=UMBRELLA_TITLE,
+        rows=[scan_row(stamp, head, doc, d)], body=issue_text, gh=call)
+    if reason:
+        raise RuntimeError(f"the refresh could not be recorded: {reason}")
+    issue_num = issue_batch.umbrella_number(repo, UMBRELLA_MARKER, gh=call, allow_closed=False)
+    if issue_num is None:
+        raise RuntimeError("the umbrella write returned no issue number; nothing was published")
+    issue_num = int(issue_num)
+    issue_url = f"https://github.com/{repo}/issues/{issue_num}"
+    recorded = SCAN_MARKER.format(stamp=stamp) in on_record
+    # The umbrella's PROSE must describe this scan (the three mirrors have to match the commit the
+    # PR carries), while its ROWS keep the history. So: re-render the body for this scan and put
+    # the accumulated rows back underneath it, rather than ticking an old scan's body (issue #6559).
+    body = _gh(gh, "api", f"repos/{repo}/issues/{issue_num}", "--jq", ".body") or issue_text
+    history = body.partition("## Events on record")[2].strip()
+    if history:
+        issue_text = issue_text.rstrip() + "\n\n## Events on record\n\n" + history + "\n"
 
     git(root, "checkout", "-b", branch)
     pair = emit_pair(root, doc, issue_num, stamp, d)

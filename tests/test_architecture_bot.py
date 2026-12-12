@@ -30,7 +30,7 @@ DOC = "docs/ARCHITECTURE.md"
 LONG_DOC = "# Architecture\n\n" + ("This repository serves GGUF models through engine images. " * 8)
 
 FAKE_GH = '''#!/usr/bin/env python3
-import os, pathlib, sys
+import json, os, pathlib, sys
 args = sys.argv[1:]
 # Only the program, the verb and the FLAGS are recorded: a body is content, and recording it would
 # make an assertion about the command read the prose inside the body instead.
@@ -49,10 +49,51 @@ if args[:2] == ["issue", "create"]:
     sys.stdin.read()
     print("https://github.com/owner/repo/issues/7")
     raise SystemExit(0)
+if args[:2] == ["issue", "list"]:
+    # The umbrella read (issue #6549): a body search for the class marker. The stub keeps the
+    # umbrella body in a side file, so a second scan finds what the first one filed.
+    needle = ""
+    for a in args:
+        # `--search '"<marker>" in:body'`: the marker is the quoted part, never the qualifier.
+        if '" in:body' in a:
+            needle = a.split('"')[1]
+    bodies = pathlib.Path(os.environ["GH_LOG"] + ".bodies")
+    store = json.loads(bodies.read_text()) if bodies.exists() else {}
+    hits = [{"number": n, "body": b} for n, b in sorted(store.items()) if needle and needle in b]
+    print(json.dumps(hits))
+    raise SystemExit(0)
 if args[0] == "api":
-    # `gh api --method PATCH repos/<repo>/issues/<n> -F body=@-` — the pre-PR tick of the acceptance
-    # mirrors (issue #2632). The request body is parked so a test can read the FINAL issue body.
     body = sys.stdin.read()
+    def _raw(text: str) -> str:
+        # `gh api --input -` carries the body inside a JSON payload; the stub keeps the body
+        # itself so a read-back answers like GitHub's `.body` (issue #6549).
+        try:
+            payload = json.loads(text)
+            if isinstance(payload, dict) and "body" in payload:
+                return payload["body"]
+        except ValueError:
+            pass
+        return text
+
+    if "--input" not in args and "-F" not in args and body:
+        pathlib.Path(os.environ["GH_LOG"] + ".issue_body").write_text(body)
+    issue = next((a for a in args if a.startswith("repos/") and "/issues" in a), "")
+    if issue.endswith("/issues") and "--method" not in args:
+        # POST `repos/<repo>/issues`: the umbrella is created once, with a number.
+        pathlib.Path(os.environ["GH_LOG"] + ".bodies").write_text(json.dumps({"7": _raw(body)}))
+        print("7")
+        raise SystemExit(0)
+    number = issue.split("/issues/", 1)[1] if "/issues/" in issue else "7"
+    if "--jq" in args and args[args.index("--jq") + 1] == ".body":
+        bodies = pathlib.Path(os.environ["GH_LOG"] + ".bodies")
+        store = json.loads(bodies.read_text()) if bodies.exists() else {}
+        print(store.get(number, ""))
+        raise SystemExit(0)
+    if "--method" in args and args[args.index("--method") + 1] == "PATCH":
+        bodies = pathlib.Path(os.environ["GH_LOG"] + ".bodies")
+        store = json.loads(bodies.read_text()) if bodies.exists() else {}
+        store[number] = _raw(body)
+        bodies.write_text(json.dumps(store))
     pathlib.Path(os.environ["GH_LOG"] + ".issue_body").write_text(body)
     print("{}")
     raise SystemExit(0)
@@ -245,7 +286,7 @@ def test_the_pr_is_created_with_the_owner_pat_so_its_workflows_run(tmp_path, mon
     # Then  the PR create carried the PAT, and the issue create kept the job token
     tokens = Path(str(log) + ".token").read_text().splitlines()
     assert "pr create owner-pat-value" in tokens, tokens
-    assert "issue create job-token-value" in tokens, tokens
+    assert "api repos/owner/repo/issues job-token-value" in tokens, tokens
 
     # And neither token reached the command line
     assert "owner-pat-value" not in log.read_text()
@@ -269,8 +310,10 @@ def test_publish_opens_one_linked_issue_and_pr(tmp_path, monkeypatch):
     assert result["action"] == "published"
     assert result["issue"] == 7
     assert result["branch"] == "agent/architecture-20261021T1200"
-    assert sum(1 for c in calls if c.startswith("issue create")) == 1
-    assert sum(1 for c in calls if c.startswith("pr create") == 1)
+    # ONE umbrella create (POST), never a per-scan `issue create` (issue #6559)
+    assert sum(1 for c in calls if c.startswith("api repos/owner/repo/issues --input")) == 1
+    assert not any(c.startswith("issue create") for c in calls)
+    assert sum(1 for c in calls if c.startswith("pr create")) == 1
 
     # And the commit carries the doc plus the note+row pair check-docs owes it (issue #2598),
     # authored by the bot identity
@@ -335,6 +378,32 @@ def test_publish_opens_one_linked_issue_and_pr(tmp_path, monkeypatch):
     assert not any(c.endswith(" main") for c in calls)
 
 
+
+
+def test_a_second_scan_appends_to_the_refresh_umbrella(tmp_path, monkeypatch):
+    """Two scans, one issue: the stamp keys the row, not the issue (issue #6559)."""
+
+    # Given a repository whose doc drifts, scanned twice with different stamps
+    root = _repo(tmp_path)
+    _dirty_doc(root)
+    gh, log = _fake_gh(tmp_path)
+    monkeypatch.setenv("GH_LOG", str(log))
+
+    first = ab.publish(root, "owner/repo", DOC, stamp="20261021T1200", gh=str(gh))
+    _git(root, "checkout", "main")
+    _dirty_doc(root)
+    second = ab.publish(root, "owner/repo", DOC, stamp="20261021T1800", gh=str(gh))
+
+    # Then both scans record onto the SAME umbrella issue
+    assert first["issue"] == second["issue"]
+    calls = log.read_text().splitlines()
+    assert sum(1 for c in calls if c.startswith("api repos/owner/repo/issues --input")) == 1
+    bodies = (str(log) + ".bodies")
+    body = __import__("json").loads(open(bodies).read())["7"]
+    assert ab.SCAN_MARKER.format(stamp="20261021T1200") in body
+    assert ab.SCAN_MARKER.format(stamp="20261021T1800") in body
+    # And the umbrella key itself carries no per-scan value
+    assert ab.UMBRELLA_MARKER in body and "{" not in ab.UMBRELLA_MARKER
 def test_publish_stamp_pair_passes_the_gate_that_judges_it(tmp_path, monkeypatch):
     """Issue #2110 AC: the body `publish` opens is measured CLEAN by the very gate that will
     judge it, and dirty the moment the stamp pair is stripped."""
