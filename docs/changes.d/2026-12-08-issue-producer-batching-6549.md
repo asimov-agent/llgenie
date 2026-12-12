@@ -1,0 +1,1 @@
+| 2026-12-08 | `make check-issue-producer-survey` fails a reporting leg that files a new issue per scan; the umbrella lives in `scripts/issue_batch.py` | [note](agent-wiki/2026-12-08-issue-producer-batching-6549.md) | #6549 |

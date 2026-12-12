@@ -219,7 +219,7 @@ def test_a_second_open_for_the_same_store_updates_instead_of_duplicating(monkeyp
     # And    the write is PROVEN by a read-back of the body over the same transport
     reads = [c for c in gh.calls if c[:1] == ["api"] and c[-1] == ".body"]
     assert reads and "repos/asimov-agent/llgenie/issues/704" in reads[0]
-    assert gh.bodies["704"] == f"new body\n\n{marker}\n"
+    assert gh.bodies["704"] == f"new body\n\n{RCI.UMBRELLA_MARKER}\n\n{marker}\n"
 
     # And    the unlabelled issue is labelled through the REST endpoint, not `--add-label`
     posts = [c for c in gh.calls if c[:1] == ["api"] and "POST" in c]
@@ -243,7 +243,7 @@ def test_a_marker_issue_past_the_hundred_issue_window_is_still_updated(monkeypat
 
     # Then the search finds it wherever it ranks, and the update path is the usual one
     assert result == "updated #2659"
-    assert gh.bodies["2659"] == f"new body\n\n{marker}\n"
+    assert gh.bodies["2659"] == f"new body\n\n{RCI.UMBRELLA_MARKER}\n\n{marker}\n"
     # And the bounded listing no longer participates in the dedupe lookup
     assert not [c for c in gh.calls if c[:2] == ["issue", "list"]]
     assert any("search/issues" in c for c in gh.calls)
@@ -265,7 +265,7 @@ def test_the_dedupe_search_carries_the_scope_qualifier_the_api_requires(monkeypa
 
     # Then  the scoped search succeeds and the marker issue is UPDATED, never re-filed
     assert result == "updated #3167"
-    assert gh.bodies["3167"] == f"new body\n\n{marker}\n"
+    assert gh.bodies["3167"] == f"new body\n\n{RCI.UMBRELLA_MARKER}\n\n{marker}\n"
     assert [c for c in gh.calls if c[:3] == ["api", "-X", "PATCH"]]
     assert not any(c[:2] == ["issue", "create"] for c in gh.calls)
 
@@ -476,3 +476,49 @@ def test_the_workflow_runs_the_step_even_when_a_gate_is_red():
     body = step.group(0)
     assert "always()" in body and "steps.diff.outputs.changed" in body
     assert "make sync-change-issue REPO=" in body
+
+
+def test_a_second_scan_appends_to_the_umbrella_instead_of_opening_an_issue(monkeypatch):
+    """Issue #6549: a scan whose own marker is not yet on record must not open a new issue when
+    the store's umbrella already exists - it appends its row, marker and all.
+
+    Given  an open umbrella carrying an earlier scan's row
+    When   a new scan files
+    Then   no issue is created, the umbrella gains the new row, and the new marker is on record
+    """
+    utc = "2026-12-08T10:00:00Z"
+    earlier = "2026-12-01T00:00:00Z"
+    umbrella_body = (
+        "<!-- registry-sync-umbrella -->\n\n## Scans on record\n\n"
+        f"- {earlier}: the store moved <!-- registry-sync-changes: {earlier} -->\n"
+    )
+    gh = _Gh(open_issues=[{"number": 900, "body": umbrella_body}])
+    monkeypatch.setattr(RCI, "run_gh", gh)
+
+    result = RCI.open_issue("fresh body", utc, "asimov-agent/llgenie")
+
+    # Then
+    assert result == "batched into #900"
+    assert not any(c[:2] == ["issue", "create"] for c in gh.calls)
+    stored = gh.bodies["900"]
+    assert f"<!-- registry-sync-changes: {utc} -->" in stored
+    assert f"<!-- registry-sync-changes: {earlier} -->" in stored  # the earlier row survives
+
+
+def test_a_scan_with_no_umbrella_yet_seeds_one_with_its_own_row(monkeypatch):
+    """Given  no issue carrying either marker
+    When    a scan files
+    Then    exactly one issue is created and it carries both markers"""
+    utc = "2026-12-08T11:00:00Z"
+    gh = _Gh(open_issues=[])
+    monkeypatch.setattr(RCI, "run_gh", gh)
+
+    url = RCI.open_issue("fresh body", utc, "asimov-agent/llgenie")
+
+    # Then
+    assert url.endswith("/issues/705")
+    create = next(c for c in gh.calls if c[:2] == ["issue", "create"])
+    seed = create[create.index("--body") + 1]
+    assert RCI.UMBRELLA_MARKER in seed
+    assert f"<!-- registry-sync-changes: {utc} -->" in seed
+    assert "## Scans on record" in seed

@@ -239,7 +239,9 @@
       "trend_staleness_issue",
       "verify_closure",
       "web_evidence",
-      "worktree_prune"
+      "worktree_prune",
+      "issue_batch",
+      "issue_producer_survey"
     ]
   },
   "allowed_edges": [
@@ -757,6 +759,16 @@
       "from": "lane_derived",
       "to": "proc",
       "reason": "scripts/lane_derived.py drives make/git through the ONE subprocess policy seam (issue #797); it never calls subprocess directly."
+    },
+    {
+      "from": "security_issues",
+      "to": "issue_batch",
+      "reason": "issue_batch is the ONE umbrella-filed producer seam (issue #6549); the no-fix security rollup records each scan as a row there instead of filing one issue per scan."
+    },
+    {
+      "from": "issue_batch",
+      "to": "proc",
+      "reason": "scripts/issue_batch.py reaches subprocesses only through the proc subprocess-policy seam (issue #797); it never calls subprocess directly."
     }
   ]
 }

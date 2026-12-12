@@ -6,7 +6,6 @@ text under test are the product's, not a mock of them. Each test is a negative c
 the pre-fix tree at fc04919b1 and PASSES only with #3319 implemented.
 """
 from __future__ import annotations
-
 import json
 import os
 import stat
@@ -17,6 +16,7 @@ import yaml
 REPO = Path(__file__).resolve().parents[1]
 from scripts import security_bot as sb  # noqa: E402
 from scripts import security_issues as si  # noqa: E402
+from scripts import issue_batch  # noqa: E402  (issue #6549: the rollup rows are umbrella rows)
 
 POLICY = {"fail_on": ["critical", "high"], "pr_fail_on": [],
           "enforce_events": ["schedule", "workflow_dispatch"],
@@ -97,7 +97,8 @@ def test_no_fix_rollup_names_every_advisory_and_its_owning_file(tmp_path):
 
     # Then  every no-fix advisory is counted, the image and its owner file are named, and the
     #       fixed-version advisory is absent (bump floors stay fixed-version-only)
-    assert si.ROLLUP_MARKER.format(sha="a708c909c6fb4546dd028b6fc319fcb6a1a71d6e") in body
+    assert si.ROLLUP_CLASS_MARKER in body
+    assert si.ROLLUP_MARKER.format(sha="a708c909c6fb4546dd028b6fc319fcb6a1a71d6e") in issue_batch.row_line(si.scan_row(findings, "a708c909c6fb4546dd028b6fc319fcb6a1a71d6e"))
     assert "2 no-fix" in body
     assert "CVE-2025-52881" in body and "CVE-2026-105437" in body
     assert "CVE-1" not in body

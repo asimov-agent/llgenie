@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import issue_body  # noqa: E402  (the one issue shape, #745)
+import issue_batch  # noqa: E402  (the shared umbrella for a stream of same-kind events, #6549)
 
 REPO = Path(__file__).resolve().parent.parent
 STORE = "data/models.json"
@@ -34,6 +35,9 @@ MATRIX = "tests/fixtures/trend-list-matrix.json"
 GAP = "data/engine-skill-gap.json"
 FILES = (STORE, CONTRACT, README, CATALOG, MATRIX, GAP)
 MARKER = "<!-- registry-sync-changes: {utc} -->"
+#: The container marker of the ONE registry umbrella issue. A scan whose marker is not yet
+#: on record appends its row to this issue instead of opening a new one (issue #6549).
+UMBRELLA_MARKER = "<!-- registry-sync-umbrella -->"
 LABEL = "agent:implement"
 
 
@@ -394,34 +398,57 @@ def _marker_issue(marker: str, repo: str | None) -> int | None:
 
 
 def open_issue(body: str, utc: str, repo: str | None, dry: bool = False) -> str:
-    """Create ONE issue for this store, or update the open one carrying its marker."""
+    """Record this scan in the registry umbrella - ONE issue carries every scan (issue #6549).
+
+    The per-scan marker stays inside the umbrella body as the row's dedupe key, so the search that
+    recognised a filing before still recognises it; only the container changes. The first scan seeds
+    the umbrella with the store's rendered body; every later scan appends one dated row. A failed
+    write is returned as a reason, never silently skipped.
+    """
     marker = MARKER.format(utc=utc)
-    body = f"{body}\n\n{marker}\n"
-    title = _title(utc)
+    slug = repo_slug(repo)
+    row = {"marker": marker, "line": f"- {utc}: the vendored registry moved (`{STORE}`, "
+                                    f"`{CONTRACT}`, `{README}`)"}
     base = ["--repo", repo] if repo else []
+
     found = _marker_issue(marker, repo)
     if found is not None:
         if dry:
             return f"would update #{found}"
         # Issue #2673: the body write goes over REST, not `gh issue edit` (GraphQL
-        # `updateIssue` is refused by this leg's fine-grained owner PAT — run
-        # 43577357338) — and its read-back decides whether the update happened.
-        if not _edit_body(repo_slug(repo), found, body):
+        # `updateIssue` is refused by this leg's fine-grained owner PAT - run 43577357338) - and
+        # its read-back decides whether the update happened.
+        stamped = f"{body}\n\n{UMBRELLA_MARKER}\n\n{marker}\n"
+        if not _edit_body(slug, found, stamped):
             return f"update refused for #{found}"
         # An issue that carries the marker but lost its label is re-queued, not skipped: a
         # re-run after a dropped write is how the store review gets back to the bots (#724).
-        if LABEL not in labels_of(repo_slug(repo), found):
-            set_labels(repo_slug(repo), found, [LABEL])
+        if LABEL not in labels_of(slug, found):
+            set_labels(slug, found, [LABEL])
         return f"updated #{found}"
+
+    umbrella = _marker_issue(UMBRELLA_MARKER, repo)
+    if umbrella is not None:
+        if dry:
+            return f"would append to umbrella #{umbrella}"
+        current = _gh_api([f"repos/{slug}/issues/{umbrella}", "--jq", ".body"]) or ""
+        merged = f"{current.rstrip()}\n{issue_batch.row_line(row)}\n"
+        if not _edit_body(slug, umbrella, merged):
+            return f"append refused for #{umbrella}"
+        if LABEL not in labels_of(slug, umbrella):
+            set_labels(slug, umbrella, [LABEL])
+        return f"batched into #{umbrella}"
+
     if dry:
         return "would create one issue"
     # No `--label`: it is dropped on the runner path, so the issue would be filed invisible.
-    url = run_gh(["issue", "create", *base, "--title", title, "--body", body]).strip()
+    seed = f"{body}\n\n{UMBRELLA_MARKER}\n\n## Scans on record\n\n{issue_batch.row_line(row)}\n"
+    url = run_gh(["issue", "create", *base, "--title", _title(utc), "--body", seed]).strip()
     number = url.rstrip("/").rsplit("/", 1)[-1]
     if not number.isdigit():
         raise SystemExit(f"[registry-change] the created issue returned no number ({url!r}); "
                          "it cannot be labelled or linked")
-    set_labels(repo_slug(repo), int(number), [LABEL])
+    set_labels(slug, int(number), [LABEL])
     return url
 
 
