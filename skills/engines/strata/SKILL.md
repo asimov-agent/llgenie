@@ -8,7 +8,7 @@ ref: v0.2.23
 ref_kind: tag
 version: v0.2.23
 pinned: 3cc9d598dcf98b7e7efd3cc706d818c97fceb292   # held BELOW v0.2.24 on purpose: from v0.2.24 the engine's `--help` format string carries an unescaped `3%` (engine/src/program/generate.cpp:1458 at v0.2.28) and the binary dumps core on it — measured in the built image (exit 139, 18219 bytes; cuda `-h` answers, rocm neither `-h` nor `--help`), issue #5944 / upstream Niko1221/Strata#7754. The flag gate (#580) cannot pass a pin whose help crashes, so the newest release whose help answers is the pin.
-verified: "2026-12-05"
+verified: "2026-12-08"
 license: MIT
 servable: true
 context_policy: derived            # scripts/context_policy.py — the trained ceiling from the
@@ -88,12 +88,13 @@ list, the `engine/BUILD.json` stamp). For AMD, the pinned `engine/cmake/hip_back
 `CMAKE_HIP_ARCHITECTURES` and never reads `GPU_TARGETS`, and it `FATAL_ERROR`s on any gfx outside its
 validated/community/unvalidated sets - `gfx942` is not one of them (issue #3543).
 
-**Pin hold.** The daily bump would move this skill to `v0.2.28`, but every release from
+**Pin hold.** The daily bump wants to move this skill to `v0.2.28`, but every release from
 `v0.2.24` prints its usage with a malformed format string and SIGSEGVs on `--help`/`-h`
-(measured in the cuda and rocm image tests, runs 47518022959 and 47518057860; filed as
-issue #5944). An image whose binary cannot answer its flags fails `make check-engine-skill-flags`
-and the build lane's image test, so the pin stays at `v0.2.15` — the newest release that
-answers them. `tests/test_engine_pins_hold.py` locks the hold.
+(measured in the cuda and rocm image tests, runs 47518022959 and 47518057860; the offending line is
+still `3%` at `engine/src/program/generate.cpp:1458` on the `v0.2.28` tag, read 2026-12-08; filed as
+issue #5944, upstream Niko1221/Strata#7754). An image whose binary cannot answer its flags fails
+`make check-engine-skill-flags` and the build lane's image test, so the pin stays at `v0.2.23` — the
+newest release that answers them. `tests/test_engine_pins_hold.py` locks the hold.
 
 ## Hardware parameters
 

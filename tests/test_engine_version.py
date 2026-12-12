@@ -154,9 +154,9 @@ def test_the_probe_exits_loud_when_the_image_has_no_build_stamp(tmp_path):
     assert r.returncode == 1, f"the probe must fail when engine/BUILD.json is absent: {r.stdout}"
     assert "MISSING-BUILD-STAMP" in r.stdout, r.stdout
     with pytest.raises(AssertionError) as exc:
-        parse_strata_probe(r.stdout, "llgenie/strata:3cc9d598-11407e45-rocm")
+        parse_strata_probe(r.stdout, "llgenie/strata:ea6895db-11407e45-rocm")
     assert "engine/BUILD.json" in str(exc.value)
-    assert "3cc9d598-11407e45-rocm" in str(exc.value), str(exc.value)
+    assert "ea6895db-11407e45-rocm" in str(exc.value), str(exc.value)
 
 
 def test_the_probe_splits_the_stamp_from_the_zmm_count(tmp_path):
@@ -168,7 +168,7 @@ def test_the_probe_splits_the_stamp_from_the_zmm_count(tmp_path):
     r = subprocess.run(["bash", "-c", strata_probe_script(str(src))],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
-    meta, zmm = parse_strata_probe(r.stdout, "llgenie/strata:3cc9d598-11407e45-rocm")
+    meta, zmm = parse_strata_probe(r.stdout, "llgenie/strata:ea6895db-11407e45-rocm")
     assert meta["source"] == "local" and meta["src"] == "abc123", meta
     assert zmm == 0, r.stdout
 
