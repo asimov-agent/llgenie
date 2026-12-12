@@ -22,8 +22,8 @@ ci-lint: bash-check ## CI job lint: make lint + the zero-byte file gate
 	$(MAKE) lint
 	$(MAKE) check-empty-files
 
-ci-unit: bash-check ## CI job unit: hermetic unit tests + registry / skill / Strata / engine-param / quant-catalog checks
-	@python3 scripts/ci_unit.py
+ci-unit: bash-check ## CI job unit: hermetic unit tests + registry / skill / Strata / engine-param / quant-catalog checks; GATE_TIER=pr runs the PR-local gates plus the ambient gates the diff touches (issue #6575)
+	@python3 scripts/ci_unit.py $(if $(GATE_TIER),--tier $(GATE_TIER),)
 
 ci-agents-read: bash-check ## CI job agents-read: make test-agents-read (Python 3.12 venv -> AGENTS.md scan -> guard tests)
 	$(MAKE) test-agents-read

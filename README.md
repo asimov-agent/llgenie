@@ -485,6 +485,16 @@ make fleet-sync-tick-install  # host: copy scripts/fleet_sync_tick.py byte-ident
 make fleet-sync-tick-runner   # runner: the same fast-forward and profile sync, on this checkout
                               # and a runner-local fleet clone, with no --force; it does not
                               # replace the host cron script copies (issue #3365)
+make check-gate-tiers         # CI: fail RED when a gate in the ci-unit roster is classified neither
+                              # PR-local nor ambient, when an ambient entry is stale or scope-less, or
+                              # when the tier wiring in the unit lane is gone (issue #6575)
+make gate-tiers-report        # print the gate census: how many gates are PR-local, which are ambient,
+                              # and each ambient gate's derived denominator (issue #6575; never fails)
+make main-freshness           # run only the ambient gates — the repo-wide denominators that move when
+                              # a lane lands on main (issue #6575)
+make reseat-proofs PR=<n>     # re-measure every (proven: ... rc=<n> <sha>) in a PR body and its linked
+                              # issues at the live head, rewrite the measured values, and fail RED when
+                              # an rc changed (issue #6575; --dry-run to preview)
 ```
 
 Every check needs exactly one `make` path, and CI must be the one that runs it — so the

@@ -1,7 +1,7 @@
 {
-  "nodes": 1299,
-  "edges": 1519,
-  "linked_nodes": 1298,
+  "nodes": 1300,
+  "edges": 1522,
+  "linked_nodes": 1299,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2279,
+  "issues": 2281,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -8941,6 +8941,7 @@
         "2026-11-05-docs-maintainer-change-note-locate-by-issue",
         "2026-11-20-orphan-commit-guard-442",
         "2026-12-07-pr-body-wiki-line-6378",
+        "2026-12-09-ci-gate-tiers-6575",
         "2026-12-09-lane-derived-artifacts-6589",
         "index"
       ]
@@ -9157,6 +9158,16 @@
       ]
     },
     {
+      "note": "2026-12-09-ci-gate-tiers-6575",
+      "out": [
+        "2026-12-06-wiki-graph-nodes-and-gate",
+        "SCHEMA"
+      ],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-09-ghcr-publish-credential-6564",
       "out": [],
       "in": [
@@ -9225,6 +9236,7 @@
       "out": [],
       "in": [
         "2026-12-07-trend-matrix-repin-6383",
+        "2026-12-09-ci-gate-tiers-6575",
         "2026-12-11-lane-derived-exhaustive-rebase-6592"
       ]
     },
@@ -10507,6 +10519,7 @@
         "2026-12-08-main-ruleset-context-shape-6505",
         "2026-12-08-scanner-publish-credential-5006",
         "2026-12-09-bump-pin-exception-6544",
+        "2026-12-09-ci-gate-tiers-6575",
         "2026-12-09-ghcr-publish-credential-6564",
         "2026-12-09-hf-throttle-timeout-748",
         "2026-12-09-lane-derived-artifacts-6589",

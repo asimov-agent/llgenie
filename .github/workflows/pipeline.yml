@@ -165,6 +165,9 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title || '' }}
           PR_NUMBER: ${{ github.event.pull_request.number || '' }}
           PR_REPO: ${{ github.repository }}
+          # Issue #6575: a PR lane runs its own gates plus the ambient gates its diff touches; a push
+          # to main runs the whole roster, so corpus drift is caught where it lands.
+          GATE_TIER: ${{ github.event_name == 'pull_request' && 'pr' || 'all' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail

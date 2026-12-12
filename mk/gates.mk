@@ -246,6 +246,23 @@ check-wiki-index: ## Fail RED when agent-wiki/index.md is missing, stale against
 .PHONY: wiki-log-append
 .PHONY: check-wiki-index
 
+check-gate-tiers: ## Fail RED when a gate in the ci-unit roster is classified neither PR-local nor ambient, when an ambient entry is stale or scope-less, or when the tier wiring in the unit lane is gone (issue #6575)
+	python3 scripts/gate_tiers.py check
+
+gate-tiers-report: ## Print the gate census: how many gates are PR-local, which are ambient, and each ambient gate's derived denominator (issue #6575; the report never fails)
+	python3 scripts/gate_tiers.py report
+
+main-freshness: ## Run only the ambient gates — the repo-wide denominators that move when a lane lands on main (issue #6575)
+	python3 scripts/gate_tiers.py run
+
+reseat-proofs: ## Re-measure every (proven: ... rc=<n> <sha>) in a PR body and its linked issues at the live head, rewrite the measured values, and fail RED when an rc changed (issue #6575; PR=<n>, --dry-run to preview)
+	python3 scripts/reseat_proofs.py run --pr "$(PR)" $(if $(DRY),--dry-run,)
+
+.PHONY: check-gate-tiers
+.PHONY: gate-tiers-report
+.PHONY: main-freshness
+.PHONY: reseat-proofs
+
 changes-resolve: ## Repair a CHANGES.md merge conflict: take BASE's file (default origin/main) and re-render from the merged fragments, then stage it (issue #1103; BASE=<ref>)
 	python3 scripts/changes_index.py resolve --base "$(if $(BASE),$(BASE),origin/main)"
 

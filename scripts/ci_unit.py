@@ -74,6 +74,7 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-wiring",
     "make check-ci-discipline",  # added by issue #2701 (ci-discipline gate)
     "make check-gh-json-fields",  # added by issue #515 (gh --json field guard), after check-ci-discipline
+    "make check-gate-tiers",  # added by issue #6575 (the PR/main gate tier guard)
     "make check-secret-output",
     "make check-docs",
     "make check-wiki-schema",  # added by issue #6193 (the agent-wiki page contract)
@@ -136,22 +137,45 @@ def sequence_targets() -> list[str]:
     return [entry.split()[1] for entry in MAKE_SEQUENCE]
 
 
-def planned_commands(make_bin: str | None = None) -> list[list[str]]:
+def planned_commands(make_bin: str | None = None, sequence: tuple[str, ...] | None = None) -> list[list[str]]:
     make = make_bin or os.environ.get("MAKE") or "make"
-    return [[make, *shlex.split(entry)[1:]] for entry in MAKE_SEQUENCE]
+    return [[make, *shlex.split(entry)[1:]] for entry in (sequence or MAKE_SEQUENCE)]
 
 
-def run(make_bin: str | None = None, dry: bool = False, cwd: str | None = None) -> int:
+def tier_sequence(tier: str) -> tuple[str, ...]:
+    """The gates a lane runs (issue #6575).
+
+    `main`/`all` is the full roster. `pr` is the PR-local gates plus the ambient gates whose derived
+    scope the lane's diff touches; the classification itself lives in scripts/gate_tiers.py and is
+    read through that module's own entry point, so this file gains no new import root (issue #796).
+    If the classifier cannot run, the lane runs the FULL roster: the fallback is the stricter side,
+    never a silent skip.
+    """
+    if tier not in ("pr",):
+        return MAKE_SEQUENCE
+    tier_cmd = [sys.executable, str(REPO / "scripts" / "gate_tiers.py"), "pr-sequence",
+                "--changed-from", os.environ.get("PR_BASE", "origin/main")]
+    out = subprocess.run(tier_cmd, capture_output=True, text=True, cwd=str(REPO))  # proc-allow: the tier selector is this battery's own seam, tracked for issue #797
+    if out.returncode != 0:
+        print(f"[ci_unit] the tier classifier failed (rc={out.returncode}); running the full roster",
+              file=sys.stderr)
+        return MAKE_SEQUENCE
+    return tuple(line.strip() for line in out.stdout.splitlines() if line.strip())
+
+
+def run(make_bin: str | None = None, dry: bool = False, cwd: str | None = None,
+        tier: str = "all") -> int:
     """Run the sequence sequentially, fail-fast, preserving the failing step's exit code."""
     workdir = str(cwd or REPO)
-    total = len(MAKE_SEQUENCE)
-    for i, argv in enumerate(planned_commands(make_bin), 1):
+    sequence = tier_sequence(tier)
+    total = len(sequence)
+    for i, argv in enumerate(planned_commands(make_bin, sequence), 1):
         if dry:
             print(" ".join(argv))
             continue
         rc = subprocess.run(argv, cwd=workdir).returncode  # proc-allow: direct subprocess call site, tracked remainder for issue #797 (migrate onto scripts/proc.py in a per-module batch)
         if rc != 0:
-            print(f"[ci_unit] FAILED step {i}/{total}: {MAKE_SEQUENCE[i - 1]} (rc={rc})",
+            print(f"[ci_unit] FAILED step {i}/{total}: {sequence[i - 1]} (rc={rc})",
                   file=sys.stderr)
             return rc
     return 0
@@ -162,8 +186,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="print the planned make commands only")
     ap.add_argument("--make", default=None, help="make binary to run (default: $MAKE or `make`)")
     ap.add_argument("--cwd", default=None, help="working directory for the sub-makes (default: repo root)")
+    ap.add_argument("--tier", default=os.environ.get("GATE_TIER", "all"),
+                    choices=("pr", "main", "all"),
+                    help="which gates to run: `pr` is the lane's own gates plus the ambient gates its diff touches (issue #6575)")
     a = ap.parse_args(argv)
-    return run(make_bin=a.make, dry=a.dry_run, cwd=a.cwd)
+    return run(make_bin=a.make, dry=a.dry_run, cwd=a.cwd, tier=a.tier)
 
 
 if __name__ == "__main__":

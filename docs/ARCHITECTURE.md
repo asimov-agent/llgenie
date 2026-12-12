@@ -9,7 +9,7 @@ image. The one exception is Apple Silicon: Metal cannot be reached from a contai
 engines whose skill declares a native `metal` install run on the host.
 
 Measured 2026-12-10 against `origin/main` `b30dd302e02e2305ec3409ce18e590c09208ffd8`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=527 -->
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=531 -->
 
 
 This document is the map of the shipped path and the machinery around it. The user guide is
