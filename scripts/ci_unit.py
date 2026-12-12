@@ -79,6 +79,7 @@ MAKE_SEQUENCE: tuple[str, ...] = (
     "make check-wiki-schema",  # added by issue #6193 (the agent-wiki page contract)
     "make check-wiki-graph",  # issue #6186: the agent-wiki graph must stay connected and its committed artifact current
     "make check-wiki-index",  # added by issue #6194 (the wiki index and log must match the corpus)
+    "make check-wiki-lookup",  # added by issue #6572 (the corpus must answer a query, from the checkout it runs in)
     "make check-file-hygiene",
     "make check-conflict-markers",  # issue #5040: a squash must not leave a conflict marker in a tracked file
     "make check-architecture-census",

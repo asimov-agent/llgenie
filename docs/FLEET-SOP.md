@@ -1,7 +1,7 @@
 # The llgenie fleet: standard operating procedure
 
-Measured 2026-12-08 against `origin/main` `2bd3162c3637c67291b8bf2adf948ea4cd187c67`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=523 -->
+Measured 2026-12-10 against `origin/main` `b30dd302e02e2305ec3409ce18e590c09208ffd8`.
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=527 -->
 
 `make check-fleet-sop` re-reads this document against the tree: a lane in `agents/manifest.json` with no row here, a
 `make <target>` the Makefile does not define, a link to a file that is not there, or a reference
@@ -62,7 +62,7 @@ no longer matches the lanes' own instructions.
 
 | Lane | Entry point | Artifact it lands | Never does | Reports to |
 |---|---|---|---|---|
-| `llgenie-planner` | `make auto-merge`, `make auto-merge-recheck`, `make auto-merge-resolve`, `make bot-preflight` (+49 more) | refined issues, routed work, dispatches | implement, approve or merge | the owner's inbox; every lane's result returns here |
+| `llgenie-planner` | `make auto-merge`, `make auto-merge-recheck`, `make auto-merge-resolve`, `make bot-preflight` (+51 more) | refined issues, routed work, dispatches | implement, approve or merge | the owner's inbox; every lane's result returns here |
 | `llgenie-issse-implementer` | `make agent-access-report`, `make changes-index`, `make check-agent-access`, `make check-docs` (+11 more) | one ready-for-review PR closing one issue | merge, arm, or take a second lane at once | `llgenie-planner` |
 | `llgenie-architect` | `make check-agent-profiles`, `make check-dispatch-forms`, `make check-docs`, `make ci-unit` (+3 more) | refactor and design issues | implement or merge | `llgenie-planner` |
 | `llgenie-security` | `make bot-preflight`, `make check-agent-profiles`, `make check-docs`, `make check-security-scan` (+8 more) | tagged finding issues | implement fixes or weaken a scan gate | `llgenie-planner` |

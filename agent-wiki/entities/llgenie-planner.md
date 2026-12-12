@@ -33,7 +33,7 @@ The make targets this lane's instruction files name that the Makefile defines:
 - `make check-actions`
 - `make check-agent-model`
 - `make check-agent-profiles`
-- ... and 122 more named in the lane's skill files
+- ... and 128 more named in the lane's skill files
 
 ## Lanes it works with
 

@@ -39,6 +39,21 @@ Use this skill when the user:
 
 If unset, defaults to `~/wiki`.
 
+### Inside the llgenie repository
+
+The corpus is `agent-wiki/` and it is compiled, not grepped (issue #6572). Ask it a question before
+writing anything, from the worktree the lane lives in:
+
+```bash
+make wiki-lookup QUERY="lane preflight"   # BM25 rank + one hop of data/wiki-graph.json
+make wiki-orient                          # hubs, newest notes, orphans: where to start
+make wiki-neighbors NOTE=<note-stem>      # one note's neighbourhood
+make check-wiki-lookup                    # the gate: the corpus must answer, the graph must match
+```
+
+`ENGINE=obsidian` routes the query through the vendored Obsidian connector; the graph walk is the path
+CI runs. Add to the corpus with `make wiki-graph` and `make wiki-index-build`, never by hand.
+
 ```bash
 WIKI="${WIKI_PATH:-$HOME/wiki}"
 ```
