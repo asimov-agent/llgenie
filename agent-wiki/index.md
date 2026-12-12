@@ -492,7 +492,7 @@
 
 ## Issues, PRs and review (502 page(s))
 
-- [The derived-only rebase resolution is exhaustive, not one detected set (issue #6592)](2026-12-11-lane-derived-exhaustive-rebase-6592.md) — 2026-12-11 — #6499, #6592
+- [The derived-only rebase resolution is exhaustive, not one detected set (issue #6592)](2026-12-11-lane-derived-exhaustive-rebase-6592.md) — 2026-12-11 — #6378, #6499, #6592, #6679
 - [The lane's derived artifacts now have one owner: render order, conflict rule, setup (issue #6589, PR #pending)](2026-12-09-lane-derived-artifacts-6589.md) — 2026-12-09 — #3166, #6584, #6587, #6589, #797
 - [Publishing legs log in to GHCR with the owner PAT (issue #6564)](2026-12-09-ghcr-publish-credential-6564.md) — 2026-12-09 — #155, #413, #5006, #6564, #6567
 - [A bump moves a release-URL wheel's pin-exception record with it (issue #6544)](2026-12-09-bump-pin-exception-6544.md) — 2026-12-09 — #6544
