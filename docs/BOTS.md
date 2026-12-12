@@ -1,7 +1,7 @@
 # Bots, CI and verification
 
 Measured 2026-12-10 against `origin/main` `b30dd302e02e2305ec3409ce18e590c09208ffd8`.
-<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=527 -->
+<!-- fleet-measure: profiles=13 workflows=39 docs=11 entity-pages=13 make-targets=531 -->
 
 
 How llgenie's automation works: which bot does what, how a leg runs (Hermes project skills),
