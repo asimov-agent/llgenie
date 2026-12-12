@@ -1,7 +1,7 @@
 {
-  "nodes": 1299,
-  "edges": 1519,
-  "linked_nodes": 1298,
+  "nodes": 1298,
+  "edges": 1518,
+  "linked_nodes": 1297,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2279,
+  "issues": 2278,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -738,6 +738,7 @@
       "note": "2026-10-20-unit-suite-aggregator",
       "out": [],
       "in": [
+        "2026-12-08-test-tier-contract-6569",
         "index"
       ]
     },
@@ -935,6 +936,7 @@
       "note": "2026-10-21-unit-gate-hermetic",
       "out": [],
       "in": [
+        "2026-12-08-test-tier-contract-6569",
         "index"
       ]
     },
@@ -1187,6 +1189,7 @@
       "note": "2026-10-25-engine-build-dispatch",
       "out": [],
       "in": [
+        "2026-12-08-test-tier-contract-6569",
         "index"
       ]
     },
@@ -1941,7 +1944,6 @@
       "note": "2026-10-30-lane-preflight",
       "out": [],
       "in": [
-        "2026-12-09-wiki-lookup-worktree-6572",
         "index"
       ]
     },
@@ -2295,6 +2297,7 @@
       "note": "2026-10-31-no-skip-guard-one-contract",
       "out": [],
       "in": [
+        "2026-12-08-test-tier-contract-6569",
         "index"
       ]
     },
@@ -8949,7 +8952,6 @@
       "note": "2026-12-06-wiki-index-render",
       "out": [],
       "in": [
-        "2026-12-09-wiki-lookup-worktree-6572",
         "index"
       ]
     },
@@ -9078,7 +9080,6 @@
       "out": [],
       "in": [
         "2026-12-09-lane-derived-artifacts-6589",
-        "2026-12-09-wiki-lookup-worktree-6572",
         "index"
       ]
     },
@@ -9150,6 +9151,18 @@
       ]
     },
     {
+      "note": "2026-12-08-test-tier-contract-6569",
+      "out": [
+        "2026-10-20-unit-suite-aggregator",
+        "2026-10-21-unit-gate-hermetic",
+        "2026-10-25-engine-build-dispatch",
+        "2026-10-31-no-skip-guard-one-contract"
+      ],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-09-bump-pin-exception-6544",
       "out": [],
       "in": [
@@ -9191,26 +9204,6 @@
       ]
     },
     {
-      "note": "2026-12-09-wiki-lookup-worktree-6572",
-      "out": [
-        "2026-10-30-lane-preflight",
-        "2026-12-06-wiki-index-render",
-        "2026-12-07-wiki-graph-stem-only-6344"
-      ],
-      "in": [
-        "index"
-      ]
-    },
-    {
-      "note": "2026-12-11-lane-derived-exhaustive-rebase-6592",
-      "out": [
-        "SCHEMA"
-      ],
-      "in": [
-        "index"
-      ]
-    },
-    {
       "note": "2026-12-11-rebase-treadmill-false-reds-6677",
       "out": [
         "2026-10-31-rebase-lane-pitfalls-stale-base",
@@ -9224,8 +9217,7 @@
       "note": "SCHEMA",
       "out": [],
       "in": [
-        "2026-12-07-trend-matrix-repin-6383",
-        "2026-12-11-lane-derived-exhaustive-rebase-6592"
+        "2026-12-07-trend-matrix-repin-6383"
       ]
     },
     {
@@ -10506,13 +10498,12 @@
         "2026-12-08-lane-scope-gate-6563",
         "2026-12-08-main-ruleset-context-shape-6505",
         "2026-12-08-scanner-publish-credential-5006",
+        "2026-12-08-test-tier-contract-6569",
         "2026-12-09-bump-pin-exception-6544",
         "2026-12-09-ghcr-publish-credential-6564",
         "2026-12-09-hf-throttle-timeout-748",
         "2026-12-09-lane-derived-artifacts-6589",
         "2026-12-09-proof-patch-id-6586",
-        "2026-12-09-wiki-lookup-worktree-6572",
-        "2026-12-11-lane-derived-exhaustive-rebase-6592",
         "2026-12-11-rebase-treadmill-false-reds-6677",
         "llgenie-architect",
         "llgenie-business-analyst",
