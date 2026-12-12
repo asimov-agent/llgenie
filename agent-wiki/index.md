@@ -491,10 +491,8 @@
 - [2026-10-25 — the bot image runs the host's nerve profile, and the build proves it](2026-10-25-agent-nerve-operator-parity.md) — 2026-10-25 — #611, #612
 - [2026-10-24 — every bot leg loads its contract from a Hermes project skill](2026-10-24-bot-agent-skills.md) — 2026-10-24 — #577
 
-## Issues, PRs and review (503 page(s))
+## Issues, PRs and review (502 page(s))
 
-- [The derived-only rebase resolution is exhaustive, not one detected set (issue #6592)](2026-12-11-lane-derived-exhaustive-rebase-6592.md) — 2026-12-11 — #6378, #6499, #6592, #6679
-- [Retrieval is a make target now: the wiki answers a query from the worktree you are in (issue #6572)](2026-12-09-wiki-lookup-worktree-6572.md) — 2026-12-09 — #6572
 - [The lane's derived artifacts now have one owner: render order, conflict rule, setup (issue #6589, PR #pending)](2026-12-09-lane-derived-artifacts-6589.md) — 2026-12-09 — #3166, #6584, #6587, #6589, #797
 - [Publishing legs log in to GHCR with the owner PAT (issue #6564)](2026-12-09-ghcr-publish-credential-6564.md) — 2026-12-09 — #155, #413, #5006, #6564, #6567
 - [A bump moves a release-URL wheel's pin-exception record with it (issue #6544)](2026-12-09-bump-pin-exception-6544.md) — 2026-12-09 — #6544
