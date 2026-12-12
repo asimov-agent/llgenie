@@ -1,7 +1,7 @@
 {
-  "nodes": 1297,
-  "edges": 1513,
-  "linked_nodes": 1296,
+  "nodes": 1298,
+  "edges": 1515,
+  "linked_nodes": 1297,
   "orphans": 1,
   "orphan_notes": [
     "log"
@@ -26,7 +26,7 @@
       "target": ".github/workflows/stale-branch-cleanup.yml"
     }
   ],
-  "issues": 2276,
+  "issues": 2278,
   "graph": [
     {
       "note": "2026-08-26-issue46-repair-spawn-reuse-worktree",
@@ -9188,6 +9188,15 @@
       ]
     },
     {
+      "note": "2026-12-11-lane-derived-exhaustive-rebase-6592",
+      "out": [
+        "SCHEMA"
+      ],
+      "in": [
+        "index"
+      ]
+    },
+    {
       "note": "2026-12-11-rebase-treadmill-false-reds-6677",
       "out": [
         "2026-10-31-rebase-lane-pitfalls-stale-base",
@@ -9201,7 +9210,8 @@
       "note": "SCHEMA",
       "out": [],
       "in": [
-        "2026-12-07-trend-matrix-repin-6383"
+        "2026-12-07-trend-matrix-repin-6383",
+        "2026-12-11-lane-derived-exhaustive-rebase-6592"
       ]
     },
     {
@@ -10487,6 +10497,7 @@
         "2026-12-09-hf-throttle-timeout-748",
         "2026-12-09-lane-derived-artifacts-6589",
         "2026-12-09-proof-patch-id-6586",
+        "2026-12-11-lane-derived-exhaustive-rebase-6592",
         "2026-12-11-rebase-treadmill-false-reds-6677",
         "llgenie-architect",
         "llgenie-business-analyst",
