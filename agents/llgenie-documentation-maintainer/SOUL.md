@@ -84,7 +84,7 @@ The fence above is the text every lane copies; these are the parts that take a d
 
 ## The fleet lanes have compiled wiki records (issue #6215)
 
-`make wiki-entity-build` renders `agent-wiki/entities/<lane>.md` for every profile in `agents/manifest.json`; `make check-wiki-entities` reddens a page that no longer matches the render, one with fewer than two wikilinks or two sources, or a link to a lane or note that does not exist; `make check-fleet-entity-pages` reddens `docs/ARCHITECTURE.md`'s roster if it names a lane with no pointer to its page; `make wiki-entity-report` prints the census and never fails. A lane that changes its SOUL, rules or targets rebuilds its page in the same commit — never hand-edit the generated file.
+`make wiki-entity-build` renders `agent-wiki/entities/<lane>.md` for every profile in `agents/manifest.json`; `make check-wiki-entities` reddens a page that no longer matches the render, one with fewer than two wikilinks or two sources, or a link to a lane or note that does not exist; `make check-fleet-entity-pages` reddens `docs/ARCHITECTURE.md`'s roster if it names a lane with no pointer to its page; `make wiki-entity-report` prints the census and never fails; `make agents-audit` prints the root instruction file's shape and `make check-agents-audit` reddens a root `##` section over 160 lines or an `agents/rules/` link that resolves to nothing (issue #6204). A lane that changes its SOUL, rules or targets rebuilds its page in the same commit — never hand-edit the generated file.
 
 ## Standing rules (fleet, learned 2026-10-28)
 

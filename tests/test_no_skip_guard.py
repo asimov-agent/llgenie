@@ -174,15 +174,19 @@ def test_sessionfinish_leaves_a_clean_run_green():
 def test_the_testing_doc_states_the_xfail_position_and_the_replacement():
     """The rule a lane reads is written in the docs, not only in my head."""
 
-    # Given the testing page a lane is pointed at, and the authoritative AGENTS.md
+    # Given the testing page a lane is pointed at, and the authoritative instruction corpus:
+    # the root AGENTS.md plus the rule files it splits its topic sections into (issue #6204).
     root = Path(__file__).resolve().parent.parent
     doc = root / "docs" / "TESTING.md"
     agents = root / "AGENTS.md"
+    rules = root / "agents" / "rules"
 
     # When  they are read
     text = doc.read_text(encoding="utf-8")
-    agents_text = agents.read_text(encoding="utf-8")
-    agents_section = agents_text.split("### NO SKIPPED TESTS", 1)[1] if "### NO SKIPPED TESTS" in agents_text else ""
+    corpus = agents.read_text(encoding="utf-8") + "".join(
+        rule.read_text(encoding="utf-8") for rule in sorted(rules.glob("*.md"))
+    )
+    agents_section = corpus.split("### NO SKIPPED TESTS", 1)[1] if "### NO SKIPPED TESTS" in corpus else ""
 
     # Then  the testing page says xfail is a skip, and names the pattern whose removal is forced
     assert "`xfail` is a **skip**" in text

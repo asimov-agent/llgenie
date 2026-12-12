@@ -58,6 +58,7 @@
     "Structural gates": [
       "agent_lanes_check",
       "agent_model_chain_probe",
+      "agents_audit",
       "agents_budget",
       "changes_index",
       "check_agent_access",

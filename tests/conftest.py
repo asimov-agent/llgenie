@@ -27,6 +27,21 @@ MODELS_ROOT = HOME / "models"
 BIN = HOME / "bin"
 
 
+def rulebook_text(root: Path = REPO_ROOT) -> str:
+    """AGENTS.md + every `agents/rules/*.md` it links, in file order (issue #6204).
+
+    The loop-gate section moved verbatim into `agents/rules/loop-gate.md`, leaving a pointer in the
+    root file. A test that greps the rulebook for a rule must read the corpus the agent actually
+    loads, not just the root file — the same include-resolving contract as `makefiles_text`.
+    """
+    body = [(root / "AGENTS.md").read_text()]
+    rules = root / "agents" / "rules"
+    if rules.is_dir():
+        for rule in sorted(rules.glob("*.md")):
+            body.append(rule.read_text())
+    return "\n".join(body)
+
+
 def makefiles_text(root: Path = REPO_ROOT) -> str:
     """The top Makefile + every `mk/*.mk` it `include`s, in include order (issue #800, #2457).
 

@@ -23,7 +23,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 
 from scripts import registry_keys as RK
-from conftest import makefiles_text  # noqa: E402  (the include-resolving Makefile reader)
+from conftest import makefiles_text, rulebook_text  # noqa: E402  (include-resolving readers)
 
 POST_1 = "https://lightbrd.com/u/status/1"
 POST_2 = "https://lightbrd.com/u/status/2"
@@ -375,10 +375,11 @@ def test_cli_fails_a_lossy_sync_and_passes_an_additive_one(tmp_path):
 
 
 def test_rules_and_wiring_are_documented():
-    """The rule lives in AGENTS.md and both makes drive the guard."""
+    """The rule lives in the rulebook (AGENTS.md plus the rule files it links) and both makes drive
+    the guard (issue #6204: the rule corpus is split, so a grep of the root file alone goes blind)."""
 
     # Given  the repo rulebook and Makefile
-    agents = (ROOT / "AGENTS.md").read_text()
+    agents = rulebook_text(ROOT)
     makefile = makefiles_text(ROOT)
 
     # When   the additive-only rule is looked up

@@ -401,6 +401,20 @@ def test_profile_directory_the_manifest_does_not_list_is_rejected(tmp_path):
     assert "profile-unlisted" in keys(root)
 
 
+def test_the_rules_directory_is_not_read_as_a_profile(tmp_path):
+    """`agents/rules/` is shared instruction text the root file links (issue #6204), not a profile:
+    the manifest cannot list it, and the gate must not call it an un-audited profile directory."""
+
+    # Given a tree whose only non-manifest directory under agents/ is the rules directory
+    root = fixture_tree(tmp_path)
+    (root / "agents" / "rules").mkdir()
+    (root / "agents" / "rules" / "loop-gate.md").write_text("# Loop gate\n", encoding="utf-8")
+
+    # When  the gate reads the tree
+    # Then  the rules directory is not a profile-unlisted finding
+    assert "profile-unlisted" not in keys(root)
+
+
 def test_skill_reference_that_is_not_in_the_tree_is_rejected(tmp_path):
     """A rule that points at `references/x.md` is broken when that file was never committed."""
 

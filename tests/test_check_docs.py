@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-from conftest import ci_unit_expanded, makefiles_text  # noqa: E402  (include-resolving reader + ci-unit seam reader, issue #2675)
+from conftest import ci_unit_expanded, makefiles_text, rulebook_text  # noqa: E402  (include-resolving reader + ci-unit seam reader, issue #2675)
 from scripts import check_docs as cd
 from scripts import unit_tests as ut
 
@@ -459,11 +459,11 @@ def test_the_readme_carries_no_change_history(tmp_path):
 # the mandate itself is stated, in AGENTS.md and in the README
 # ---------------------------------------------------------------------------
 def test_agents_md_and_readme_state_the_documentation_mandate():
-    """AGENTS.md carries the rule the guard enforces, and the README documents the gate
+    """The rulebook carries the rule the guard enforces, and the README documents the gate
     (a rule nobody can read is not a rule)."""
 
-    # Given the rulebook and the user-facing doc
-    agents = (REPO / "AGENTS.md").read_text()
+    # Given the rulebook (root file plus the rule files it links) and the user-facing doc
+    agents = rulebook_text(REPO)
     readme = (REPO / "README.md").read_text()
 
     # When the mandate is looked up

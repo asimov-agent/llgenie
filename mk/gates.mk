@@ -140,7 +140,13 @@ check-agents-budget: ## CI: fail when an instruction file crosses its budget for
 agents-budget-baseline: ## after a lane shrinks an instruction file, re-record the debt so the ratchet's floor moves down with it (issue #6205)
 	python3 scripts/agents_budget.py record
 
-.PHONY: agents-budget-report check-agents-budget agents-budget-baseline
+.PHONY: agents-budget-report check-agents-budget agents-budget-baseline agents-audit check-agents-audit
+
+agents-audit: ## CI: print the root instruction file's shape — line/byte count, how many `##` sections it carries, its largest section, every rule file under agents/rules/ and whether AGENTS.md links it (issue #6204)
+	python3 scripts/agents_audit.py report
+
+check-agents-audit: ## CI: fail when a root `##` section grows past 160 lines, when AGENTS.md links a rule file that does not exist, or when a file in agents/rules/ is linked by nothing — the split (issue #6204) is only worth keeping if the root file stays short and every rule is reachable (issue #6204)
+	python3 scripts/agents_audit.py check
 
 fleet-map-report: ## CI: print the fleet ownership map derived from the tree — per lane its make entry points, the gates it owns, the scripts it produces, the CI legs naming it and the lanes it hands work to — without failing (issue #6213)
 	python3 scripts/fleet_map.py report

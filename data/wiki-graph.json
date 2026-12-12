@@ -8836,6 +8836,7 @@
         "2026-12-06-wiki-schema-contract-6193"
       ],
       "in": [
+        "2026-12-07-loop-gate-split-6204",
         "index"
       ]
     },
@@ -8957,6 +8958,7 @@
       "in": [
         "2026-12-06-agents-budget-6205",
         "2026-12-06-fleet-map-gate",
+        "2026-12-07-loop-gate-split-6204",
         "2026-12-07-pr-body-wiki-line-6378",
         "index"
       ]
@@ -9021,6 +9023,14 @@
       "in": [
         "index"
       ]
+    },
+    {
+      "note": "2026-12-07-loop-gate-split-6204",
+      "out": [
+        "2026-12-06-agents-budget-6205",
+        "2026-12-06-wiki-schema-contract-6193"
+      ],
+      "in": []
     },
     {
       "note": "2026-12-07-pr-body-wiki-line-6378",
